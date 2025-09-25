@@ -1,0 +1,136 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.Entity;
+import javax.persistence.Lob;
+import javax.persistence.Table;
+import javax.persistence.Transient;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+
+/**
+ * 资产变更
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_CHANGE")
+public class AssetChange extends BaseEntity {
+
+    //调拨编号
+    String num;
+    //申请单位
+    String unitName;
+
+    //变更单位:(申请部门名称)
+    String source;
+    //变更后的单位id:
+    String targetId;
+    //变更后的单位名称:
+    String target;
+
+    //变更负责人:
+    String applicant;
+
+    //联系电话:
+    String phone;
+
+    //领用人：如果类型是领用人变更,则必填
+    String receiverId;
+    String receiver;
+
+    //领用人部门id
+    String deptId;
+    String deptName;
+
+
+    //变更类型:
+    String type;
+
+    //变更金额(元):
+    BigDecimal amount;
+
+    String location;
+
+    //变更说明:
+    String remarks;
+
+    //变更附件:
+    @Lob
+    String attach;
+
+    public List<UploadFile> getAttach() {
+        return JSON.parseArray(attach, UploadFile.class);
+    }
+
+    public void setAttach(List<UploadFile> list) {
+        this.attach = JSON.toJSONString(list);
+    }
+
+    //变更资产
+    @Lob
+    String cardsAttach;
+    public List<AssetCard> getCardsAttach() {
+        return JSON.parseArray(cardsAttach, AssetCard.class);
+    }
+
+    public void setCardsAttach(List<AssetCard> list) {
+        this.cardsAttach = JSON.toJSONString(list);
+    }
+
+    //变更状态
+    Integer status = StatusEnum.待提交.status;
+
+    //退库方向  0:自己部门  1:归口部门
+    Integer  returnDirection;
+
+    @Transient
+    private String taskId;
+
+    public String getStatusTips(){
+        return StatusEnum.getTips(status);
+    }
+
+
+    public enum StatusEnum{
+        已删除(-3),审核不通过(-1),待提交(0),待审核(1),审核通过(2);
+
+        public Integer status;
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+        public static List<Integer> getNoneDeprecateStatus() {
+            return Arrays.stream(values())
+                    .filter(v->v.status!=已删除.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+        public static List<Integer> getReviewStatus() {
+            return Arrays.stream(values())
+                    .filter(v->v.status!=待提交.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    public enum TypeEnum{
+        退库,领用人调整
+    }
+
+}

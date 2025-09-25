@@ -1,0 +1,144 @@
+package com.huazhou.demand.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.demand.entity.ReviewJudge;
+import com.huazhou.demand.service.ReviewJudgeSrv;
+import com.huazhou.demand.service.ReviewPlanSrv;
+import com.huazhou.demand.service.ReviewResultSrv;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class ReviewJudgeApi extends BaseController {
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+    @Autowired
+    ReviewResultSrv reviewResultSrv;
+    @Autowired
+    ReviewJudgeSrv reviewJudgeSrv;
+    @Autowired
+    IScPszjService pszjService;
+    @Autowired
+    IUserService userService;
+
+    @RequestMapping("/demand/project/reviewJudge/remove")
+    public Map remove(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = reviewJudgeSrv.remove(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/demand/project/reviewJudge/list")
+    public Map list(String reviewPlanId, String judgeId) {
+        if (CheckUtil.isEmpty(reviewPlanId)) {
+            return ResultUtil.error();
+        }
+
+
+        List<ReviewJudge> list = reviewJudgeSrv.list(reviewPlanId);
+
+        List<Map> collect = list.stream().map(judge -> {
+            Map map = judge.toMap();
+            if(CheckUtil.isEmpty(judgeId) && getUser().getLoginName().equals(judge.getLoginName())){
+                map.put("self", 1);
+            }else if (judge.getId().equals(judgeId)) {
+                map.put("self", 1);
+            }
+            return map;
+        }).collect(Collectors.toList());
+
+        return ResultUtil.success(collect);
+    }
+
+    @RequestMapping("/demand/project/reviewJudge/leader")
+    public Map leader(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = reviewJudgeSrv.setLeader(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/demand/project/reviewJudge/find")
+    public Map findJudge(Finder finder) {
+
+
+        ScPszj scPszj = new ScPszj();
+        scPszj.setPageSize(1000);
+        if(!CheckUtil.isEmpty(finder.getName())){
+            scPszj.setExpertname(finder.getName());
+        }
+        if(!CheckUtil.isEmpty(finder.getKeyword())){
+            scPszj.setMobile(finder.getKeyword());
+        }
+
+
+        List<ScPszj> list = pszjService.selectScPszjList(scPszj);
+        if(CheckUtil.isEmpty(list)){
+            return ResultUtil.success(0, Arrays.asList());
+        }
+
+        List<ReviewJudge> collect = list
+                .stream()
+                .filter(zj -> "1".equals(zj.getEnabled()))
+                .filter(zj -> null == zj.getIsStop() ? true : 1 == zj.getIsStop())
+                .map(zj->{
+                    ReviewJudge judge = new ReviewJudge();
+                    judge.setLoginName(zj.getLoginName());
+                    judge.setUserName(zj.getExpertname());
+                    judge.setPhone(zj.getMobile());
+                    judge.setUnitName(zj.getJob());
+                    //职务
+                    judge.setPosition(zj.getDuty());
+                    judge.setIdNumber(zj.getIdcard());
+                    judge.setJudgeType(ReviewJudge.JudgeType.审查人员.type);
+                    return judge;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect.size(),collect.stream().skip(finder.getStartIndex()).limit(finder.getPageSize()).collect(Collectors.toList()));
+}
+
+    @RequestMapping("/demand/project/reviewJudge/progress")
+    public Map list(String reviewPlanId) {
+        if (CheckUtil.isEmpty(reviewPlanId)) {
+            return ResultUtil.error();
+        }
+
+        List<ReviewJudge> list = reviewJudgeSrv.list(reviewPlanId);
+        //获取评委的评分集合
+        List<Map> resultMap = reviewResultSrv.findProgressByReviewPlanId(reviewPlanId);
+
+        List<Map> collect = list.stream().map(judge -> {
+            Map result = resultMap.stream().filter(m -> m.get("judgeId").equals(judge.getId())).findAny().orElse(null);
+            Map map = judge.toMap();
+            map.put("result",result);
+            return map;
+        }).collect(Collectors.toList());
+
+        return ResultUtil.success(collect);
+    }
+
+}

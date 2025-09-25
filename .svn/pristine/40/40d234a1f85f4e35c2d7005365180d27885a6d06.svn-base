@@ -1,0 +1,242 @@
+var prefix = ctx + "asset/assetFlow";
+
+function form_search_refresh() {
+
+    var assetFlow_search_value = {};
+    var search_form = $("#search_form").serializeArray();
+    $.each(search_form, function (i, field) {
+        assetFlow_search_value[field.name] = field.value;
+    });
+
+    var opt = {
+        query: assetFlow_search_value
+    };
+    $('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+
+$(function () {
+    var columns = [
+        {
+            field: 'num',
+            title: '序号',
+            align: 'center',
+            width:60,
+            formatter:function (value,row,index) {
+                return index+1
+            }
+        },
+        {
+            field: 'programName',
+            title: '项目名称',
+            align: 'center'
+        },
+        {
+            field: 'purchaseCompany',
+            title: '采购单位',
+            align: 'center'
+        },
+        {
+            field: 'programBudget',
+            title: '项目总金额(元)',
+            align: 'center',
+            formatter: function (value, row, index) {
+                if (isNumber(value)) {
+                    return fmoney(value, 2);
+                }
+                return value;
+            }
+        },
+        {
+            field: 'declareDate',
+            title: '提交时间',
+            align: 'center',
+            width:120
+        },
+        {
+            field: 'czymc',
+            title: '申报人员',
+            align: 'center'
+        },
+
+        {
+            field: 'act.taskName',
+            title: '状态',
+            align: 'center',
+            width:80,
+            formatter: function (value, row, index) {
+                return value;
+            }
+        },
+        {
+            field: 'userName',
+            title: '审核人',
+            align: 'center'
+        },
+        {
+            title: '操作',
+            align: 'center',
+            width:200,
+            formatter: function (value, row, index) {
+
+                console.log('flow data='+JSON.stringify(row));
+
+                var actions = [];
+                var text = "审核";
+                if (row.zt == "accessoryAmend") {
+                    text = "补充材料";
+                }
+                actions
+                    .push('<button class="btn btn-primary btn-sm view   '
+                        + viewFlag
+                        + '" type="button"   onclick="view(\''
+                        + row.id
+                        + '\',\''
+                        + row.programName
+                        + '\')"><i class="fa fa-eye"></i> 查看</button> ');
+
+                actions
+                    .push('<button class="btn btn-primary btn-sm eind ' + '" type="button"   onclick="assetAudit(\''
+                        + row.act.taskId
+                        + '\',\''
+                        + row.act.taskDefKey
+                        + '\',\''
+                        + row.act.procInsId
+                        + '\',\''
+                        + row.act.procDefId
+                        + '\',\''
+                        + row.id
+                        + '\')"><i class="layui-icon layui-icon-edit"></i> ' + text + '</button> ');
+
+                if(row.userName == "admin" && row.zt != 2){
+                    actions
+                        .push(
+                            '<button class="btn btn-primary btn-sm delend  ' + '" type="button"   onclick="updateSpr(\''
+                            + row.id
+                            + '\')"><i class="layui-icon layui-icon-friends"></i> 更改审批人</button> '
+                        )
+
+                }
+                return actions.join('');
+            }
+        }];
+    var url = prefix + "/list";
+    $.initTable(columns, url);
+    priceScope();
+});
+
+/*金额区间范围-选择其他*/
+function priceScope() {
+    $("#moneyScope").change(function () {
+        var moneyScopeVal = $(this).val();
+        if (moneyScopeVal != null) {
+            if (moneyScopeVal == '-1') {
+                $("#priceScope").remove();
+                $("#conditionForm").append("<td id='priceScope' class='layui-title-search-line'>" +
+                    "<span class='title-length' style='float:left;margin-top: 5px;'>金额区间：</span>" +
+                    "<input type='number' class='layui-input input-small' name='startPrice' value='' maxlength='20'/>" +
+                    "<span style='display: inline-block;vertical-align: -webkit-baseline-middle;margin: 8px 6px;'>~ </span>" +
+                    "<input type='number' class='layui-input input-small' name='endPrice' value='' maxlength='20'/>" +
+                    "</td>")
+            } else {
+                $("#priceScope").remove();
+            }
+        }
+    });
+}
+
+/* 资产审批流程-新增 */
+function add() {
+    var url = prefix + '/add';
+    layer_showAuto("新增资产审批流程", url, '1100', '900', true);
+}
+
+/* 资产审批流程-修改 */
+function assetAudit(taskId, taskDefKey, procInsId, procDefId,id) {
+    var url = ctx + 'workflow/task/form?taskId=' + taskId + "&taskDefKey="
+        + taskDefKey + "&procInsId=" + procInsId + "&procDefId="
+        + procDefId + "&status=todo";
+
+    //G_20210519 重置审批地址
+    if(procInsId==null || procInsId == 'null'){
+      //  url = "/html/cggl/approve.html?id=" + taskId;
+        url = "/html/project/assetFormAudit.html?id="+id+'&taskId='+taskId;
+    }
+
+
+    // layer_showmin("项目申报", url, '1100', '900', true, false);
+   // showLayerTopWin("项目审批", url, 1100, 900, true,table_refresh);
+    layer_showAuto("项目申报", url, '1100', '900', true);
+}
+
+/* 更改审批人 */
+function updateSpr(id) {
+    var url = ctx + 'asset/assetFlow/updateSpr?id='+id ;
+
+    /*layer_showAuto("项目申报", url, '1100', '900', true);*/
+    layer_showmin("更改审批人", url,'1100', '900',   true, false);
+}
+/* 资产审批流程-查看 */
+// function view(id) {
+// var url = prefix + '/view/' + id;
+// layer_showAuto("查看申请单", url, '1100', '700',true);
+// }
+function view(id, zt) {
+    // var url = ctx + 'asset/assetForm/view/' + id;
+    // if (zt != null && zt != '') {
+    //     /*layer_showAuto("查看申请单---" + zt, url, '1100', '700', true);*/
+    //     layer_showmin("查看申请单---" + zt, url, '1100', '700', true, false);
+    // } else {
+    //     /*layer_showAuto("查看申请单", url, '1100', '700', true);*/
+    //     layer_showmin("查看申请单", url, '1100', '700', true, false);
+    // }
+
+    var url = '/html/project/assetFormView.html?id='+id
+    layer_showAuto("项目相关信息页面", url, '1100', '700', true);
+}
+
+// 单条删除
+function remove(id) {
+    $.modalConfirm("确定要删除选中资产审批流程吗？", function () {
+        _ajax(prefix + "/remove/" + id, "", "post");
+    })
+}
+
+// 批量删除
+function batchRemove() {
+    var rows = $.getSelections("taskId");
+    if (rows.length == 0) {
+        $.modalMsg("请选择要删除的数据", "warning");
+        return;
+    }
+    $.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function () {
+        _ajax(prefix + '/batchRemove', {
+            "ids": rows
+        }, "post");
+    });
+}
+
+function reset_form() {
+    //$("#search_form")[0].reset();
+    $("input[name=purchaseCompany]").val('')
+    $("input[name=programName]").val('')
+    $("input[name=czymc]").val('')
+    $("#actTaskDefKey").val('')
+    $("#projectType").val('')
+    $("#moneyScope").val('')
+    $("input[name=start]").val('')
+    $("input[name=end]").val('')
+    $("#actTaskDefKey").trigger("change");
+    $("#moneyScope").trigger("change");
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {
+            "pageNum": 1
+        }
+    });
+}
+
+function table_refresh() {
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {}
+    });
+}

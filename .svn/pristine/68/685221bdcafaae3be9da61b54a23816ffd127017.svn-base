@@ -1,0 +1,150 @@
+package com.huazhou.bid.judge.entity;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 轮次评委信息
+ * 1.轮次id(roundsId)与登录账号(loginName) 作为专家的主键
+ * 2.监督员账号必须有轮次id(roundsId)与姓名(userName)
+ */
+@Data
+@Table(name = "TB_ROUNDS_JUDGE")
+@Entity
+public class RoundsJudge extends BaseEntity {
+
+    //轮次id与登录账号作为主键，监督员除外
+    String roundsId;
+    //登录账号
+    String loginName;
+
+
+    //评委id
+    String userId;
+    //身份证号
+    String idNumber;
+    //评委名称
+    String userName;
+    //电话
+    String phone;
+    //评委隶属单位
+    String company;
+
+
+    //签到时间
+    @JsonFormat(pattern="yyyy-MM-dd HH:mm:ss",timezone="GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date signTime;
+
+
+    //评委身份类型[采购人、专家、监督员]
+    @Column(name = "USER_TYPE",nullable = false)
+    Integer userType = UserType.PURCHASER.type;
+
+    //评委角色类型[组长、评审]
+    Integer judgeType = JudgeType.评审.type;
+
+    //采购人代表授权书
+    String attachArray;
+
+    //评委状态
+    Integer status=StatusEnum.待签到.status;
+
+    public String getUserTypeTips() {
+        return UserType.getTips(userType);
+    }
+
+    public String getJudgeTypeTips() {
+        return JudgeType.getTips(judgeType);
+    }
+
+    //项目轮次标识
+    public enum UserType{
+        PURCHASER("采购人代表",0),
+        EXPERT1("专家(经济类)",1),
+        EXPERT2("专家(技术类)",2),
+        EXPERT3("专家(法律类)",3),
+        OTHER("监督员",4);
+
+        public Integer type;
+        public String desc;
+
+        UserType(String desc,Integer type) {
+            this.type = type;
+            this.desc = desc;
+        }
+        //不合法
+        public static boolean illegal(Integer type){
+            return Arrays.stream(values()).noneMatch(t->t.type.equals(type));
+        }
+
+        public static String getTips(Integer type) {
+            return Arrays.stream(values()).filter(t->t.type.equals(type)).findAny().get().desc;
+        }
+    }
+
+    public enum JudgeType{
+        评审(0),
+        组长(1);
+        public Integer type;
+
+        JudgeType(Integer type) {
+            this.type = type;
+        }
+
+        public static String getTips(Integer type) {
+            return Arrays.stream(values()).filter(t->t.type.equals(type)).findAny().get().name();
+        }
+    }
+
+    public enum StatusEnum{
+        删除(-1), 待签到(0), 已签到(1);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(t->t.status.equals(status)).findAny().get().name();
+        }
+    }
+
+    public Map toPlanMap() {
+        return new HashFMap()
+                .append("userId", userId)
+                .append("userName", userName);
+    }
+    public Map toMap() {
+        return new HashFMap()
+                .append("userId", userId)
+                .append("loginName", loginName)
+                .append("idNumber", idNumber)
+                .append("userName", userName)
+                .append("phone", phone)
+                .append("company", company)
+                .append("signTime", Optional.ofNullable(signTime).isPresent()?DateUtil.dateTime2Str(signTime):"")
+                .append("userType", userType)
+                .append("userTypeTips", getUserTypeTips())
+                .append("judgeType", judgeType)
+                .append("judgeTypeTips", getJudgeTypeTips())
+                .append("attachArray", attachArray)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("id", id)
+                .append("createName", createName)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("updateName", updateName)
+                .append("updateTime", DateUtil.dateTime2Str(updateTime));
+    }
+}

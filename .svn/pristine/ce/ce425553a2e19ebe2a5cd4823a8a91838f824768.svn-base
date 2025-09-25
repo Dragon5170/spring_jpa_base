@@ -1,0 +1,182 @@
+package com.huazhou.demand.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.demand.pojo.ImplementPlan;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.demand.pojo.ScheduleInfo;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 审查计划
+ * 1.一个需求项目 DemandProject 可以生成两条审查计划
+ * 2.一个审查计划关键字段 demandProject 和 type ,表示一个项目的两种类型的审查计划
+ */
+@Data
+@Entity
+@Table(name = "DP_REVIEW_PLAN")
+public class ReviewPlan extends BaseEntity {
+
+    //需要审查的需求项目
+    String demandProjectId;
+
+    //项目名称
+    String projectName;
+
+    //单位名称
+    String unitName;
+
+    //项目金额
+    BigDecimal amount;
+
+
+    //审查类型
+    Integer type = ReviewTypeEnum.一般审查.type;
+
+
+
+    //审查地点
+    String venue;
+    //审查时间
+    Date reviewTime;
+    //会议室
+    String meetingRoom;
+
+    //计划实施安排
+    @Lob
+    String scheduleArray;
+
+    @Lob
+    //评标实施方案
+    String implementPlanMap;
+
+    //完成时间
+    Date endTime;
+    //审查意见
+    String opinion;
+
+    //审查状态
+    Integer status = StatusEnum.需求组织.status;
+
+    //预算主管部门 BUDGET_AUTHORITY
+
+    @Lob
+    String opinionFile;
+
+    @Transient
+    BigDecimal progress = BigDecimal.ZERO;
+    //有无审查权限
+    @Transient
+    boolean hasRights = false;
+    //选定评委集合
+    @Transient
+    DemandProject demandProject;
+    @Transient
+    List<ReviewJudge> judgeList;
+
+    //调查类型
+    String typeSurvey;
+
+    public UploadFile getOpinionFile() {
+        return JSON.parseObject(opinionFile, UploadFile.class);
+    }
+
+    public void setOpinionFile(UploadFile opinionFile) {
+        this.opinionFile = JSON.toJSONString(opinionFile);
+    }
+
+    public List<ScheduleInfo> getScheduleArray() {
+        return JSON.parseArray(scheduleArray, ScheduleInfo.class);
+    }
+
+    public void setScheduleArray(List<ScheduleInfo> list) {
+        this.scheduleArray = JSON.toJSONString(list);
+    }
+
+    public ImplementPlan getImplementPlanMap() {
+        return JSON.parseObject(implementPlanMap,ImplementPlan.class);
+    }
+
+    public void setImplementPlanMap(ImplementPlan map) {
+        this.implementPlanMap = JSON.toJSONString(map);
+    }
+
+    public String getTypeTips() {
+        return ReviewTypeEnum.getTips(type);
+    }
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    public String getJudgePlanStatusTips() {
+        return StatusEnum.需求组织.status.equals(status) ? "待组织" : "已组织";
+    }
+
+
+    public enum StatusEnum {
+        审查不通过(-2), 需求组织(0), 待审查(1), 审查通过(2);
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        /**
+         * 获取组织审查环节状态集合
+         * 目的是获取查询状态集的入参
+         *
+         * @param state 前台传入的评委组织环节状态值
+         * @return 返回审查流程的状态集
+         */
+        public static List<Integer> getJudgePlanStatus(Integer state) {
+            if (null == state) {
+                return getAllStatus();
+            }
+            //待组织
+            if (0 == state) {
+                return getAllStatus().stream().filter(t -> StatusEnum.需求组织.status.equals(t)).collect(Collectors.toList());
+            }
+            //已组织
+            if (1 == state) {
+                return getAllStatus().stream().filter(t -> !StatusEnum.需求组织.status.equals(t)).collect(Collectors.toList());
+            }
+
+            //如果不传值
+            return getAllStatus();
+        }
+    }
+
+
+    public Map toPdfMap() {
+        return new HashFMap<>()
+                .p("PROJECT_NAME", projectName)
+                .p("UNIT_NAME", unitName)
+                .p("CREATE_TIME", DateUtil.date2ChnDateStr(createTime))
+                .p("END_TIME", DateUtil.date2ChnDateStr(endTime))
+                .p("MEETING_ROOM", meetingRoom)
+                .p("BUDGET_AUTHORITY", unitName);
+    }
+
+}

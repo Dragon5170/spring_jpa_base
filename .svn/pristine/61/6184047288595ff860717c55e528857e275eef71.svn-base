@@ -1,0 +1,280 @@
+package com.huazhou.bid.judge.util.bidListPrice;
+
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.util.BidDocUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FuncUtil;
+import com.huazhou.util.word.Docx2HtmlUtil;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.Arrays;
+
+/**
+ * 获取政府采购模板文件的投标报价一览表工具类
+ */
+public class ZFCGBidListPriceUtil extends BidDocUtil implements BidListPriceUtil {
+
+
+/**
+ * 投标报价一览表
+ * 投标商： （此处填名称并盖章）
+ * 项目包号： （此处填包号） 金额单位：元
+ * 序号 项目 报价 备注
+ * 1 设备和附属装置
+ * 2 备件、专用工具和消耗品
+ * 3 卖方技术服务（安装、调试、试车、运行）
+ */
+/*
+    enum BidListPrice {
+        TITLE("报价一览表"),
+        SUPPLIER("投标商"),
+        AMOUNT_UNIT("金额单位"),
+        PROJECT("项目包号"),
+
+        SN("序号"),
+        ITEM("项目"),
+        QUOT("报价"),
+        MEMO("备注"),
+
+        SIGN("投标人签字"),
+        TOTAL("总计");
+
+        String value;
+
+        BidListPrice(String value) {
+            this.value = value;
+        }
+    }
+*/
+
+    /**
+     * 投标报价一览表
+     */
+    enum BidPrice {
+        TITLE("开标一览表"),
+        PROJECT("项目名称"),
+        SUPPLIER("投标商、供应商、投标人"),
+        PACKAGE("标段、包编号、包号、包"),
+        QUOTE("总报价、报价");
+
+        String value;
+
+        BidPrice(String value) {
+            this.value = value;
+        }
+    }
+
+
+
+    public Result read(String htmlFile, String supplierName, String projectName, String packNo) {
+        String html = readHtml(htmlFile);
+        Document doc = Jsoup.parse(html);
+        //寻找BidListPrice.TITLE后的第一个表格
+
+        Element table = getTableByPoints(doc.select("table"), Arrays.asList(supplierName,projectName,packNo,"报价","大写","小写","项目名称"));
+        //如果没有找到
+        if (CheckUtil.isEmpty(table)) {
+            return Result.error("开标一览表错误，请检查项目名称、标段、供应商名称及报价信息是否正确！");
+        }
+
+        return readContent(table, supplierName, packNo);
+    }
+
+
+    Result readContent(Element table, String supplierName, String packNo) {
+        Elements trs = table.select("tr");
+
+        boolean isSupplier = false;
+        boolean isPackNo = false;
+        boolean isQuote = false;
+        //获取明细及总计
+        BigDecimal amount = BigDecimal.ZERO;
+        for (int i = 0; i < trs.size(); i++) {
+            String text = trs.get(i).text();
+            System.out.println("第" + i + "行内容=" + text);
+            if (CheckUtil.isEmpty(text)) {
+                continue;
+            }
+
+            if (isSupplier == false) {
+                String[] split = BidPrice.SUPPLIER.value.split("、");
+                for (int k = 0; k < split.length; k++) {
+                    if (text.contains(split[k]) && text.contains(supplierName)) {
+                        System.out.println("find supplierName: " + text);
+                        isSupplier = true;
+                        break;
+                    }
+                }
+            }
+
+            if (isPackNo == false) {
+                String[] ps = BidPrice.PACKAGE.value.split("、");
+                for (int k = 0; k < ps.length; k++) {
+                    if (text.contains(ps[k]) && text.contains(packNo)) {
+                        System.out.println("find packNo: " + text);
+                        isPackNo = true;
+                        break;
+                    }
+                }
+            }
+
+            if (isQuote == false && text.contains("小写")) {
+                amount = FuncUtil.getNumber(getValueWithColon(text));
+                if (BigDecimal.ZERO.compareTo(amount) < 0) {
+                    System.out.println("find quote: " + text);
+                    System.out.println("find amount: " + amount);
+                    isQuote = true;
+                }
+            }
+        }
+
+        if (!isSupplier) {
+            return Result.error("报价表未找到投标人信息");
+        }
+        if (!isPackNo) {
+            return Result.error("报价表未找到分包信息");
+        }
+
+        if (!isQuote) {
+            return Result.error("报价表未找到报价信息");
+        }
+
+        return Result.success(amount);
+    }
+
+
+
+/*
+
+    //获取分项报价一览表
+    Result readBidItems(Document doc, int id, String packNo) {
+        Elements trs = doc.select("table")
+                .get(id)
+                .select("tr");
+
+        int start = -1;
+        //获取列标题行
+        for (int i = 0; i < trs.size(); i++) {
+            System.out.println(trs.get(i).text());
+            if (trs.get(i).text().contains(BidListPrice.ITEM.value)
+                    && trs.get(i).text().contains(BidListPrice.SN.value)) {
+                start = i + 1;
+                break;
+            }
+        }
+
+        //如果未找到列标题行
+        if (start == -1) {
+            return Result.error("投标报价一览表{包号：" + packNo + "}错误，请检查列[序号，项目，报价，备注]");
+        }
+
+        List<BidItemQuote> content = new ArrayList<>();
+        //获取明细及总计
+        BigDecimal amount = BigDecimal.ZERO;
+        for (int i = start; i < trs.size(); i++) {
+            if (trs.get(i).text().contains(BidListPrice.TOTAL.value)) {
+                Elements tds = trs.get(i).select("td");
+                for (int j = 0; j < tds.size(); j++) {
+                    if (tds.get(j).text().contains(BidListPrice.TOTAL.value)) {
+                        //总计值必须在紧跟后面的列
+                        String total = (null != tds.get(j + 1).text() ? tds.get(j + 1).text() : "0").replace((char) 12288, ' ').trim();
+                        amount = FuncUtil.getBigDecimalScale(new BigDecimal(total));
+                        break;
+                    }
+                }
+            }else{
+                String[] c = trs.get(i).text().split(" ");
+                if (c.length > 2 && CheckUtil.isNotEmpty(c[0])) {
+                    BidItemQuote qpl = new BidItemQuote();
+                    qpl.setSn(c[0]);
+                    qpl.setItem(c[1]);
+                    qpl.setPrice(Double.parseDouble(c[2].replace((char) 12288, ' ').trim()));
+                    if (c.length > 3 && !CheckUtil.isEmpty(c[3]))
+                        qpl.setRemarks(c[3].trim());
+                    content.add(qpl);
+                }
+            }
+        }
+
+
+        //校验合计是否正确
+        BigDecimal total = content.stream()
+                .filter(m -> m.getPrice() != null)
+                .map(m -> new BigDecimal(m.getPrice()))
+                .reduce((a, b) -> a.add(b))
+                .get();
+        total = FuncUtil.getBigDecimalScale(total);
+
+        //如果合计有误,返回空集合
+        if (total.compareTo(amount) != 0) {
+            return Result.error("报价明细与总计不同{总计：" + amount + ",报价合计：" + total + "}");
+        }
+
+
+        //获取投标人签名
+        String signer = null;
+        for (int i = start; i < trs.size(); i++) {
+            if (!trs.get(i).text().contains(BidListPrice.SIGN.value)) {
+                continue;
+            }
+
+
+            Elements tds = trs.get(i).select("td");
+            for (int j = 0; j < tds.size(); j++) {
+                if (tds.get(j).text().contains(BidListPrice.SIGN.value)) {
+                    signer = getValueWithColon(tds.get(j).text());
+                }
+            }
+        }
+
+        return Result.success(amount, content).p("signer", signer);
+    }
+
+
+    public Result read1(String htmlFile, String title) {
+        String html = readHtml(htmlFile);
+        Document doc = Jsoup.parse(html);
+        //获取标题行后的第一个表格
+        Element table = getTableAfterTitle(doc.select("p"), title);
+
+        if (table != null)
+            System.out.println(table.text());
+
+        return Result.success();
+    }
+
+    public Result read1(String htmlFile, String title,String packNo) {
+        String html = readHtml(htmlFile);
+        Document doc = Jsoup.parse(html);
+        //获取标题行后的第一个表格
+        Element table = getTableAfterTitle(doc,title,packNo);
+
+        if (table != null)
+            System.out.println(table.text());
+
+        return Result.success();
+    }
+*/
+
+
+    public static void main(String[] args) throws IOException {
+        String docx = "C:\\Users\\Lenovo\\Desktop\\测试1108.docx";
+//        String pfdocx = "C:\\Users\\Lenovo\\Desktop\\磋商文件-河南工业职业技术学院招标采购管理系统项目.docx";
+        String xmlFile = "C:\\Users\\Lenovo\\Desktop\\测试1108.html";
+
+        Docx2HtmlUtil.ConvertToHtml(docx,xmlFile);
+
+
+        ZFCGBidListPriceUtil util = new ZFCGBidListPriceUtil();
+
+
+        Result m = util.read(xmlFile, "河南荣之洋贸易有限公司", "","包4");
+        System.out.println(m);
+    }
+
+}

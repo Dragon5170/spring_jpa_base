@@ -1,0 +1,466 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.dao.*;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.bidding.service.IJjBmshjlService;
+import com.huazhou.bidding.service.IJj_cgxmService;
+import com.huazhou.bidding.service.JjProjectService;
+import com.huazhou.common.text.Convert;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import javax.transaction.Transactional;
+import java.math.BigDecimal;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 采购单位进行项目采购申报Service业务层处理
+ * 
+ * @author 小蒜苗
+ * @date 2020-08-12
+ */
+@Service
+public class Jj_cgxmServiceImpl implements IJj_cgxmService
+{
+    @Autowired
+    private Jj_cgxmMapper jj_cgxmMapper;
+    @Autowired
+    private Jj_xmfbMapper jj_xmfbMapper;
+    @Autowired
+    private JjAbnormalLogMapper abnormalLogMapper;
+    @Autowired
+    private Jj_cgspMapper jj_cgspMapper;
+    @Autowired
+    private Jj_fpgzMapper jj_fpgzMapper;
+    @Autowired
+    private JjProjectService jjProjectService;
+    @Autowired
+    private JjProjectRuleMapper ruleMapper;
+    @Autowired
+    private JjProjectDetailMapper  projectDetailMapper;
+    @Autowired
+    private JjGysbmMapper  gysbmMapper;
+    @Autowired
+    private IJjBmshjlService jjGysbmshjlService;
+
+    /**
+     * 查询采购单位进行项目采购申报
+     * 
+     * @param id 采购单位进行项目采购申报ID
+     * @return 采购单位进行项目采购申报
+     */
+    @Override
+    public Jj_cgxm selectJj_cgxmById(String id)
+    {
+        return jj_cgxmMapper.selectJj_cgxmById(id);
+    }
+
+    /**
+     * 查询采购单位进行项目采购申报列表
+     * 
+     * @param jj_cgxm 采购单位进行项目采购申报
+     * @return 采购单位进行项目采购申报
+     */
+    @Override
+    public List<Jj_cgxm> selectJj_cgxmList(Jj_cgxm jj_cgxm)
+    {
+        return jj_cgxmMapper.selectJj_cgxmList(jj_cgxm);
+    }
+
+    /**
+     * 新增采购单位进行项目采购申报
+     * 
+     * @param jj_cgxm 采购单位进行项目采购申报
+     * @return 结果
+     */
+    @Override
+    public int insertJj_cgxm(Jj_cgxm jj_cgxm)
+    {
+    /*    String parentId = StringUtils.uuid();
+        jj_cgxm.setCreateBy(ShiroUtils.getUserId());
+        jj_cgxm.setCreateTime(new Date());
+        jj_cgxm.setCzymc(ShiroUtils.getLoginName());
+        jj_cgxm.setTbsj(new Date());
+        jj_cgxm.setTbrmc(ShiroUtils.getLoginName());
+        jj_cgxm.setTbrzh(ShiroUtils.getUserId());
+        jj_cgxm.setProjectId(parentId);
+        if(jj_cgxm.getSybz().equals(JjStatuEnum.SybzEnum.STATE_SECOND.status) ){
+            jj_cgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_SECOND.status);
+        }else{
+            jj_cgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_ZONE.status);
+        }
+        jj_cgxm.setIsAbnormal(JjStatuEnum.AbnormalEnum.NORMAL.status);
+        jj_cgxm.setIsConfirm(0);
+        Jj_cgxm jj_cgxm1 = jj_cgxmMapper.selectJj_cgxmById(jj_cgxm.getId());
+        //创建父想科目
+        createProject(jj_cgxm);
+        if(jj_cgxm1!=null){
+            return jj_cgxmMapper.updateJj_cgxm(jj_cgxm);
+        }else{
+            return jj_cgxmMapper.insertJj_cgxm(jj_cgxm);
+        }*/
+        return jj_cgxmMapper.insertJj_cgxm(jj_cgxm);
+    }
+
+
+/*    private void createProject(Jj_cgxm cgxm){
+        JjProject project = new JjProject();
+        project.setProBalance(BigDecimal.valueOf(cgxm.getZje()));
+        project.setProId(cgxm.getProjectId());
+        project.setProName(cgxm.getXmmc());
+        project.setProNumber(cgxm.getXmbh());
+        project.setUnitId(cgxm.getCgdwId());
+        project.setUnitName(cgxm.getCgdwmc());
+        project.setCreateTime(new Date());
+        JjProject pro = jjProjectService.slectById(cgxm.getProjectId());
+        if(pro != null){
+            jjProjectService.updateProject(project);
+        }else{
+            jjProjectService.insertProject(project);
+        }
+
+    }*/
+
+
+    /**
+     * 修改采购单位进行项目采购申报
+     * 
+     * @param jj_cgxm 采购单位进行项目采购申报
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int updateJj_cgxm(Jj_cgxm jj_cgxm)
+    {
+        Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(jj_cgxm.getId());
+        JjProject project = jjProjectService.slectById(cgxm.getProjectId());
+        project.setProBalance(BigDecimal.valueOf(jj_cgxm.getZje()));
+        jjProjectService.updateProject(project);
+        return jj_cgxmMapper.updateJj_cgxm(jj_cgxm);
+    }
+
+    /**
+     * 删除采购单位进行项目采购申报对象
+     * 
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int deleteJj_cgxmByIds(String ids)
+    {
+        String[] idsArr = Convert.toStrArray(ids);
+        for (String id: idsArr){
+            Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(id);
+            Jj_cgxm findCgxm = new Jj_cgxm();
+            findCgxm.setProjectId(cgxm.getProjectId());
+            List<Jj_cgxm> jj_cgxms = jj_cgxmMapper.selectJjcgxmList(findCgxm);
+            if(jj_cgxms.size()>1){
+                JjProject project = jjProjectService.slectById(cgxm.getProjectId());
+                project.setStatus(1);
+                jjProjectService.updateProject(project);
+            }else{
+                jjProjectService.deleteById(cgxm.getProjectId());
+            }
+        }
+        return jj_cgxmMapper.deleteJj_cgxmByIds(idsArr);
+    }
+    
+    
+    
+
+  //  @Transactional
+    @Override
+    public AjaxResult submitJj_cgxmByIds(String id) {
+        Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(id);
+        if(cgxm.getFpkssj().getTime() < new Date().getTime()){
+            return   AjaxResult.error("竞价开始时间不能早于当前时间！");
+        }
+        if(cgxm.getFpjssj().getTime() < new Date().getTime()){
+            return   AjaxResult.error("竞价结束时间不能早于当前时间！");
+        }
+        JjProject project = jjProjectService.slectById(cgxm.getProjectId());
+        if(cgxm.getBmType() == 1){
+            cgxm.setSybz(JjStatuEnum.SybzEnum.STATE_SECOND.status);
+            cgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_SECOND.status);
+        }else{
+            cgxm.setSybz(JjStatuEnum.SybzEnum.STATE_FIRST.status);
+            cgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_FIRST.status);
+        }
+        cgxm.setReleaseTime(new Date());
+        project.setCgxmStatus(cgxm.getSybz());
+        if(project.getReleaseTime()  == null){
+            project.setReleaseTime(cgxm.getReleaseTime());
+        }
+        project.setNewReleaseTime(cgxm.getReleaseTime());
+         jjProjectService.updateProject(project);
+        jj_cgxmMapper.updateJj_cgxm(cgxm);
+         return   AjaxResult.success();
+    }
+
+
+
+
+    /**
+     * 删除采购单位进行项目采购申报信息
+     * 
+     * @param id 采购单位进行项目采购申报ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_cgxmById(String id)
+    {
+        return jj_cgxmMapper.deleteJj_cgxmById(id);
+    }
+
+    @Override
+    public void updateSybzById(String xmid) {
+        jj_cgxmMapper.updateSybzById(xmid);
+    }
+
+    @Override
+    public int updateSybzByXmId(String xmid) {
+        Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(xmid);
+        JjProject project = jjProjectService.slectById(cgxm.getProjectId());
+        project.setCgxmStatus(JjStatuEnum.SybzEnum.STATE_RESULT.status);
+        jjProjectService.updateProject(project);
+        return jj_cgxmMapper.updateSybzByXmId(xmid);
+    }
+
+    @Override
+    public String selectSybzByXmid(String xmid) {
+        return jj_cgxmMapper.selectSybzByXmid(xmid);
+    }
+
+    @Override
+    public int countfb(String xmid) {
+        return jj_cgxmMapper.countfb(xmid);
+    }
+
+    @Transactional
+    @Override
+    public int abnormal(AbnormalLog abnormalLog) {
+        //获取正常状态下的项目信息
+        Jj_cgxm jj_cgxm = jj_cgxmMapper.selectJj_cgxmById(abnormalLog.getProjectId());
+
+        JjProject jjProject = jjProjectService.slectById(jj_cgxm.getProjectId());
+        jjProject.setIsException(1);
+        int i =  processPro(jj_cgxm,abnormalLog);
+         // 1.重新竞价、生成新项目,竞价规则,包
+        if(abnormalLog.getType().intValue() == 1){
+           i =  regenerate(jjProject,jj_cgxm.getId());
+        }else{
+            jjProject.setStatus(1); //需要发起竞价
+        }
+        jjProjectService.updateProject(jjProject);
+        return i;
+    }
+
+
+     //重新生成项目
+      public int regenerate(JjProject jjProject,String oldXmId){
+          //生成新的项目
+          Jj_cgxm newCgxm =   newProject(jjProject);
+         int i =   jj_cgxmMapper.insertJj_cgxm(newCgxm);
+          //复制项目规则
+          Jj_fpgz JjFpgz = ruleMapper.findRuleForXmid(jjProject.getProId());
+          Jj_fpgz newFpgz = new Jj_fpgz();
+          BeanUtils.copyProperties(JjFpgz,newFpgz);
+          newFpgz.setXmxh(newCgxm.getId());
+          newFpgz.setId(StringUtils.uuid());
+          i = jj_fpgzMapper.insertJj_fpgz(newFpgz);
+          //复制包
+          List<JjProjectDetail> projectDetailList = projectDetailMapper.selectByProjectId(jjProject.getProId());
+
+
+          for (JjProjectDetail fb:projectDetailList) {
+              Jj_xmfb newXmfb = new Jj_xmfb();
+              BeanUtils.copyProperties(fb,newXmfb);
+              newXmfb.setXmxh(newCgxm.getId());
+              String uuid = StringUtils.uuid();
+              newXmfb.setId(uuid);
+              i = jj_xmfbMapper.insertJj_xmfb(newXmfb);
+              //添加商品
+              String goodsList = fb.getGoodsList();
+
+              createCgsp(goodsList, newCgxm.getId(),newXmfb);
+
+              //添加抽取供应商报名
+              if(!"-1".equals(oldXmId)){
+                  createSupplierBm(oldXmId,newCgxm.getId(),uuid,newXmfb);
+              }
+          }
+          return i;
+      }
+
+
+      private void  createSupplierBm(String oldXmId,String newXmId,String bbh,Jj_xmfb newXmfb){
+          JjGysbm  bm = new JjGysbm();
+          bm.setXmbh(oldXmId);
+          List<JjGysbm> jjGysbms = gysbmMapper.selectByxmbh(bm);  //获取抽取供应商信息
+          if(!CollectionUtils.isEmpty(jjGysbms)){
+              for (JjGysbm  oldBm: jjGysbms){
+                  JjGysbm  newGysbm = new JjGysbm();
+                  BeanUtils.copyProperties(oldBm,newGysbm);
+                  newGysbm.setXmbh(newXmId);
+                  newGysbm.setCgxmid(newXmId);
+                  String bmId = StringUtils.uuid();
+                  newGysbm.setId(bmId);
+                  newGysbm.setBbh(bbh);
+                  gysbmMapper.insertJjGysbm(newGysbm);
+
+                  jjGysbmshjlService.createBmshjl(newGysbm.getId(),newXmfb);
+              }
+          }
+      }
+
+
+      private  void  createCgsp(String goodsList,String newCgxmId,Jj_xmfb newXmfb){
+          JSONArray goodsArray = JSONArray.parseArray(goodsList);
+          for (Object arr: goodsArray) {
+              JSONObject  obj = (JSONObject)arr;
+              Jj_cgsp newsp = new Jj_cgsp();
+              newsp.setCgsl(obj.getDouble("goods_number"));
+              newsp.setPp(obj.getString("goods_brand"));
+              newsp.setXh(obj.getString("goods_model"));
+              //TODO  不用参数，可以去掉
+              newsp.setQsj(obj.getDouble("goods_price"));
+              newsp.setSpmc(obj.getString("goods_name"));
+              newsp.setSpbh(obj.getString("goods_id"));
+              newsp.setSpecParam(obj.getString("goods_SpecParam"));
+              newsp.setZj(obj.getDouble("total_price"));
+              newsp.setGoodsDetails(obj.getString("goods_details"));
+              newsp.setXmbh(newCgxmId);
+              newsp.setId(StringUtils.uuid());
+              newsp.setBbh(newXmfb.getId());
+              newsp.setBmc(newXmfb.getBmc());
+              jj_cgspMapper.insertJj_cgsp(newsp);
+          }
+      }
+
+
+    @Override
+    public List<Jj_cgxm>  selectTaskList() {
+        return jj_cgxmMapper.selectTaskList();
+    }
+
+    @Override
+    public String selectBmStatus(String xmid) {
+        String userId = ShiroUtils.getUserId();
+        System.out.println("userId========"+userId);
+        if(userId == "1"){
+            return  "2";
+        }
+        return jj_cgxmMapper.selectBmStatus(xmid,userId);
+    }
+
+    @Transactional
+    @Override
+    public int release(String projectId) {
+        JjProject jjProject = jjProjectService.slectById(projectId);
+        // 1.重新竞价、生成新项目,竞价规则,包
+          int  i =  regenerate(jjProject,"-1");
+            jjProject.setStatus(0); //需要发起竞价
+            jjProject.setCgxmStatus(JjStatuEnum.SybzEnum.STATE_ZONE.status);
+            jjProjectService.updateProject(jjProject);
+        return i;
+    }
+
+    @Override
+    public List<Jj_cgxm> selectByProIds(Jj_cgxm  cgxm) {
+        return jj_cgxmMapper.selectByProIds(cgxm);
+    }
+
+    @Override
+    public List<Jj_cgxm> selectJjcgxmList(Jj_cgxm jj_cgxm) {
+        return jj_cgxmMapper.selectJjcgxmList(jj_cgxm);
+    }
+
+
+    private Jj_cgxm newProject(JjProject jjProject){
+        Jj_cgxm newCgxm = new Jj_cgxm();
+        String orderNumber = String.valueOf(System.currentTimeMillis());
+        orderNumber = DateUtil.yyyymmdd()+orderNumber.substring(orderNumber.length() - 6);
+        newCgxm.setOrderNumber(orderNumber);
+        newCgxm.setProjectId(jjProject.getProId());
+        newCgxm.setXmmc(jjProject.getProName());
+        newCgxm.setLxdh(jjProject.getProPhone());
+        newCgxm.setLxr(jjProject.getProContacts());
+        newCgxm.setCgdwmc(jjProject.getUnitName());
+        newCgxm.setZje(jjProject.getProBalance().doubleValue());
+        newCgxm.setXmbh(jjProject.getProNumber());
+        newCgxm.setSybz(JjStatuEnum.SybzEnum.STATE_ZONE.status);
+        newCgxm.setId(StringUtils.uuid());
+        newCgxm.setBmType(jjProject.getIsExtract());
+        newCgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_ZONE.status);
+        newCgxm.setIsAbnormal(JjStatuEnum.AbnormalEnum.NORMAL.status);
+        newCgxm.setIsConfirm(0);
+        newCgxm.setTbsj(new Date());
+        newCgxm.setCreateTime(new Date());
+        newCgxm.setFpkssj(jjProject.getFpkssj());
+        newCgxm.setFpjssj(jjProject.getFpjssj());
+        return  newCgxm;
+    }
+
+
+    /**
+     * 项目异常-重新发起
+     * 修改项目状态*生成一条新的项目
+     * */
+    private  int  processPro(Jj_cgxm jj_cgxm, AbnormalLog abnormalLog){
+        //设置异常状态
+        jj_cgxm.setIsAbnormal(JjStatuEnum.AbnormalEnum.ABNORMAL.status);
+        //项目状态设置废弃状态
+        jj_cgxm.setSybz(JjStatuEnum.SybzEnum.STATE_NONE.status);
+        //修改项目状态
+        int i =   jj_cgxmMapper.updateJj_cgxm(jj_cgxm);
+        //添加日志记录
+        createAbnormalLog(jj_cgxm,abnormalLog.getType(),null,null,abnormalLog.getInfo());
+
+        //TODO 发送异常通知
+        send();
+      return i;
+    }
+
+    /**
+     * 添加记录
+     * */
+    private  void   createAbnormalLog(Jj_cgxm jj_cgxm, Integer type, String packageId, String packageName, String info){
+         AbnormalLog log = new AbnormalLog();
+         log.setId(StringUtils.uuid());
+         log.setProjectId(jj_cgxm.getId());
+         log.setProjectName(jj_cgxm.getXmmc());
+         log.setProjectNumber(jj_cgxm.getXmbh());
+         log.setType(type);
+         log.setPackageId(packageId);
+         log.setPackageName(packageName);
+         log.setInfo(info);
+         log.setCreateBy(ShiroUtils.getLoginName());
+         log.setCreateTime(new Date());
+         abnormalLogMapper.insert(log);
+    }
+
+
+
+    /***
+     * 发送异常消息通知
+     * */
+    public  void  send(){
+
+    }
+
+
+}

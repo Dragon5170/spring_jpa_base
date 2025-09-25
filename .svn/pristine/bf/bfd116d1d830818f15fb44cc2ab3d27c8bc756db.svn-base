@@ -1,0 +1,228 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.InventoryResultDao;
+import com.huazhou.asset.dao.InventoryReturnDao;
+import com.huazhou.asset.dto.*;
+import com.huazhou.asset.entity.*;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DuplicateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class InventoryResultSrvImpl extends BaseSrvImpl implements InventoryResultSrv {
+
+    @Autowired
+    InventoryResultDao inventoryResultDao;
+    @Autowired
+    InventoryCardsSrv inventoryCardsSrv;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    InventoryReturnSrv inventoryReturnSrv;
+
+    @Override
+    @Transactional
+    public int save(InventoryResult inventoryResult) {
+        InventoryResult one = inventoryResultDao.findOne(inventoryResult.getId());
+        if (one == null) {
+            return 1;
+        }
+
+        one.setSpecification(inventoryResult.getSpecification());
+        one.setAttach(inventoryResult.getAttach());
+
+        setUpdateInfo(one);
+
+        inventoryResultDao.save(one);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public void createByAnnounce(InventoryAnnounce announce) {
+        if (CheckUtil.isEmpty(announce.getDeptList())) {
+            return;
+        }
+
+        //todo: 如果盘点发布时没有选择单位？
+        //根据盘点涉及到的单位生成盘点结果数据集
+        announce.getDeptList()
+                .stream()
+                .filter(DuplicateUtil.distinct(AssetDept::getDeptId))
+                .forEach(dept -> {
+                    InventoryResult inventoryResult = new InventoryResult();
+                    inventoryResult.setDeptId(dept.getDeptId());
+                    inventoryResult.setDeptName(dept.getDeptName());
+                    setBaseInfo(inventoryResult, null);
+                    inventoryResult.setInventoryAnnounce(announce);
+                    inventoryResult.setStatus(InventoryResult.StatusEnum.待提交.status);
+
+                    //获取需要盘点的资产数量
+                    Page<AssetCard> assetCards = getAssetCards(inventoryResult);
+
+                    //如果需要盘点的数量不为空则保存
+                    if (assetCards.getTotalElements() > 0) {
+                        inventoryResult.setQuantity(assetCards.getTotalElements());
+                        inventoryResultDao.save(inventoryResult);
+                        //生成具体单位盘点资产明细
+                        createInventoryCards(inventoryResult, assetCards.getContent());
+                    }
+                });
+    }
+
+
+    //根据单位盘点结果信息生成所要盘点的明细
+    void createInventoryCards(InventoryResult inventoryResult, List<AssetCard> assetCards) {
+        assetCards.forEach(assetCard -> {
+            //新建盘点资产
+            InventoryCards inventoryCards = new InventoryCards();
+            //设置盘点单位盘点结果
+            inventoryCards.setInventoryResultId(inventoryResult.getId());
+            //设置资产明细信息
+            inventoryCards.setAssetCard(assetCard);
+            //入库
+            inventoryCardsSrv.save(inventoryCards);
+        });
+    }
+
+    private Page<AssetCard> getAssetCards(InventoryResult inventoryResult) {
+        InventoryAnnounce announce = inventoryResult.getInventoryAnnounce();
+        AssetCompoundFinder finder = new AssetCompoundFinder();
+        finder.setPageSize(10000);
+
+        //具体一个单位
+        finder.setDeptIds(Arrays.asList(inventoryResult.getDeptId()));
+
+        //如果盘点资产分类不为空
+        if (!CheckUtil.isEmpty(announce.getCategoryList())) {
+            finder.setCategoryNos(announce.getCategoryList().stream().map(AssetCategory::getAssetCategoryNo).collect(Collectors.toList()));
+        }
+
+        //如果盘点资产状态不为空
+        if (!CheckUtil.isEmpty(announce.getStatusList())) {
+            finder.setStatusList(announce.getStatusList().stream().map(AssetStatus::getStatus).collect(Collectors.toList()));
+        }
+
+        //如果盘点排除资产id
+        if (!CheckUtil.isEmpty(announce.getExAssetCardIdList())) {
+            finder.setExAssetCardIds(announce.getExAssetCardIdList().stream().collect(Collectors.toList()));
+        }
+
+        //如果入库日期范围不为空
+        if (!CheckUtil.isEmpty(announce.getInboundStartTime()) && !CheckUtil.isEmpty(announce.getInboundEndTime())) {
+            finder.setStartTime(DateUtil.date2Str(announce.getInboundStartTime()));
+            finder.setEndTime(DateUtil.date2Str(announce.getInboundEndTime()));
+        }
+
+        //取出当前单位要盘点的资产明细
+        Page<AssetCard> assetCards = assetCardSrv.find(finder);
+        return assetCards;
+    }
+
+    @Override
+    public InventoryResult getById(String id) {
+        return inventoryResultDao.findOne(id);
+    }
+
+    @Override
+    public Page<InventoryResult> find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                InventoryResult.StatusEnum.getAllStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+
+            if (!CheckUtil.isEmpty(finder.getParentId())) {
+                predicates.add(criteriaBuilder.equal(root.get("inventoryAnnounce").get("id"), finder.getParentId()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getNum())) {
+                predicates.add(criteriaBuilder.like(root.get("inventoryAnnounce").get("num"), "%" + finder.getNum() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("deptName"), "%" + finder.getName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return inventoryResultDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int submit(String id) {
+        InventoryResult one = inventoryResultDao.findOne(id);
+        if (one == null) {
+            return 1;
+        }
+
+        setUpdateInfo(one);
+
+        one.setStatus(InventoryResult.StatusEnum.已提交.status);
+
+        return 0;
+    }
+
+    @Override
+    public List<InventoryResult> findByAnnounceId(String announceId) {
+        return inventoryResultDao.findByAnnounceId(announceId);
+    }
+
+    @Override
+    @Transactional
+    public int sendBack(InventoryReturn inventoryReturn) {
+        InventoryResult one = inventoryResultDao.findOne(inventoryReturn.getInventoryResultId());
+        one.setStatus(InventoryResult.StatusEnum.已退回.status);
+        one.setReturnReason(inventoryReturn.getReason());
+
+        setUpdateInfo(one);
+        //保存清查退回状态
+        inventoryResultDao.save(one);
+
+        //保存退回记录
+        inventoryReturnSrv.save(inventoryReturn);
+
+        return 0;
+    }
+
+}

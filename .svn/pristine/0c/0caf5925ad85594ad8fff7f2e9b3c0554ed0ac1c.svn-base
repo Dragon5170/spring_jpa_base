@@ -1,0 +1,110 @@
+package com.huazhou.message.util;
+
+import com.huazhou.message.entity.IMessage;
+import com.huazhou.util.FuncUtil;
+import com.huazhou.util.LockUtil;
+import org.springframework.web.socket.WebSocketSession;
+
+import java.util.HashSet;
+import java.util.concurrent.ConcurrentHashMap;
+
+public class LocalSessionMap implements SessionMap {
+
+    //在线用户集合
+    static ConcurrentHashMap<String, WebSocketSession> onlineUserMap = new ConcurrentHashMap<>();
+
+    //用户不在线的消息缓存(超过10分钟持久化到数据库)
+    static ConcurrentHashMap<String, HashSet<IMessage>> offlineMessageMap = new ConcurrentHashMap<>();
+
+    //所有用户集合()
+    static HashSet<String> allUserSet = new HashSet<>();
+
+
+    @Override
+    public boolean removeOnline(String token) {
+        boolean lock = LockUtil.lock(token);
+
+        if(!lock){
+            return lock;
+        }
+
+        try{
+            //如果接收人不在线，保存到离线
+            WebSocketSession session=onlineUserMap.get(token);
+            if(session!=null){
+                onlineUserMap.remove(token);
+            }
+
+            return lock;
+
+        }finally {
+            LockUtil.unlock(token);
+        }
+    }
+
+    @Override
+    public boolean removeOffline(String token) {
+        boolean lock = LockUtil.lock(token);
+
+        if(!lock){
+            return lock;
+        }
+
+        try{
+            //如果接收人不在线，保存到离线
+            HashSet<IMessage> offlineSet=offlineMessageMap.get(token);
+            if(offlineSet!=null){
+                offlineMessageMap.remove(token);
+            }
+            return lock;
+
+        }finally {
+            LockUtil.unlock(token);
+        }
+    }
+
+    @Override
+    public boolean putOnline(String token, WebSocketSession webSocketSession) {
+        onlineUserMap.put(token, webSocketSession);
+        return true;
+    }
+
+    @Override
+    public WebSocketSession getOnline(String token) {
+        return onlineUserMap.get(token);
+    }
+
+    @Override
+    public boolean putOffline(String token, IMessage message) {
+        boolean lock = LockUtil.lock(token);
+
+        if(!lock){
+            return lock;
+        }
+
+        try{
+            //如果接收人不在线，保存到离线
+            HashSet<IMessage> offlineSet=offlineMessageMap.get(token);
+            if(offlineSet==null){
+                offlineSet = new HashSet<>();
+            }
+
+            message.setNonce(FuncUtil.getRandCode(4));
+            offlineSet.add(message);
+
+            offlineMessageMap.put(token,offlineSet);
+            return lock;
+        }finally {
+            LockUtil.unlock(token);
+        }
+    }
+
+    @Override
+    public HashSet<IMessage> getOffline(String token) {
+        HashSet<IMessage> offlineSet=offlineMessageMap.get(token);
+        if(offlineSet==null){
+            return null;
+        }
+        return offlineSet;
+    }
+}

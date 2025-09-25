@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../js/circles.min.js"></script>
+    <script src="../../js/base-func.js?v=7"></script>
+    <script>
+        let ipt = getUrlPara('ipt');
+        let myCircle;
+        //切片数量
+        let totalPieces = 1;
+        //设置每个切片大小
+        const bytesPerPiece = 1024 * 1024 * 1;
+        let fileSlices = [];
+        let mergeFile = {};
+
+        $(function () {
+            showCircle();
+
+            let inputFile = $("#" + ipt, parent.document);
+            let file = inputFile.prop("files")[0];
+
+            ppp('file=>',file)
+
+            if (!file || file.size <= 0) {
+                return;
+            }
+
+            let html = `<p><strong>文件名称:</strong> ${file.name}<br><strong>文件大小: </strong> ${(Number(file.size) / 1024 / 1024).toFixed(2)} <strong>MB</strong></p>`;
+            $('#fileInfo').append(html)
+            uploadSliceFile(file)
+
+            //清除已上传文件
+            inputFile.val('')
+        });
+
+        //监听文件上传触发器
+        function uploadSliceFile(file) {
+
+            //文件切片
+            splice(file);
+
+            //递归上传
+            upload();
+        }
+
+        //大文件切片
+        function splice(file) {
+            //文件大小
+            const size = file.size;
+            //计算切片总数
+            totalPieces = Math.ceil(size / bytesPerPiece);
+            let start = 0;
+            for (let index = 0; index < totalPieces; index++) {
+                let end = start + bytesPerPiece;
+                if (end > size) {
+                    end = size
+                }
+                let chunk = file.slice(start, end);
+
+                start = end;
+
+                let formData = new FormData();
+                formData.append('file', chunk, file.name);
+                formData.append('index', index);
+                formData.append('total', totalPieces);
+
+                fileSlices.push(formData)
+            }
+        }
+
+
+        function upload(form) {
+            if (!form) {
+                form = fileSlices.shift()
+            }
+
+            if (!form) {
+                return;
+            }
+
+            //文件上传
+            uploadSlice(form, function (r, res) {
+                let index = setTimeout(function () {
+                    if (r) {
+                        if (res.data && res.data.filePath) {
+                            mergeFile = res.data;
+                            myCircle.update(100)
+                        } else {
+                            myCircle.update(Math.floor((totalPieces - fileSlices.length) / totalPieces * 100)-1)
+                            upload()
+                        }
+                    } else if (!r) {
+                        //如果失败了重新上传
+                        upload(form)
+                    }
+                    clearTimeout(index)
+                }, 200)
+            })
+        }
+
+        //切片上传
+        function uploadSlice(form, callback) {
+            $.ajax({
+                url: '/bigfile/upload',
+                type: 'post',
+                data: form,
+                async: false,
+                processData: false,
+                contentType: false,
+                success: function (res) {
+                    callback(true, res);
+                },
+                error: function () {
+                    callback(false);
+                }
+            })
+        }
+
+        //获取合并后的最终文件
+        function getMergeFile() {
+            return mergeFile
+        }
+
+        function showCircle() {
+            myCircle = Circles.create({
+                id: 'circles-1',
+                radius: 40,
+                value: 0,
+                maxValue: 100,
+                width: 10,
+                text: function (value) {
+                    return value + '%';
+                },
+                colors: ['#cefdfa', '#158ae6'],
+                duration: 400,
+                wrpClass: 'circles-wrp',
+                textClass: 'circles-text',
+                valueStrokeClass: 'circles-valueStroke',
+                maxValueStrokeClass: 'circles-maxValueStroke',
+                styleWrapper: true,
+                styleText: true
+            });
+        }
+    </script>
+</head>
+
+<body>
+<div class="circle" id="fileInfo"
+     style="text-align: center;padding: 20px;">
+    <div class="circle" id="circles-1" style=""></div>
+</div>
+</body>
+</html>

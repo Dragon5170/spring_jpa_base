@@ -1,0 +1,278 @@
+package com.huazhou.supplier.entity;
+
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+@Data
+@Entity
+@Table(name = "OA_SUPPLIER")
+public class Supplier extends AbstractEntity {
+
+    //供应商名称
+    @Column(name = "NAME", length = 64, nullable = false)
+    String name;
+
+    //法人代表
+    @Column(name = "LEGAL", length = 32)
+    String legal;
+
+    //地址
+    @Column(name = "ADDRESS", length = 32)
+    String address;
+
+    //联系人
+    @Column(name = "CONTACT", length = 32)
+    String contacts;
+
+    //联系人
+    @Column(name = "EMAIL", length = 32)
+    String email;
+
+    //联系方式
+    @Column(name = "TELEPHONE", length = 32)
+    String telephone;
+
+    //备注
+    @Column(name = "MEMO", length=100)
+    String memo;
+
+    //状态
+    @Column(name = "STATUS",length = 2,nullable = false)
+    Integer status=StatusEnum.WAIT.status;
+
+    //供应商来源
+    @Column(name = "SOURCE_STATUS",length = 1)
+    Integer sourceStatus=SourceStatusEnum.内部.status;
+
+    //特殊标识
+    @Column(name = "SPECIAL_STATUS",length = 1)
+    Integer specialStatus=SpecialStatusEnum.否.status;
+
+
+    //社会统一机构代码
+    @Column(name = "ZZJGDM", length = 32)
+    String zzjgdm;
+
+
+    //固定电话
+    @Column(name = "telephoneT", length = 32)
+    String telephoneT;
+
+    //注册资金
+    @Column(name = "registered_capital")
+    String registeredCapital;
+
+    //证件类型
+    @Column(name = "certificate_type")
+    Integer certificateType=CertificateTypeEnum.ID_CARD.type;
+    //证件号码
+    String certificateNo;
+
+    //开户行
+    @Column(name = "ACCOUNT_BANK")
+    String accountBank;
+    //账号名称
+    @Column(name = "ACCOUNT_NAME")
+    String accountName;
+    //银行账号
+    @Column(name = "ACCOUNT_NO")
+    String accountNo;
+
+    //经营范围
+    String businessScope;
+
+    //初始登录账号
+    String loginName;
+    //供应商注册时保存的密码
+    String password;
+
+//    @OneToMany(mappedBy = "supplier",fetch = FetchType.LAZY)
+    @Transient
+    List<SupplierLog> supplierLogs;
+
+    @Transient
+    String validateCode;
+    //文件
+    @Transient
+    List<File> fileList=new ArrayList<>();
+
+    //仅作为选择供应商时标记是否为手工选择={0:随机抽取,1:手工选择}
+    @Transient
+    Integer type;
+
+    public String getSpecialStatusTips(){
+        return SpecialStatusEnum.getTips(specialStatus);
+    }
+
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("name", name)
+                .append("contacts", contacts)
+                .append("telephone", telephone)
+                .append("email", email)
+                .append("legal", legal)
+                .append("address", address)
+                .append("zzjgdm", zzjgdm)
+                .append("accountBank", accountBank)
+                .append("accountName", accountName)
+                .append("accountNo", accountNo)
+                .append("companyScale", companyScale)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("sourceStatusTips", SourceStatusEnum.getTips(sourceStatus))
+                .append("specialStatusTips", SpecialStatusEnum.getTips(specialStatus))
+                .append("loginName", loginName)
+                .append("createBy", createBy)
+                .append("registeredCapital", registeredCapital)
+                .append("fileList", fileList)
+                .append("supplierLogs", supplierLogs)
+                .append("createTime", DateUtil.dateTime2Str(createTime));
+    }
+
+
+    public Map toEncryptMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("name", "*********")
+                .append("legal", "*********")
+                .append("zzjgdm", "*********")
+                .append("address", "*********")
+                .append("contacts", "*********")
+                .append("telephone", "*********");
+    }
+
+    public Map toBaseMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("name", name)
+                .append("legal", legal)
+                .append("zzjgdm", zzjgdm)
+                .append("address", address)
+                .append("contacts", contacts)
+                .append("telephone", telephone);
+    }
+
+    /**
+     * 供应商状态
+     */
+    public enum StatusEnum {
+        BLACKED(-4, "加入黑名单"),
+        DELETED(-3, "已删除"),
+        FAILURE(-2, "审核不通过"),
+        STOP(-1, "停用"),
+        WAIT(0, "待审核"),
+        NORMAL(1, "启用"),
+        TO_BE_SUBMIT(2, "待提交");
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(step -> step.status.equals(status))
+                    .findFirst()
+                    .map(step -> step.tips)
+                    .orElse("未知");
+        }
+    }
+
+    /**
+     * 供应商来源状态
+     */
+    public enum SourceStatusEnum {
+        内部(0), 外部(1),项目(2);
+
+        public Integer status;
+        SourceStatusEnum(int i) {
+            this.status = i;
+        }
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+    }
+
+    /**
+     * 供应商特别状态
+     */
+    public enum SpecialStatusEnum {
+        是(0), 否(1);
+
+        public Integer status;
+        SpecialStatusEnum(int i) {
+            this.status = i;
+        }
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+    }
+
+    public enum CertificateTypeEnum {
+        ID_CARD(0, "居民身份证"),
+        OFFICE_ID(1, "军官证"),
+        SOLDIER_ID(2, "士兵证"),
+        CIVILIAN_ID(3, "文职干部证"),
+        ARMY_RETIREMENT(4, "部队离退休证"),
+        HK_PASSPORT(5, "香港特区护照"),
+        OM_PASSPORT(6, "澳门特区护照"),
+        TW_PASS(7, "台湾居民来往大路通行证"),
+        ABROAD_PASSPORT(8, "境外永久居住证"),
+        OTHER(9, "其他");
+
+
+        public Integer type;
+        public String tips;
+
+        CertificateTypeEnum(Integer type, String tips) {
+            this.type = type;
+            this.tips = tips;
+        }
+
+        public static String getTips(int type) {
+            return Arrays.stream(CertificateTypeEnum.values())
+                    .filter(t -> t.type.equals(type))
+                    .findFirst()
+                    .map(t -> t.tips)
+                    .orElse("未知");
+        }
+    }
+
+    //企业规模（大型、小型、中型、微型）
+    String companyScale;
+    public enum CSType{
+        大型,小型,中型,微型;
+        //包含在枚举中
+        public static Boolean contains(String cs){
+            return Arrays.stream(values()).anyMatch(t->t.name().equals(cs));
+        }
+    }
+
+}
+
+
+
+
+

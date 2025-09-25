@@ -1,0 +1,222 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.dao.CommonWordDao;
+import com.huazhou.workflow.entity.CommonWord;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class CommonWordServImpl extends BaseServiceImpl implements CommonWordServ {
+    @Autowired
+    CommonWordDao commonWordDao;
+
+    @Override
+    @Transactional
+    public int save(CommonWord commonWord) {
+        if (!CheckUtil.isEmpty(commonWord.getWord())
+                && !CheckUtil.isEmpty(commonWord.getUserId())
+                && !CheckUtil.isEmpty(commonWord.getType())) {
+            save(commonWord.getWord(), commonWord.getUserId(), commonWord.getType());
+        }
+
+        if (!CheckUtil.isEmpty(commonWord.getWord())
+                && !CheckUtil.isEmpty(commonWord.getUserId())) {
+            save(commonWord.getWord(), commonWord.getUserId());
+        }
+
+        if (!CheckUtil.isEmpty(commonWord.getWord())) {
+            save(commonWord.getWord());
+        }
+
+        return 0;
+    }
+
+
+    @Override
+    @Transactional
+    public int save(String word, String userId, Integer type) {
+        if (CheckUtil.isEmpty(word)) {
+            return 0;
+        }
+
+
+        List<CommonWord> list = commonWordDao.findByWord(word);
+        List<CommonWord> collect = list
+                .stream()
+                .filter(c -> c.getType().equals(type))
+                .filter(c -> userId.equals(c.getUserId()))
+                .collect(Collectors.toList());
+
+        //没有则新建
+        if (CheckUtil.isEmpty(collect)) {
+            CommonWord commonWord = new CommonWord();
+            commonWord.setId(getAutoId());
+            commonWord.setWord(word);
+            commonWord.setUserId(userId);
+            commonWord.setUserName(getUserById(userId).getUserName());
+            commonWord.setType(type);
+            commonWord.setCreateTime(DateUtil.now());
+            commonWordDao.save(commonWord);
+        }
+
+        //有则更新
+        collect
+                .forEach(commonWord -> {
+                    commonWord.setCreateTime(DateUtil.now());
+                    commonWordDao.save(commonWord);
+                });
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int save(String word, String userId) {
+        if (CheckUtil.isEmpty(word)) {
+            return 0;
+        }
+
+        List<CommonWord> list = commonWordDao.findByWord(word);
+        List<CommonWord> collect = list
+                .stream()
+                .filter(c -> userId.equals(c.getUserId()))
+                .collect(Collectors.toList());
+
+        //没有则新建
+        if (CheckUtil.isEmpty(collect)) {
+            CommonWord commonWord = new CommonWord();
+            commonWord.setId(getAutoId());
+            commonWord.setWord(word);
+            commonWord.setUserId(userId);
+            commonWord.setUserName(getUserById(userId).getUserName());
+            commonWord.setCreateTime(DateUtil.now());
+            commonWordDao.save(commonWord);
+        }
+
+        //有则更新
+        collect
+                .forEach(commonWord -> {
+                    commonWord.setCreateTime(DateUtil.now());
+                    commonWordDao.save(commonWord);
+                });
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int save(String word) {
+        if (CheckUtil.isEmpty(word)) {
+            return 0;
+        }
+
+        List<CommonWord> list = commonWordDao.findByWord(word);
+        List<CommonWord> collect = list
+                .stream()
+                .filter(c -> CheckUtil.isEmpty(c.getUserId()))
+                .collect(Collectors.toList());
+
+        //没有则新建
+        if (CheckUtil.isEmpty(collect)) {
+            CommonWord commonWord = new CommonWord();
+            commonWord.setId(getAutoId());
+            commonWord.setWord(word);
+            commonWord.setCreateTime(DateUtil.now());
+            commonWordDao.save(commonWord);
+        }
+
+        //有则更新
+        collect
+                .forEach(commonWord -> {
+                    commonWord.setCreateTime(DateUtil.now());
+                    commonWordDao.save(commonWord);
+                });
+
+        return 0;
+    }
+
+
+    @Override
+    public List<CommonWord> find(String userId) {
+        return commonWordDao
+                .findAll()
+                .stream()
+                .filter(c -> c.getUserId() == null
+                        || c.getUserId().equals(userId))
+                .collect(Collectors.groupingBy(CommonWord::getWord))    //排除重复词
+                .values()
+                .stream()
+                .map(l->
+                        l.stream()
+                                .filter(c1->userId.equals(c1.getUserId()) || c1.getUserId()==null)
+                                .sorted(Comparator.comparing(CommonWord::getUserId,Comparator.nullsLast(Comparator.naturalOrder())))
+                                .findFirst()
+                                .orElse(null)                           //重复的词，优先返回自己的
+                )
+                .sorted(Comparator.comparing(CommonWord::getCreateTime).reversed())
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public int deleteByIds(List<String> ids) {
+        commonWordDao.deleteByIds(ids);
+        return 0;
+    }
+
+    @Override
+    public List<CommonWord> find(Integer type) {
+        return commonWordDao.findByType(type);
+    }
+
+    @Override
+    public List<CommonWord> find(String userId, Integer type) {
+        return commonWordDao
+                .findByType(type)
+                .stream()
+                .filter(c -> c.getUserId() == null
+                        || c.getUserId().equals(userId))
+                .sorted(Comparator.comparing(CommonWord::getCreateTime).reversed())
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public Page<CommonWord> find(Finder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            if (CheckUtil.isNotEmpty(finder.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getType()));
+            } else {
+                predicates.add(criteriaBuilder.equal(root.get("type"), CommonWord.TypeEnum.审批.type));
+            }
+
+            if(!CheckUtil.isEmpty(finder.getUserId())){
+                predicates.add(criteriaBuilder.equal(root.get("userId"),finder.getUserId()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                    .getRestriction();
+        };
+
+        return commonWordDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+}

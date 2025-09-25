@@ -1,0 +1,300 @@
+package com.huazhou.workflow.util;
+
+import com.huazhou.base.Result;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.ExcelUtil;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfAlarm;
+import com.huazhou.workflow.entity.WfTask;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class ExportAlarmUtil extends ExcelUtil {
+    String modelPath;
+    List<WfTask> wfTaskList;
+    TaskFinder finder;
+
+    public ExportAlarmUtil(String modelPath, List<WfTask> wfTaskList, TaskFinder f) {
+        this.modelPath = modelPath;
+        this.wfTaskList = wfTaskList;
+        this.finder = f;
+    }
+
+    public Result write(String outPath) {
+        try {
+            //创建excel文件对象
+            File excelFile = new File(modelPath);
+            //创建输入流对象
+            InputStream is = new FileInputStream(excelFile);
+            Workbook workbook = getWorkBook(is, excelFile);
+
+            getWorkBook(excelFile);
+            //获取sheet
+            if (workbook == null) {
+                return Result.error("文件为空");
+            }
+
+            Sheet sheet = workbook.getSheetAt(0);
+            //获取标题行
+            Row hrow = getTitleRow(sheet, "流程名称");
+            AtomicInteger row = new AtomicInteger();
+
+            //获取对应数据集
+            wfTaskList
+                    .stream()
+                    .filter(wfTask -> CheckUtil.isEmpty(finder.getDefinitionKey()) ? true : finder.getDefinitionKey().equals(wfTask.getDefinitionKey()))
+                    .forEach(wfTask -> {
+                        List<WfAlarm> alarmList = wfTask.getAlarmList();
+                        List<Approve> approveList = wfTask.getApproveList();
+                        List<String> taskNames = Arrays.asList(wfTask.getApproveTasks().split(","));
+
+
+                        taskNames
+                                .stream()
+                                .filter(tn -> CheckUtil.isEmpty(finder.getTaskName()) ? true : finder.getTaskName().equals(tn))
+                                .forEach(tn -> {
+
+                                    WfAlarm wfAlarm = null;
+                                    if (!CheckUtil.isEmpty(alarmList)) {
+                                        wfAlarm = alarmList.parallelStream().filter(al -> al.getTaskName().equals(tn)).findFirst().orElse(null);
+                                    }
+                                    Approve approve = null;
+                                    if (!CheckUtil.isEmpty(approveList)) {
+                                        approve = approveList.parallelStream().filter(al -> tn.equals(al.getTaskName())).findFirst().orElse(null);
+                                    }
+
+                                    if (!CheckUtil.isEmpty(finder.getAlarmStatus())
+                                            && !CheckUtil.isEmpty(finder.getOverdueStatus())
+                                            && (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime()))
+                                    ) {
+                                        if (wfAlarm.getEndTime().before(DateUtil.str2DateTime(finder.getEndTime()))
+                                                && wfAlarm.getEndTime().after(DateUtil.str2Date(finder.getStartTime()))
+                                                && ((finder.getAlarmStatus().equals(1) && wfAlarm.getStatus() > 0) || (finder.getAlarmStatus().equals(0) && wfAlarm.getStatus() < 1))
+                                                && ((finder.getOverdueStatus().equals(1) && wfAlarm.getStatus() > 1) || (finder.getOverdueStatus().equals(0) && wfAlarm.getStatus() < 2))
+                                        ) {
+                                            addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                        }
+                                    }
+
+                                    else if (!CheckUtil.isEmpty(finder.getAlarmStatus())
+                                            && CheckUtil.isEmpty(finder.getOverdueStatus())
+                                            && (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime()))
+                                    ) {
+                                        if (wfAlarm.getEndTime().before(DateUtil.str2DateTime(finder.getEndTime()))
+                                                && wfAlarm.getEndTime().after(DateUtil.str2Date(finder.getStartTime()))
+                                                && ((finder.getAlarmStatus().equals(1) && wfAlarm.getStatus() > 0) || (finder.getAlarmStatus().equals(0) && wfAlarm.getStatus() < 1))
+                                        ) {
+                                            addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                        }
+                                    }
+
+                                    else if (CheckUtil.isEmpty(finder.getAlarmStatus())
+                                            && !CheckUtil.isEmpty(finder.getOverdueStatus())
+                                            && (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime()))
+                                    ) {
+                                        if (wfAlarm.getEndTime().before(DateUtil.str2DateTime(finder.getEndTime()))
+                                                && wfAlarm.getEndTime().after(DateUtil.str2Date(finder.getStartTime()))
+                                                && ((finder.getOverdueStatus().equals(1) && wfAlarm.getStatus() > 1) || (finder.getOverdueStatus().equals(0) && wfAlarm.getStatus() < 2))
+                                        ) {
+                                            addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                        }
+                                    }
+
+                                    else if (CheckUtil.isEmpty(finder.getAlarmStatus())
+                                            && !CheckUtil.isEmpty(finder.getOverdueStatus())
+                                            && (CheckUtil.isEmpty(finder.getStartTime()) || CheckUtil.isEmpty(finder.getEndTime()))
+                                    ) {
+                                        if (((finder.getOverdueStatus().equals(1) && wfAlarm.getStatus() > 1)
+                                                || (finder.getOverdueStatus().equals(0) && wfAlarm.getStatus() < 2))
+                                        ) {
+                                            addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                        }
+                                    }
+
+                                    else if (!CheckUtil.isEmpty(finder.getAlarmStatus())
+                                            && CheckUtil.isEmpty(finder.getOverdueStatus())
+                                            && (CheckUtil.isEmpty(finder.getStartTime()) || CheckUtil.isEmpty(finder.getEndTime()))
+                                    ) {
+                                        if (((finder.getAlarmStatus().equals(1) && wfAlarm.getStatus() > 0)
+                                                || (finder.getAlarmStatus().equals(0) && wfAlarm.getStatus() < 1))
+                                        ) {
+                                            addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                        }
+                                    }
+
+                                    else if (CheckUtil.isEmpty(finder.getAlarmStatus())
+                                            && CheckUtil.isEmpty(finder.getOverdueStatus())
+                                            && (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime()))
+                                    ) {
+                                        if (wfAlarm.getEndTime().before(DateUtil.str2DateTime(finder.getEndTime()))
+                                                && wfAlarm.getEndTime().after(DateUtil.str2Date(finder.getStartTime()))
+                                        ) {
+                                            addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                        }
+                                    }
+
+                                    else {
+                                        addToExcel(sheet, hrow, row.addAndGet(1), wfTask, tn, approve, wfAlarm);
+                                    }
+
+                                    if (!CheckUtil.isEmpty(wfAlarm)) {
+                                        alarmList.remove(wfAlarm);
+                                    }
+                                    if (!CheckUtil.isEmpty(approve)) {
+                                        approveList.remove(approve);
+                                    }
+                                });
+                    });
+
+            outputExcel(workbook, outPath);
+            return Result.success("导出成功");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("导出失败");
+        }
+    }
+
+    void addToExcel(Sheet sheet, Row hrow, Integer index, WfTask wfTask, String taskName, Approve approve, WfAlarm wfAlarm) {
+        //创建新的行
+        Row row = sheet.createRow(index);
+
+        //根据头部标题获取对应的列
+        int idx = getIndexByTitle(hrow, "校验结果");
+        if (idx > -1) {
+            Cell cell1 = row.createCell(idx);
+            cell1.setCellValue((""));
+        }
+
+        //序号
+        idx = getIndexByTitle(hrow, "序号");
+        if (idx > -1) {
+            Cell cell2 = row.createCell(idx);
+            cell2.setCellValue((index));
+        }
+
+        //流程名称
+        idx = getIndexByTitle(hrow, "流程名称");
+        if (idx > -1) {
+            Cell cell3 = row.createCell(idx);
+            cell3.setCellValue((wfTask.getDefinitionName()));
+        }
+
+        //环节
+        idx = getIndexByTitle(hrow, "环节");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            cell4.setCellValue(taskName);
+        }
+
+        //编号
+        idx = getIndexByTitle(hrow, "编号");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            cell4.setCellValue((wfTask.getNum()));
+        }
+
+        //名称
+        idx = getIndexByTitle1(hrow, "名称");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            cell4.setCellValue((wfTask.getTitle()));
+        }
+
+        //部门
+        idx = getIndexByTitle(hrow, "部门");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            cell4.setCellValue((wfTask.getDeptName()));
+        }
+
+        //审批人
+        idx = getIndexByTitle(hrow, "审批人");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String assignee = CheckUtil.isEmpty(approve) ? wfTask.getTaskAssigneeNames() : approve.getTaskName();
+            cell4.setCellValue(assignee);
+        }
+
+        //工单到达时间
+        idx = getIndexByTitle(hrow, "工单到达时间");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) ? "" : DateUtil.dateTime2Str(wfAlarm.getArriveTime());
+            cell4.setCellValue(t);
+        }
+
+        //审批完成时间
+        idx = getIndexByTitle(hrow, "审批完成时间");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) ? "" : DateUtil.dateTime2Str(wfAlarm.getEndTime());
+            cell4.setCellValue(t);
+        }
+
+        //流程预警时间
+        idx = getIndexByTitle(hrow, "流程预警时间");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) ? "" : DateUtil.dateTime2Str(wfAlarm.getAlarmTime());
+            cell4.setCellValue(t);
+        }
+        //流程超期时间
+        idx = getIndexByTitle(hrow, "流程超期时间");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) ? "" : DateUtil.dateTime2Str(wfAlarm.getOverdueTime());
+            cell4.setCellValue(t);
+        }
+
+        //是否预警
+        idx = getIndexByTitle(hrow, "是否预警");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) ? "" : wfAlarm.getStatus() < 1 ? "否" : "是";
+            cell4.setCellValue(t);
+        }
+
+        //是否超期
+        idx = getIndexByTitle(hrow, "是否超期");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) ? "" : wfAlarm.getStatus() < 2 ? "否" : "是";
+            cell4.setCellValue(t);
+        }
+
+        //处理时长
+        idx = getIndexByTitle(hrow, "处理时长");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            String t = CheckUtil.isEmpty(wfAlarm) || CheckUtil.isEmpty(wfAlarm.getEndTime()) ? "" : DateUtil.timeBetween(wfAlarm.getEndTime(), wfAlarm.getArriveTime());
+            cell4.setCellValue(t);
+        }
+
+
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

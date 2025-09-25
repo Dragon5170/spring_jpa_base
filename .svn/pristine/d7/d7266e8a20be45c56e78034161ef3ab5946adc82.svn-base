@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+
+        var roundsId = getUrlPara('roundsId')
+        var packageNumber = getUrlPara('packageNumber')
+        var status = 0
+
+        function showPackage(roundsId, packageNumber) {
+            loadData('/packageSteps/view?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                var html = '投标文件【' +
+                    item.data.roundsSteps.purchaseWay + '】' +
+                    item.data.roundsSteps.projectName +
+                    '--' +
+                    item.data.packageName + '【' +
+                    item.data.packageNumber + '】'
+
+                $('#packageInfo').html(html)
+
+                $('#roundsId').val(roundsId)
+                $('#packageNumber').val(packageNumber)
+
+                status = item.data.status
+                $('#scoreStatus').text(item.data.statusTips)
+
+                setOptionButton(status)
+            })
+        }
+
+        function showJudge(roundsId) {
+            loadData('/judge/rounds/findByRoundsId?roundsId=' + roundsId, function (item) {
+                var html = ''
+                var leaderName = ''
+                item.data.forEach(function (data) {
+                    if (data.judgeType == 1) {
+                        leaderName = data.userName
+                    }
+                })
+                html += '<p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">' + leaderName + '</span></p>'
+                $('#judge_show').html(html)
+            })
+        }
+
+        function showScoreProgress(roundsId, packageNumber) {
+            var html = ''
+            loadData('/scoreDetails/progress/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                var value = Number(item.data.progress * 100).toFixed()
+                html = '<div class="layui-progress layui-progress-big" lay-showpercent="true">' +
+                    '<div class="layui-progress-bar" lay-percent="' + value + '%" style="width: ' + value + '%;">' +
+                    '<span class="layui-progress-text">' + value + '%</span>' +
+                    '</div>' +
+                    '</div>'
+
+                $('#scoreProgress').html(html)
+            })
+        }
+
+        function loadScoreResult(roundsId, packageNumber) {
+            loadData('/scoreDetails/summary/supplier/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                showResult(item.data)
+            })
+        }
+
+        function showResult(scores) {
+            var html = ''
+            scores.forEach(function (value, index) {
+
+                var mainItemTd = getMainItemScore(value.scores)
+
+                html += '<tr>\n' +
+                    '<td>' + (++index) + '</td>\n' +
+                    '<td>' + value.registration.supplierName + '</td>\n' +
+                    '<td>' + value.lastAmount + '</td>\n' +
+                    '<td>' + value.finalAmount + '</td>\n' +
+                    mainItemTd +
+                    '<td>' + value.finalScore + '</td>\n' +
+                    '<td>' + value.ranking + '</td>\n' +
+                    '<td>\n' +
+                    '    <button class="btn btn-primary btn-sm btnbj" onclick="showSupplierScorePage(\'' + value.id + '\')"\n' +
+                    '            style="color: #19a4ff;"><i class="fa fa-edit"></i>评分详情\n' +
+                    '    </button>\n' +
+                    '</td>\n' +
+                    '</tr>'
+            })
+            $('#table > tbody').html(html)
+        }
+
+        function getMainItemScore(scores) {
+            var td = ''
+            scores.forEach(function (data) {
+                if (data.type == 1) {
+                    td += '<td>' + data.score + '</td>'
+                } else if (data.type == 2) {
+                    td += '<td>' + data.score + '</td>'
+                }
+            })
+            return td
+        }
+
+        function showScoreTableHead(roundsId, packageNumber) {
+            loadData('/roundsScoreConfig/findScore?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                var th = '<tr>' +
+                    '<th scope="col" style="text-align: center;width: 60px;">序号</th>\n' +
+                    '<th scope="col" style="text-align: center;">供应商名称</th>\n' +
+                    '<th scope="col" style="text-align: center;width: 160px">投标报价(元)</th>\n' +
+                    '<th scope="col" style="text-align: center;width: 160px">减免扣除价(元)</th>\n'
+
+                item.data.forEach(function (score, index) {
+                    if (score.type == 1 || score.type == 2) {
+                        th += '<th scope="col" style="text-align: center;width: 160px">' + score.mainItem + '</th>\n'
+                    }
+                })
+
+                th += '<th scope="col" style="text-align: center;width: 90px">总得分</th>\n' +
+                    '<th scope="col" style="text-align: center;width: 90px">名次</th>\n' +
+                    '<th scope="col" style="text-align: center;width:100px"> 得分明细</th>' +
+                    '</tr>'
+
+                $('#table0 > thead').html(th)
+                $('#table > thead').html(th)
+            })
+        }
+
+        function endReview() {
+            doConfirm('是否汇总评分结果？', function () {
+                var data = {}
+                data.roundsId = roundsId
+                data.packageNumber = packageNumber
+                loadData('/scoreDetails/review/finish?' + $.param(data), function (item) {
+                    showPackage(roundsId, packageNumber)
+                    showAlert('评分已汇总')
+                })
+            })
+        }
+
+        function refund() {
+            doConfirm('是否确定退回重审？', function () {
+                var data = {}
+                data.roundsId = roundsId
+                data.packageNumber = packageNumber
+                loadData('/scoreDetails/review/return?' + $.param(data), function (item) {
+                    showAlert('已退回重审')
+                    showPackage(roundsId, packageNumber)
+                })
+            })
+        }
+
+        function confirm() {
+            if(status != 3){
+                showAlert('请先进行评审汇总')
+                return
+            }
+            doConfirm('是否确认评审结果？', function () {
+                var data = {}
+                data.roundsId = roundsId
+                data.packageNumber = packageNumber
+                loadData('/scoreDetails/review/confirm?' + $.param(data), function (item) {
+                    closeWin('评审结果已确认！')
+                })
+            })
+        }
+
+        function setOptionButton(status) {
+            console.log('status=',status)
+            var html = ''
+            if (status == 2) {
+                html += '<button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal btnsm" type="button"\n' +
+                    'onclick="endReview()" style="background:#009688;">评审汇总\n' +
+                    '</button>'
+            }
+            if (status == 3) {
+                html += '<button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal btnsm" type="button"\n' +
+                    'onclick="refund()" style="background: #FF5722;margin-left: 4px">退回修改\n' +
+                    '</button>'
+            }
+            $('#option_button').html(html)
+        }
+
+        function showReviewProgress() {
+            var param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            showLayerTopWin('进度查看', '/html/pbsxgl/pbsxglpjckJdck.html?' + $.param(param), 0, 0, 1, 1)
+        }
+
+        function showSupplierScorePage(bidPackageId) {
+            var param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            param.bidPackageId = bidPackageId
+            showLayerTopWin('评分详情', '/html/pbsxgl/gysFxdf.html?' + $.param(param), 0, 0, 1, 1)
+        }
+
+        $(function () {
+            showJudge(roundsId)
+            showPackage(roundsId, packageNumber)
+            showScoreProgress(roundsId, packageNumber)
+            showScoreTableHead(roundsId, packageNumber)
+
+            loadScoreResult(roundsId, packageNumber)
+
+        })
+
+    </script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;"><strong> <i class="fa fa-server c_ea3c14"
+                                                                               style="color: #ed5565;"></i> </strong>
+                <span id="packageInfo"></span>
+            </div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button type="button" onclick="confirm()" class="layui-btn layui-btn-primary">评审确认</button>
+                <button type="button" onclick="showBidDoc()" class="layui-btn layui-btn-primary">招标书</button>
+                <button type="button" onclick="closeWin()" class="layui-btn layui-btn-primary">关闭</button>
+            </div>
+            <br class="clear">
+        </div>
+    </div>
+</form>
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="layui-elem-quote" id="judge_show">
+        <p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;"></span></p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="table-form-width">
+
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs3">
+                    <label class="huazhou_text-justify"><span>评价进度:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div id="scoreProgress" style="float: left;width:60%;padding-top: 6px;">
+                        <div class="layui-progress layui-progress-big" lay-showpercent="true">
+                            <div class="layui-progress-bar" lay-percent="50%" style="width: 50%;">
+                                <span class="layui-progress-text">50%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="padding:0px 15px;text-align: left;">
+                    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal btnsm" type="button"
+                            onclick="showReviewProgress()" style="background:#009688;">进度查看
+                    </button>
+                </div>
+
+                <div class="layui-col-xs2" style="padding:0px 15px;text-align: left;">
+                    <label class="huazhou_text-justify"><span>评价状态:&nbsp;&nbsp;</span></label>
+                    <div id="scoreStatus" style="float: left;padding-top: 6px;">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+
+
+        <div class="table-form-width">
+            <div class="table-form-title">
+                <div class="layui-col-xs6 text-left"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;评标结果
+                </div>
+                <div id="option_button" class="layui-btn-container" style="float: right">
+                </div>
+                <br class="clear">
+            </div>
+            <table id="table0" class="table table-bordered" style="margin: 0px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">供应商名称</th>
+                    <th scope="col" style="text-align: center;width: 160px">投标报价(元)</th>
+                    <th scope="col" style="text-align: center;width: 160px">报价得分(30分)</th>
+                    <th scope="col" style="text-align: center;width: 160px">商务得分(30分)</th>
+                    <th scope="col" style="text-align: center;width: 160px">技术得分(40分)</th>
+                    <th scope="col" style="text-align: center;width: 90px">总得分</th>
+                    <th scope="col" style="text-align: center;width: 90px">名次</th>
+                </tr>
+                </thead>
+            </table>
+            <div class="table_mine2">
+                <table id="table" class="table table-bordered" style="margin-top: -45px;margin-bottom: 0px;">
+                    <thead style="opacity: 0;">
+                    <tr>
+                        <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                        <th scope="col" style="text-align: center;">供应商名称</th>
+                        <th scope="col" style="text-align: center;width: 160px">投标报价(元)</th>
+                        <th scope="col" style="text-align: center;width: 160px">报价得分(30分)</th>
+                        <th scope="col" style="text-align: center;width: 160px">商务得分(30分)</th>
+                        <th scope="col" style="text-align: center;width: 160px">技术得分(40分)</th>
+                        <th scope="col" style="text-align: center;width: 90px">总得分</th>
+                        <th scope="col" style="text-align: center;width: 90px">名次</th>
+                    </tr>
+                    </thead>
+                    <tbody style="text-align: center;">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

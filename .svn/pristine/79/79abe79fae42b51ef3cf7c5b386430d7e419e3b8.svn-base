@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="renderer" content="webkit">
+<title></title>
+<meta name="keywords" content="">
+<meta name="description" content="">
+  <script src="../../js/commonCss.js"></script>
+  <script src="../../js/commonJs.js"></script>
+  <link href="../../css/styleList.css" rel="stylesheet">
+</head>
+<body>
+
+<div class="layui-card layui-border-title">
+  <form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+      <div class="layui-colla-item">
+        <div class="layui-colla-title layui-row" onclick="toggle()">
+          <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"> <i class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件 </div>
+          <div class="layui-col-xs6 text-right" style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件 </div>
+        </div>
+        <div class="layui-colla-content layui-row toggle-content">
+          <div class="layui-col-xs3">
+            <div class="layui-form-item">
+              <label class="layui-form-label w_100">报名标段:&nbsp;&nbsp;&nbsp;</label>
+              <div class="layui-input-block ml_100">
+              <!--          <select class="form-contro2" name="packageNumber" id="select_package">
+
+                        </select>-->
+              <input type="text" name="packageNumber" id="select_package" required="" lay-verify="required" autocomplete="off" class="form-control">
+            </div>
+          </div>
+          </div>
+          <div class="layui-col-xs3">
+            <div class="layui-form-item">
+              <label class="layui-form-label w_100">供应商名称:&nbsp;&nbsp;&nbsp;</label>
+              <div class="layui-input-block ml_100">
+              <input type="text" name="supplierName" id="supplierName" required="" lay-verify="required" autocomplete="off" class="form-control">
+            </div>
+          </div>
+          </div>
+          <div class="layui-col-xs3">
+            <div class="layui-form-item">
+              <label class="layui-form-label w_100">状&nbsp;&nbsp;态:&nbsp;&nbsp;&nbsp;</label>
+              <div class="layui-input-block ml_100">
+              <select class="form-contro2" name="status" id="status">
+                <option value="">全部</option>
+                <option value="1">待审核</option>
+                <option value="-1">审核退回</option>
+                <option value="2">待下载</option>
+                <option value="3">待上传</option>
+                <option value="4">已上传</option>
+                <option value="5">已撤销</option>
+              </select>
+            </div>
+          </div>
+          </div>
+          <div class="layui-col-xs2" style="float: right">
+            <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+              <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius"><i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>搜索</button>
+              <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3" style="margin-right: 4px"></i>重置</button>
+              <br class="clear">
+            </div>
+          </div>
+          <br class="clear">
+        </div>
+      </div>
+    </div>
+  </form>
+  <div class="layui-card-header bg_jb bb_c81">
+    <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"> <i class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>响应供应商</div>
+    <div class="layui-col-xs6 text-right">
+        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal btnsm" type="button" onclick="exportPdf()" style="background:#1E9FFF;border-radius: 4px;">供应商汇总表</button>
+      </div>
+  </div>
+  <div class="layui-card-body">
+    <div class="bootstrap-table">
+      <div class="fixed-table-container">
+        <div class="fixed-table-body">
+          <table class="bootstrap-table table-striped table table-hover" id="supplier_table">
+
+          </table>
+        </div>
+      </div>
+    </div>
+    <div id="pageBox" class="pageBox" style=""></div>
+  </div>
+
+</div>
+
+</body>
+<script>
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+    var  id =  getUrlPara("id");
+    var  type =  getUrlPara("type");
+
+    //启动加载数据
+    $(function () {
+        loadBudget(id);
+
+    });
+
+    function loadBudget(id) {
+     //  loadData('/registration/checkIn_view/'+id, function (item) {
+     // // addPackages(item.data.packageList);
+     //    showPage();
+     //  })
+      showPage();
+    }
+
+    function addPackages(data) {
+      $.each(data,function (index,item){
+        var  options = ' <option value="'+item.packageNumber+'">'+item.packageName+'</option>';
+        $("#select_package").append(options);
+      })
+      $('#select_package').val(data[0].packageNumber);
+    }
+
+
+    function showPage() {
+      $('#supplier_table').bootstrapTable({
+        method: 'GET',
+        url: '/registration/package/list',
+        cache: false,
+        contentType: "application/json",
+        pagination: true, //是否显示分页（*）
+        sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+        detailView: false, //是否显示父子表
+        dataField: "data",
+        sortable: true, //是否启用排序
+        sortOrder: "desc", //排序方式
+        queryParamsType: '',
+        queryParams: function (params) {
+          return {
+            packageNumber: $('#select_package').val(),
+            supplierName: $('#supplierName').val(),
+            roundsId:id,
+            status: $('#status').val(),
+            pageNum: params.pageNumber-1,
+            pageSize: params.pageSize
+          }
+        },
+        columns: [{
+              field: '',
+              align: 'center',
+              title: '序号',
+          formatter: function (value, row, index) {
+            return index+1;
+          }
+          }, {
+            field: 'supplierName',
+            align: 'center',
+            title: '供应商名称'
+          },{
+            field: 'contacts',
+            align: 'center',
+            title: '联系人'
+          }, {
+            field: 'contactsTel',
+            align: 'center',
+            title: '联系电话'
+          },{
+          field: 'packageNumber',
+          align: 'center',
+          title: '报名标段'
+          },{
+          field: 'enrollmentType',
+          align: 'center',
+          title: '报名渠道',
+          formatter: function (value, row, index){
+            if(value == 1){
+              return '线上';
+            }else{
+              return '线下';
+            }
+          }
+        },{
+            field: 'submitTime',
+            align: 'center',
+            title: '报名提交时间'
+          } ,{
+          field: 'auditTime',
+          align: 'center',
+          title: '审核时间'
+        }, {
+          field: 'status',
+          align: 'center',
+          title: '状态',
+          formatter: function (value, row, index) {
+            if(value == 1){
+              return '待审核';
+            }else if(value == -1){
+              return '审核退回';
+            }else if(value == 2){
+              return '已登记';
+            }else if(value == 3){
+              return '待上传';
+            }else if(value == 4){
+              return '已上传';
+            }else if(value == 5){
+              return '已撤销';
+            }
+          }
+        },{
+          field: 'cz',
+          title: '<i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作',
+          align: 'center',
+          formatter: function (value, row, index) {
+            var actions = [];
+            actions.push('<button class="btn btn-primary btn-sm" onclick="view(\''+row.id+'\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>报名信息</button> ');
+            return actions.join('');
+          }
+        }]
+      })
+    }
+
+    $('#search').click(function () {
+      reload();
+    });
+
+    function reset_form() {
+       $('#select_package').val(''),
+       $('#supplierName').val(''),
+       $('#status').val(''),
+      reload();
+    }
+
+    //刷新数据
+    function reload() {
+        $('#supplier_table').bootstrapTable('refreshOptions',{pageNumber:1});
+    }
+    function exportPdf() {
+     let packageNumber =  $('#select_package').val();
+     if(packageNumber == null || packageNumber == ''){
+       packageNumber = 0;
+     }
+      $.get('/response/supplier_summary/'+id+'/'+packageNumber,function (data){
+           window.open(data.msg);
+      })
+    }
+    function view(id) {
+        showLayerTopWin("报名信息", "/html/ybqkck/ybqkckBmxx.html?id="+id, 1100, 900, true)
+    }
+
+</script>
+
+
+</html>

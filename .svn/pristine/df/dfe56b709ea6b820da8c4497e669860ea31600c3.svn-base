@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../../js/commonCss.js"></script>
+    <script src="../../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../../js/changSkinAdd.js"></script>
+</head>
+<body>
+
+<form class="form-horizontal m box-overflow" id="form-add">
+    <div class="form_div">
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;品目信息</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>品目编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="numberNo" required="" class="form-control" value="" placeholder="请填写品目编号">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>品目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="goodsName" class="form-control" placeholder="请填写品目名称">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>上级品目:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="parentName" class="form-control" readonly><i class="fa fa-search" onclick="selectCategoryTree(this)" style="position: absolute;right: 20px;top: 20px;color: #1e9fff;"></i>
+                        <input type="hidden" name="parentId" class="form-control">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>排序:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="sort" class="form-control">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify" style="width: 145px;"><span><span style="color: #FF0004;width: 5px;">*</span>品目类别:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3" id="categoryList">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>简称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="abbreviation" class="form-control">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify" style="width: 145px;"><span><span style="color: #FF0004;width: 5px;">*</span>是否贵重稀缺物品:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input type="radio" name="isRare" value="1"> 是
+                        <input type="radio" name="isRare" value="0" checked> 否
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify" style="width: 258px;"><span><span style="color: #FF0004;width: 5px;">*</span>是否易燃易爆、剧毒等危险物品:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 80%;">
+                        <input type="radio" name="isDanger" value="1"> 是
+                        <input type="radio" name="isDanger" value="0" checked> 否
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>备注:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:90%">
+                        <textarea type="text" name="remark" maxlength="1000" class="form-control" style="resize:none;height: 90px;" placeholder=""></textarea>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius" style="margin-right:20px" type="button">保存</button>
+            <button onclick="closeWin()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button">关闭 </button>
+        </div>
+    </div>
+</form>
+</body>
+<script>
+
+ var parentId =    getUrlPara("parentId");
+ var parentName =    getUrlPara("parentName");
+
+    $(function () {
+        if(parentId){
+            $("[name=parentId]").val(parentId)
+            $("[name=parentName]").val(parentName)
+        }
+        getDictData();
+
+    })
+
+    function getDictData(){
+        loadData('/dh/goodsItem/dictData',function (item){
+            addCategory(item.data);
+        })
+    }
+
+    function addCategory(data){
+        var radioHtml = '';
+        $.each(data,function (index,itemData){
+            radioHtml +=  '<input type="radio" name="category" value="'+itemData.dictValue+'" class="form-check-input"><span style="margin-right:8px;">'+itemData.dictLabel+'</span>'
+        })
+        $("#categoryList").html(radioHtml)
+    }
+
+
+
+    let v_curent_obj;
+
+    /*采购目录树*/
+    function selectCategoryTree(obj) {
+        v_curent_obj = obj;
+        let id = "A";
+        let url = "/html/lowconsumptionmanagement/tree.html";
+        tree_layer_show("选择采购目录", url, '880', '680');
+    }
+
+    function setCategoryValue(id, name) {
+        $(v_curent_obj).prev().val(name);
+        $(v_curent_obj).next().val(id);
+    }
+
+
+
+    function save() {
+
+        let data = $('#form-add').toJson(1);
+
+        if (!data.numberNo) {
+            showAlert('品目编号不能为空')
+            return
+        }
+        if (!data.goodsName) {
+            showAlert('品目名称不能为空')
+            return
+        }
+        if (!data.sort) {
+            showAlert('品目排序不能为空')
+            return
+        }
+        if(!data.category){
+            showAlert('品目类别不能为空');
+            return
+        }
+        if(!data.abbreviation){
+            showAlert('简称不能为空');
+            return
+        }
+        postFormData("/dh/goodsItem/save", JSON.stringify(data), function (r, item) {
+                closeWin(item.msg);
+        });
+    }
+</script>
+</html>

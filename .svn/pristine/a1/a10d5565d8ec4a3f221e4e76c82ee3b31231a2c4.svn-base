@@ -1,0 +1,409 @@
+package com.huazhou.project.zj.service;
+
+import cn.hutool.core.convert.Convert;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.dao.*;
+import com.huazhou.project.zj.domain.ScCqgz;
+import com.huazhou.project.zj.domain.ScCqhd;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.domain.ScXdzj;
+import com.huazhou.project.zj.service.IScCqhdService;
+import com.huazhou.project.zj.service.IScXdzjService;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/**
+ * 专家抽取活动[SC_CQHD]Service业务层处理
+ *
+ * @author ruoyi
+ * @date 2020-02-13
+ */
+@Service
+public class ScCqhdServiceImpl implements IScCqhdService {
+    @Autowired
+    private ScCqhdMapper scCqhdMapper;
+
+    @Autowired
+    private ScCqgzMapper scCqgzMapper;
+
+    @Autowired
+    private ScPszjMapper scPszjMapper;
+
+    @Autowired
+    private ScHbzjMapper scHbzjMapper;
+
+    @Autowired
+    private ScZjcqcjrMapper scZjcqcjrMapper;
+
+    @Autowired
+    private IScXdzjService scXdzjService;
+
+    /**
+     * 查询专家抽取活动[SC_CQHD]
+     *
+     * @param id 专家抽取活动[SC_CQHD]ID
+     * @return 专家抽取活动[SC_CQHD]
+     */
+    @Override
+    public ScCqhd selectScCqhdById(String id) {
+        return scCqhdMapper.selectScCqhdById(id);
+    }
+
+    /**
+     * 查询专家抽取活动[SC_CQHD]列表
+     *
+     * @param scCqhd 专家抽取活动[SC_CQHD]
+     * @return 专家抽取活动[SC_CQHD]
+     */
+    @Override
+    public List<ScCqhd> selectScCqhdList(ScCqhd scCqhd) {
+        return scCqhdMapper.selectScCqhdList(scCqhd);
+    }
+
+    /**
+     * 新增专家抽取活动[SC_CQHD]
+     *
+     * @param scCqhd 专家抽取活动[SC_CQHD]
+     * @return 结果
+     */
+    @Override
+    public int insertScCqhd(ScCqhd scCqhd) {
+        scCqhd.setId(StringUtils.uuid());
+        User user = (User)SecurityUtils.getSubject().getPrincipal();
+        //SysUser user = (SysUser) SecurityUtils.getSubject().getPrincipal();
+        scCqhd.setCjsj(new Date());
+        scCqhd.setHdzt("0");
+        scCqhd.setCzy(user.getUserName());
+        return scCqhdMapper.insertScCqhd(scCqhd);
+    }
+
+    /**
+     * 修改专家抽取活动[SC_CQHD]
+     *
+     * @param scCqhd 专家抽取活动[SC_CQHD]
+     * @return 结果
+     */
+    @Override
+    public int updateScCqhd(ScCqhd scCqhd) {
+        return scCqhdMapper.updateScCqhd(scCqhd);
+    }
+
+    /**
+     * 删除专家抽取活动[SC_CQHD]对象
+     *
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteScCqhdByIds(String ids) {
+        return scCqhdMapper.deleteScCqhdByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除专家抽取活动[SC_CQHD]信息
+     *
+     * @param id 专家抽取活动[SC_CQHD]ID
+     * @return 结果
+     */
+    @Override
+    public int deleteScCqhdById(String id) {
+        return scCqhdMapper.deleteScCqhdById(id);
+    }
+
+    @Override
+    public List<ScCqhd> selectScZjCqList(ScCqhd scCqhd) {
+        return scCqhdMapper.selectScZjCqList(scCqhd);
+    }
+
+    @Override
+    public String makezj(String hdid) {
+
+        //返回信息
+        String msg = "抽取成功";
+        //返回标志；
+        boolean iswc =true; //是否全部完成抽取
+        boolean isbz=true;//是否满足专家不足
+
+
+        ScCqgz scCqgz = new ScCqgz();
+        scCqgz.setHdid(hdid);
+        /* 根据活动id查询抽取规则 */
+        List<ScCqgz> scCqgzs = scCqgzMapper.selectScCqgzList(scCqgz);
+        List<ScCqgz> scCqgzsnew = scCqgzMapper.selectScCqgzListNew(scCqgz);
+
+        /* 再根据规则随机抽取专家 */
+        ScCqhd hd = scCqhdMapper.selectScCqhdById(hdid);
+
+        Calendar calendar = Calendar.getInstance();
+        //活动开始时间
+        Date pbkssj = hd.getPbkssj();
+        calendar.setTime(pbkssj);
+
+        SimpleDateFormat smt = new SimpleDateFormat("yyyyMMdd");
+        String ksStr = smt.format(calendar.getTime());
+        Integer kssj = Integer.valueOf(ksStr);
+
+
+
+        String pbsj = hd.getPbsj();
+        int pysj=0;
+            if ("1".equals(pbsj)){
+                pysj=1;
+            }else if ("2".equals(pbsj)){
+                pysj=1;
+            }else if ("3".equals(pbsj)){
+                pysj=2;
+            }else if ("4".equals(pbsj)){
+                pysj=2;
+            }else if ("5".equals(pbsj)){
+                pysj=3;
+            }else if ("6".equals(pbsj)){
+                pysj=3;
+            }else if ("7".equals(pbsj)){
+                pysj=4;
+            }
+
+        //活动结束时间
+        calendar.add(Calendar.DAY_OF_MONTH,pysj);
+
+        String jsStr = smt.format(calendar.getTime());
+        Integer jssj = Integer.valueOf(jsStr);
+
+
+        String hdzt = hd.getHdzt();
+        if ("5".equals(hdzt)) {
+            return "项目已抽取完成";
+        }
+
+
+        for (ScCqgz gz : scCqgzsnew) {
+
+            String[] zyStr = (gz.getQttj() == null ? "" : gz.getQttj()).split(",");
+            String[] hyStr = (gz.getHyqttj() == null ? "" : gz.getHyqttj()).split(",");
+            String[] pmStr = (gz.getPmqttj() == null ? "" : gz.getPmqttj()).split(",");
+            String[] xzStr = (gz.getXzids() == null ? "" : gz.getXzids()).split(",");
+
+
+            List<String> xzList = new ArrayList<String>(Arrays.asList(xzStr));
+
+            List<String> hyList = new ArrayList<>();
+            List<String> pmList = new ArrayList<>();
+            List<String> zyList = new ArrayList<>();
+
+            if (xzList == null || xzList.size() <= 0 || (xzList.size() == 1 && "".equals(xzList.get(0))    )) {
+                xzList = new ArrayList<>();
+            }
+            if (xzList != null && xzList.size() > 0 ) {
+                hyList = new ArrayList<>();
+                pmList = new ArrayList<>();
+                zyList = new ArrayList<>();
+
+            } else {
+
+
+                zyList = new ArrayList<String>();
+                if (gz.getQttj() != null && gz.getQttj().length() > 0) {
+                    zyList = new ArrayList<String>(Arrays.asList(zyStr));
+                }
+
+                hyList = new ArrayList<String>();
+                if (gz.getHyqttj() != null && gz.getHyqttj().length() > 0) {
+                    hyList = new ArrayList<String>(Arrays.asList(hyStr));
+                }
+
+                pmList = new ArrayList<String>();
+                if (gz.getPmqttj() != null && gz.getPmqttj().length() > 0) {
+                    pmList = new ArrayList<String>(Arrays.asList(pmStr));
+                }
+
+
+            }
+
+
+            //查询出所有符合规则的专家
+            ScPszj scPszj = new ScPszj();
+            //专家从事专业
+            scPszj.setZys(zyList);
+            scPszj.setHys(hyList);
+            scPszj.setXzs(xzList);
+            scPszj.setPms(pmList);
+            //专家类别
+            scPszj.setZjlb(String.valueOf(gz.getRylb()));
+
+
+            //剔除屏蔽专家 根据活动序号查询
+            List<String> scHbzjs = scHbzjMapper.selectScHbzjIds(gz.getHdid());
+            // 剔除不同意参加的专家
+            //List<String> noGo = scZjcqcjrMapper.selectScZjcqcjrIds(gz.getId());
+            //scHbzjs.addAll(noGo);
+            // 剔除已经参加的专家
+            //scHbzjs.addAll(scZjcqcjrMapper.selectScZjcqcjrIdsByIsGo(gz.getId()));
+            //在查询结果中根据需抽数量，随机抽取
+            scPszj.setZjids(scHbzjs);
+
+            //剔除评标时间冲突的专家
+            Date da = new Date();
+            SimpleDateFormat sm = new SimpleDateFormat("yyyyMMdd");
+            String format = sm.format(da);
+            Integer integer = Integer.valueOf(format);
+            scHbzjs.addAll(scZjcqcjrMapper.selectScZjcqcjrIdsByGo(integer,kssj,jssj));
+
+
+            //抽取专家  cszy //zjlb
+            List<String> scPszjs = scPszjMapper.selectScPszjIds(scPszj);
+
+
+            //判读规则状态
+            Long ycsl = gz.getYcsl();//已抽数量
+            Long xcsl = gz.getXcsl();//需求数量
+
+            if(ycsl == null){
+                ycsl =0L;
+            }
+
+            /*if (scPszjs != null && scPszjs.size()>0){//符合专家数量不够
+                isbz=false;
+            }*/
+
+            if (xcsl>ycsl){//规则抽取没有完成
+                iswc=false;
+
+                if (scPszjs != null && scPszjs.size()>0){//符合专家数量不够
+                    isbz=false;
+                }
+
+            }
+
+
+
+            boolean iszugou = false;
+            if(null == gz.getYcsl()){
+                gz.setYcsl(0L);
+            }
+            if (scPszjs.size() < (gz.getXcsl() - gz.getYcsl())) {
+                iszugou = true;
+            }
+            if (scPszjs.size() > 0) {
+                //随机对象
+                Random random = new Random();
+                int size = scPszjs.size();
+                Set<String> totals = new HashSet<String>();
+                String resultList = "";   //存放专家ids
+                /* 需抽数量 = 需抽数量 - 确认数量 */
+                int count = 0;
+                while (totals.size() < gz.getXcsl() - gz.getYcsl()) {//获取3个
+                    //随机再集合里取出元素，添加到新哈希集合
+                    totals.add(scPszjs.get(random.nextInt(size)));
+
+                    count++;
+                    if (iszugou) {
+                        if (count > 30) {
+                            break;
+                        }
+                    }
+
+                }
+                Iterator iterator = totals.iterator();
+                while (iterator.hasNext()) {
+                    if (resultList.length() > 0) {//该步即不会第一位有逗号，也防止最后一位拼接逗号！
+                        resultList += ",";
+                    }
+                    resultList += iterator.next();
+                }
+
+                //将抽出的专家排除其他项目不能抽到
+                if (resultList != null && resultList.length() > 0) {
+                    String[] split = resultList.split(",");
+                    for (String s : split) {
+                        ScXdzj scXdzj = new ScXdzj();
+                        scXdzj.setId(StringUtils.uuid());
+                        scXdzj.setKsdate(kssj);
+                        scXdzj.setGzid(gz.getId());
+                        scXdzj.setJsdate(jssj);
+                        scXdzj.setDqdate(integer);
+                        scXdzj.setXmid(hdid);
+                        scXdzj.setZjid(s);
+                        scXdzjService.insertScXdzj(scXdzj);
+                    }
+                }
+
+                //查询出确认过的历史记录。
+                List<String> jlzjIds = scZjcqcjrMapper.selectZjcq(gz.getId());
+                //集合拼接字符串
+                String s = listToStr(jlzjIds);
+
+                /* 插入抽取的专家信息到gz表中 */
+                gz.setZjids(s + resultList);
+                scCqgzMapper.updateScCqgz(gz);
+            } else {
+                //查询出确认过的历史记录。
+                List<String> jlzjIds = scZjcqcjrMapper.selectZjcq(gz.getId());
+                //集合拼接字符串
+                String s = listToStr(jlzjIds);
+                gz.setZjids(s);
+                scCqgzMapper.updateScCqgz(gz);
+
+            }
+            //需求专家不足时提示
+
+
+        }
+
+        if (iswc){
+            msg="已抽取完成";
+        }
+
+        if (isbz){
+            if (iswc){
+                msg="已抽取完成";
+            }else {
+                msg="符合专家不足";
+            }
+        }
+
+
+
+        return msg;
+
+    }
+
+    @Override
+    public List<ScCqhd> selectScCqhdListSq(ScCqhd scCqhd) {
+
+        return scCqhdMapper.selectScCqhdListSq(scCqhd);
+
+    }
+
+    @Override
+    public List<Map<String,Object>> selectScZjPjList(ScCqhd scCqhd) {
+        return scCqhdMapper.selectScZjPjList(scCqhd);
+    }
+
+    @Override
+    public Map<String, Object> selectByScZjId(String id, String zjid) {
+        return scCqhdMapper.selectByScZjId(id,zjid);
+    }
+
+    //将List<String> 转换为集合
+    public String listToStr(List<String> strList) {
+
+        if (strList == null || strList.size() == 0) {
+            return "";
+        }
+
+        StringBuilder sbStr = new StringBuilder();
+
+        for (int i = 0; i < strList.size(); i++) {
+            sbStr.append(strList.get(i)).append(",");
+        }
+
+
+        return sbStr.toString();
+    }
+
+}

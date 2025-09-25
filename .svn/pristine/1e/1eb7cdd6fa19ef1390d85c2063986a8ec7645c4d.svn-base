@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+
+    <script>
+        let id = getUrlPara('id');
+        let taskDefKey = ''
+        let complexity = ''
+        let director = ''
+        $(function () {
+            showView(id)
+            loadDisposal(id)
+            $('#instanceId').val(id);
+
+            loadTask(id, function (data) {
+                taskDefKey = data.taskDefKey
+                $('[name="taskId"]').val(data.taskId)
+                //二级采管员
+                if ((taskDefKey == 'directorHandler' && complexity == '简单项目')
+                    || (taskDefKey == 'assetHandler' && complexity == '复杂项目')) {
+                    $('#ident_span').show()
+                    addListener()
+                }
+                //资产处经办人审核 简单项目 有归口管理部门
+                if ((taskDefKey == 'assetHandler' && complexity == '简单项目' && director != '1')) {
+                    loadSelectTask()
+                }
+
+            })
+        })
+
+        function loadDisposal(id) {
+            loadData('/asset/disposal/view?id=' + id, (item) => {
+                complexity = item.data.complexity
+                director = item.data.director
+            })
+        }
+
+        /*
+                function loadTask(id) {
+                    loadData('/task/instance_id/' + id, function (item) {
+                        ppp('task', item.data)
+                        taskDefKey = item.data.taskDefKey
+
+                        //二级采管员
+                        if ((taskDefKey == 'directorHandler' && complexity == '简单项目')
+                            || (taskDefKey == 'assetHandler' && complexity == '复杂项目')) {
+                            $('#ident_span').show()
+                            addListener()
+                        }
+                    })
+                }
+        */
+
+        function showView(id) {
+            $('#external-frame').attr('src', '/html/asset/disposalView1.html?id=' + id);
+        }
+
+        function setIframeHeight(iframe, height) {
+            if (iframe) {
+                let iframeWin = iframe.contentWindow || iframe.contentDocument.parentWindow;
+                if (iframeWin.document.body) {
+                    iframe.height = iframeWin.document.documentElement.scrollHeight || iframeWin.document.body.scrollHeight;
+                }
+            } else if (height) {
+                $('#external-frame').height(height);
+            }
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="identFiles[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="identFiles[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        function approve() {
+            let data = $('#task_complete_form').toJson(1)
+            if ((taskDefKey == 'directorHandler' && complexity == '简单项目')
+                || (taskDefKey == 'assetHandler' && complexity == '复杂项目')
+            ) {
+
+                if (data.agree == 1 && !data.identFiles) {
+                    showAlert('请上传鉴定材料！')
+                    return
+                }
+
+                //鉴定材料
+                let dp = {}
+                dp.disposalId = id
+                dp.identFiles = data.identFiles
+
+                if (data.agree == 1) {
+                    postFormData('/asset/disposal/ident/add', JSON.stringify(dp), function () {
+                        approve1(data)
+                    })
+                } else {
+                    approve1(data)
+                }
+
+            } else {
+                approve1(data)
+            }
+        }
+
+        function approve1(data) {
+            postFormData('/asset/disposal/review/complete', JSON.stringify(data), function (r, item) {
+                ppp('item', item)
+                if (item.next) {
+                    closeWin(item.next, 20000);
+                } else {
+                    closeWin();
+                }
+            });
+        }
+
+        function addListener() {
+            $('[name="agree"]').click(function () {
+                if ($(this).val() == 0) {
+                    $('#ident_span').hide()
+                } else {
+                    $('#ident_span').show()
+                }
+            })
+        }
+
+        function loadSelectTask() {
+            loadData('/asset/disposal/tasks/backSteps?id=' + id, function (item) {
+                ppp('tasks', item.data)
+                let html =''
+                item.data.forEach((map)=>{
+                    html+='<option value="'+(map.key?map.key:'')+'">'+map.name+'</option>'
+                })
+                $('[name="thhj"]').html(html)
+
+                addBackListener()
+            })
+        }
+
+        function addBackListener() {
+            $('[name="agree"]').click(function () {
+                if ($(this).val() == 0) {
+                    $('#review_select_div').show()
+                } else {
+                    $('#review_select_div').hide()
+                }
+            })
+        }
+    </script>
+</head>
+
+<body>
+<form id="task_complete_form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <input id="taskId" name="taskId" type="hidden" value=""/>
+    <input id="instanceId" name="instanceId" type="hidden" value=""/>
+    <div class="form_div">
+        <div class="table-form-width">
+            <!--选项卡-->
+            <iframe src="" frameborder="0" scrolling="auto" style="width: 100%;" id="external-frame"
+                    onload="setIframeHeight(this)"></iframe>
+            <!--选项卡-->
+        </div>
+        <div class="table-form-width  form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;处置审核</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>审核结果:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input class="form-check-input" type="radio" name="agree" value="1" checked>
+                        通过
+                        <input class="form-check-input" type="radio" name="agree" value="0">
+                        不通过
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4" id="review_select_div" style="display: none">
+                    <label class="huazhou_text-justify"><span>退回环节:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <select class="form-contro2" name="thhj">
+                        </select>
+                    </div>
+                    <br class="clear">
+                </div>
+
+                <span class="layui-col-xs6" id="ident_span" style="display: none;margin-top: 10px;">
+                    <label class="huazhou_text-justify">
+                        <span><span style="color: #FF0004;width: 5px;">*</span>鉴定材料:&nbsp;&nbsp;&nbsp;</span>
+                    </label>
+                    <div class="input-box3">
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="attach_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#attach_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+                        <ul class="access adjunct col-md-0" id="attach_files" style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </span>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>审核意见:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:90%;">
+                        <textarea type="text" name="comment" required="" class="form-control" style="resize: none"
+                                  aria-required="true"></textarea>
+                    </div>
+                </div>
+
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="approve()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e;" type="button">审核
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin-left: 20px" type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

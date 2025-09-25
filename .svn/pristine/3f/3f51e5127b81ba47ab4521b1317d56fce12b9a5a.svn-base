@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="../zbwjhq/favicon.ico">
+    <link href="../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../css/animate.css" rel="stylesheet"/>
+    <link href="../../css/style.css" rel="stylesheet"/>
+    <link href="../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link href="../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+    <link href="../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../js/echarts/echarts.min.js"></script>
+    <link href="../../css/styleAdd.css" rel="stylesheet">
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../js/bootstrap.min.js"></script>
+    <script src="../../ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+    <script src="../../ajax/libs/layer/laydate/laydate.js"></script>
+    <script src="../../ajax/libs/iCheck/icheck.min.js"></script>
+    <script src="../../ajax/libs/select/select2.js"></script>
+    <!-- bootstrap-table 表格插件 -->
+    <script src="../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+    <!-- jquery-validate 表单验证插件 -->
+    <script src="../../ajax/libs/validate/jquery.validate.min.js"></script>
+    <script src="../../ajax/libs/validate/messages_zh.min.js"></script>
+    <!-- jquery-validate 表单树插件 -->
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+    <!-- jquery-export 表格导出插件 -->
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+    <script src="../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../huazhou/js/common.js?v=1.1.1"></script>
+    <script src="../../huazhou/js/ry-ui.js?v=1.1.1"></script>
+    <script src="../../ajax/libs/layui/layui.js"></script>
+    <!--附件上传-->
+    <script src="../../ajax/libs/jQuery-File-Upload-9.22.0/vendor/jquery.ui.widget.js"></script>
+    <script src="../../ajax/libs/jQuery-File-Upload-9.22.0/jquery.iframe-transport.js"></script>
+    <script src="../../ajax/libs/jQuery-File-Upload-9.22.0/jquery.fileupload.js"></script>
+    <script src="../../js/base-func.js?v=7"></script>
+    <script src="../../js/load-data.js?v=1.0.75"></script>
+    <script>
+
+        let purchaseContents = []
+
+        $(function () {
+            getUnitName()
+        })
+
+        function getUnitName() {
+            $.get('/system/organ/user/current_organ_dept/view', function (item) {
+                if (item || item.organ) {
+                    $('[name="unitName"]').val(item.organ + (!item.dept.deptName ? '' : item.dept.deptName))
+                }
+            })
+        }
+
+        function save() {
+            saveProject()
+        }
+
+        function saveProject() {
+            if (!purchaseContents || purchaseContents.length < 1) {
+                showAlert('采购清单不能为空')
+                return
+            }
+
+            let data = $('#form-add').toJson(1);
+            if (!data.unitName) {
+                showAlert('采购单位不能为空')
+                return
+            }
+            if (!data.projectName) {
+                showAlert('项目名称不能为空')
+                return
+            }
+            if (!data.contact) {
+                showAlert('联系人不能为空')
+                return
+            }
+            if (!data.phone) {
+                showAlert('联系电话不能为空')
+                return
+            }
+
+            data.purchaseContentArray = purchaseContents
+
+            postFormData("/demand/project/save", JSON.stringify(data), function (r, item) {
+                $('#id').val(item.data.id)
+                showAlert('保存成功！',1)
+            });
+        }
+
+        function showAddContent() {
+            showLayerTopWin('', '/html/cgxq/cgxqaddXz.html', 0, 0, 1)
+        }
+
+        function addPurchaseContent(purchaseContent) {
+            removeContent(purchaseContent.packageNo)
+            purchaseContents.push(purchaseContent)
+            rebuildContents()
+        }
+
+        function rebuildContents() {
+            let html = ''
+            let total = 0
+            purchaseContents.forEach(function (p) {
+                total += Number(p.amount)
+                if (p.itemsArray && p.itemsArray.length > 0) {
+                    let rows = p.itemsArray.length
+                    p.itemsArray.forEach(function (i, index) {
+                        html += '<tr>\n';
+                        if (index == 0) {
+                            html += '<td rowspan="' + rows + '">' + p.packageNo + '</td>\n' +
+                                '<td rowspan="' + rows + '">' + p.packageName + '</td>\n';
+                        }
+
+                        html += '<td>' + i.name + '</td>\n' +
+                            '<td>' + (i.itemId=="undefined"?'':i.itemId?i.itemId:'') + '</td>\n' +
+                            '<td>' + i.c + '</td>\n' +
+                            '<td>' + i.quantity + '</td>\n' +
+                            '<td>' + i.unit + '</td>\n' +
+                            '<td>' + i.amount + '</td>\n';
+
+                        if (index == 0) {
+                            html += '<td rowspan="' + rows + '">' + p.amount + '</td>\n' +
+                                '<td rowspan="' + rows + '">' +
+                                '<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="editContent(\'' + p.packageNo + '\')" style="color:#7a05b9;"><i class="fa fa-edit"></i> 编辑</button>\n' +
+                                '<button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="删除" onclick="removeContent(\'' + p.packageNo + '\')" style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>&nbsp;删除</button>' +
+                                '</td>\n';
+                        }
+
+                        html += '</tr>'
+                    })
+                }
+            })
+
+            ppp('total', total)
+
+            $('#amount').val(total)
+
+            $('[name="purchasePlan[0].ceilingAmount"]').val(total)
+
+            $('#table_content > tbody').html(html)
+        }
+
+        function editContent(packageNo) {
+            showLayerTopWin('', '/html/cgxq/cgxqaddXz.html?packageNo=' + packageNo, 0, 0, 1)
+        }
+
+        function removeContent(packageNo) {
+            purchaseContents.forEach(function (p, idx) {
+                if (p.packageNo == packageNo) {
+                    purchaseContents.splice(idx, 1)
+                }
+            })
+
+            rebuildContents()
+        }
+
+        function getContentByPackNo(packageNo) {
+            for (let p of purchaseContents) {
+                if (p.packageNo == packageNo) {
+                    return p
+                }
+            }
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+    </script>
+</head>
+<body>
+<form class="layui-card-box">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title" onclick="toggle()">
+                <div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;"><strong> <i
+                        class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>采购需求
+                </div>
+                <i class="layui-icon layui-colla-icon"></i></div>
+        </div>
+    </div>
+</form>
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <input type="hidden" id="id" name="id" value>
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目信息
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="projectName" required="" class="form-control" value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>项目类别:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input class="form-check-input" type="radio" name="projectType"
+                               value="货物" checked>
+                        货物类
+                        <input class="form-check-input" type="radio" name="projectType"
+                               value="工程">
+                        工程类
+                        <input class="form-check-input" type="radio" name="projectType"
+                               value="服务">
+                        服务类
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>
+                                        <span style="color: #FF0004;width: 5px;">*</span>预算(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" id="amount" name="amount" required=""
+                               class="form-control noreadonly"
+                               placeholder=" " value="" readonly="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify">
+                                        <span>
+                                            <span style="color: #FF0004;width: 5px;">*</span>采购单位:&nbsp;&nbsp;&nbsp;
+                                        </span>
+                    </label>
+                    <div class="input-box4">
+                        <input type="text" name="unitName" required="" class="form-control noreadonly"
+                               value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>联系人:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="contact" required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="phone" required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span>项目概况:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:88%;">
+                                        <textarea type="text" name="overview" required="" class="form-control"
+                                                  style="resize: none"></textarea>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;需求清单
+                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                        onclick="showAddContent()"
+                        style="float: right;height: 30px;width: 70px;font-size: 14px;"><i
+                        class="layui-icon layui-icon-add-1"></i> 新增
+                </button>
+            </div>
+            <table id="table_content" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">包号</th>
+                    <th scope="col" style="text-align: center;">包名称</th>
+                    <th scope="col" style="text-align: center;">标的名称</th>
+                    <th scope="col" style="text-align: center;">品目分类编码</th>
+                    <th scope="col" style="text-align: center;">规格/参数</th>
+                    <th scope="col" style="text-align: center;">数量</th>
+                    <th scope="col" style="text-align: center;">计量单位</th>
+                    <th scope="col" style="text-align: center;">小计(元)</th>
+                    <th scope="col" style="text-align: center;">总金额(元)</th>
+                    <th scope="col" style="text-align: center;">操作</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+        </div>
+        <div class="form-group">
+            <div class=" " style="text-align: center">
+                <button onclick="save()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px;background:#19a4ff;" type="button">保存
+                </button>
+                <button onclick="layer_close()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>验收查询</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+<style>
+.layui-btn-sm {
+    width: 90px;
+    box-shadow: none;
+    height: 38px;
+    border-radius: 8px;
+}
+</style>
+    <script>
+        function toggle() {
+            $('.toggle-content').toggle()
+        }
+
+        $(function () {
+            showPage()
+        });
+
+        let data = {};
+        let goods = {};
+        let goodsList = []
+
+        function save() {
+            data.goods = goods
+            if(!goods.name){
+                showAlert('请选择采购明细！')
+                return
+            }
+            parent.setAcceptanceData(data)
+            layer_close()
+        }
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/acceptance/query/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                pageSize: 5,
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                onClickRow: onClickRow,
+                onCheck: function (row) {
+                    data = row;
+                    goodsList = data.goodsList
+                    showGoods()
+                },
+                queryParams: function (params) {
+                    return {
+                        projectName: $('[name="projectName"]').val(),
+                        acceptanceNo: $('[name="acceptanceNo"]').val(),
+                        pageNo: params.pageNumber-1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        radio: 'true',
+                        width: 60,
+                    }, {
+                        title: '序号',
+                        width: 60,
+                        align: 'center',
+                        formatter: function (value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'acceptanceNo',
+                        title: '验收编号',
+                        align: 'center',
+                    }, {
+                        field: 'projectName',
+                        title: '项目名称',
+                        align: 'center',
+                    }, {
+                        field: 'contractNo',
+                        title: '合同编号',
+                        align: 'center',
+                    }, {
+                        field: 'deptName',
+                        title: '采购单位',
+                        align: 'center',
+                    }, {
+                        field: 'amount',
+                        title: '合同金额(元)',
+                        align: 'center',
+                    }, {
+                        field: 'updateTime',
+                        title: '验收完成时间',
+                        align: 'center',
+                    }]
+            })
+
+            $('#search').click(function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+                $('#table1 > tbody').html('')
+                goods = {};
+                goodsList = []
+            });
+        }
+
+        function onClickRow(row, $element){
+            $element[0].firstElementChild.firstElementChild.click();
+            goods = {};
+        }
+
+        function reset_form() {
+            //重置名称
+            $('[name="acceptanceNo"]').val('')
+            $('[name="projectName"]').val('')
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+
+            $('#table1 > tbody').html('')
+            goods = {};
+            goodsList = []
+        }
+
+        function showGoods() {
+            //选择|序号|采购内容|品牌型号/规格参数|数量|计量单位|单价（元）|总价（元）
+            let html =''
+            goodsList.forEach((data,idx)=>{
+                html +='<tr data-index="0" onclick="setSelectGoods(this,\''+idx+'\')">\n' +
+                    '                <td class="bs-checkbox "><input data-index="0" name="goodsSelect" type="radio" value="1"></td>\n' +
+                    '                <td style="text-align: center; width: 60px;border: 1px solid #285471;">'+(idx+1)+'</td>\n' +
+                    '                <td style="text-align: center;border: 1px solid #285471;">'+(data.name)+'</td>\n' +
+                    '                <td style="text-align: center;border: 1px solid #285471;">' + (data.brand ? data.brand : '') + (data.model ? data.model : '') + data.specification + '</td>   ' +
+                    '                <td style="text-align: center;border: 1px solid #285471;">'+(data.quantity?data.quantity:'')+'</td>\n' +
+                    '                <td style="text-align: center;border: 1px solid #285471;">'+(data.unit?data.unit:'')+'</td>\n' +
+                    '                <td style="text-align: center;border: 1px solid #285471;">'+(data.price?data.price:'')+'</td>\n' +
+                    '                <td style="text-align: center;border: 1px solid #285471;">'+(data.amount?data.amount:'')+'</td>\n' +
+                    '            </tr>'
+            })
+
+            $('#table1 > tbody').html(html)
+        }
+
+        function setSelectGoods(tr,index) {
+            $(tr).find('[name="goodsSelect"]').prop('checked',true)
+            goodsList.forEach((data,idx)=>{
+                if(index==idx){
+                    goods = data
+                }
+            })
+        }
+    </script>
+
+</head>
+
+
+<body class="white-bg">
+<!--查询表头-->
+<form>
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6">
+                    <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                    查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                    展开更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none">
+                <div class="layui-col-xs4">
+                    <label class="layui-form-label w_100">验收编号：</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="acceptanceNo" required lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="layui-form-label w_100">项目名称：</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="projectName" required lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs2 layui-col-md-offset1" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-radius" id="search"><i
+                                class="layui-icon layui-icon-search"></i>搜索
+                        </button>
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                id="reset" onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置
+                        </button>
+                    </div>
+                </div>
+
+
+            </div>
+        </div>
+    </div>
+</form>
+
+<!--项目列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>验收信息列表
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s">
+            <i class="layui-icon layui-icon-list c_e01f1f"></i>
+            采购明细
+        </div>
+        <div class="layui-col-xs6 text-right">
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table1" class="bootstrap-table table-striped table table-hover">
+                        <thead>
+                        <tr>
+                            <th class="bs-checkbox" data-field="0" tabindex="0">
+                                <div class="th-inner"></div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" data-field="1" tabindex="0">
+                                <div class="th-inner">序号</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" data-field="" tabindex="0">
+                                <div class="th-inner ">采购内容</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" class="bs-checkbox" data-field="specification" tabindex="0">
+                                <div class="th-inner">品牌型号/规格参数</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" data-field="quantity" tabindex="0">
+                                <div class="th-inner">数量</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" data-field="unit" tabindex="0">
+                                <div class="th-inner">计量单位</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" data-field="price" tabindex="0">
+                                <div class="th-inner">单价(元)</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                            <th class="bs-checkbox" data-field="amount" tabindex="0">
+                                <div class="th-inner">总价(元)</div>
+                                <div class="fht-cell"></div>
+                            </th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#19a4ff;" type="button">保存
+            </button>
+            <a href="zcrkdj.html">
+                <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </a></div>
+    </div>
+</div>
+
+</body>
+</html>

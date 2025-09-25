@@ -1,0 +1,91 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.entity.AssetAllot;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetAllotSrv;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 资产调拨审批工作流启动监听器
+ * <p>
+ * 启动监听器名称         ${assetAllotFlowStart}
+ * <p>
+ * 原部门领导审核      ${oldDeptLeader}
+ * 新部门领导审核      ${newDeptLeader}
+ * 一级资产管理员审核          1stAssetManager
+ * 新部门资产管理员确认         ${assetDeptManager}
+ */
+@Service
+public class AssetAllotFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    AssetAllotSrv assetAllotSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    IUserService userService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+
+        //获取资产调拨信息
+        AssetAllot allot = assetAllotSrv.get(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //从organService中获取当前用户部门领导
+        List<User> users1 = organService.getDeptLeader("managerLeader", allot.getSourceDeptId());
+
+        List<User> users2 = organService.getDeptLeader("managerLeader", allot.getTargetId());
+        //新部门资产管理员
+        List<User> users3 = organService.getDeptLeader("assetDeptManager", allot.getTargetId());
+
+        //原部门领导
+        setVars("oldDeptLeader", map, users1);
+        //新部门领导
+        setVars("newDeptLeader", map, users2);
+        //新部门资产管理员确认
+        setVars("assetDeptManager", map, users3);
+
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+
+    public List<User> getDeptLeader(String post) {
+        User user = new User();
+        user.setPostCode(post);
+        return userService.selectUserListLikePostCode(user);
+    }
+}

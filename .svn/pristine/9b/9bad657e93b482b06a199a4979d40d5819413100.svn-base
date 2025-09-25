@@ -1,0 +1,276 @@
+package com.huazhou.base;
+
+import com.github.pagehelper.PageHelper;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.exception.ValidException;
+import com.huazhou.framework.web.page.PageDomain;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.role.service.IRoleService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.project.system.xtkz.service.IXTKZService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import javax.servlet.ServletOutputStream;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.*;
+import java.net.URL;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+public abstract class BaseController extends BaseBean {
+
+    @Autowired
+    OrganService organService;
+
+    @Autowired
+    IRoleService roleService;
+
+    protected User getUser(){
+        return ShiroUtils.getUser();
+    }
+    protected User getUserById(String userId){
+        return organService.getUserById(userId);
+    }
+
+    //获取部门信息
+    protected Dept getDeptById(String deptId){
+        return organService.getDeptById(deptId);
+    }
+
+    //获取当前用户单位
+    protected Dept getOrgan(){
+        return organService.getOrgan();
+    }
+
+    //获取当前用户单位id
+    protected Dept getOrgan(String deptId){
+        return organService.getOrgan(deptId);
+    }
+
+    protected Set<String> getRoleList(String userId){
+        return roleService.selectRoleKeys(userId);
+    }
+
+    //判断当前用户是否有roleKey权限
+    protected boolean hasRole(String roleKey){
+        Set<String> roleKeys = roleService.selectRoleKeys(getUser().getUserId());
+        return roleKeys.stream().filter(k->k.equals(roleKey)).findAny().isPresent();
+    }
+    //判断当前用户是否有postKey权限
+    protected boolean hasPost(String postKey){
+        List<String> postKeys = organService.getPostsByUserId(getUser().getUserId());
+        return postKeys.stream().filter(k->k.equals(postKey)).findAny().isPresent();
+    }
+
+    /**
+     * 获取response对象
+     *
+     * @return
+     */
+    protected final HttpServletResponse getResponse() {
+        return ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getResponse();
+    }
+    protected final HttpServletRequest getRequest() {
+        return ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+    }
+
+    /**
+     * 下载文件-不在浏览器中展示，直接下载到客户端电脑
+     * @param file
+     */
+    protected final void sendFile(File file) {
+        try {
+            if (!file.exists()) {
+                return;
+            }
+
+            FileInputStream in = new FileInputStream(file);
+            String name = file.getName();
+
+            // 处理中文名称在各个浏览器内的编码问题
+
+            name = java.net.URLEncoder.encode(name, "UTF-8");
+
+            // 设置返回头部
+            getResponse().reset();
+
+            getResponse().addHeader("Content-disposition", "attachment;filename=\"" + name + "\"");
+            getResponse().addHeader("Content-Length", "" + file.length());
+            getResponse().setContentType("application/octet-stream");
+
+            // 通过response获取ServletOutputStream对象（out）
+            ServletOutputStream out = getResponse().getOutputStream();
+
+            // 创建数据缓冲区
+            byte[] buffter = new byte[1024];
+            int b = 0;
+            while (b != -1) {
+                b = in.read(buffter);
+                // 写到输出流（out）中
+                out.write(buffter, 0, b);
+            }
+            out.flush();
+
+            out.close();
+            in.close();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+    protected final void download(String name,File file) {
+        try {
+            if (!file.exists()) {
+                return;
+            }
+
+            FileInputStream in = new FileInputStream(file);
+            if(CheckUtil.isEmpty(name)){
+                name = file.getName();
+            }
+
+
+            // 处理中文名称在各个浏览器内的编码问题
+            name = java.net.URLEncoder.encode(name, "UTF-8");
+
+            // 设置返回头部
+            getResponse().reset();
+
+            getResponse().addHeader("Content-disposition", "attachment;filename=\"" + name + "\"");
+            getResponse().addHeader("Content-Length", "" + file.length());
+            getResponse().setContentType("application/octet-stream");
+
+            // 通过response获取ServletOutputStream对象（out）
+            ServletOutputStream out = getResponse().getOutputStream();
+
+            // 创建数据缓冲区
+            byte[] buffter = new byte[1024];
+            int b = 0;
+            while (b != -1) {
+                b = in.read(buffter);
+                // 写到输出流（out）中
+                out.write(buffter, 0, b);
+            }
+            out.flush();
+
+            out.close();
+            in.close();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    /**
+     * 下载文件-可在浏览器中直接展示
+     * @param file
+     */
+    protected final void download(File file){
+        try {
+            if (!file.exists()) {
+                return;
+            }
+
+            HttpServletResponse response = getResponse();
+            BufferedInputStream br = new BufferedInputStream(new FileInputStream(file));
+            byte[] buf = new byte[1024];
+            int len = 0;
+
+            response.reset();
+
+            URL u = new URL("file:///" + file.getAbsolutePath());
+            response.setContentType(u.openConnection().getContentType());
+            response.setHeader("Content-Disposition", "inline; filename=" + file.getName());
+            OutputStream out = response.getOutputStream();
+            while ((len = br.read(buf)) > 0)
+                out.write(buf, 0, len);
+
+            br.close();
+            out.close();
+
+        }catch (Exception e){
+            e.printStackTrace();
+        }
+    }
+
+    protected final void sendHtml(String html) {
+        getResponse().setContentType("text/html;charset=UTF-8");
+        try{
+            getResponse().getWriter().write(html);
+        }catch (final IOException ex){
+            ex.printStackTrace();
+        }
+    }
+
+
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+    @Autowired
+    IXTKZService ixtkzService;
+    protected List<XTKZMX> getXtkz(String s) {
+        XTKZ xt = new XTKZ();
+        xt.setKZDM(s);
+        List<XTKZ> xtkzs = ixtkzService.selectXTKZList(xt);
+
+        XTKZ xtkz = xtkzs.stream().filter(x->x.getSYBZ().equals("1")).findAny().orElse(null);
+        if (xtkz == null) {
+            return null;
+        }
+
+        XTKZMX xtkzmx = new XTKZMX();
+        xtkzmx.setXTKZID(xtkz.getID());
+        return ixtkzmxService.selectXTKZMXList(xtkzmx).stream().filter(x->x.getZT().equals("1")).collect(Collectors.toList());
+    }
+
+    @Autowired
+    IDictDataService dictDataService;
+
+    //字典键值转名称
+    protected String getByDict(String type, String key) {
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return dictDataService.selectDictDataList(dictData).stream().filter(d -> d.getDictValue().equals(key)).map(DictData::getDictLabel).findAny().orElse("");
+    }
+
+    protected List<DictData> getByDict(String type) {
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return dictDataService.selectDictDataList(dictData);
+    }
+
+
+    protected void setPageInfo(Object obj){
+        PageDomain page = (PageDomain) obj;
+        if (StringUtils.isNotNull(page.getPageNum()) && StringUtils.isNotNull(page.getPageSize()))
+        {
+            int pageNum = Integer.valueOf(page.getPageNum());
+            int pageSize = Integer.valueOf(page.getPageSize());
+            String orderBy = page.getOrderBy();
+            PageHelper.startPage(pageNum, pageSize, orderBy);
+        }
+    }
+
+    protected void valid(BindingResult validator){
+        if(validator.hasErrors()){
+            String collect = validator.getFieldErrors()
+                    .stream()
+                    .map(FieldError::getDefaultMessage)
+                    .collect(Collectors.joining(","));
+            throw new ValidException(collect);
+        }
+    }
+}

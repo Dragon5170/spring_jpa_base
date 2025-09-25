@@ -1,0 +1,206 @@
+package com.huazhou.project.asset.category.controller;
+
+import java.util.List;
+import java.util.Map;
+
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 采购目录 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Controller
+@RequestMapping("/asset/cATEGORY")
+public class CategoryController extends BaseController
+{
+    private String prefix = "asset/category";
+	
+	@Autowired
+	private ICategoryService cATEGORYService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:cATEGORY:view")
+	String cATEGORY()
+	{
+	    return prefix + "/category";
+	}
+	
+	/**
+	 * 查询采购目录列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:cATEGORY:list")
+	@ResponseBody
+	public TableDataInfo list(Category cATEGORY)
+	{
+		setPageInfo(cATEGORY);
+        List<Category> list = cATEGORYService.selectCATEGORYList(cATEGORY);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增采购目录
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:cATEGORY:add")
+	public String add()
+	{
+	    return prefix + "/categoryAdd";
+	}
+
+	/**
+	 * 修改采购目录
+	 */
+	@GetMapping("/edit/{iD}")
+	@RequiresPermissions("asset:cATEGORY:edit")
+	public String edit(@PathVariable("iD") String iD, Model model)
+	{
+		Category cATEGORY = cATEGORYService.selectCATEGORYById(iD);
+		model.addAttribute("cATEGORY", cATEGORY);
+	    return prefix + "/categoryEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看采购目录
+	 */
+	@GetMapping("/view/{iD}")
+	@RequiresPermissions("asset:cATEGORY:view")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		Category cATEGORY = cATEGORYService.selectCATEGORYById(iD);
+		model.addAttribute("cATEGORY", cATEGORY);
+	    return prefix + "/categoryView";
+	}
+	
+	
+	/**
+	 * 保存采购目录
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("asset:cATEGORY:add")
+	public Message save(Category cATEGORY)
+	{
+		if (cATEGORYService.saveCATEGORY(cATEGORY) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除采购目录
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("asset:cATEGORY:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (cATEGORYService.deleteCATEGORYById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除采购目录
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:cATEGORY:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = cATEGORYService.batchDeleteCATEGORY(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+    /**
+     * 选择部门树--采购目录
+     */
+    @GetMapping("/selectCategoryTree/{id}")
+    public String selectCategoryTree(@PathVariable("id") String id, Model model)
+    {
+        model.addAttribute("treeName", cATEGORYService.selectCategoryTree(id).getDmmc());
+        return prefix + "/tree";
+    }
+
+	/**
+	 * 选择部门树--资产目录
+	 */
+	@GetMapping("/selectAssetCategoryTree/{id}")
+	public String selectAssetCategoryTree(@PathVariable("id") String id, Model model)
+	{
+		model.addAttribute("treeName", cATEGORYService.selectAssetCategoryTree(id).getDmmc());
+		return  "asset/assetCategory/tree";
+	}
+	@GetMapping("/selectAssetCategoryTree1/{id}")
+	public String selectAssetCategoryTree1(@PathVariable("id") String id, Model model)
+	{
+		model.addAttribute("treeName", cATEGORYService.selectAssetCategoryTree(id).getDmmc());
+		return  "asset/assetCategory/tree1";
+	}
+
+
+    /**
+     * 加载部门列表树
+     */
+    @GetMapping("/treeData")
+    @ResponseBody
+    public List<Map<String, Object>> treeData()
+    {
+        List<Map<String, Object>> tree = cATEGORYService.selectCategoryTreeData();
+        return tree;
+    }
+
+
+	/**
+	 * 加载部门列表树
+	 */
+	@GetMapping("/assetTreeData")
+	@ResponseBody
+	public List<Map<String, Object>> assetTreeData()
+	{
+		List<Map<String, Object>> tree = cATEGORYService.selectAssetCategoryTreeData();
+		return tree;
+	}
+
+	/**
+	 * 根据采购目录分类编号匹配资产分类
+	 */
+	@RequestMapping("/findByCategoryNo")
+	@ResponseBody
+	public Map findByCategoryNo(String categoryNo){
+		if(CheckUtil.isEmpty(categoryNo)){
+			return ResultUtil.error();
+		}
+
+		Category category = cATEGORYService.findByCategoryNo(categoryNo);
+
+		return ResultUtil.success(category);
+	}
+}

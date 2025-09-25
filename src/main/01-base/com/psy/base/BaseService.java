@@ -1,0 +1,7 @@
+package com.psy.base;
+
+import java.io.Serializable;
+
+public interface BaseService<T,ID extends Serializable>{
+
+}

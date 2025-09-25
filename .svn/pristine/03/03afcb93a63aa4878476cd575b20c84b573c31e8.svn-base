@@ -1,0 +1,123 @@
+package com.huazhou.bid.supplier.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.project.domain.BiddingFileRecord;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IBiddingFileRecordService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.dto.ResultParams;
+import com.huazhou.bid.supplier.entity.FileDownload;
+import com.huazhou.bid.supplier.entity.FileDownloadLog;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.service.IFileDownloadService;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.bid.supplier.service.IRegistrationReviewService;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.bid.supplier.service.impl.IFileDownloadLogService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.poi.ss.formula.functions.T;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.URLConnection;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * 应标情况查看
+ * */
+@RestController
+@RequestMapping("/download")
+public class FileDownloadController  extends BaseController {
+
+    @Autowired
+    IFileDownloadService fileDownloadService;
+
+    @Autowired
+    IBiddingFileRecordService biddingFileRecordServic;
+
+    @Autowired
+    IRoundsService  roundsService;
+
+
+    /***
+     * 下载文件列表
+     * @param   packageId : 包Id  roundsId : 轮次Id
+     * @Description   根据轮次Id和包Id 获取最新下载招标文件
+     * **/
+    @PostMapping("/list/{packageId}/{roundsId}")
+    public Map list(@PathVariable("packageId") String packageId,@PathVariable("roundsId") String roundsId){
+        //获取招标文件
+        BiddingFileRecord  record = new BiddingFileRecord();
+        record.setRoundsId(roundsId);
+        List<BiddingFileRecord> records =  biddingFileRecordServic.selectBiddingFileRecordList(record);
+       if(!CheckUtil.isEmpty(records)){
+           record =  records.stream().max(Comparator.comparing(BiddingFileRecord::getUploadTime)).get();
+       }
+        //根据当前登录用户,包Id,轮次Id 查询最新下载记录
+        FileDownload  fileDownload  = fileDownloadService.findByCreateByAndPackageIdAndRoundsId(packageId,roundsId);
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+
+        JSONObject  result = new JSONObject();
+        result.put("record",record);
+        result.put("version",fileDownload != null ? fileDownload.getVersion():"--");
+        result.put("downloadTime",fileDownload!= null? fileDownload.getDownloadTime():"--");
+        result.put("versionReleaseTime",rounds!= null? rounds.getReleaseTime():"--");
+        return  ResultUtil.success(result);
+    }
+
+
+
+    /***
+     * 下载
+     * **/
+    @PostMapping("/save")
+    public AjaxResult supplierList(@RequestBody FileDownload download){
+        AjaxResult result = fileDownloadService.save(download);
+      return result;
+    }
+
+    @RequestMapping("/open")
+    public void open(FileDownload download){
+        sendFile(new File(download.getDownloadPath()));
+    }
+
+
+    @PostMapping("/record/{roundsId}/{packageId}")
+    public Map record(@PathVariable("roundsId") String roundsId,@PathVariable("packageId")String packageId){
+       List<FileDownloadLog>  list =  fileDownloadService.record(roundsId,packageId);
+        return ResultUtil.success(list);
+    }
+
+    /***
+     * 下载客户端工具
+     * **/
+    @PostMapping("/bidTool")
+    public AjaxResult bidTool(){
+            File file = new File(HuazhouConfig.getProfile()+"tools/投标客户端.zip");
+            sendFile(file);
+
+        return AjaxResult.success();
+    }
+
+
+
+}

@@ -1,0 +1,160 @@
+package com.huazhou.project.system.xtkz.controller;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 系统控制明细 控制层处理
+ * 
+ * @author huazhou
+ * @date 2021-04-22
+ */
+@Controller
+@RequestMapping("/system/xTKZMX")
+public class XTKZMXController extends BaseController
+{
+    private String prefix = "system/xtkzmx";
+	
+	@Autowired
+	private IXTKZMXService xTKZMXService;
+	@Autowired
+	private IDeptService deptService;
+	
+	@GetMapping()
+	String xTKZMX()
+	{
+	    return prefix + "/xtkzmx";
+	}
+	
+	/**
+	 * 查询系统控制明细列表
+	 */
+	@GetMapping("/list/{id}")
+	@ResponseBody
+	public TableDataInfo list(@PathVariable("id") String id, XTKZMX xTKZMX)
+	{
+		xTKZMX.setXTKZID(id);
+		setPageInfo(xTKZMX);
+        List<XTKZMX> list = xTKZMXService.selectXTKZMXList(xTKZMX);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增系统控制明细
+	 */
+	@GetMapping("/add/{id}")
+	public String add(@PathVariable("id") String id, Model model)
+	{
+		model.addAttribute("id", id);
+		return prefix + "/add";
+	}
+
+	/**
+	 * 修改系统控制明细
+	 */
+	@GetMapping("/edit/{id}")
+
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		XTKZMX xTKZMX = xTKZMXService.selectXTKZMXById(id);
+		model.addAttribute("xTKZMX", xTKZMX);
+	    return prefix + "/edit";
+	}
+	
+	
+	
+	/**
+	 * 查看系统控制明细
+	 */
+	@GetMapping("/view/{id}")
+
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		XTKZMX xTKZMX = xTKZMXService.selectXTKZMXById(id);
+		model.addAttribute("xTKZMX", xTKZMX);
+	    return prefix + "/XTKZMXView";
+	}
+	
+	
+	/**
+	 * 保存系统控制明细
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+
+	public Message save(XTKZMX xTKZMX)
+	{
+		if (xTKZMXService.saveXTKZMX(xTKZMX) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除系统控制明细
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (xTKZMXService.deleteXTKZMXById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除系统控制明细
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:xTKZMX:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = xTKZMXService.batchDeleteXTKZMX(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	/**
+	 * 查询单位申报最低限额
+	 */
+	@PostMapping("/zdxe")
+	@ResponseBody
+	public XTKZMX zdxe()
+	{
+
+//		Dept dept = deptService.selectAgentDept();
+//		String dwid= "";
+//		if("1".equals(dept.getDwlx())){
+//			dwid = dept.getDeptId();
+//		}else{
+//			dwid =dept.getParentId();
+//		}
+
+		//获取当前登录人单位的零星采购方式的限额标准
+//		List<XTKZMX> lxcgxe = xTKZMXService.selectXTKZMXListByDept(dwid, "zdxe");
+
+		//G_20210512
+		List<XTKZMX> lxcgxe = xTKZMXService.selectXTKZMXListByDept(getOrgan().getDeptId(), "zdxe");
+
+		return lxcgxe.get(0);
+	}
+}

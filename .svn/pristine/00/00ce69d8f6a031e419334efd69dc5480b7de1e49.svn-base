@@ -1,0 +1,71 @@
+package com.huazhou.workflow.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.dto.AlarmConfCheck;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.entity.AlarmConf;
+import com.huazhou.workflow.service.TaskAlarmConfServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+public class TaskAlarmConfApi extends BaseController {
+    @Autowired
+    TaskAlarmConfServ taskAlarmConfServ;
+
+    //保存工作流预警设置
+    @RequestMapping("/task/alarmConf/save")
+    public Map save(@RequestBody AlarmConf alarmConf){
+        DtoCheckUtil check = new AlarmConfCheck(alarmConf);
+        if(check.hasErrors()){
+            return ResultUtil.error(check.getMsg());
+        }
+
+
+        int r = taskAlarmConfServ.save(alarmConf);
+        if(r>0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 查询某个单位的某个工作流的已设定的审批环节
+     * @param organId
+     * @param definitionKey
+     * @return
+     */
+    @RequestMapping("/task/alarmConf/task/search")
+    public Map search(String organId, String definitionKey){
+        return ResultUtil.success(taskAlarmConfServ.findAlarmConf(organId, definitionKey));
+    }
+
+    @RequestMapping("/task/alarmConf/view")
+    public Map view(String id){
+        return ResultUtil.success(taskAlarmConfServ.findById(id));
+    }
+
+    @RequestMapping("/task/alarmConf/remove")
+    public Map remove(String ids){
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.error();
+        }
+        int r= taskAlarmConfServ.delete(ids);
+        if(r==1){
+            return ResultUtil.error("违反约束条件！");
+        }
+
+        return ResultUtil.success();
+    }
+
+
+}

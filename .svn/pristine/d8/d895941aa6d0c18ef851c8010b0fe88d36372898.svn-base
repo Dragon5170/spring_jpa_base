@@ -1,0 +1,204 @@
+//package com.huazhou.bid.judge.util.score;
+//
+//import com.huazhou.base.FMap;
+//import com.huazhou.base.HashFMap;
+//import com.huazhou.base.ResultUtil;
+//import com.huazhou.bid.judge.dto.Score;
+//import com.huazhou.bid.judge.dto.ScoreItem;
+//import com.huazhou.bid.judge.util.BidDocUtil;
+//import com.huazhou.util.CheckUtil;
+//import org.jsoup.Jsoup;
+//import org.jsoup.nodes.Document;
+//import org.jsoup.select.Elements;
+//
+//import java.io.IOException;
+//import java.math.BigDecimal;
+//import java.util.ArrayList;
+//import java.util.List;
+//import java.util.Map;
+//
+///**
+// * G.20220531
+// * <p>
+// * 提取评分规则工具
+// * 参照标准：
+// * 老乔-评审办法表
+// * <p>
+// * 序号       评审因素                    评分项             因素权重                评分值
+// * ------------------------------------------------------------------------------------------
+// * 1         磋商报价部分                                   30分/0.3
+// * 1.xxxxx                                     2分
+// * 2.xxxxx                                     3分
+// * -------------------------------------------------------------------------------------------
+// * 2         技术部分部分                                    40分/0.4
+// * 1.xxxxx;                                     25分
+// * 2.xxxxx                                      10分
+// * --------------------------------------------------------------------------------------------
+// * 3         综合部分                                       30分/0.3
+// * 1.企业业绩                                    6分
+// * --------------------------------------------------------------------------------------------
+// * 4         资格性审查
+// * 1.xxxxxx
+// * 2.xxxxxx
+// * 3.xxxxxx
+// * -------------------------------------------------------------------------------------------
+// * 5         符合性审查
+// * 1.xxxxxx
+// * 2.xxxxxx
+// * 3.xxxxxx
+// */
+//public class LQBidScoreUtil extends BidDocUtil implements BidScoreUtil {
+//
+//    FMap<String, Integer> head;
+//
+//    enum ScoreEnum {
+//        TITLE("评审办法、评审规则、评分标准"),
+//        SN("序号"),
+//        REVIEW_FACTORS("评审因素"),
+//        SCORING_ITEM("评分项"),
+//        WEIGHT_FACTOR("因素权重"),
+//        SCORING_VALUE("评分值");
+//
+//        String value;
+//
+//        ScoreEnum(String value) {
+//            this.value = value;
+//        }
+//    }
+//
+//    @Override
+//    public Map read(String htmlFile) {
+//        String html = readHtml(htmlFile);
+//        org.jsoup.nodes.Document doc = Jsoup.parse(html);
+//        Elements elements = doc.select("table");
+//        List<Integer> list = getTableIndex(elements, ScoreEnum.TITLE.value);
+//        if (list.size()<1) {
+//            return ResultUtil.error("");
+//        }
+//
+//        List<Map> collect = new ArrayList<>();
+//        list.forEach(index->{
+//            head = readHead(doc, index);
+//            if (null != head) {
+//                List<Score> scores = readContent(doc, index);
+//                collect.add(new HashFMap().p(index,scores));
+//            }
+//        });
+//
+//        return ResultUtil.success(collect);
+//    }
+//
+//    public FMap readHead(Document doc, int index) {
+//        FMap map = new HashFMap();
+//        doc.select("table")
+//                .get(index)
+//                .select("tr")
+//                .forEach(tr -> {
+//                    System.out.println(tr.text());
+//                    Elements tds = tr.select("td");
+//                    for (int i = 0; i < tds.size(); i++) {
+//                        if (tds.get(i).text().contains(ScoreEnum.SN.value)) {
+//                            map.p(ScoreEnum.SN.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_FACTORS.value)) {
+//                            map.p(ScoreEnum.REVIEW_FACTORS.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.SCORING_ITEM.value)) {
+//                            map.p(ScoreEnum.SCORING_ITEM.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.WEIGHT_FACTOR.value)) {
+//                            map.p(ScoreEnum.WEIGHT_FACTOR.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.SCORING_VALUE.value)) {
+//                            map.p(ScoreEnum.SCORING_VALUE.value, i);
+//                        }
+//                    }
+//                });
+//        return map;
+//    }
+//
+//    public List<Score> readContent(Document doc, int index) {
+//
+//        List<Score> scores = new ArrayList<>();
+//
+//        Elements trs = doc.select("table")
+//                .get(index)
+//                .select("tr");
+//
+//        //获取起始行
+//        int start = -1;
+//        for (int i = 0; i < trs.size(); i++) {
+//            System.out.println(trs.get(i).text());
+//            if (trs.get(i).text().contains(ScoreEnum.SN.value) && trs.get(i).text().contains(ScoreEnum.REVIEW_FACTORS.value)) {
+//                start = i + 1;
+//                break;
+//            }
+//        }
+//        if (start == -1) {
+//            return null;
+//        }
+//
+//        //第一个评分
+//        Score score = null;
+//        //遍历序号以下的明细内容
+//        for (int i = start; i < trs.size(); i++) {
+//            System.out.println(trs.get(i).text());
+//
+//            Elements td = trs.get(i).select("td");
+//
+//            //获取序号
+//            String sn = null == td.get(head.get(ScoreEnum.SN.value)) ? null : td.get(head.get(ScoreEnum.SN.value)).text();
+//            //获取评审因素
+//            String rf = null == td.get(head.get(ScoreEnum.REVIEW_FACTORS.value)) ? null : td.get(head.get(ScoreEnum.REVIEW_FACTORS.value)).text();
+//            String wf = null == td.get(head.get(ScoreEnum.WEIGHT_FACTOR.value)) ? null : td.get(head.get(ScoreEnum.WEIGHT_FACTOR.value)).text();
+//
+//            //评分项
+//            String si = null == td.get(head.get(ScoreEnum.SCORING_ITEM.value)) ? null : td.get(head.get(ScoreEnum.SCORING_ITEM.value)).text();
+//            String sv = null == td.get(head.get(ScoreEnum.SCORING_VALUE.value)) ? null : td.get(head.get(ScoreEnum.SCORING_VALUE.value)).text();
+//
+//
+//            //如果获取到新的评分因素 score.sn != sn
+//            if (!CheckUtil.isEmpty(score) && !CheckUtil.isEmpty(sn) && !score.getSn().equals(sn)) {
+//                scores.add(score);
+//                score = null;
+//            }
+//
+//            if (!CheckUtil.isEmpty(sn) && !CheckUtil.isEmpty(rf)) {
+//                score = new Score();
+//                score.setSn(sn);
+//                score.setMainItem(rf);
+//                score.setScore(new BigDecimal(wf));
+//            } else if (!CheckUtil.isEmpty(si) && !CheckUtil.isEmpty(sv) && score != null) {
+//                ScoreItem scoreItem = new ScoreItem();
+//                scoreItem.setSubItem(si);
+//                scoreItem.setScore(new BigDecimal(sv));
+//                score.addScoreItem(scoreItem);
+//            }
+//
+//            if (trs.size() - 1 == i) {
+//                scores.add(score);
+//            }
+//        }
+//
+//        return scores;
+//    }
+//
+//    public static void main(String[] args) throws IOException {
+//        String pfdocx = "D:\\workspace\\ex_cggl\\doc\\辅助招标\\评分模板\\正式评分标准模板1.docx";
+//        String pfhtml = "D:\\workspace\\ex_cggl\\doc\\辅助招标\\评分模板\\正式评分标准模板1.html";
+//
+//
+////        Docx2HtmlUtil.ConvertToHtml(pfdocx,pfhtml);
+//
+//
+//        BidScoreUtil docUtil = new LQBidScoreUtil();
+//
+//        Map read = docUtil.read(pfhtml);
+//        if (read.get("code").equals(200)) {
+//            Object data = read.get("data");
+//        }
+//            System.out.println();
+//
+////
+//    }
+//}

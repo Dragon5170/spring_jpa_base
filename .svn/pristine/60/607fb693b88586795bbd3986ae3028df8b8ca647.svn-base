@@ -1,0 +1,325 @@
+package com.huazhou.demand.util;
+
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.pojo.ContractInfo;
+import com.huazhou.demand.pojo.ImplementPlan;
+import com.huazhou.demand.pojo.PurchaseContent;
+import com.huazhou.demand.pojo.ScheduleInfo;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DocxUtil;
+import com.huazhou.util.word.Docx2HtmlUtil;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.xwpf.usermodel.*;
+
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 采购实施书生成工具
+ */
+public class DemandProjectImplementPdfUtil extends DocxUtil {
+    @Override
+    protected void init(XWPFDocument doc) {
+        addSchedule(doc);
+        addPurchaseContent(doc);
+    }
+
+    /**
+     * 需要替换字符串的正则匹配规则
+     *
+     * @param str
+     * @return
+     */
+    public Matcher matcher(String str) {
+        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+//        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(str);
+        return matcher;
+    }
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param para   要替换的段落
+     * @param params 参数
+     */
+    public void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params) {
+        if (!matcher(para.getParagraphText()).find()) {
+            return;
+        }
+
+        List<XWPFRun> runs = para.getRuns();
+
+        //获取段落字号
+        int fsize = runs.get(0).getFontSize();
+        //获取字体样式
+        String fontFamily = runs.get(0).getFontFamily();
+
+        //获取段落内容
+        String text = "";
+        for (int i = runs.size(); i > 0; i--) {
+            XWPFRun run = runs.get(0);
+            text += run.text();
+            para.removeRun(0);
+        }
+
+
+        System.out.println("text=" + text);
+
+        Matcher matcher = matcher(text);
+
+        while (matcher.find()) {
+            String group = matcher.group(1);
+            System.out.println("group=" + group);
+
+
+            if("businessNeeds".equals(group)){
+                addBusinessNeedsDoc(doc,para);
+            }
+            if("mainTerms".equals(group)){
+                addContractDoc(doc,para);
+            }
+
+            Object o = params.get(group);
+            if (o == null) {
+                break;
+            } else {
+                text = matcher.replaceFirst(o.toString());
+            }
+
+            matcher = matcher(text);
+
+            XWPFRun nrun = para.insertNewRun(0);
+            nrun.setText(text);
+            if (fsize > 0) {
+                nrun.setFontSize(fsize);
+            }
+            if (fontFamily != "") {
+                nrun.setFontFamily(fontFamily);
+            }
+        }
+
+    }
+
+    DemandProject project = null;
+    List<PurchaseContent> purchaseContents = null;
+    List<ScheduleInfo> scheduleInfos = null;
+    XWPFDocument businessNeedsDoc = null;
+    XWPFDocument contractTermsDoc = null;
+
+    public DemandProjectImplementPdfUtil(DemandProject project, List<ScheduleInfo> scheduleInfos,String businessNeedsDocPath,String contractTermsDocPath) {
+        this.project = project;
+        this.purchaseContents = project.getPurchaseContentArray();
+        this.scheduleInfos = scheduleInfos;
+        try {
+            if(!CheckUtil.isEmpty(businessNeedsDocPath)){
+                InputStream is1 = new FileInputStream(businessNeedsDocPath);
+                this.businessNeedsDoc = new XWPFDocument(OPCPackage.open(is1));
+            }
+
+            if(!CheckUtil.isEmpty(contractTermsDocPath)){
+                InputStream is = new FileInputStream(contractTermsDocPath);
+                this.contractTermsDoc = new XWPFDocument(OPCPackage.open(is));
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    public void addSchedule(XWPFDocument doc) {
+        if (scheduleInfos.isEmpty()) {
+            return;
+        }
+
+        XWPFTable table = getTable(doc, "法定时限要求");
+        if (null != table) {
+            scheduleInfos.forEach((info) -> {
+                int i = scheduleInfos.indexOf(info);
+                insertTableRow(table, 0, (i + 1));
+                XWPFTableRow row_1 = table.getRow(i + 1);
+                row_1.getCell(0).setText(""+(i+1));
+                row_1.getCell(1).setText(info.getTitle());
+                row_1.getCell(2).setText(info.getTimeline());
+            });
+        }
+    }
+
+    public void addPurchaseContent(XWPFDocument doc) {
+        if (purchaseContents.isEmpty()) {
+            return;
+        }
+
+        XWPFTable table = getTable(doc, "包编号");
+        if (null == table) {
+            return;
+        }
+
+        purchaseContents.forEach((info) -> {
+            int i = purchaseContents.indexOf(info);
+            int ni = (i+1);
+            insertTableRow(table, 0, ni);
+            XWPFTableRow row_1 = table.getRow(ni);
+
+            setCellText(row_1.getCell(0), "" + ni);
+            row_1.getCell(1).setText(info.getPackageNo());
+            row_1.getCell(2).setText(info.getPackageName());
+            row_1.getCell(3).setText(info.getAmount().toString());
+        });
+    }
+
+    public void addBusinessNeedsDoc(XWPFDocument doc,XWPFParagraph para) {
+        //获取定位表格位置
+        XWPFTable nt = getTable(doc, "businessNeedsTable");
+        if(null==nt){
+            return;
+        }
+
+        if (null == businessNeedsDoc) {
+            removeTable(doc,nt);
+            return;
+        }
+
+        //先删除第一行
+        nt.removeRow(0);
+
+        //先插入原文件重点文字内容
+        businessNeedsDoc.getParagraphs().forEach(p->{
+            if(CheckUtil.isEmpty(p.getPictureText())){
+                para.createRun().setText(p.getText());
+                // 在文本运行中插入换行符
+                para.createRun().addCarriageReturn();
+            }
+        });
+
+        //遍历表格
+        XWPFTable tnt = businessNeedsDoc.getTables().get(0);
+
+        tnt.getRows().forEach(r->{
+            int idx = tnt.getRows().indexOf(r);
+            nt.addRow(r.getTable().getRow(idx));
+        });
+    }
+
+    public void addContractDoc(XWPFDocument doc,XWPFParagraph para) {
+        //获取定位表格位置
+        XWPFTable nt = getTable(doc, "mainTermsTable");
+        if(null==nt){
+            return;
+        }
+
+        if (null == contractTermsDoc) {
+            removeTable(doc,nt);
+            return;
+        }
+
+        //先删除第一行
+        nt.removeRow(0);
+
+        //先插入原文件重点文字内容
+        contractTermsDoc.getParagraphs().forEach(p->{
+            if(CheckUtil.isEmpty(p.getPictureText())){
+                para.createRun().setText(p.getText());
+                // 在文本运行中插入换行符
+                para.createRun().addCarriageReturn();
+            }
+        });
+
+        //遍历表格
+        contractTermsDoc.getTables().forEach(tnt->{
+            tnt.getRows().forEach(r->{
+                int idx = tnt.getRows().indexOf(r);
+                nt.addRow(r.getTable().getRow(idx));
+            });
+        });
+
+    }
+
+    void setCellText(XWPFTableCell cell, String text) {
+        setCellText(cell, text, "宋体", 12);
+    }
+
+    static void test(DemandProject demandProject,List<ScheduleInfo> scheduleInfos) {
+
+
+        demandProject.setProjectName("主要审查是否指向特定供应");
+        demandProject.setAmount(new BigDecimal("1000000"));
+        demandProject.setUpdateTime(DateUtil.now());
+        demandProject.setBusinessNeeds("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        demandProject.setTechnologyNeeds("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+
+
+        ImplementPlan ip = new ImplementPlan();
+        ip.setProcurementWay("procurefffffffffffffffmentWay");
+        ip.setBidEvaluationWay("bidEvaluatfffffffffffionWay");
+        ContractInfo ci = new ContractInfo();
+        ci.setContractType("xxxxxxxxxxxxxx");
+        ci.setMainTerms("mainTerfffffffffffffffms");
+
+        demandProject.setImplementPlanMap(ip);
+        demandProject.setContractInfo(ci);
+
+
+        ScheduleInfo scheduleInfo = new ScheduleInfo();
+        scheduleInfo.setTitle("1收集和分析基础信息编制采购需求/开展采购需求调查编制采购需求");
+        scheduleInfo.setTimeline("无要求，计划30天内");
+        ScheduleInfo scheduleInfo1 = new ScheduleInfo();
+        scheduleInfo1.setTitle("2收集和分析基础信息编制采购需求/开展采购需求调查编制采购需求");
+        scheduleInfo1.setTimeline("无要求，计划30天内");
+
+        scheduleInfos.add(scheduleInfo);
+        scheduleInfos.add(scheduleInfo1);
+
+
+        PurchaseContent purchaseContent = new PurchaseContent();
+        purchaseContent.setPackageNo("包A");
+        purchaseContent.setPackageName("包A");
+        purchaseContent.setAmount(new BigDecimal("10000000"));
+
+        PurchaseContent purchaseContent1 = new PurchaseContent();
+        purchaseContent1.setPackageNo("包B");
+        purchaseContent1.setPackageName("包B");
+        purchaseContent1.setAmount(new BigDecimal("11000000"));
+        List<PurchaseContent> purchaseContents = new ArrayList<>();
+        purchaseContents.add(purchaseContent);
+        purchaseContents.add(purchaseContent1);
+
+        demandProject.setPurchaseContentArray(purchaseContents);
+
+        System.out.println("文档生成成功");
+    }
+
+    public static void main(String[] args) throws Exception {
+
+        DemandProject demandProject = new DemandProject();
+        List<ScheduleInfo> scheduleInfos = new ArrayList<>();
+
+        test(demandProject,scheduleInfos);
+        String aDocxPath = "C:\\Users\\Lenovo\\Desktop\\附件2：需求确定书--刘红恩.docx";
+
+        DemandProjectImplementPdfUtil u = new DemandProjectImplementPdfUtil(demandProject, scheduleInfos, aDocxPath, aDocxPath);
+
+
+        String docx = "D:\\workspace\\henan_nongda\\src\\main\\resources\\河南医学高等专科学校政府采购项目采购实施模板.docx";
+        String docx1 = "C:\\Users\\Lenovo\\Desktop\\河南医学高等专科学校政府采购项目采购实施1.docx";
+
+        u.replaceAndSave(docx, docx1, demandProject.toPdfMap());
+
+/*
+        Document document = Docx2HtmlUtil.Convert2JDocument(docx1);
+
+        System.out.println(document.text());*/
+
+        String pdf = "C:\\Users\\Lenovo\\Desktop\\河南医学高等专科学校政府采购项目采购实施1.pdf";
+
+        Docx2HtmlUtil.ConvertToPDF(docx1, pdf);
+    }
+
+}

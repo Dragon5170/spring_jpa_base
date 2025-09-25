@@ -1,0 +1,105 @@
+package com.huazhou.bid.project.controller;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.project.domain.AssetDetails;
+import com.huazhou.bid.project.domain.DepartmentalAssets;
+import com.huazhou.bid.project.service.DepartmentalAssetsService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+
+/**
+ * 部门资产配置 控制层处理
+ *
+ * @author ssf123
+ */
+@Controller
+@RequestMapping("/asset/departmentalAssets")
+public class DepartmentalAssetsController extends BaseController
+{
+    private String prefix = "demandApplication";
+	
+	@Autowired
+	private DepartmentalAssetsService departmentalAssetsService;
+	
+	@GetMapping()
+	String assetsAllocation()
+	{
+	    return prefix + "/assetsAllocation";
+	}
+	
+	/**
+	 * 查询资产配置列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(DepartmentalAssets departmentalAssets)
+	{
+		setPageInfo(departmentalAssets);
+        List<DepartmentalAssets> list = departmentalAssetsService.selectDepartmentalAssetsList(departmentalAssets);
+		return getDataTable(list);
+	}
+
+	/**
+	 * 保存资产配置
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public FMap save(@RequestBody DepartmentalAssets departmentalAssets)
+	{
+		departmentalAssets.setId(StringUtils.uuid());
+		departmentalAssets.setCreator(getUserId());
+		departmentalAssets.setCreatorName(getUser().getUserName());
+		return departmentalAssetsService.insertDepartmentalAssets(departmentalAssets);
+	}
+
+    @PostMapping("/getView/{id}")
+    @ResponseBody
+    public FMap getView(@PathVariable("id") String id)
+    {
+        DepartmentalAssets departmentalAssets = departmentalAssetsService.selectDepartmentalAssetsById(id);
+		AssetDetails assetDetails = new AssetDetails();
+		assetDetails.setDepartmentalAssetsId(id);
+        departmentalAssets.setAssetDetails(departmentalAssetsService.selectAssetDetailsList(assetDetails));
+        return ResultUtil.success(departmentalAssets);
+    }
+
+    /**
+     * 更新资产配置
+     */
+    @ResponseBody
+    @PostMapping("/update")
+    public FMap update(@RequestBody DepartmentalAssets departmentalAssets)
+    {
+        return departmentalAssetsService.updateDepartmentalAssets(departmentalAssets);
+    }
+
+	/**
+	 * 删除资产配置
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public FMap remove(@PathVariable("id") String id)
+	{
+		return departmentalAssetsService.deleteDepartmentalAssetsById(id);
+	}
+
+
+	/**
+	 * 新增资产配置
+	 */
+	@GetMapping("/add")
+	public String add()
+	{
+	    return prefix + "/AssetsAllocationAdd";
+	}
+
+
+}

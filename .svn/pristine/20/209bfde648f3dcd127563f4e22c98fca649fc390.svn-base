@@ -1,0 +1,288 @@
+package com.huazhou.evaluate.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.service.ContractServ;
+import com.huazhou.evaluate.common.CommonUtils;
+import com.huazhou.evaluate.dto.FindSearch;
+import com.huazhou.evaluate.entity.EvaluateAgencyRecord;
+import com.huazhou.evaluate.entity.EvaluateAgentRecord;
+import com.huazhou.evaluate.entity.PjIndexDetails;
+import com.huazhou.evaluate.entity.PjSystem;
+import com.huazhou.evaluate.pdf.AgencyPdfReport;
+import com.huazhou.evaluate.pdf.AgentPdfReport;
+import com.huazhou.evaluate.service.*;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.asset.filings.domain.Filings;
+import com.huazhou.project.asset.filings.service.IFilingsService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.util.CheckUtil;
+import com.itextpdf.text.Document;
+import com.itextpdf.text.PageSize;
+import com.itextpdf.text.pdf.PdfWriter;
+import org.apache.commons.text.StringEscapeUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 供应商评价
+ */
+@RestController
+@RequestMapping("/evaluate/agent")
+public class EvaluateAgentController extends BaseController
+{
+
+	@Autowired
+	EvaluateAgentRecordService evaluateAgentRecordService;
+
+	@Autowired
+	private IPjSystemService systemService;
+
+	@Autowired
+	private IPjIndexDetailsService indexDetailsService;
+	@Autowired
+	IFilingsService   filingsService;
+
+	@Autowired
+	IAgencyService agencyService;
+	@Autowired
+	private IPjScoreRecordService scoreRecordService;
+	@Autowired
+	ContractServ contractServ;
+	/**
+	 *  供应商项目评价
+	 */
+	@PostMapping("/projectSave")
+	public Message projectSave(@RequestBody EvaluateAgentRecord agentRecord) {
+		if(CheckUtil.isEmpty(agentRecord.getProjectId()) || CheckUtil.isEmpty(agentRecord.getSystemId())){
+			return Message.error("参数错误");
+		}
+
+		Contract contract = contractServ.findById(agentRecord.getProjectId());
+		if(CheckUtil.isEmpty(contract)){
+			return Message.error("该项目不存在");
+		}
+		EvaluateAgentRecord records = evaluateAgentRecordService.findByProjectId(agentRecord.getProjectId());
+		if(CheckUtil.isNotEmpty(records) && records.getStatus() == 1){
+			return  Message.error("该项目已评价");
+		}
+		evaluateAgentRecordService.saveScoreRecord(agentRecord);
+		contract.setIsEvaluate(agentRecord.getStatus());
+		contractServ.updateEvaluate(contract);
+		return Message.ok();
+	}
+
+	/**
+	 * 供应商项目评价列表
+	 */
+	@GetMapping("/projectList")
+	public TableDataInfo projectList(FindSearch findSearch) {
+		startPage();
+		List<Map<String,Object>>  list = scoreRecordService.selectAgentList(findSearch);
+	   return getDataTable(list);
+	}
+
+	/**
+	 * 供应商评价项目信息
+	 */
+	@PostMapping("/getContractById/{id}")
+	public FMap getContractById(@PathVariable("id") String id)
+	{
+		Contract contract = contractServ.findById(id);
+		return ResultUtil.success(contract);
+
+	}
+
+	/**
+	 * 供应商项目评价查看
+	 */
+	@PostMapping("/viewProject/{id}")
+	public FMap viewProject(@PathVariable("id") String id)
+	{
+		EvaluateAgentRecord evaluateAgentRecord = evaluateAgentRecordService.findByProjectId(id);
+		return ResultUtil.success(evaluateAgentRecord);
+
+	}
+
+
+	/**
+	 * 供应商项目评价提交
+	 */
+	@PostMapping("/projectSubmit/{id}")
+	public FMap projectSubmit(@PathVariable("id") String id) {
+		Contract contract = contractServ.findById(id);
+		if(CheckUtil.isEmpty(contract)){
+			return ResultUtil.error();
+		}
+		EvaluateAgentRecord evaluateAgentRecord = evaluateAgentRecordService.findByProjectId(id);
+		if(CheckUtil.isEmpty(evaluateAgentRecord)){
+			return ResultUtil.error();
+		}
+		evaluateAgentRecordService.projectSubmit(evaluateAgentRecord);
+		contract.setIsEvaluate(1);
+		contract.setEvaluateTime(new Date());
+		contractServ.updateEvaluate(contract);
+		return ResultUtil.success();
+	}
+
+
+	/**
+	 * 供应商项目质疑
+	 */
+	@GetMapping("/queryProject")
+	public TableDataInfo queryProject(Filings filings) {
+		startPage();
+		List<Filings> list = filingsService.selectFilingsList(filings);
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 供应商评价汇总
+	 */
+	@GetMapping("/summary")
+	public TableDataInfo summary(FindSearch findSearch) {
+		startPage();
+		List<Map<String,Object>> recordList =	evaluateAgentRecordService.summary(findSearch);
+		return getDataTable(recordList);
+	}
+
+	@GetMapping("/summaryDetail")
+	public TableDataInfo summaryDetail(FindSearch findSearch) {
+		startPage();
+		List<Map<String,Object>> recordList =	evaluateAgentRecordService.summaryDetail(findSearch);
+		return getDataTable(recordList);
+	}
+
+
+
+	/**
+	 * 供应商项目评价打印
+	 */
+	@RequestMapping("/print/{id}")
+	public FMap makePdf(@PathVariable("id") String id) {
+		EvaluateAgentRecord record = evaluateAgentRecordService.findByProjectId(id);
+        if(CheckUtil.isEmpty(record)){
+			return ResultUtil.error();
+		}
+			PjSystem pjSystem = systemService.selectSystemById(record.getSystemId());
+
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(record.getSystemId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+
+			Map<String,String>  valueMap = new HashFMap<>();
+			if(CheckUtil.isNotEmpty(record.getScoreDetail())){
+				String 	scoreDetail = StringEscapeUtils.unescapeHtml4(record.getScoreDetail());
+				JSONArray jsonArray = JSON.parseArray(scoreDetail);
+				for (Object arr: jsonArray){
+					JSONObject obj = (JSONObject) arr;
+					valueMap.put(obj.getString("id"),obj.getString("value"));
+				}
+			}
+
+			String  path = "uploadPdf";
+			String fileName = ".pdf";
+			try {
+				Document document = new Document(PageSize.A4);// 建立一个Document对象
+				path = path +"/"+ DateUtils.datePath();
+				fileName = record.getId()+".pdf";
+				File file = FileUploadUtils.getAbsoluteFile(path, fileName);
+				if (!file.exists()) {
+					file.mkdirs();
+				}
+				PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+				// 3.打开文档
+				document.open();
+				// 4.向文档中添加内容
+				AgentPdfReport agentPdfReport = new AgentPdfReport(pjSystem, CommonUtils.getChildList(pjIndexDetails), record, valueMap);
+				agentPdfReport.generatePDF(document);
+				// 5.关闭文档
+				document.close();
+				writer.close();
+			} catch (Exception e) {
+				e.printStackTrace();
+			}
+			path = path+"/"+fileName;
+			return ResultUtil.success(HuazhouConfig.getStaticAccess()+"/"+path) ;
+	}
+
+
+
+	/**
+	 * 供应商项目评价打印
+	 */
+	@RequestMapping("/print1/{id}")
+	public FMap print1(@PathVariable("id") String id) {
+		EvaluateAgentRecord record = evaluateAgentRecordService.findById(id);
+		if(CheckUtil.isEmpty(record)){
+			return ResultUtil.error();
+		}
+		PjSystem pjSystem = systemService.selectSystemById(record.getSystemId());
+
+		PjIndexDetails details = new PjIndexDetails();
+		details.setSystemId(record.getSystemId());
+		List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+
+		Map<String,String>  valueMap = new HashFMap<>();
+		if(CheckUtil.isNotEmpty(record.getScoreDetail())){
+			String 	scoreDetail = StringEscapeUtils.unescapeHtml4(record.getScoreDetail());
+			JSONArray jsonArray = JSON.parseArray(scoreDetail);
+			for (Object arr: jsonArray){
+				JSONObject obj = (JSONObject) arr;
+				valueMap.put(obj.getString("id"),obj.getString("value"));
+			}
+		}
+
+		String  path = "uploadPdf";
+		String fileName = ".pdf";
+		try {
+			Document document = new Document(PageSize.A4);// 建立一个Document对象
+			path = path +"/"+ DateUtils.datePath();
+			fileName = record.getId()+".pdf";
+			File file = FileUploadUtils.getAbsoluteFile(path, fileName);
+			if (!file.exists()) {
+				file.mkdirs();
+			}
+			PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+			// 3.打开文档
+			document.open();
+			// 4.向文档中添加内容
+			AgentPdfReport agentPdfReport = new AgentPdfReport(pjSystem, CommonUtils.getChildList(pjIndexDetails), record, valueMap);
+			agentPdfReport.generatePDF(document);
+			// 5.关闭文档
+			document.close();
+			writer.close();
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		path = path+"/"+fileName;
+		return ResultUtil.success(HuazhouConfig.getStaticAccess()+"/"+path) ;
+	}
+
+}
+
+

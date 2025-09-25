@@ -1,0 +1,816 @@
+package com.huazhou.asset.util;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DuplicateUtil;
+import com.huazhou.util.ExcelUtil;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+/**
+ * 九其资产导入工具
+ */
+public class JQAssetImportUtil extends ExcelUtil {
+
+    public Result read(String path, List<AssetReg> list, List<AssetCard> cards) {
+        try {
+            //创建excel文件对象
+            File excelFile = new File(path);
+            //创建输入流对象
+            InputStream is = new FileInputStream(excelFile);
+
+            Workbook workbook = getWorkBook(is, excelFile);
+
+            //获取sheet
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                return Result.error("文件为空");
+            }
+
+            //获取标题行
+            Row hrow = getTitleRow(sheet, "记账凭证号");
+
+            //判断文件是否可用(标题行必须有序号)
+            if (null == hrow) {
+                return Result.error("文件不合法");
+            }
+
+            //如果当前行没有数据跳出循环,第二层循环sheet表中所有行
+            for (int rowIndex = hrow.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+                Row row = sheet.getRow(rowIndex);
+//                根据文件头可以控制从哪一行读取,在下面if中进行控制
+                if (null == row
+                        || null == row.getCell(2)
+                        || CheckUtil.isEmpty(row.getCell(2).toString())) {
+                    continue;
+                }
+
+                Result result = getAssetReg(hrow, row);
+                if (result.getCode().equals(400)) {
+                    return result;
+                }
+
+                AssetReg reg = (AssetReg) result.getData();
+                //添加到集合
+                list.add(reg);
+
+
+                Result result1 = getAssetCard(hrow, row);
+                if (result1.getCode().equals(400)) {
+                    return result;
+                }
+
+                AssetCard data = (AssetCard) result1.getData();
+                data.setAssetReg(reg);
+
+                cards.add(data);
+
+            }
+
+            is.close();
+
+            return Result.success("导入成功: 共计[" + list.size() + "] 条记录数");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("exception is=" + e.toString());
+        }
+    }
+
+
+    /**
+     * 登记单
+     * enxi:   验收单号     *记账凭证号    *到货日期    *资产名称:   *采购分类：     *资产分类:     *资产数量:   *单价(元):     *总金额(元):     *资产来源:      *管理单位:       *管理人员:         备注：      *录入人员:   *领用人:     *存放地:    *领用日期:
+     * -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+     * jiuqi:             记账凭证号     记账日期      资产名称                  资产分类       数量/面积   资产原值(元)                     取得方式       管理部门        管理人             资产用途
+     */
+    Result getAssetReg(Row hrow, Row row) {
+        AssetReg reg = new AssetReg();
+
+        int index = getIndexByTitle(hrow, "记账凭证号");
+        if (index > -1 && !CheckUtil.isEmpty(row.getCell(index))) {
+            String voucherNo = getCellValue(row.getCell(index));
+            if (!"无".equals(voucherNo)) {
+                reg.setVoucherNo(voucherNo);
+            }
+        }
+
+
+        index = getIndexByTitle(hrow, "记账日期");
+        if (index > -1) {
+            Date arrivalDate = getCellDate(row.getCell(index));
+            reg.setArrivalDate(arrivalDate);
+        }
+
+
+        index = getIndexByTitle(hrow, "资产名称");
+        if (index < 0) {
+            return Result.error("未找到资产名称列");
+        }
+        String name = getCellValue(row.getCell(index));
+        reg.setName(name);
+
+
+        index = getIndexByTitle(hrow, "资产分类");
+        if (index < 0) {
+            return Result.error("未找到资产分类列");
+        }
+        String assetCategory = getCellValue(row.getCell(index));
+        reg.setAssetCategory(assetCategory);
+
+
+        //单位字段取值【待完善、台、件、套、个、部、平方米、本、台，套、辆、公里】 其中涉及小数的【公里、平方米】
+        String unit = "待完善";
+        index = getIndexByTitle(hrow, "单位");
+        if (index > -1) {
+            unit = getCellValue(row.getCell(index));
+            reg.setUnit(unit);
+        }
+
+
+        //根据单位确定数量和面积的值
+        index = getIndexByTitle(hrow, "数量");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            //
+            reg.setVolume(new BigDecimal(value));
+
+            //资产一条一个数量
+            reg.setQuantity(1);
+        }
+
+
+        //资产的单价
+        index = getIndexByTitle(hrow, "资产原值");
+        if (index > -1) {
+            String price = getCellValue(row.getCell(index));
+            reg.setAmount(new BigDecimal(price));
+        }
+
+        //资产来源
+        index = getIndexByTitle(hrow, "取得方式");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            reg.setSourceType(value);
+        }
+
+        //todo: 根据单位名称获取单位id
+        //管理单位
+        index = getIndexByTitle(hrow, "管理部门");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            reg.setDeptName(value);
+        }
+
+        //单位资产管理员
+        index = getIndexByTitle(hrow, "管理人");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            reg.setManager(value);
+        }
+        //备注信息
+        index = getIndexByTitle(hrow, "资产用途");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            reg.setRemarks(value);
+        }
+
+        //采购形式
+        index = getIndexByTitle(hrow, "采购组织形式");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            reg.setProcurement(value);
+        }
+
+        //设置资产登记单价
+        if(!CheckUtil.isEmpty(reg.getAmount()) && !CheckUtil.isEmpty(reg.getQuantity())){
+            reg.setPrice(reg.getAmount().divide(BigDecimal.valueOf(reg.getQuantity()),2,BigDecimal.ROUND_UP));
+        }
+
+
+        //获取登记单唯一标识
+        String id = getAssetRegId(hrow, row);
+        reg.setId(id);
+
+        //获取参数
+        JSONObject param = getParam(hrow, row);
+        reg.setAstParamAttach(param);
+
+        return Result.success(reg);
+    }
+
+    /**
+     * 资产明细
+     * enxi: 资产编号  条码   资产名称   资产分类(名称)   领用人部门   领用单位     领用人     领用日期     存放地    状态     入库时间   销账人   销账时间
+     * ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+     * jiuqi:资产编号	       资产名称   资产分类(名称)   使用部门                使用人     取得日期     存放地点   业务状态
+     */
+    Result getAssetCard(Row hrow, Row row) {
+        AssetCard card = new AssetCard();
+
+        //资产编号
+        int index = getIndexByTitle(hrow, "资产编号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setNum(value);
+        }
+
+
+        index = getIndexByTitle(hrow, "资产名称");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setName(value);
+        }
+
+        //todo: 根据资产分类获取本系统资产编号，国资编号等
+        index = getIndexByTitle(hrow, "资产分类");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setCategory(value);
+        }
+
+        //todo: 根据领用人部门名称，获取领用人单位id等
+        //领用人部门
+        index = getIndexByTitle(hrow, "使用部门");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setDeptName(value);
+        }
+
+        //todo: 根据领用人名称，获取领用人id等
+        index = getIndexByTitle(hrow, "使用人");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setReceiver(value);
+        }
+
+        index = getIndexByTitle(hrow, "取得日期");
+        if (index > -1) {
+            Date value = getCellDate(row.getCell(index));
+            card.setReceiveTime(value);
+        }
+
+        index = getIndexByTitle(hrow, "存放地点");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setLocation(value);
+        }
+
+        index = getIndexByTitle(hrow, "业务状态");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            card.setStatus("在用".equals(value) ? AssetCard.StatusEnum.在用.status : "出租出借".equals(value) ? AssetCard.StatusEnum.租赁.status : 99);
+        }
+
+        //已折旧月数
+        index = getIndexByTitle(hrow, "已提折旧/摊销月数");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                card.setDepreciatedMonths(value);
+            }
+        }
+
+        //累计折旧(元)
+        index = getIndexByTitle(hrow, "累计折旧/摊销(元)");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                card.setDepreciatedSum(value);
+            }
+        }
+
+        //资产现值
+        index = getIndexByTitle(hrow, "资产原值");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                card.setValue(new BigDecimal(value));
+            }
+        }
+
+        //清查编号
+        index = getIndexByTitle(hrow, "清查编号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                card.setInventoryNo(value);
+            }
+        }
+
+        //单位字段取值【待完善、台、件、套、个、部、平方米、本、台，套、辆、公里】 其中涉及小数的【公里、平方米】
+        String unit = "待完善";
+        index = getIndexByTitle(hrow, "单位");
+        if (index > -1) {
+            unit = getCellValue(row.getCell(index));
+        }
+
+        //根据单位确定数量和面积的值
+        index = getIndexByTitle(hrow, "数量");
+        if (index > -1) {
+            String quantity = getCellValue(row.getCell(index));
+            if ("平方米".equals(unit) || "公里".equals(unit)) {
+                card.setVolume(new BigDecimal(quantity));
+                card.setQuantity(1);
+            } else {
+                card.setQuantity(Integer.parseInt(quantity.replaceAll("\\.0+$", "")));
+            }
+        }
+
+
+        String id = UUID.nameUUIDFromBytes(card.getNum().getBytes()).toString().trim().replaceAll("-", "");
+
+        //设置资产id
+        card.setId(id);
+
+        System.out.println("card Id=>"+card.getId());
+
+        return Result.success(card);
+    }
+
+
+    /**
+     * 登记单合并条件
+     * 资产名称、资产分类、资产原值、记账凭证号、取得日期
+     * 一致则合并为一个登记单
+     */
+    String getAssetRegId(Row hrow, Row row) {
+        StringJoiner joiner = new StringJoiner("");
+        //资产编号
+        int index = getIndexByTitle(hrow, "资产编号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            joiner.add(value);
+        }
+
+        index = getIndexByTitle(hrow, "资产分类");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            joiner.add(value);
+        }
+
+        index = getIndexByTitle(hrow, "资产原值");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            joiner.add(value);
+        }
+
+        index = getIndexByTitle(hrow, "使用部门");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            joiner.add(value);
+        }
+
+        index = getIndexByTitle(hrow, "记账凭证号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            joiner.add(value);
+        }
+
+        index = getIndexByTitle(hrow, "取得日期");
+        if (index > -1) {
+            Date value = getCellDate(row.getCell(index));
+            joiner.add(DateUtil.date2Str(value));
+        }
+        //累计折旧(元)
+        index = getIndexByTitle(hrow, "累计折旧/摊销(元)");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            joiner.add(value);
+        }
+
+
+        String s = joiner.toString();
+        System.out.println("joiner:" + s);
+        String id = UUID.nameUUIDFromBytes(s.getBytes()).toString().trim().replaceAll("-", "");
+        System.out.println("id:"+id);
+
+        return String.valueOf(id);
+    }
+
+    /**
+     * 参数选择
+     * enxi:  品牌   规格   型号  国别      出版商     供应商    |地上层数    地下层数    坐落地址    使用面积    建筑面积     |车牌号、发动机号、车架号、排气量、车牌颜色、车辆颜色 、座位数
+     * -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+     * jiuqi: 品牌	规格型号                                 |                    坐落位置                          |车牌号  发动机号  车辆识别代码	汽车排气量
+     */
+    JSONObject getParam(Row hrow, Row row) {
+        JSONObject jo = new JSONObject();
+        //品牌
+        int index = getIndexByTitle(hrow, "品牌");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("brand", value);
+            }
+        }
+        //规格型号
+        index = getIndexByTitle(hrow, "规格型号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("specification", value);
+            }
+        }
+
+        //坐落地址
+        index = getIndexByTitle(hrow, "坐落位置");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("address", value);
+            }
+        }
+
+        //车牌号
+        index = getIndexByTitle(hrow, "车牌号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("plateNo", value);
+            }
+        }
+        //发动机号
+        index = getIndexByTitle(hrow, "发动机号");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("engineNo", value);
+            }
+        }
+
+        //车架号
+        index = getIndexByTitle(hrow, "车辆识别代码");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("vin", value);
+            }
+        }
+
+        //排气量
+        index = getIndexByTitle(hrow, "汽车排气量");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                jo.put("vehicleDisplacement", value);
+            }
+        }
+
+        //折旧年限
+        index = getIndexByTitle(hrow, "折旧/摊销年限(月)");
+        if (index > -1) {
+            String value = getCellValue(row.getCell(index));
+            if (!CheckUtil.isEmpty(value)) {
+                int i = Integer.parseInt(value);
+                if (i > 0) {
+                    jo.put("depreciationType", "平均年限法");
+//                    jo.put("depreciationYears", i / 12);
+                    jo.put("depreciationMonths", i);
+                }
+            }
+        }
+
+
+        return jo;
+    }
+
+
+    /**
+     * 折旧类型     折旧年限
+     * ----------------------------------------------------------------------------------------------------------------------------
+     * 折旧/摊销年限(月)        已提折旧/摊销月数       累计折旧/摊销(元)
+     */
+    public static void main(String[] args) {
+        getXlsx1();
+    }
+
+    private static void getXlsx2() {
+        String xlsx = "C:\\Users\\Lenovo\\Desktop\\九其2.xlsx";
+
+        List<AssetReg> list = new ArrayList<>();
+        List<AssetCard> list1 = new ArrayList<>();
+        JQAssetImportUtil util = new JQAssetImportUtil();
+        util.read(xlsx, list, list1);
+
+        System.out.println("AssetReg list size:" + list.size());
+        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+        System.out.println("不重复资产数量:" + collect.size());
+//        System.out.println("collect size:"+ JSON.toJSONString(collect.get(0)));
+
+
+        int size = list1.size();
+        System.out.println("AssetCard list size:" + size);
+        System.out.println("list1 size:" + JSON.toJSONString(list1.get(0)));
+
+        int size1 = list1.stream().filter(DuplicateUtil.duplicate(AssetCard::getId)).collect(Collectors.toList()).size();
+        System.out.println("重复资产数量：" + size1);
+
+        Map<String, List<AssetCard>> collect2 = list1.stream().filter(DuplicateUtil.distinct(AssetCard::getId)).collect(Collectors.groupingBy(AssetCard::getId));
+        System.out.println("不重复资产数量 size:" + collect2.size());
+
+        collect2.entrySet().forEach(k -> {
+            if (k.getValue().size() > 1) {
+                System.out.println("id:" + k.getKey() + ",size:" + k.getValue().size());
+            }
+        });
+
+        /*
+        excel表格数量：33052
+        reg数量：33046
+
+        资产数量:33047
+        重复资产数量：5
+        id:000036096,size:2
+        id:000036544,size:2
+        id:000036934,size:2
+        id:000036943,size:2
+        id:000037186,size:2
+
+        资产编号：000020579
+        资产编号：000011053
+        //000011053	 床头连接板	在用	主卡	家具和用具	其他床上装具	1.00	件	120.00	已入财务账	2008-12-03	2008-12-03	2008-12-030	待完善	65cm×55cm		培训中心		培训中心	临时人员	新购	60	60		待完善	分散采购		在用	120.00		固定资产			T088509
+        //000020579	一级颅骨标本	在用	主卡	文物和陈列品	人体标本	    1.00	件	700.00	已入财务账	2006-06-02	2006-06-02	XXX			S1-112	                院办		    院办	    临时人员	新购	0			待完善	分散采购		在用			固定资产			00000064
+         */
+    }
+
+    private static void getXlsx1() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\资产信息卡查询_202402291026110.xlsx";
+        String xlsx = "C:\\Users\\Lenovo\\Desktop\\资产信息卡查询_20240514075004.xlsx";
+
+        List<AssetReg> list = new ArrayList<>();
+        List<AssetCard> list1 = new ArrayList<>();
+        JQAssetImportUtil util = new JQAssetImportUtil();
+        util.read(xlsx, list, list1);
+
+        System.out.println("AssetReg list size:" + list.size());
+        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+        System.out.println("collect size:" + collect.size());
+//        System.out.println("collect size:"+ JSON.toJSONString(collect.get(0)));
+
+        List<AssetReg> collect1 = list.stream().filter(r -> CheckUtil.isEmpty(r.getId())).collect(Collectors.toList());
+        System.out.println("collect size:" + collect1.size());
+
+
+        int size = list1.size();
+        System.out.println("AssetCard list size:" + size);
+        System.out.println("list1 size:" + JSON.toJSONString(list1.get(0)));
+
+        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+        System.out.println("collect2 size:" + collect2.size());
+
+        collect2.entrySet().forEach(k -> {
+            if (k.getValue().size() > 1) {
+                System.out.println("id:" + k.getKey() + ",size:" + k.getValue().size());
+            }
+        });
+
+
+        /**
+         *
+         * collect size:47640
+         * 提取资产数量 size:49995
+         * 重复数据 size:2355
+         *
+         *
+         * collect size:33046
+         * AssetCard list size:33052
+         */
+
+/*
+
+        //重复数据 size:2355
+        // 重复数据例子
+        //ZY2021002225	肺小叶连肺泡放大模型	在用	主卡	设备	教学仪器	1.00	待完善	1760.00	已入财务账	2021-11-09	2021-12-21	12-482#	全科医生	放大GD/A13011		基础医学部		基础医学部	临时人员	新购	60	17		待完善			在用	498.61	教学	固定资产		S20214193	S20214193
+        //ZY2021002225	肺小叶连肺泡放大模型	在用	主卡	设备	教学仪器	1.00	待完善	1760.00	已入财务账	2021-11-09	2021-12-21	12-482#	全科医生	放大GD/A13011		基础医学部		基础医学部	临时人员	新购	60	17		待完善			在用	498.61	教学	固定资产		S20214193	S20214193
+
+        //ZY2021002430	带肌肉头半部模型	在用	主卡	设备	教学仪器	1.00	待完善	3440.00	已入财务账	2021-11-09	2021-12-21	12-482#	美沃	宽22cm、高25cm、厚9cm定制		基础医学部		基础医学部	临时人员	新购	60	17		待完善			在用	974.61	教学	固定资产		S20214398	S20214398
+        //ZY2021002430	带肌肉头半部模型	在用	主卡	设备	教学仪器	1.00	待完善	3440.00	已入财务账	2021-11-09	2021-12-21	12-482#	美沃	宽22cm、高25cm、厚9cm定制		基础医学部		基础医学部	临时人员	新购	60	17		待完善			在用	974.61	教学	固定资产		S20214398	S20214398
+
+        //ZY2021002305	纵膈模型	在用	主卡	设备	教学仪器	1.00	待完善	1720.00	已入财务账	2021-11-09	2021-12-21	12-482#	全科医生	自然大GD/A13014		基础医学部		基础医学部	临时人员	新购	60	17		待完善			在用	487.39	教学	固定资产		S20214273	S20214273
+        //ZY2021002305	纵膈模型	在用	主卡	设备	教学仪器	1.00	待完善	1720.00	已入财务账	2021-11-09	2021-12-21	12-482#	全科医生	自然大GD/A13014		基础医学部		基础医学部	临时人员	新购	60	17		待完善			在用	487.39	教学	固定资产		S20214273	S20214273
+
+        //JJ2021015088	凳椅类	在用	主卡	家具和用具	其他椅凳类	1.00	待完善	140.00	已入财务账	2021-12-10	2021-12-16	12-342#	龙博	*LB-ZDZY001		总务处（后勤管理总支）		总务处（后勤管理总支）	临时人员	新购	180	17		待完善			在用	13.26		固定资产		J202107260	J202107260
+        //JJ2021015088	凳椅类	在用	主卡	家具和用具	其他椅凳类	1.00	待完善	140.00	已入财务账	2021-12-10	2021-12-16	12-342#	龙博	*LB-ZDZY001		总务处（后勤管理总支）		总务处（后勤管理总支）	临时人员	新购	180	17		待完善			在用	13.26		固定资产		J202107260	J202107260
+*/
+
+
+        /**
+         * 没有对应部门
+         * 0 = "职业技能培训鉴定中心"
+         * 1 = "组织统战部"
+         * 2 = "离退休职工工作处（关心下一代工作委员会）"
+         * 3 = "招生就业处"
+         * 4 = "校办"
+         * 5 = "纪委（监察室）"
+         * 6 = "临时部门"
+         * 7 = "学校总库"
+         * 8 = "药学和营养实训室"
+         * 9 = "生命科学馆"
+         * 10 = "文明办"
+         * 11 = "医学系（医学系党总支）"
+         * 12 = "宣传部"
+         * 13 = "党办（宣传部、文明办、机关党总支）"
+         * 14 = "医学教育研究室"
+         * 15 = "教材设备科"
+         * 16 = "党办"
+         * 17 = "心理健康教育中心"
+         */
+
+        /**
+         *,37618
+         * 苗晨,3396
+         * 张超,1392
+         * 文帅,1192
+         * 倪永红,1111
+         * 蒋蒸耀,495
+         * 刘师良,464
+         * 刘欢欢,438
+         * 郭云霞,185
+         * 杜杰,174
+         * 付国辉,154
+         * 吕丛楠,131
+         * 何辉,94
+         * 杨宁辉,60
+         * 王蕊,47
+         * 李伟伟,46
+         * 胡晓,45
+         * 王明华,41
+         * 焦彦如,34
+         * 张云龙,32
+         * 王芳,32
+         * 尹晨,29
+         * 李明月,26
+         * 刘燕,24
+         * 曹继轩,22
+         * 王继垣,19
+         * 常云,18
+         * 王艳丽,16
+         * 尚娟妹,15
+         * 李东明,15
+         * 程倩,14
+         * 申峰,10
+         * 王雷,10
+         * 张毅文,8
+         * 蔡雨,8
+         * 郭翼嘉,7
+         * 赵小钊,7
+         * 樊涛,7
+         * 马媛媛,6
+         * 刘莹,6
+         * 吴敏希,5
+         * 常珞,5
+         * 宋文超,5
+         * 付慧娟,5
+         * 张欢欢,4
+         * 于琳娜,4
+         * 王娜,4
+         * 宋文辉,4
+         * 张强,4
+         * 胡锋亮,3
+         * 李栋栋,3
+         * 李高,3
+         * 牛亚琦,2
+         * 孙志国,2
+         * 张霞,2
+         * 李振江,2
+         * 张慧丽,2
+         * 巩金培,2
+         * 王丽欣,2
+         * 王明好,2
+         * 张佩,2
+         * 雷延飞,2
+         * 郑湘豫,2
+         * 李宁宁,2
+         * 赵轶敏,2
+         * 聂森,2
+         * 盛强,2
+         * 杜建芳,1
+         * 侯亚琼,1
+         * 王倩嵘,1
+         * 吕阳,1
+         * 王江涛,1
+         * 刘建涛,1
+         * 许喜平,1
+         * 杨晓红,1
+         * 翟继,1
+         * 郭志新,1
+         * 王哲,1
+         * 王庆林,1
+         * 肖娟,1
+         * 刘琳,1
+         * 张继娜,1
+         * 靳静,1
+         * 郭鋆,1
+         * 王爱琴,1
+         * 李平,1
+         * 谢婧媛,1
+         * 楚基伟,1
+         * 张博,1
+         * 黄铁奇,1
+         * 郑艳楠,1
+         * 王黎,1
+         * 李苏颖,1
+         * 李菲菲,1
+         * 窦宁,1
+         * 陈涛,1
+         * 雷原扬,1
+         * 邵喜灵,1
+         * 侯云志,1
+         * 王旭,1
+         * 张邵薇,1
+         * 朱仁书,1
+         * 朱敬嵩,1
+         * 牛建立,1
+         * 张广冲,1
+         * 杨亚平,1
+         * 刘瑜,1
+         * 张新平,1
+         * 张改,1
+         * 郭海,1
+         * 张元元,1
+         * 牛磊,1
+         * 左章静,1
+         * 张普英,1
+         * 罗小闯,1
+         * 樊鑫钰,1
+         * 邱冬,1
+         * 郭丹,1
+         * 杨树利,1
+         * 李林,1
+         * 杨羽佳,1
+         * 梅琳,1
+         * 张宗方,1
+         * 武艳丽,1
+         * 牛槽旺,1
+         * 赵佳,1
+         * 郑绿峰,1
+         * 吴建玺,1
+         * 王平丽,1
+         * 郑道远,1
+         * 周成林,1
+         * 孙瑞婧,1
+         * 马云霞,1
+         * 李妍,1
+         * 王舒雨,1
+         * 石翠花,1
+         * 王书伟,1
+         * 陈巧莲,1
+         * 徐娜,1
+         * 张志强,1
+         * 李碧雪,1
+         * 张呈呈,1
+         * 张军,1
+         * 赵梦,1
+         * 米亮,1
+         * 王岩,1
+         * 康艳侠,1
+         * 刘晓光,1
+         * 马彩丽,1
+         * 张慧,1
+         * 李宜培,1
+         * 司路明,1
+         * 郭红梅,1
+         * 刘清佳,1
+         * 段丽,1
+         * 陈磊,1
+         * 严兰兰,1
+         * 武讳,1
+         * 马香芹,1
+         * 郭彦魁,1
+         * 陈松建,1
+         * 谢世发,1
+         * 曹丽,1
+         * 赵婷婷,1
+         * 周永,1
+         * 王居一,1
+         * 谢文慧,1
+         * 蒋敏杰,1
+         * 栗鑫,1
+         * 徐云云,1
+         * 张建清,1
+         * 陈晓霞,1
+         * 马瑞雪,1
+         * 刘斌,1
+         * 黄德海,1
+         * 邢国胜,1
+         * 吴珂,1
+         * 李亚辉,1
+         * 吕少钦,1
+         * 孟祥超,1
+         */}
+}

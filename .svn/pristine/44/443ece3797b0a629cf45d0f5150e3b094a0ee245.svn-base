@@ -1,0 +1,105 @@
+package com.huazhou.message.api;
+
+/**
+ * @author G./2018/3/22 16:31
+ */
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.message.util.WebSocketClient;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+/** 
+ * 系统发布消息的演示方法
+ *  1、通过WebSocketClient.send(userName,content)发送消息
+ *  2、不接受回复消息
+ * @author G/2018/3/29 15:47
+ */
+@RestController
+public class MessageApi {
+
+    /**
+     * 发送消息
+     * @author G/2018/3/12 16:56
+     * @param content
+     */
+    @RequestMapping("/admin/chat")
+    public Map chat(String userName, String content){
+        if(CheckUtil.isEmpty(userName)
+                ||CheckUtil.isEmpty(content)){
+            return ResultUtil.error();
+        }
+        WebSocketClient.send(userName,content);
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 广播消息
+     * @author G/2018/3/29 16:44
+     * @param content
+     */
+    @RequestMapping("/admin/cast")
+    public final Map cast(String content){
+        if(CheckUtil.isEmpty(content)){
+            return ResultUtil.error();
+        }
+        WebSocketClient.broadcast(content);
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping(path = "/admin/sse/stream", produces = "text/event-stream;charset=UTF-8")
+    public SseEmitter stream(HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("Content-Type", "text/event-stream");
+        response.setHeader("Connection", "keep-alive");
+        response.setHeader("Access-Control-Allow-Origin", "*");
+
+        SseEmitter emitter = new SseEmitter();
+
+        // 示例：每5秒推送一次消息
+        Executors.newSingleThreadScheduledExecutor().scheduleAtFixedRate(() -> {
+            try {
+                emitter.send(SseEmitter.event()
+                        .name("message")
+                        .data(LocalDateTime.now().toString()));
+            } catch (IOException e) {
+                emitter.completeWithError(e);
+            }
+        }, 0, 5, TimeUnit.SECONDS);
+
+        return emitter;
+    }
+
+    /**
+     * sse消息
+     * @param retry 回复消息的秒数
+     * @return
+     */
+    @RequestMapping(value = "/admin/sse",produces = "text/event-stream;charset=UTF-8")
+    public Map push(Integer retry) {
+//        return "retry: "+retry+"\ndata: "+ DateUtil.yearMonthDayTime() +"\n\n";
+        return new HashFMap().p("data",DateUtil.yearMonthDayTime());
+    }
+
+    /**
+     *  js代码
+     *  var sse=new EventSource('/admin/sse');
+     *  sse.onmessage=function (e) {console.log(e.data)}
+     *
+     */
+}
+

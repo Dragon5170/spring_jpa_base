@@ -1,0 +1,214 @@
+package com.huazhou.bidding.controller;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bidding.entity.JjCjjg;
+import com.huazhou.bidding.service.IJjCjjgService;
+import com.huazhou.common.pdf.PdfReport;
+import com.huazhou.common.pdf.Watermark;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.itextpdf.text.Document;
+import com.itextpdf.text.PageSize;
+import com.itextpdf.text.pdf.PdfWriter;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 成交信息结果Controller
+ * 
+ * @author shangshufeng
+ * @date 2020-09-08
+ */
+@Controller
+@RequestMapping("/cjxx/cjxx")
+public class JjCjxxController extends BaseController
+{
+    private String prefix = "bidding/cjxx";
+
+    @Autowired
+    private IJjCjjgService jjCjjgService;
+
+    @RequiresPermissions("cjxx:cjxx:view")
+    @GetMapping()
+    public String cjxx()
+    {
+        return prefix + "/cjxx";
+    }
+
+    /**
+     * 查询采购项目列表
+     */
+    @RequiresPermissions("cjxx:cjxx:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(JjCjjg jjCjjg)
+    {
+    	startPage();
+        List<JjCjjg> list = new ArrayList<JjCjjg>();
+    	if(SecurityUtils.getSubject().hasRole("1")){
+    		list = jjCjjgService.selectAdminCjjg(jjCjjg);
+    	}
+    	if(SecurityUtils.getSubject().hasRole("zzz")){
+    		list = jjCjjgService.selectZzzCjjg(jjCjjg);
+    	}
+    	if(SecurityUtils.getSubject().hasRole("gys")){
+    		list = jjCjjgService.selectGysCjjg(jjCjjg);
+    	}
+    	
+        return getDataTable(list);
+    }
+    
+    /**
+     * 查看项目报价详情
+     */
+    @GetMapping("/edit/{xmxh}")
+    public String edit(@PathVariable("xmxh") String xmxh, ModelMap mmap)
+    {
+    	System.out.println(xmxh);
+    	JjCjjg jc = jjCjjgService.selectCjxxXmxx(xmxh);
+    	List<JjCjjg> bxx = jjCjjgService.selectCjxxBxx(xmxh);
+    	for (JjCjjg jjCjjg2 : bxx) {
+    		List<JjCjjg> spxx = jjCjjgService.selectCjxxSp(jjCjjg2.getBbh());
+    		jjCjjg2.setJjcjjg(spxx);
+		}
+    	mmap.put("jc", jc);
+        mmap.put("bxx", bxx);
+        
+        
+        try {
+    		
+            // 1.新建document对象
+            Document document = new Document(PageSize.A4);// 建立一个Document对象
+ 
+            // 2.建立一个书写器(Writer)与document对象关联
+            String path = "uploadPdf";
+            String fileName = xmxh+".pdf";
+            File file = FileUploadUtils.getAbsoluteFile(path, fileName);
+            if(!file.exists()){
+                file.mkdirs();
+            }
+            PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+            Watermark watermark = new Watermark("enxi");
+            writer.setPageEvent(watermark);// 水印
+            /*writer.setPageEvent(new MyHeaderFooter());// 页眉/页脚
+*/ 
+            // 3.打开文档
+            document.open();
+			document.addTitle("Title@PDF-Java");// 标题
+			//document.addAuthor("Author@umiz");// 作者
+			document.addSubject("Subject@iText pdf sample");// 主题
+			document.addKeywords("Keywords@iTextpdf");// 关键字
+			//document.addCreator("Creator@umiz`s");// 创建者
+			watermark.onEndPage(writer, document);
+			
+			
+            // 4.向文档中添加内容
+            new PdfReport().generatePDF(document,jc,bxx);
+ 
+            // 5.关闭文档
+            document.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        
+        return prefix + "/edit";
+    }
+
+    @GetMapping("/dayinPdf/{xmxh}")
+    @ResponseBody
+     public AjaxResult  dayin(@PathVariable(value = "xmxh") String xmxh) throws Exception {
+        JjCjjg jc = jjCjjgService.selectCjxxXmxx(xmxh);
+        List<JjCjjg> bxx = jjCjjgService.selectCjxxBxx(xmxh);
+        for (JjCjjg jjCjjg2 : bxx) {
+            List<JjCjjg> spxx = jjCjjgService.selectCjxxSp(jjCjjg2.getBbh());
+            jjCjjg2.setJjcjjg(spxx);
+        }
+        // 1.新建document对象
+        Document document = new Document(PageSize.A4);// 建立一个Document对象
+
+        // 2.建立一个书写器(Writer)与document对象关联
+        String path = "uploadPdf";
+        String fileName = xmxh+".pdf";
+        File file = FileUploadUtils.getAbsoluteFile(path, fileName);
+        if(!file.exists()){
+            file.mkdirs();
+        }
+        PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+        Watermark watermark = new Watermark("enxi");
+        writer.setPageEvent(watermark);// 水印
+        /*writer.setPageEvent(new MyHeaderFooter());// 页眉/页脚
+         */
+        // 3.打开文档
+        document.open();
+        document.addTitle("Title@PDF-Java");// 标题
+        //document.addAuthor("Author@umiz");// 作者
+        document.addSubject("Subject@iText pdf sample");// 主题
+        document.addKeywords("Keywords@iTextpdf");// 关键字
+        //document.addCreator("Creator@umiz`s");// 创建者
+        watermark.onEndPage(writer, document);
+
+
+        // 4.向文档中添加内容
+        new PdfReport().generatePDF(document,jc,bxx);
+
+        // 5.关闭文档
+        document.close();
+        writer.close();
+        path = path+"/"+fileName;
+        return  AjaxResult.success(HuazhouConfig.getStaticAccess()+"/"+path);
+     }
+
+
+    /**
+     * 查看项目报价详情
+     */
+    @GetMapping("/cjgys/{xmxh}")
+    public String cjgys(@PathVariable("xmxh") String xmxh, ModelMap mmap)
+    {
+    	System.out.println(xmxh);
+    	JjCjjg jc = jjCjjgService.selectCjxxXmxx(xmxh);
+    	List<JjCjjg> bxx = jjCjjgService.selectCjxxBxx(xmxh);
+    	for (JjCjjg jjCjjg2 : bxx) {
+    		List<JjCjjg> spxx = jjCjjgService.selectCjxxSp(jjCjjg2.getBbh());
+    		jjCjjg2.setJjcjjg(spxx);
+		}
+    	mmap.put("jc", jc);
+        mmap.put("bxx", bxx);
+        
+        /*String htmlFile = "E:/cjgys.html";
+        String pdfFile = "E:/cjgys.pdf";
+        try {
+			FileTypeConvertUtil.html2pdf(htmlFile, pdfFile);
+		} catch (Exception e) {
+			e.printStackTrace();
+		}*/
+        return prefix + "/cjgys";
+    }
+    
+    /**
+     * 查看项目成交历史详情
+     */
+    @GetMapping("/see/{bbh}")
+    public String see(@PathVariable("bbh") String bbh, ModelMap mmap)
+    {
+    	System.out.println(bbh);
+    	List<JjCjjg> bgck = jjCjjgService.selectBgck(bbh);
+        mmap.put("bgck", bgck);
+        return prefix + "/bgck";
+    }
+    
+}

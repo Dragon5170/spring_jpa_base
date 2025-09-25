@@ -1,0 +1,342 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dao.RoundsJudgeDao;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.entity.RoundsSteps;
+import com.huazhou.bid.judge.util.JudgeSignPdf;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.FuncUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.io.File;
+import java.io.InputStream;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class RoundsJudgeServImpl extends BaseServiceImpl implements RoundsJudgeServ {
+    @Autowired
+    RoundsJudgeDao roundsJudgeDao;
+    @Autowired
+    RoundsStepsServ roundsStepsServ;
+
+    /**
+     * @param judge
+     * @return
+     */
+    @Override
+    @Transactional
+    public int save(RoundsJudge judge) {
+        RoundsJudge old = null;
+
+        //根据专家的登录名称及轮次id，查询专家是否已入库(监督员没有登录账号loginName,不做判断)
+        if (!CheckUtil.isEmpty(judge.getLoginName())
+                && !CheckUtil.isEmpty(judge.getRoundsId())) {
+
+            old = roundsJudgeDao.findByLoginNameAndRoundsId(judge.getLoginName(), judge.getRoundsId())
+                    .stream()
+                    .filter(Objects::nonNull)
+                    .filter(j -> !RoundsJudge.StatusEnum.删除.status.equals(j.getStatus()))
+                    .findAny()
+                    .orElse(null);
+        }
+
+
+        User user = getUser();
+        if (!CheckUtil.isEmpty(old)) {
+            judge.setId(old.getId());
+            judge.setCreateBy(old.getCreateBy());
+            judge.setCreateName(old.getCreateName());
+            judge.setCreateTime(old.getCreateTime());
+        } else {
+            judge.setId(getAutoId());
+            judge.setCreateBy(user.getUserId());
+            judge.setCreateName(user.getUserName());
+            judge.setCreateTime(DateUtil.now());
+        }
+
+        judge.setUpdateBy(user.getUserId());
+        judge.setUpdateName(user.getUserName());
+        judge.setUpdateTime(DateUtil.now());
+
+        roundsJudgeDao.save(judge);
+        return 0;
+    }
+
+    @Override
+    public RoundsJudge findByRounds(String roundsId, String userId) {
+        return roundsJudgeDao.find(roundsId, userId);
+    }
+
+    @Override
+    public List<RoundsJudge> findByRoundsId(String roundsId) {
+        return roundsJudgeDao.findByRoundsId(roundsId);
+    }
+
+    @Override
+    public RoundsJudge getLeader(String roundsId) {
+        return roundsJudgeDao.findByRoundsId(roundsId)
+                .stream()
+                .filter(judge -> !RoundsJudge.StatusEnum.删除.status.equals(judge.getStatus()))
+                .filter(roundsJudge -> RoundsJudge.JudgeType.组长.type.equals(roundsJudge.getJudgeType()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    public Page<RoundsJudge> find(BidFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            } else {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("status"), RoundsJudge.StatusEnum.待签到.status));
+            }
+
+            //按轮次编号查询
+            if (CheckUtil.isNotEmpty(finder.getRoundsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsNumber"), "%" + finder.getRoundsNumber() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return roundsJudgeDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        User user = getUser();
+        RoundsJudge one = roundsJudgeDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        one.setUpdateTime(DateUtil.now());
+        one.setUpdateBy(user.getUserId());
+        one.setUpdateName(user.getUserName());
+        one.setStatus(RoundsJudge.StatusEnum.删除.status);
+        roundsJudgeDao.save(one);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int signIn(String id) {
+        User user = getUser();
+        RoundsJudge one = roundsJudgeDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        one.setUpdateTime(DateUtil.now());
+        one.setUpdateBy(user.getUserId());
+        one.setUpdateName(user.getUserName());
+        one.setSignTime(DateUtil.now());
+        one.setStatus(RoundsJudge.StatusEnum.已签到.status);
+        roundsJudgeDao.save(one);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int setLeader(String id) {
+        User user = getUser();
+        RoundsJudge one = roundsJudgeDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        if (RoundsJudge.UserType.OTHER.type.equals(one.getUserType())) {
+            return 2;
+        }
+
+        one.setUpdateTime(DateUtil.now());
+        one.setUpdateBy(user.getUserId());
+        one.setUpdateName(user.getUserName());
+        one.setJudgeType(RoundsJudge.JudgeType.组长.type);
+        roundsJudgeDao.save(one);
+
+
+        //其他人设为评审
+        List<RoundsJudge> list = roundsJudgeDao.findByRoundsId(one.getRoundsId());
+        list
+                .stream()
+                .filter(j -> !j.getId().equals(one.getId()))
+                .forEach(j -> {
+                    j.setJudgeType(RoundsJudge.JudgeType.评审.type);
+                    roundsJudgeDao.save(j);
+                });
+
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public RoundsJudge createUser(RoundsJudge judge) {
+        List<RoundsJudge> olds = roundsJudgeDao.findByIdNumberOrPhone(judge.getIdNumber(), judge.getPhone());
+        if (CheckUtil.isEmpty(olds)) {
+            judge.setLoginName(FuncUtil.getRandName());
+            saveUser(judge);
+        } else {
+            RoundsJudge old = olds.stream().sorted(Comparator.comparing(RoundsJudge::getUpdateTime).reversed()).findFirst().get();
+            judge.setId(old.getId());
+            judge.setLoginName(old.getLoginName());
+            judge.setUserId(old.getUserId());
+            judge.setCompany(old.getCompany());
+        }
+
+        save(judge);
+
+        return judge;
+    }
+
+    @Autowired
+    IUserService userService;
+
+    void saveUser(RoundsJudge judge) {
+
+        User user = userService.selectUserByName(judge.getLoginName());
+        //如果该手机号没有对应用户则创建，否则不创建
+        if (CheckUtil.isEmpty(user)) {
+            //添加用户信息
+            user = new User();
+            user.setLoginName(judge.getLoginName());
+            user.setUserName(judge.getUserName());
+            user.setPhonenumber(judge.getPhone());
+            user.setPassword(judge.getLoginName());
+
+            //如果创建的是采购人代表
+            if (judge.getUserType().equals(RoundsJudge.UserType.PURCHASER.type)) {
+                setPurchaseUserDeptAndRole(judge, user);
+            } else if (RoundsJudge.UserType.EXPERT1.type.equals(judge.getUserType())
+                    || RoundsJudge.UserType.EXPERT2.type.equals(judge.getUserType())
+                    || RoundsJudge.UserType.EXPERT3.type.equals(judge.getUserType())
+            ) {
+                setExpertUserDeptAndRole(judge, user);
+            }
+
+            userService.creatUserAuto(user);
+
+            judge.setUserId(user.getUserId());
+
+        }
+
+        if (CheckUtil.isEmpty(user.getPhonenumber())) {
+            //可能用户的手机号不存在
+            user.setPhonenumber(judge.getPhone());
+
+            userService.saveUser(user);
+        }
+    }
+
+    void setPurchaseUserDeptAndRole(RoundsJudge judge, User user) {
+        //设置评委部门
+        user.setDeptId("100");
+
+        //专家角色
+        String[] role = {"21007195608b4fc5ba42f960307b5469"};
+        user.setRoleIds(role);
+        user.setUserType("N");
+        user.setStatus(0);
+        user.setDelFlag("0");
+        user.setCreateBy(judge.getCreateBy());
+    }
+
+    void setExpertUserDeptAndRole(RoundsJudge judge, User user) {
+        //设置评委部门
+        user.setDeptId("400");
+
+        //专家角色
+        String[] role = {"05bd367cb8e0431b9dc6d1459c296836"};
+        user.setRoleIds(role);
+        user.setUserType("N");
+        user.setStatus(0);
+        user.setDelFlag("0");
+        user.setCreateBy(judge.getCreateBy());
+    }
+
+
+    @Override
+    public UploadFile judgeSignPdf(String roundsId) {
+        RoundsSteps roundsSteps = roundsStepsServ.getByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(roundsSteps)) {
+            return null;
+        }
+
+        List<RoundsJudge> judges =
+                findByRoundsId(roundsId)
+                        .stream()
+                        .filter(judge -> !RoundsJudge.StatusEnum.删除.status.equals(judge.getStatus()))
+                        .sorted(Comparator.comparing(RoundsJudge::getSignTime, Comparator.nullsLast(Date::compareTo)).reversed())
+                        .collect(Collectors.toList());
+
+        if (CheckUtil.isEmpty(judges)) {
+            return null;
+        }
+
+
+        try {
+
+            String path = "uploadPdf";
+            String fileName = "rjs_" + roundsSteps.getId() + ".pdf";
+
+            PdfUtil pdfUtil = new JudgeSignPdf(roundsSteps, judges);
+
+            File pdf = pdfUtil.print(path, fileName);
+            if (null == pdf) {
+                return null;
+            }
+
+            //加载水印
+            InputStream inputStream = getClass().getResourceAsStream("/static/img/hkd-jj-bg.png");
+            //合成水印
+            String imgPdfPath = pdfUtil.imageWaterMark(pdf.getAbsolutePath(), inputStream);
+
+            //返回pdf图片链接
+            UploadFile file = new UploadFile();
+            //项目名称+专家签到表
+            file.setFileName(roundsSteps.getProjectName()+"专家签到表.pdf");
+            file.setFilePath(HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(imgPdfPath));
+            return file;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    @Override
+    public List<String> findRoundsIdByCurrentUser(String userId) {
+        return roundsJudgeDao.findRoundsIdsByJudgeLeader(userId);
+    }
+}

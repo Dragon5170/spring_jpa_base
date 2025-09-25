@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+        let assetCards = []
+        let idents = []
+        $(function () {
+            loadDisposal(id)
+            loadReviews(id,showApproves)
+        })
+        let director;
+
+        function loadDisposal(id) {
+            loadData('/asset/disposal/view?id=' + id, (item) => {
+                $('#form').toForm(item.data, 1)
+                if(item.data.attach){
+                    item.data.attach.forEach((data) => {
+                        addAttach(data)
+                    })
+                }
+
+                assetCards = item.data.cardsAttach;
+                director = item.data.director;
+                addCards()
+                // getDirector()
+
+                //鉴定材料缓存
+                if(item.data.identAttaches){
+                    idents = item.data.identAttaches
+                }
+
+                /*
+                if(item.data.status==2 && item.data.identAttaches){
+                    $('#ident_div').show()
+                    item.data.identAttaches.forEach((data) => {
+                        addIdentAttaches(data)
+                    })
+                }
+*/
+            })
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="attach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="attach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+        function showApproves(approves) {
+            //有的审核div不显示
+            if(!!$('#approve-div').html()){
+                $('#approve-div').show()
+            }
+
+            let html = ''
+            approves.forEach(function (data, index) {
+                let agree = data.agree == 1 ? '同意' : data.agree ==0 ? '不同意': '--';
+
+                html += '<tr>' +
+                    '<td>' + (index + 1) + '</td>' +
+                    '<td>' + (data.taskName != null ? data.taskName : '审核') + '</td>' +
+                    '<td>' +
+                    '<p class="content">' + data.userName + '</p>' +
+                    '</td>' +
+                    '<td>' + agree + '</td>' +
+                    '<td style="max-width:320px;">' +
+                    '<p class="content">' + (data.comment != null ? data.comment : '-') + '</p>' +
+                    '</td>' +
+                    '<td>' +
+                    '<p class="content">' + getIndentFile(data.agree,data.userId) + '</p>' +
+                    '</td>' +
+                    '<td>' + (data.dateTime?data.dateTime:'-') + '</td>' +
+                    '</tr>'
+            })
+
+            $('#approves_table > tbody').html(html)
+
+            //父页面包含重置高度的函数
+            if(typeof parent.setIframeHeight == 'function'){
+                ppp('scroll-height',window.document.body.scrollHeight)
+                parent.setIframeHeight(null,window.document.body.scrollHeight-20);
+            }else{
+                ppp('set parent fail')
+            }
+        }
+
+        function getIndentFile(agree,userId){
+            let html=''
+            if(agree==0){
+                return html
+            }
+
+            let idx = idents.findIndex(i=>i.userId==userId)
+            if(idx<0){
+                return html
+            }
+
+            let ident = idents[idx]
+            if(ident && ident.identFiles){
+                ident.identFiles.forEach(data=>{
+                    html+='<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                    html+= '<button class="btn btn-sm" style="margin-left: 5px;" onclick="showUploadFile(\'' + data.filePath + '\',\'' + data.fileName + '\') ">查看</button>'
+                })
+                idents.splice(idx, 1)
+            }
+            return html
+        }
+
+        function addIdentAttaches(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="attach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="attach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '</li>                                                                                  ';
+            $("#ident_attaches").append(v_li);
+        }
+
+        function addCards() {
+            let html = ''
+            assetCards.forEach((c, i) => {
+                html += '<tr>\n' +
+                    '                    <td>' + (++i) + '</td>\n' +
+                    '                    <td>' + c.num + '</td>\n' +
+                    '                    <td>' + c.name + '</td>\n' +
+                    '                    <td>' + c.assetReg.assetCategory + '</td>\n' +
+                    '                    <td>' + (!c.location ? '' : c.location) + '</td>\n' +
+                    '                    <td>' + c.assetReg.updateTime + '</td>\n' +
+                    '                    <td>' + c.statusTips + '</td>\n' +
+                    '                </tr>'
+            })
+
+            $('#cards_table > tbody').html(html)
+        }
+
+        function getDirector() {
+            loadData('/ndasset/assetForm/getDirector', function (item) {
+                addDirectorOption(item.data);
+            })
+        }
+
+        function addDirectorOption(data) {
+            $.each(data, function (index, item) {
+                if (director == 1) {
+                    $("[name='director']").val("无归口管理部门")
+                }if (director == item.deptId ) {
+                    $("[name='director']").val(item.deptName)
+                }
+            })
+        }
+    </script>
+</head>
+<body>
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;处置申请信息
+                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal flowPath" type="button"
+                        style="float: right;height: 30px;width: 70px;font-size: 14px;margin-left: 5px;"><i
+                        class="layui-icon layui-icon"></i> 流程说明
+                </button>
+                <br class="clear">
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>处置单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="id" required="" class="form-control noreadonly" placeholder="">
+                        <input type="text" name="source" required="" class="form-control noreadonly" placeholder=""
+                               readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>处置人员:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="applicant" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="phone" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>处置类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2">
+                        <!--                        <input class="form-check-input" type="radio" name="type" value="资产转让">资产转让-->
+                        <!--                        <input class="form-check-input" type="radio" name="type" value="直接追偿">直接追偿-->
+                        <!--                        <input class="form-check-input" type="radio" name="type" value="资产处置">资产处置-->
+                        <!--                        <input class="form-check-input" type="radio" name="type" value="资产托管">资产托管-->
+                        <input class="form-check-input" type="radio" name="type" value="报废">报废
+                        <input class="form-check-input" type="radio" name="type" value="报失">报失
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目复杂度:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="complexity" required="" class="form-control" readonly placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>归口管理部:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="directorName" required="" class="form-control" readonly placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"
+                           style="line-height: 3.5;"><span>处置说明:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:90%;">
+                        <textarea type="text" name="remarks" required="" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>处置附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div  class="input-box2" style="width:90%;">
+                        <ul class="access adjunct col-md-0" id="attach_files">
+                        </ul>
+                    </div>
+                </div>
+                <div class="layui-col-xs12" id="ident_div" style="display:none;">
+                    <label class="huazhou_text-justify"><span>鉴定材料:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div  class="input-box2" style="width:90%;">
+                        <ul class="access adjunct col-md-0" id="ident_attaches">
+                        </ul>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;处置资产信息</div>
+            <table id="cards_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">资产编号</th>
+                    <th scope="col" style="text-align: center;">资产名称</th>
+                    <th scope="col" style="text-align: center;">资产分类</th>
+                    <th scope="col" style="text-align: center;">存放地</th>
+                    <th scope="col" style="text-align: center;">入库时间</th>
+                    <th scope="col" style="text-align: center;">目前状态</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审核记录</div>
+            <table id="approves_table" class="table table-bordered">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">审核环节</th>
+                    <th scope="col" style="text-align: center;">审核人员</th>
+                    <th scope="col" style="text-align: center;">审核结果</th>
+                    <th scope="col" style="text-align: center;">审核意见</th>
+                    <th scope="col" style="text-align: center;">鉴定材料</th>
+                    <th scope="col" style="text-align: center;">审核时间</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+<script>
+    $(".flowPath").click(function (){
+    window.open("/img/assetDisposalProcess.png");
+})
+</script>
+</html>

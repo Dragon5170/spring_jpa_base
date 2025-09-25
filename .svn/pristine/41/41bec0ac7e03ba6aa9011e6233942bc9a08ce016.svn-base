@@ -1,0 +1,178 @@
+var prefix = ctx + "asset/fBXXBA";
+
+window.onload=function(body){
+	dwlx();
+};
+
+function dwlx() {
+	
+	var dwlx = $("#dwlx").val();
+	if("1" == dwlx){
+		$("#ckdw").show();//显示
+	}else{
+		$("#ckdw").hide();//隐藏
+	}
+}
+function form_search_refresh() {
+
+	var projectBid_search_value = {};
+	var search_form = $("#search_form").serializeArray();
+	$.each(search_form, function(i, field) {
+		projectBid_search_value[field.name] = field.value;
+	});
+
+	var opt = {
+		query : projectBid_search_value
+	};
+	$('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+
+$(function() {
+	var columns = [
+		{
+            title: '序号',
+            align: 'center',
+            formatter: function (value, row, index) {
+                return index + 1;
+            }
+        },
+		{
+			field : 'programName',
+			title : '项目名称',
+			align : 'center'
+		},
+		{
+			field : 'programBudget',
+			title : '项目金额（元）',
+			align : 'center',
+			formatter : function(value, row, index) {
+				if (isNumber(value)) {
+					return fmoney(value, 2);
+				}
+				return value;
+			}
+		},
+		{
+			field : 'purchaseCompany',
+			title : '采购单位',
+			align : 'center'
+		},
+		{
+			field : 'agency',
+			title : '代理机构',
+			align : 'center'
+		},
+		{
+			field : 'projectBid.htzt',
+			title : '状态',
+			align : 'center',
+			width:70,
+			formatter : function(value, row, index) {
+				if (value==1) {
+					value='已提交';
+					return value;
+				}
+				if (value==2) {
+					value='退回';
+					return value;
+				}
+				if (value==3) {
+					value='起草';
+					return value;
+				}
+			}
+
+		},
+		{
+			title : '操作',
+			align : 'center',
+			width:140,
+			formatter : function(value, row, index) {
+				var actions = [];
+				actions.push('<button class="btn btn-primary btn-sm view'
+					+'" type="button"   onclick="view(\'' + row.id + '\',\'' + row.agencyId + '\')"><i class="fa fa-eye"></i> 查看</button> ');
+					if(row.projectBid.htzt == '1') {
+						actions
+							.push('<button class="btn btn-primary btn-sm eind" ' +
+								' onclick="saveZt(\'' + row.id + '\',\'' + row.agencyId + '\')"><i class="fa fa-edit"></i>退回</button>'
+							);
+					}
+				return actions.join('');
+			}
+		} ];
+	var url = prefix + "/listht";
+	$.initTable(columns, url);
+});
+
+function reset_form() {
+	$("#search_form")[0].reset();
+	$("#actTaskDefKey").trigger("change");
+	$("#moneyScope").trigger("change");
+	$('.bootstrap-table').bootstrapTable('refresh', {
+		query : {
+			"pageNum" : 1
+		}
+	});
+}
+/* 采购项目中标-修改 */
+function edit(id) {
+	var url = prefix + '/edit/' + id;
+	layer_showAuto("修改采购项目中标", url,1000,1000,true);
+}
+
+/* 采购项目中标-添加 */
+function add() {
+	var url = prefix + '/add/';
+	layer_showAuto("添加分包及中标信息", url,1000,1000,true);
+}
+
+/* 采购项目中标-查看 */
+function view(id,agency) {
+	var url = prefix + '/view2/' + id+","+agency;
+	layer_showAuto("查看合同备案信息", url,1000,1000,true);
+}
+
+// 单条删除
+function remove(id) {
+	$.modalConfirm("确定要删除选中采购项目中标吗？", function() {
+		_ajax(prefix + "/remove/" + id, "", "post");
+	})
+}
+
+// 批量删除
+function batchRemove() {
+	var rows = $.getSelections("id");
+	if (rows.length == 0) {
+		$.modalMsg("请选择要删除的数据", "warning");
+		return;
+	}
+	$.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function() {
+		_ajax(prefix + '/batchRemove', {
+			"ids" : rows
+		}, "post");
+	});
+}
+
+function table_refresh() {
+	$('.bootstrap-table').bootstrapTable('refresh', {
+		query : {}
+	});
+}
+
+function saveZt(id,agency) {
+	/*$.modalConfirm("确定要退回到代理机构，退回之后不可更改？", function () {
+		_ajax(prefix + '/saveZt', {
+			"id": id,
+			"agency":agency,
+			"htzt": 2
+		}, "post");
+	});*/
+
+	var url = prefix + '/view3/' + id+","+agency;
+	layer_showAuto("退回合同备案信息", url,1000,1000,true);
+}
+	
+
+
+

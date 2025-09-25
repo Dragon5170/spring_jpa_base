@@ -1,0 +1,346 @@
+package com.huazhou.asset.aop;
+
+import com.huazhou.asset.entity.*;
+import com.huazhou.asset.service.*;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.entity.Approve;
+import org.aspectj.lang.JoinPoint;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.annotation.Before;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 资产变更记录
+ */
+
+@Component
+@Aspect
+public class AssetChangeLog {
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    AssetAllotSrv assetAllotSrv;
+    @Autowired
+    AssetDisposalSrv assetDisposalSrv;
+    @Autowired
+    AssetChangeSrv assetChangeSrv;
+    @Autowired
+    AssetClaimSrv assetClaimSrv;
+    @Autowired
+    AssetCardLogSrv assetCardLogSrv;
+
+    //========================================变动变更=============================================
+
+    //变动变更保存记录
+    @Before("execution(* com.huazhou.asset.service.AssetChangeSrv.submit(..))")
+    public void beforeChange(JoinPoint joinPoint) {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        } else {
+            return;
+        }
+
+        //获取提交前的信息
+        AssetChange change = assetChangeSrv.get(id);
+        if (!CheckUtil.isEmpty(change)) {
+            //提交以后变更信息保存到资产
+            assetCardSrv.setCardWait(change.getCardsAttach().stream().map(AssetCard::getId).collect(Collectors.toList()));
+            //保存日志
+            assetCardLogSrv.saveByChange(change);
+        }
+    }
+
+    //变动变更保存记录
+    @AfterReturning(pointcut = "execution(* com.huazhou.asset.service.AssetChangeSrv.approve(..))", returning = "resultValue")
+    public void afterChange(Object resultValue) {
+        Approve approve = (Approve) resultValue;
+        if (null == approve) {
+            return;
+        }
+
+        //如果不同意则不更新
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())){
+            //获取变更日志
+            List<AssetCardLog> logs = assetCardLogSrv.findByTaskId(approve.getInstanceId());
+            if (!CheckUtil.isEmpty(logs)) {
+                //如果不同意则恢复资产状态
+                assetCardSrv.recover(logs);
+            }
+            return;
+        }
+
+        //获取变更信息
+        AssetChange assetChange = assetChangeSrv.get(approve.getInstanceId());
+
+        //如果变更是退库操作
+        if(AssetChange.TypeEnum.退库.name().equals(assetChange.getType()) && assetChange.getReturnDirection()==1){
+            //退库操作
+            assetCardSrv.setByShipmentConfirm(assetChange.getCardsAttach());
+
+            //退库接收方信息
+            Dept dept = new Dept();
+            dept.setDeptId(assetChange.getTargetId());
+            dept.setDeptName(assetChange.getTarget());
+            //退库接收方登记入库
+            assetCardSrv.setByReceiptConfirm(AssetChange.TypeEnum.退库.name(),dept,assetChange.getCardsAttach(),assetChange.getLocation());
+
+        }else{
+            //更新变更后的资产信息
+            assetCardSrv.setStatusByChange(assetChange);
+        }
+
+        //保存变更后的日志
+        assetCardLogSrv.saveByChange(assetChange);
+
+    }
+
+    //监听删除操作：变动记录申请退回后=>进行删除操作
+    @Around("execution(* com.huazhou.asset.service.AssetChangeSrv.delete(..))")
+    public Object afterChangeDelete(ProceedingJoinPoint joinPoint) throws Throwable {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        }
+
+        //获取删除结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //删除成功
+        if (r == 0 && !CheckUtil.isEmpty(id)) {
+            //获取变更日志
+            List<AssetCardLog> logs = assetCardLogSrv.findByTaskId(id);
+            if (!CheckUtil.isEmpty(logs)) {
+                //恢复资产状态
+                assetCardSrv.recover(logs);
+            }
+        }
+        return result;
+    }
+
+
+    //========================================处置变更=============================================
+
+    //处置变更保存记录
+    @Before("execution(* com.huazhou.asset.service.AssetDisposalSrv.submit(..))")
+    public void beforeDisposal(JoinPoint joinPoint) {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        } else {
+            return;
+        }
+
+        //获取提交前的信息
+        AssetDisposal assetDisposal = assetDisposalSrv.get(id);
+        if (!CheckUtil.isEmpty(assetDisposal)) {
+
+            //变更提交后变更资产状态
+            assetCardSrv.setCardWait(assetDisposal.getCardsAttach().stream().map(AssetCard::getId).collect(Collectors.toList()));
+            //保存日志
+            assetCardLogSrv.saveByDisposal(assetDisposal);
+        }
+
+    }
+
+    //变动变更保存记录
+    @AfterReturning(pointcut = "execution(* com.huazhou.asset.service.AssetDisposalSrv.approve(..))", returning = "resultValue")
+    public void afterDisposal(Object resultValue) {
+        Approve approve = (Approve) resultValue;
+        if (null == approve) {
+            return;
+        }
+
+        //如果不同意则不更新
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())){
+            //获取变更日志
+            List<AssetCardLog> logs = assetCardLogSrv.findByTaskId(approve.getTaskId());
+            if (!CheckUtil.isEmpty(logs)) {
+                //恢复资产状态
+                assetCardSrv.recover(logs);
+            }
+
+            return;
+        }
+
+        //获取变更信息
+        AssetDisposal disposal = assetDisposalSrv.get(approve.getTaskId());
+        //更新变更后的资产信息
+        assetCardSrv.setStatusByDisposal(disposal);
+        //保存变更后的日志
+        assetCardLogSrv.saveByDisposal(disposal);
+    }
+
+    //监听删除操作：变动记录申请退回后=>进行删除操作
+    @Around("execution(* com.huazhou.asset.service.AssetDisposalSrv.delete(..))")
+    public Object afterDisposalDelete(ProceedingJoinPoint joinPoint) throws Throwable {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        }
+
+        //获取删除结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //删除成功
+        if (r == 0 && !CheckUtil.isEmpty(id)) {
+            //获取变更日志
+            List<AssetCardLog> logs = assetCardLogSrv.findByTaskId(id);
+            if (!CheckUtil.isEmpty(logs)) {
+                //恢复资产状态
+                assetCardSrv.recover(logs);
+            }
+        }
+        return result;
+    }
+
+
+    //========================================调拨变更=============================================
+
+    //调拨变更保存记录
+    @Before("execution(* com.huazhou.asset.service.AssetAllotSrv.submit(..))")
+    public void beforeAllot(JoinPoint joinPoint) {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        } else {
+            return;
+        }
+
+        AssetAllot assetAllot = assetAllotSrv.get(id);
+        if (!CheckUtil.isEmpty(assetAllot)) {
+
+            //提交后变更资产状态
+            assetCardSrv.setCardWait(assetAllot.getCardsAttach().stream().map(AssetCard::getId).collect(Collectors.toList()));
+            //保存日志
+            assetCardLogSrv.saveByAllot(assetAllot);
+        }
+    }
+
+    //调拨结果确认
+    @AfterReturning(pointcut = "execution(* com.huazhou.asset.service.AssetAllotSrv.approve(..))", returning = "resultValue")
+    public void afterAllot(Object resultValue) {
+        Approve approve = (Approve) resultValue;
+        if (null == approve) {
+            return;
+        }
+
+        //如果不同意则不更新
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())){
+            //获取变更日志
+            List<AssetCardLog> logs = assetCardLogSrv.findByTaskId(approve.getTaskId());
+            if (!CheckUtil.isEmpty(logs)) {
+                //恢复资产状态
+                assetCardSrv.recover(logs);
+            }
+
+            return;
+        }
+
+        //获取变更信息
+        AssetAllot allot = assetAllotSrv.get(approve.getTaskId());
+
+        //如果变更是校内调拨操作
+        if(AssetAllot.TypeEnum.校内调拨.name().equals(allot.getType())){
+            //出库操作
+            assetCardSrv.setByShipmentConfirm(allot.getCardsAttach());
+
+            //退库接收方信息
+            Dept dept = new Dept();
+            dept.setDeptId(allot.getTargetId());
+            dept.setDeptName(allot.getTarget());
+            //退库接收方登记入库
+            assetCardSrv.setByReceiptConfirm(AssetAllot.TypeEnum.校内调拨.name(),dept,allot.getCardsAttach(),allot.getLocation());
+
+        }else{
+            //更新变更后的资产信息
+            assetCardSrv.setStatusByAllot(allot);
+        }
+
+        //保存变更后的日志
+        assetCardLogSrv.saveByAllot(allot);
+    }
+
+    //监听删除操作：变动记录申请退回后=>进行删除操作
+    @Around("execution(* com.huazhou.asset.service.AssetAllotSrv.delete(..))")
+    public Object afterAllotDelete(ProceedingJoinPoint joinPoint) throws Throwable {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        }
+
+        //获取删除结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //删除成功
+        if (r == 0 && !CheckUtil.isEmpty(id)) {
+            //获取变更日志
+            List<AssetCardLog> logs = assetCardLogSrv.findByTaskId(id);
+            if (!CheckUtil.isEmpty(logs)) {
+                //恢复资产状态
+                assetCardSrv.recover(logs);
+            }
+        }
+        return result;
+    }
+
+
+    //========================================领用变更=============================================
+    //领用变更二级资产管理员确认发货后
+    @Before("execution(* com.huazhou.asset.service.AssetClaimSrv.shipmentConfirm(..))")
+    public void beforeClaimShipmentConfirm(JoinPoint joinPoint) {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        } else {
+            return;
+        }
+
+        AssetClaim assetClaim = assetClaimSrv.get(id);
+        if (!CheckUtil.isEmpty(assetClaim)) {
+
+            //设置资产
+            assetCardSrv.setClaimByShipmentConfirm(assetClaim);
+
+            //领用记录
+            assetCardLogSrv.setClaimByShipmentConfirm(assetClaim);
+        }
+    }
+
+   //领用变更三级资产管理员确认收货后
+    @Before("execution(* com.huazhou.asset.service.AssetClaimSrv.receiptConfirm(..))")
+    public void beforeClaimReceiptConfirm(JoinPoint joinPoint) {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        } else {
+            return;
+        }
+
+        AssetClaim assetClaim = assetClaimSrv.get(id);
+        if (!CheckUtil.isEmpty(assetClaim)) {
+            //领用申请确认收货
+            assetCardSrv.setClaimByReceiptConfirm(assetClaim);
+
+        }
+    }
+
+
+}

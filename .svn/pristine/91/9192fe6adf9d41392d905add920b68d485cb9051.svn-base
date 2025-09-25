@@ -1,0 +1,183 @@
+package com.huazhou.bid.supplier.controller;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.supplier.entity.FileUpload;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.service.IFileUploadService;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.common.constant.FileConstant;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * 应标情况查看
+ * */
+@RestController
+@RequestMapping("/upload")
+public class FileUploadController extends BaseController {
+
+    @Autowired
+    private IRegistrationPackageService registrationPackageService;
+
+    @Autowired
+    private SupplierServ supplierServ;
+
+    @Autowired
+    private IFileUploadService  fileUploadService;
+
+
+
+    /***
+     * 上传文件列表
+     * **/
+    @GetMapping("/list")
+    public  Map  list(RegistrationPackage registrationPackage){
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            registrationPackage.setSupplierId(getSupplier().getId());
+        }
+        Page<RegistrationPackage> page = registrationPackageService.list(registrationPackage);
+
+        if(!CheckUtil.isEmpty(page.getContent())){
+            Map<String, FileUpload> uploadMap = getUploadMap();
+            for (RegistrationPackage  pack: page.getContent()) {
+                String key = pack.getSupplierId()+pack.getRoundsId()+pack.getPackageInformationId();
+                if(uploadMap.containsKey(key)){
+                    pack.setStatus(uploadMap.get(key).getStatus());
+                    pack.setUpdateTime(uploadMap.get(key).getUpdateTime());
+                }
+            }
+        }
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+     public  Map<String,FileUpload> getUploadMap(){
+         Map<String,FileUpload> fileMap = new HashFMap<>();
+         List<FileUpload> uploadList =   fileUploadService.findByCreateBy(ShiroUtils.getUserId());
+         if(!CheckUtil.isEmpty(uploadList)){
+             for (FileUpload  up: uploadList) {
+                 String key = up.getSupplierId()+up.getRoundsId()+up.getPackageId();
+                 fileMap.put(key,up);
+             }
+         }
+         return  fileMap;
+     }
+
+
+    public Supplier getSupplier(){
+        return supplierServ.findByLoginName(ShiroUtils.getLoginName());
+    }
+
+    /**
+     * @Description :  保存上次信息
+     * @return  :  返回上传信息
+    */
+    @Transactional
+    @PostMapping("/save")
+    public AjaxResult save(@RequestBody FileUpload fileUpload){
+     //   RegistrationPackage rp = registrationPackageService.findById(fileUpload.getRegistrationPackageId());
+    /*    if(rp == null || rp.getBidOpeningTime().before(new Date())){
+            return  AjaxResult.error("招标已结束！ ");
+        }*/
+        if(CheckUtil.isEmpty(fileUpload.getFileUrl())){
+            return  AjaxResult.error("请上传招标文件！ ");
+        }
+        Supplier supplier = getSupplier();
+        FileUpload  upload =  fileUploadService.save(fileUpload,supplier);
+        //修改供应商响应状态
+        registrationPackageService.updateStatus(RegistrationPackage.StatusEnum.FOUR.status,upload.getRegistrationPackageId());
+        return AjaxResult.success(upload);
+    }
+
+
+
+    /**
+     * @Description : 解密文件上传
+     * @return  :  返回上传信息
+     */
+    @PostMapping("/decrypt/save")
+    public AjaxResult decryptSave(@RequestBody FileUpload fileUpload){
+        Supplier supplier = getSupplier();
+        return fileUploadService.decryptSave(fileUpload,supplier);
+    }
+
+    /**
+     * @Description :  查看回执
+     * @return  :  返回pdf
+     */
+    @PostMapping("/receipt/{id}")
+    public AjaxResult receipt(@PathVariable("id") String id){
+        return fileUploadService.receipt(id);
+    }
+
+
+    /**
+     * @Description :  模拟解密
+     */
+    @PostMapping("/decrypt/{id}")
+    public AjaxResult decrypt(@PathVariable("id") String id){
+        return  fileUploadService.decrypt(id);
+    }
+
+
+    /**
+     * @Description :  获取上传文件
+     */
+    @PostMapping("/getUpload/{id}")
+    public AjaxResult getUpload(@PathVariable("id") String id){
+        return  AjaxResult.success(fileUploadService.findById(id));
+    }
+
+
+    /**
+     * @Description :  撤销
+     */
+    @PostMapping("/remove/{id}")
+    public AjaxResult remove(@PathVariable("id") String id){
+        return  fileUploadService.remove(id);
+    }
+
+
+    /**
+     * @Description :  撤销
+     */
+    @PostMapping("/removeRegistrationId/{id}")
+    public AjaxResult removeRegistrationId(@PathVariable("id") String id){
+        return  fileUploadService.removeRegistrationId(id);
+    }
+
+
+
+    /**
+     * @Description :  撤销
+     */
+    @PostMapping("/view/{roundsId}/{packageId}")
+    public AjaxResult view(@PathVariable("roundsId") String roundsId,@PathVariable("packageId") String packageId){
+        return  fileUploadService.view(roundsId,packageId);
+    }
+
+
+
+
+
+}

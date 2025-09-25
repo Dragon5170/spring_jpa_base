@@ -1,0 +1,944 @@
+package com.huazhou.bidding.common;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.util.CUtility;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.itextpdf.text.*;
+import com.itextpdf.text.pdf.PdfPCell;
+import com.itextpdf.text.pdf.PdfPRow;
+import com.itextpdf.text.pdf.PdfPTable;
+import lombok.Data;
+
+import java.util.List;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+
+/**
+ * 河南医学高等专科学校竞价结果
+ */
+public class HKDBiddingPdf extends PdfUtil {
+
+    //采购项目
+    Jj_cgxm cgxm;
+    //项目分包
+    List<Jj_xmfb> xmfbs;
+    //项目规则
+    Jj_fpgz fpgz;
+
+    //供应商报名
+    List<JjGysbm> gysbmList;
+
+    //商品报价
+    Map<String, List<Jj_spbj>> spbjMap;
+    //成交结果一个项目多个包
+    Map<String, JjCjjg> cjjgMap;
+
+
+    public HKDBiddingPdf(Jj_cgxm cgxm,
+                         List<Jj_xmfb> xmfbs,
+                         Jj_fpgz fpgz,
+                         Map<String, List<Jj_spbj>> spbjMap,
+                         List<JjGysbm> gysbmList,
+                         Map<String, JjCjjg> cjjgMap) {
+        this.cgxm = cgxm;
+        this.xmfbs = xmfbs;
+        this.fpgz = fpgz;
+        this.gysbmList = gysbmList;
+        this.spbjMap = spbjMap;
+        this.cjjgMap = cjjgMap;
+    }
+
+
+    @Override
+    protected void addContent(Document document) {
+        try {
+            document.add(getPdfPTable0());
+
+            //项目名称行
+            document.add(getPdfPTable1());
+
+            //竞价商品信息
+            document.add(getPdfItemsTable());
+
+            //供应商情况
+            document.add(getSupplierInfo());
+
+            document.add(addWonTable());
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+
+    private PdfPTable getPdfPTable0() throws DocumentException {
+        PdfPTable table = new PdfPTable(2);
+        table.setSpacingBefore(10f); // 前间距
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f, 6f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //添加主题
+        addTitle(rows);
+
+        //项目部门单位行
+        addDept(rows);
+
+        return table;
+    }
+
+    //项目部门单位行
+    private void addTitle(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[2];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("河南医学高等专科学校网上商城竞价结果登记表", fontBig));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平左边
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(hight * 1.5f);
+        cells[0].disableBorderSide(15);
+        cells[0].setColspan(2);
+        rows.add(row);
+    }
+
+    //项目部门单位行
+    private void addDept(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[2];
+        PdfPRow row = new PdfPRow(cells);
+
+        cells[0] = new PdfPCell(new Paragraph("需求单位:" + cgxm.getCgdwmc(), font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平左边
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(hight);
+        cells[0].disableBorderSide(15);
+        cells[0].disableBorderSide(Rectangle.RIGHT);    //隐藏右边框
+
+        cells[1] = new PdfPCell(new Paragraph("金额单位：元", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_RIGHT);//水平左边
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[1].disableBorderSide(Rectangle.LEFT);
+        cells[1].disableBorderSide(15);
+        rows.add(row);
+    }
+
+    //项目名称行
+    private PdfPTable getPdfPTable1() throws DocumentException {
+        PdfPTable table = new PdfPTable(6);
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+
+        //设置列宽
+        float[] columnWidths0 = {4f, 6f, 3f, 4f, 4f, 3f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+
+        //项目名称行
+        addRow1(rows);
+        //经办人行
+        addRow2(rows);
+
+        return table;
+    }
+
+    //项目名称行
+    private void addRow1(List<PdfPRow> listRowXmjb) {
+        //行1
+        PdfPCell[] cellsXmjb1 = new PdfPCell[6];
+        PdfPRow rowXmjb1 = new PdfPRow(cellsXmjb1);
+
+        cellsXmjb1[0] = new PdfPCell(new Paragraph("项目名称", font));
+        cellsXmjb1[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cellsXmjb1[0].setFixedHeight(50f);
+        //cellsXmjb1[0].setBackgroundColor(BaseColor.LIGHT_GRAY);
+
+        cellsXmjb1[1] = new PdfPCell(new Paragraph(cgxm.getXmmc(), font));
+        cellsXmjb1[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+//        cellsXmjb1[1].setColspan(2);
+
+        cellsXmjb1[2] = new PdfPCell(new Paragraph("项目编号", font));
+        cellsXmjb1[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb1[3] = new PdfPCell(new Paragraph(cgxm.getXmbh(), fontSmall));
+        cellsXmjb1[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb1[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb1[4] = new PdfPCell(new Paragraph("预算总金额", font));
+        cellsXmjb1[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb1[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb1[5] = new PdfPCell(new Paragraph(cgxm.getZje().toString(), font));
+        cellsXmjb1[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb1[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        listRowXmjb.add(rowXmjb1);
+    }
+
+    //经办人行
+    private void addRow2(List<PdfPRow> listRowXmjb) {
+        PdfPCell[] cellsXmjb2 = new PdfPCell[6];
+        PdfPRow rowXmjb2 = new PdfPRow(cellsXmjb2);
+        cellsXmjb2[0] = new PdfPCell(new Paragraph("经办人", font));
+        cellsXmjb2[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb2[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cellsXmjb2[0].setFixedHeight(hight);
+        //cellsXmjb1[0].setBackgroundColor(BaseColor.LIGHT_GRAY);
+
+        cellsXmjb2[1] = new PdfPCell(new Paragraph(cgxm.getLxr(), font));
+        cellsXmjb2[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb2[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb2[2] = new PdfPCell(new Paragraph("联系电话", font));
+        cellsXmjb2[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb2[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb2[3] = new PdfPCell(new Paragraph(cgxm.getLxdh(), font));
+        cellsXmjb2[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb2[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb2[4] = new PdfPCell(new Paragraph("竞价日期", font));
+        cellsXmjb2[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb2[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cellsXmjb2[5] = new PdfPCell(new Paragraph(DateUtil.date2Str(fpgz.getFpkssj()).replaceAll("-", "."), font));
+        cellsXmjb2[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cellsXmjb2[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        listRowXmjb.add(rowXmjb2);
+    }
+
+    //竞价商品预算
+    private PdfPTable getPdfItemsTable() throws DocumentException {
+        PdfPTable table = new PdfPTable(6);
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {2f, 3f, 4f, 7f, 2f, 3f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        PdfPCell[] cells0 = new PdfPCell[6];
+        PdfPRow row0 = new PdfPRow(cells0);
+        cells0[0] = new PdfPCell(new Paragraph("竞价商品信息", font));//单元格内容
+        cells0[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells0[0].setColspan(6);
+        cells0[0].setFixedHeight(25f);
+        rows.add(row0);
+
+        //行3
+        addRow3(rows, table);
+        //合计行
+//        addTotalRow(rows);
+
+
+        return table;
+    }
+
+    //竞价商品预算明细
+    private void addRow3(List<PdfPRow> rows, PdfPTable table) {
+        PdfPCell[] cells = new PdfPCell[6];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("序号", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(hight);
+
+        cells[1] = new PdfPCell(new Paragraph("分包信息", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[2] = new PdfPCell(new Paragraph("商品名称", font));
+        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[3] = new PdfPCell(new Paragraph("品牌型号", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[4] = new PdfPCell(new Paragraph("数量", font));
+        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+//        cells[5] = new PdfPCell(new Paragraph("预算单价", font));
+//        cells[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+//        cells[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[5] = new PdfPCell(new Paragraph("预算金额", font));
+        cells[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        rows.add(row);
+
+        addBudget(table);
+
+    }
+
+    //预算明细
+    private void addBudget(PdfPTable table) {
+        //按包名称分组并排序
+        Map<String, List<Jj_xmfb>> collect = xmfbs
+                .stream()
+                .collect(Collectors.groupingBy(Jj_xmfb::getBmc, TreeMap::new, Collectors.toList()));
+
+
+        int i = 0;
+        for (String bmc : collect.keySet()) {
+            Map<String, JSONArray> map = new TreeMap<>();
+
+            Map<String, List<Jj_cgsp>> map1 = new TreeMap<>();
+            //分包明细
+            //分包明细
+            for (Jj_xmfb xmfb : collect.get(bmc)) {
+                JSONArray ja = JSON.parseArray(xmfb.getGoodsList());
+                if (ja == null || ja.size() < 1) {
+                    continue;
+                }
+                map.put(bmc, ja);
+                map1.put(bmc, xmfb.getJjsp());
+            }
+
+
+            PdfPCell[] cells1 = new PdfPCell[6];
+            //序号
+            cells1[0] = new PdfPCell(new Paragraph(nf.format(++i), font));
+            cells1[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells1[0].setFixedHeight(hight * map.get(bmc).size());
+            cells1[0].setRowspan(map.get(bmc).size());
+
+            table.addCell(cells1[0]);
+
+            //分包信息
+            cells1[1] = new PdfPCell(new Paragraph(bmc, font));
+            cells1[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells1[1].setRowspan(map.get(bmc).size());
+
+            table.addCell(cells1[1]);
+
+
+            map.keySet().forEach(key -> {
+                JSONArray ja = map.get(key);
+
+                ja.forEach(o -> {
+                    JSONObject jo = JSON.parseObject(o.toString());
+//[{"goods_name":"床类","goods_number":15,"total_price":67500.0,"goods_price":4500.0,"goods_SpecParam":"测试",
+// "goods_id":"000400010021000600010002","goods_model":"测试","goods_brand":"海尔"}]
+                    //品牌型号参数
+                    String bms = (jo.get("goods_brand") == null ? "" : jo.getString("goods_brand")) +","+
+                            (jo.get("goods_model") == null ? "" : jo.getString("goods_model"));
+//                            (jo.get("goods_SpecParam") == null ? "" : jo.getString("goods_SpecParam"));
+
+                    //商品名称
+                    cells1[2] = new PdfPCell(new Paragraph(jo.getString("goods_name"), fontSmall));
+                    cells1[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                    cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                    cells1[2].setFixedHeight(hight);
+                    table.addCell(cells1[2]);
+
+                    Jj_cgsp cgsp = map1.get(key).stream().filter(sp -> sp.getSpmc().equals(jo.getString("goods_name"))).findFirst().get();
+                    //品牌型号
+                    if (cgsp.getGoodsDetailsArray() == null) {
+                        cells1[3] = new PdfPCell(new Paragraph(" "+bms, fontSmall));
+                        cells1[3].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居左
+                        cells1[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        cells1[3].setFixedHeight(hight);
+                        table.addCell(cells1[3]);
+                    } else {
+                        cells1[3] = new PdfPCell();
+                        cells1[3].addElement(getMultiBrandModel(cgsp.getGoodsDetailsArray()));
+                        table.addCell(cells1[3]);
+                    }
+
+
+
+
+                    //商品数量
+                    cells1[4] = new PdfPCell(new Paragraph(jo.getString("goods_number"), font));
+                    cells1[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                    cells1[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                    cells1[4].setFixedHeight(hight);
+                    table.addCell(cells1[4]);
+                    //预算单价
+//                    cells1[5] = new PdfPCell(new Paragraph(jo.getString("goods_price"), font));
+//                    cells1[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+//                    cells1[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+//                    cells1[5].setFixedHeight(hight);
+//                    table.addCell(cells1[5]);
+                    // 预算金额
+                    cells1[5] = new PdfPCell(new Paragraph(jo.getString("total_price"), font));
+                    cells1[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                    cells1[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                    cells1[5].setFixedHeight(hight);
+                    table.addCell(cells1[5]);
+                });
+            });
+        }
+    }
+
+    //多品牌型号
+    private PdfPTable getMultiBrandModel(JSONArray ja) {
+        PdfPTable table = new PdfPTable(1);
+        table.setWidthPercentage(100); // 宽度100%填充
+        table.setPaddingTop(0f);
+        table.setSpacingBefore(0f);
+        table.setSpacingAfter(0f);
+
+        //设置列宽
+        float[] columnWidths0 = {6f};
+        try {
+            table.setWidths(columnWidths0);
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        }
+
+        List<PdfPRow> rows = table.getRows();
+
+        ja.forEach(o -> {
+            JSONObject jo = (JSONObject) o;
+            String bms1 = (jo.get("goodsGrand") == null ? "" : jo.getString("goodsGrand")) + "," +
+                    (jo.get("goodsModel") == null ? "" : jo.getString("goodsModel"));
+//                    (jo.get("goodsSpecParam") == null ? "" : jo.getString("goodsSpecParam"));
+
+            PdfPCell[] cells = new PdfPCell[1];
+            PdfPRow row = new PdfPRow(cells);
+            //包名称
+            cells[0] = new PdfPCell(new Paragraph((ja.indexOf(o) + 1) + "."+bms1+";", fontSmall));
+            cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+            cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells[0].setFixedHeight(25f);
+
+            //添加下划线
+//            if (ja.indexOf(o) < ja.size() - 1) {
+//                cells[0].disableBorderSide(13);
+//            } else {
+//                cells[0].disableBorderSide(15);
+//            }
+
+            cells[0].disableBorderSide(15);
+
+            rows.add(row);
+        });
+
+        return table;
+    }
+
+    //供应商情况行
+    private PdfPTable getSupplierInfo() throws DocumentException {
+        PdfPTable table = new PdfPTable(7);
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {2f, 2f, 5f, 5f, 3f, 4f, 4f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        PdfPCell[] cells = new PdfPCell[7];
+        PdfPRow row0 = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("供应商情况", font));//单元格内容
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setColspan(7);
+        cells[0].setFixedHeight(25f);
+        rows.add(row0);
+
+
+        //供应商抽取情况
+        addSupplierInfo(rows);
+
+        //供应商排名
+        addRow5(rows);
+
+        //成交供应商
+        addRow6(rows);
+
+        return table;
+    }
+
+    //供应商情况
+    private void addSupplierInfo(List<PdfPRow> rows) {
+        PdfPCell[] cells = new PdfPCell[7];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("供应商情况", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(gysbmList.size() * 20f);
+        cells[0].setPadding(5f);
+        cells[0].setColspan(2);
+
+        cells[2] = new PdfPCell();
+        cells[2].addElement(getSupplierContractTable());
+        cells[2].setPadding(5f);
+        cells[2].setColspan(5);
+        rows.add(row);
+    }
+
+    //供应商报名情况表
+    private PdfPTable getSupplierContractTable() {
+        PdfPTable table = new PdfPTable(3);
+        table.setWidthPercentage(98); // 宽度100%填充
+        table.setPaddingTop(0f);
+        table.setSpacingBefore(0f);
+        table.setSpacingAfter(0f);
+
+        //设置列宽
+        float[] columnWidths0 = {7, 3, 4};
+        try {
+            table.setWidths(columnWidths0);
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        }
+
+        List<PdfPRow> rows = table.getRows();
+
+        gysbmList.stream().forEach(gysbm -> {
+            PdfPCell[] cells1 = new PdfPCell[3];
+            PdfPRow rowXmjb4 = new PdfPRow(cells1);
+            cells1[0] = new PdfPCell(new Paragraph((gysbmList.indexOf(gysbm) + 1) + "." + gysbm.getGysmc(), font));
+            cells1[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+            cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells1[0].setFixedHeight(25f);
+            cells1[0].disableBorderSide(15);
+
+            cells1[1] = new PdfPCell(new Paragraph(" 联系人: " + gysbm.getGyslxr(), font));
+            cells1[1].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+            cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells1[1].disableBorderSide(15);
+
+            cells1[2] = new PdfPCell(new Paragraph("电话:" + gysbm.getGyslxdh(), font));
+            cells1[2].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+            cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells1[2].disableBorderSide(15);
+
+            rows.add(rowXmjb4);
+        });
+        return table;
+    }
+
+    //供应商报价及排名
+    private void addRow5(List<PdfPRow> rows) {
+        PdfPCell[] cells = new PdfPCell[7];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("供应商\r报价及排名", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(spbjMap.values().size() * 25f);
+        cells[0].setColspan(2);
+
+        cells[2] = new PdfPCell();
+        cells[2].addElement(getSupplierQuotSort());
+        cells[2].setHorizontalAlignment(Element.ALIGN_LEFT);
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[2].setPadding(1f);
+        cells[2].setColspan(5);
+
+        rows.add(row);
+    }
+
+    //供应商报价排名
+    private PdfPTable getSupplierQuotSort() {
+        PdfPTable table = new PdfPTable(2);
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setPaddingTop(0f);
+        table.setSpacingBefore(0f);
+        table.setSpacingAfter(0f);
+
+        //设置列宽
+        float[] columnWidths0 = {6f, 4f};
+        try {
+            table.setWidths(columnWidths0);
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        }
+
+        List<PdfPRow> rows = table.getRows();
+
+        //按分包分组
+        for (String bmc : spbjMap.keySet()) {
+
+            PdfPCell[] cells = new PdfPCell[2];
+            PdfPRow row = new PdfPRow(cells);
+            //包名称
+            cells[0] = new PdfPCell(new Paragraph(bmc, font));
+            cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+            cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells[0].setFixedHeight(25f);
+            cells[0].disableBorderSide(15);
+            cells[0].setColspan(2);
+            rows.add(row);
+
+            List<Jj_spbj> spbjList = spbjMap.get(bmc);
+            JjCjjg cjjg = cjjgMap.get(spbjMap.get(bmc).get(0).getBbh());
+            if (CheckUtil.isEmpty(cjjg)) {
+                continue;
+            }
+            //报价明细按供应商分组
+            Map<String, List<Jj_spbj>> collect = spbjList
+                    .stream()
+                    .filter(Objects::nonNull)
+                    .filter(bj -> bj.getXmxh().equals(cjjg.getXmxh()) && bj.getBbh().equals(cjjg.getBbh()))
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.groupingBy(Jj_spbj::getSupplierName));
+
+
+            //map中存放供应商名称及总金额
+            Map<String, Double> map = new HashFMap<>();
+            for (String gysmc : collect.keySet()) {
+                List<Jj_spbj> spbjList1 = collect.get(gysmc);
+                for (Jj_spbj bj : spbjList1) {
+                    Double zj = map.get(gysmc);
+                    if (zj == null) {
+                        map.put(gysmc, bj.getZj());
+                    } else {
+                        map.put(gysmc, zj + bj.getZj());
+                    }
+                }
+            }
+
+            //map中存放供应商名称及报价时间
+            Map<String, Long> map1 = new HashFMap<>();
+            for (String gysmc : collect.keySet()) {
+                List<Jj_spbj> spbjList1 = collect.get(gysmc);
+                for (Jj_spbj bj : spbjList1) {
+                    Long time = map1.get(gysmc);
+                    if (time == null) {
+                        map1.put(gysmc, bj.getBjsj());
+                    }
+                }
+            }
+
+
+            //转移到list中
+            List<SupplierQuot> list = new ArrayList<>();
+            for (String key : map.keySet()) {
+                SupplierQuot supplierQuot = new SupplierQuot();
+                supplierQuot.setName(key);
+                supplierQuot.setAmount(map.get(key));
+                supplierQuot.setTime(map1.get(key));
+                list.add(supplierQuot);
+            }
+
+
+            AtomicInteger i = new AtomicInteger();
+            list
+                    .stream()
+                    .sorted(Comparator.comparing(SupplierQuot::getAmount).thenComparing(SupplierQuot::getTime))                    //最低价优先排序
+                    .forEach(quot -> {
+                        PdfPCell[] cells1 = new PdfPCell[2];
+                        PdfPRow row1 = new PdfPRow(cells1);
+                        //第几名
+                        cells1[0] = new PdfPCell(new Paragraph("第" + CUtility.getCNNum(i.incrementAndGet()) + "名:" + quot.getName(), font));
+                        cells1[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+                        cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        cells1[0].setFixedHeight(25f);
+                        cells1[0].disableBorderSide(15);
+                        //总报价
+                        cells1[1] = new PdfPCell(new Paragraph("总报价：" + quot.getAmount(), font));
+                        cells1[1].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+                        cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        cells1[1].setFixedHeight(25f);
+                        cells1[1].disableBorderSide(15);
+                        rows.add(row1);
+                    });
+        }
+
+
+        PdfPCell[] cells = new PdfPCell[2];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("(备注：报价相同，先报价者优先。)", fontSmall));
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_BOTTOM);//垂直靠下
+        cells[0].setColspan(2);
+        cells[0].setFixedHeight(25f);
+        cells[0].disableBorderSide(15);
+
+        rows.add(row);
+
+
+        return table;
+    }
+
+    //推荐成交供应商
+    private void addRow6(List<PdfPRow> rows) {
+        PdfPCell[] cells = new PdfPCell[7];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("推荐\r成交供应商", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(hight);
+        cells[0].setColspan(2);
+
+        cells[2] = new PdfPCell();
+        cells[2].addElement(getResult());
+        cells[2].setHorizontalAlignment(Element.ALIGN_LEFT);
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[2].setPadding(1f);
+        cells[2].setColspan(5);
+        rows.add(row);
+    }
+
+    //推荐成交供应商
+    private PdfPTable getResult() {
+        PdfPTable table = new PdfPTable(2);
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setPaddingTop(0f);
+        table.setSpacingBefore(0f);
+        table.setSpacingAfter(0f);
+
+        //设置列宽
+        float[] columnWidths0 = {7f, 3f};
+        try {
+            table.setWidths(columnWidths0);
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        }
+
+        List<PdfPRow> rows = table.getRows();
+
+        for (String bmc : spbjMap.keySet()) {
+            JjCjjg cjjg = cjjgMap.get(spbjMap.get(bmc).get(0).getBbh());
+            if (CheckUtil.isEmpty(cjjg)) {
+                continue;
+            }
+
+            FMap<String, Double> result = new HashFMap<>();
+
+            spbjMap.get(bmc)
+                    .stream()
+                    .filter(bj -> bj.getXmxh().equals(cjjg.getXmxh())
+                            && bj.getBbh().equals(cjjg.getBbh())
+                            && bj.getGysbh().equals(cjjg.getCjgysbh()))
+                    .forEach(bj -> {
+                        Double zj = result.get(bj.getSupplierName());
+                        if (zj == null) {
+                            result.p(bj.getSupplierName(), bj.getZj());
+                        } else {
+                            result.p(bj.getSupplierName(), zj + bj.getZj());
+                        }
+                    });
+
+            result.keySet()
+                    .forEach(key -> {
+                        PdfPCell[] cells1 = new PdfPCell[2];
+                        PdfPRow row1 = new PdfPRow(cells1);
+                        cells1[0] = new PdfPCell(new Paragraph(bmc + "成交供应商：" + key, font));
+                        cells1[0].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+                        cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        cells1[0].setFixedHeight(25f);
+                        cells1[0].disableBorderSide(15);
+                        //总报价
+                        cells1[1] = new PdfPCell(new Paragraph("成交总金额：" + result.get(key), font));
+                        cells1[1].setHorizontalAlignment(Element.ALIGN_LEFT);//水平居中
+                        cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        cells1[1].setFixedHeight(25f);
+                        cells1[1].disableBorderSide(15);
+                        rows.add(row1);
+                    });
+        }
+        return table;
+    }
+
+
+    //添加成交供应商报价子表
+    PdfPTable addWonTable() {
+        try {
+            //确定table有几列
+            PdfPTable table = new PdfPTable(7);
+            table.setWidthPercentage(95); // 宽度100%填充
+            table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+            float[] columnWidths0 = {2f, 2f, 5f, 5f, 3f, 4f, 4f};
+            table.setWidths(columnWidths0);
+
+            List<PdfPRow> rows = table.getRows();
+            addWonGoodsTitle(rows);
+            addWonGoodsList(rows, table);
+//            addTotal(rows);
+
+            return table;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    private void addWonGoodsTitle(List<PdfPRow> rows) {
+        PdfPCell[] cells0 = new PdfPCell[7];
+        PdfPRow row0 = new PdfPRow(cells0);
+
+        cells0[0] = new PdfPCell(new Paragraph("成交清单", font));//单元格内容
+        cells0[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells0[0].setColspan(7);
+        cells0[0].setFixedHeight(25f);
+        rows.add(row0);
+    }
+
+    //采购商品名称
+    private void addWonGoodsList(List<PdfPRow> rows, PdfPTable table) {
+        //表头
+        PdfPCell[] cells0 = new PdfPCell[7];
+        PdfPRow row0 = new PdfPRow(cells0);
+
+        cells0[0] = new PdfPCell(new Paragraph("序号", font));//单元格内容
+        cells0[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells0[0].setFixedHeight(hight);
+
+        cells0[1] = new PdfPCell(new Paragraph("分包信息", font));//单元格内容
+        cells0[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells0[2] = new PdfPCell(new Paragraph("商品名称", font));//单元格内容
+        cells0[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells0[3] = new PdfPCell(new Paragraph("品牌型号", font));
+        cells0[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells0[4] = new PdfPCell(new Paragraph("数量", font));
+        cells0[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells0[5] = new PdfPCell(new Paragraph("报价单价", font));
+        cells0[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells0[6] = new PdfPCell(new Paragraph("报价小计", font));
+        cells0[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells0[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        rows.add(row0);
+        addWonGoodsList(table);
+
+
+    }
+
+    private void addWonGoodsList(PdfPTable table) {
+        //按包名称分组，且排序=>包1，包2
+        Map<String, JjCjjg> map = new TreeMap<>();
+        cjjgMap
+                .values()
+                .stream()
+                .forEach((m) -> {
+                    Optional<Jj_xmfb> first = xmfbs.stream().filter(fb -> fb.getId().equals(m.getBbh())).findFirst();
+                    if (first.isPresent())
+                        m.setBmc(first.get().getBmc());
+                    map.put(m.getBmc(), m);
+                });
+
+
+        //按分包分组
+        int index = 0;
+        //按包名称排序后遍历
+        for (String bmc : map.keySet()) {
+            JjCjjg cjjg = map.get(bmc);
+            PdfPCell[] cells = new PdfPCell[7];
+
+
+            //过滤出成交报价集合
+            List<Jj_spbj> spbjs = spbjMap.get(bmc);
+            //有一个包为空
+            if (CheckUtil.isEmpty(spbjs)) {
+                continue;
+            }
+
+            List<Jj_spbj> list = spbjs
+                    .stream()
+                    .filter(bj -> bj.getXmxh().equals(cjjg.getXmxh())                               //项目序号相同
+                                    && bj.getBbh().equals(cjjg.getBbh())                            //包编号相同
+                                    && bj.getGysbh().equals(cjjg.getCjgysbh())                      //供应商编号相同
+//                                    && bj.getZj().equals(cjjg.getCjzje())                           //成交报价相同
+                    )
+                    .collect(Collectors.toList());
+
+
+            //有一个包为空
+            if (CheckUtil.isEmpty(list)) {
+                continue;
+            }
+
+            //序号
+            cells[0] = new PdfPCell(new Paragraph(nf.format(++index), font));
+            cells[0].setFixedHeight(hight * list.size());
+            cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells[0].setRowspan(list.size());
+            table.addCell(cells[0]);
+            //分包信息
+            cells[1] = new PdfPCell(new Paragraph(bmc, font));
+            cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells[1].setRowspan(list.size());
+            table.addCell(cells[1]);
+
+
+            //合成商品成交报价明细
+            list
+                    .forEach(bj -> {
+
+                        //商品名称
+                        cells[2] = new PdfPCell(new Paragraph(bj.getGoodsName(), fontSmall));
+                        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        cells[2].setFixedHeight(hight);
+
+                        table.addCell(cells[2]);
+                        //品牌型号
+                        //品牌型号参数
+                        String bms = (bj.getPp() == null ? "" : bj.getPp()) +
+                                (bj.getXh() == null ? "" : bj.getXh()) +
+                                (bj.getSpecParam() == null ? "" : bj.getSpecParam());
+
+
+                        cells[3] = new PdfPCell(new Paragraph(bms, fontSmall));
+                        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        table.addCell(cells[3]);
+
+                        cells[4] = new PdfPCell(new Paragraph(nf.format(bj.getCgsl()), font));
+                        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        table.addCell(cells[4]);
+                        cells[5] = new PdfPCell(new Paragraph(bj.getBcbj().toString(), font));
+                        cells[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                        cells[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        table.addCell(cells[5]);
+                        cells[6] = new PdfPCell(new Paragraph(bj.getZj().toString(), font));
+                        cells[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+                        cells[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+                        table.addCell(cells[6]);
+                    });
+        }
+    }
+
+    @Data
+    class SupplierQuot {
+        String name;
+        Double amount;
+        Long time;
+    }
+
+}

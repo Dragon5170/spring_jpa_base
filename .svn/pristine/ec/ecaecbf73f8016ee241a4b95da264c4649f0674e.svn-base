@@ -1,0 +1,413 @@
+package com.huazhou.bid.opening.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.Finder;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.opening.entity.Opening;
+import com.huazhou.bid.opening.service.IOpeningService;
+import com.huazhou.bid.pdf.OpeningPdf;
+import com.huazhou.bid.pdf.SupplierSummaryPdf;
+import com.huazhou.bid.project.domain.*;
+import com.huazhou.bid.project.service.*;
+import com.huazhou.bid.supplier.entity.FileUpload;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.beans.Transient;
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 开标
+ **/
+@RestController
+@RequestMapping("/open")
+public class OpeningController extends BaseController {
+
+    @Autowired
+    private IRoundsService  roundsService;
+
+    @Autowired
+    private IOpeningService  openingService;
+
+    @Autowired
+    private IBiddingProjectService  biddingProjectService;
+
+    @Autowired
+    private IPackageInformationService packageInformationService;
+
+    @Autowired
+    BidPackageServ bidPackageServ;
+    @Autowired
+    IChargeService  chargeService;
+    @Autowired
+    IChargeDetailsService chargeDetailsService;
+    @Autowired
+    SupplierServ supplierServ;
+
+    /**
+     * @Description :  组织方开标列表
+    */
+    @GetMapping("/organ_list")
+    public TableDataInfo organList(Rounds  rounds){
+        startPage();
+        List<Map<String,Object>> packagesList = packageInformationService.findAllOpening(rounds);
+        return getDataTable(packagesList);
+    }
+
+
+    /**
+     * @Description :  辅助评标开标列表
+     */
+    @GetMapping("/quotation_list")
+    public TableDataInfo quotationList(Rounds  rounds){
+        startPage();
+        List<Map<String,Object>> packagesList = packageInformationService.findAllQuotation(rounds);
+        return getDataTable(packagesList);
+    }
+
+    /**
+     * @Description :  供应商开标列表
+     */
+    @GetMapping("/supplier_list")
+    public TableDataInfo supplierList(Registration  registration){
+        registration.setCreateBy(ShiroUtils.getUserId());
+         startPage();
+         List<Map<String,Object>>  listList =  packageInformationService.supplierOpeningList(registration);
+        return getDataTable(listList);
+    }
+
+
+
+    /**
+     * @Params : 轮次id roundsId
+     * @Description :  供应商签到
+    */
+    @PostMapping("/signIn/{openingId}")
+    public  AjaxResult  signIn(@PathVariable("openingId") String openingId){
+        return openingService.signIn(openingId);
+    }
+
+
+    /**
+     * @Params : 轮次id roundsId  包id
+     * @Description :  供应商解密
+     */
+    @PostMapping("/decrypt/{roundsId}/{pacakgeId}")
+    public  AjaxResult  decrypt(@PathVariable("roundsId") String roundsId,@PathVariable("pacakgeId") String pacakgeId){
+        return openingService.supplierDecrypt(roundsId,pacakgeId);
+    }
+
+
+    /**
+     * @Params : roundsId
+     * @Description : 公布招标人
+    */
+    @GetMapping("/publish/{roundsId}")
+    public AjaxResult publish(@PathVariable("roundsId") String roundsId){
+             openingService.publish(roundsId);
+        return  AjaxResult.success();
+    }
+
+
+    /**
+     * @Params : roundsId
+     * @Description :  投标人列表
+    */
+    @PostMapping("/list")
+   public AjaxResult  bidList(@RequestBody Opening opening){
+       // Rounds rounds = roundsService.selectRoundsById(opening.getRoundsId());
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(opening.getPackageId());
+        JSONObject  result = new JSONObject();
+        List<Opening>    list =  openingService.bidList(opening);
+        //签到数量
+        long signCount = 0;
+        //解密数量
+        long decryCount = 0;
+        if(!CollectionUtils.isEmpty(list)){
+             signCount = list.stream().filter(item -> (item.getSignInStatus() != null && item.getSignInStatus() == 1)).count();
+             decryCount = list.stream().filter(item -> (item.getSupplierDecryptStatus()!= null && item.getSupplierDecryptStatus()  == 1)).count();
+        /*    if(rounds.getHallStatus().equals("3")){
+                 list.forEach(item ->{
+                      item.setAmount(BigDecimal.valueOf(-1));
+                 });
+            }*/
+        }
+        result.put("openingList",list);
+        result.put("total_size",list.size());
+        result.put("sign_count",signCount);
+        result.put("not_sign_count",list.size() - signCount);
+        result.put("decry_count",decryCount);
+        result.put("no_decry_count",list.size() - decryCount);
+        //result.put("rounds",rounds);
+        result.put("packageInformation",packageInformation);
+        return AjaxResult.success(result);
+   }
+
+
+    @PostMapping("/singResult")
+    public AjaxResult  singResult(String  roundsId,String packageId){
+        List<Opening>    list =  openingService.findByRoundsId(roundsId);
+        if(CheckUtil.isNotEmpty(packageId)){
+            list = list.stream().filter(item -> item.getPackageId().equals(packageId)).collect(Collectors.toList());
+        }
+        return AjaxResult.success(list);
+    }
+
+    /**
+     * @Params : roundsId
+     * @Description :  投标人列表
+     */
+    @PostMapping("/list_supplier/{roundsId}/{packageId}/{orderByName}")
+    public AjaxResult  bidSupplierList(@PathVariable("roundsId") String roundsId,@PathVariable("packageId") String packageId){
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        JSONObject  result = new JSONObject();
+        List<Opening>    list =  openingService.findByRoundsIdAndPackageIdOrderBySignInTimeAsc(roundsId,packageId);
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            list = list.stream().filter(item -> item.getCreateBy().equals(ShiroUtils.getUserId())).collect(Collectors.toList());
+        }
+        if(CheckUtil.isNotEmpty(list)){
+            list = getOpening(list);
+        }
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(packageId);
+        result.put("openingList",list);
+        result.put("rounds",rounds);
+        //组织方是否解密,1:已解密 0:未解密
+        result.put("organHallStatus",Integer.valueOf(packageInformation.getHallStatus()).intValue() > 4 ? 1:0);
+        result.put("packageInformation",packageInformation);
+        return AjaxResult.success(result);
+    }
+
+    List<Opening>   getOpening( List<Opening> list){
+        List<String> ids = new ArrayList<>(list.size());
+        list.stream().forEach(item -> ids.add(item.getSupplierId()));
+        List<Supplier> suppliers = supplierServ.findByIds(ids);
+        Map<String,Supplier> supplierMap = new HashMap<>();
+        suppliers.stream().forEach(item -> supplierMap.put(item.getId(),item));
+        list =  list.stream().map(item ->{
+            item.setContacts(supplierMap.get(item.getSupplierId()).getContacts());
+            item.setContactsTel(supplierMap.get(item.getSupplierId()).getTelephone());
+            return item;
+        }).collect(Collectors.toList());
+        return list;
+    }
+
+    /**
+     * @Params : roundsId
+     * @Description :  投标人列表
+     */
+  /*  @PostMapping("/getRounds/{roundsId}")
+    public AjaxResult  getRounds(@PathVariable("roundsId") String roundsId){
+        JSONObject  result = new JSONObject();
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        BiddingProject biddingProject = biddingProjectService.selectBiddingProjectByRoundId(roundsId);
+        List<PackageInformation> packageInformations = roundsService.selectPackageInfoListByRoundsId(roundsId);
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            Opening    opening = openingService.findByRoundsIdAndPackageIdAndSupplier(roundsId);
+            result.put("opening",opening);
+        }
+        result.put("rounds",rounds);
+        result.put("project",biddingProject);
+        result.put("packages",packageInformations);
+
+        return AjaxResult.success(result);
+    }
+*/
+
+
+    /**
+     * @Params : roundsId
+     * @Params : packageId
+     * @Description :  投标人列表
+     */
+    @PostMapping("/getPackage/{roundsId}/{packageId}")
+    public AjaxResult  getRounds(@PathVariable("roundsId") String roundsId,@PathVariable("packageId") String packageId){
+        JSONObject  result = new JSONObject();
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        BiddingProject biddingProject = biddingProjectService.selectBiddingProjectByRoundId(roundsId);
+         PackageInformation packageInformation = packageInformationService.selectPackageInformationById(packageId);
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            Opening    opening = openingService.findByRoundsIdAndPackageIdAndSupplier(roundsId,packageId);
+            result.put("opening",opening);
+        }
+        result.put("rounds",rounds);
+        result.put("project",biddingProject);
+        result.put("packageInformation",packageInformation);
+        return AjaxResult.success(result);
+    }
+
+
+
+    @PostMapping("/getPackages/{roundsId}")
+    public AjaxResult  getPackages(@PathVariable("roundsId") String roundsId){
+        PackageInformation  p = new PackageInformation();
+        p.setRoundsId(roundsId);
+        List<PackageInformation> packageInformation = packageInformationService.selectPackageInformationList(p);
+        return AjaxResult.success(packageInformation);
+    }
+
+    /**
+     * @Params : roundsId
+     * @Description : 修改组织方开标大厅状态流转
+    */
+    @PostMapping("/edit_hall_status/{roundsId}/{packageId}/{hallStatus}")
+    public  AjaxResult  updateHallStatus(@PathVariable("roundsId") String roundsId,@PathVariable("packageId") String packageId,@PathVariable("hallStatus") String hallStatus){
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(packageId);
+        packageInformation.setHallStatus(hallStatus);
+
+        //开标结束
+        if("6".equals(hallStatus)){
+            packageInformation.setBidOpeningStatus("3");
+            openingService.updateHallStatus(hallStatus,roundsId,packageId);
+        }
+        //如果投标文件解密 生成解密开始时间，解密结束时间
+
+        if("4".equals(hallStatus)){
+           Date  date =  new Date();
+           if(CheckUtil.isEmpty(packageInformation.getDecryStartTime()) || CheckUtil.isEmpty(packageInformation.getDecryEndTime())){
+               packageInformation.setDecryStartTime(date);
+               //解密持续时间30分钟
+               packageInformation.setDecryEndTime(DateUtil.minutesAfter(date,30));
+           }
+        }
+        packageInformationService.updatePackageInformation(packageInformation);
+        return AjaxResult.success();
+    }
+
+
+
+    /**
+     * @Params : roundsId
+     * @Description : 组织方解密
+     */
+    @PostMapping("/organDecrypt/{roundsId}/{packageId}/{hallStatus}")
+    public  AjaxResult  organDecrypt(@PathVariable("roundsId") String roundsId,@PathVariable("packageId") String packageId,@PathVariable("hallStatus") String hallStatus){
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        if(CheckUtil.isEmpty(rounds)){
+            return AjaxResult.error("轮次编号错误！ ");
+        }
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(packageId);
+        if(CheckUtil.isEmpty(packageInformation)){
+            return AjaxResult.error("包编号错误！ ");
+        }
+        List<Opening> openingList = openingService.findByRoundsIdAndPackageId(roundsId, packageId);
+        if(CheckUtil.isEmpty(openingList)){
+            return AjaxResult.error("投标供应商不存在; 解密失败！ ");
+        }
+        long count = openingList.stream().filter(item -> item.getDecryptStatus() == 1).count();
+        if(count < 3 ){
+            openingService.updateHallStatus("6",roundsId,packageId);
+            PackageInformation info = new PackageInformation();
+            info.setHallStatus("6");
+            info.setBidOpeningStatus("3");
+            info.setId(packageId);
+            packageInformationService.updatePackageInformation(info);
+            if(CheckUtil.isEmpty(openingList)){
+                return AjaxResult.error("解密成功供应商不足3家; 解密失败,开标结束! ");
+            }
+        }
+        int rsp = bidPackageServ.decryptByOrganizer(roundsId,packageInformation.getPackageNumber());
+        if(rsp != 0){
+            return AjaxResult.error("解密失败！ ");
+        }
+        packageInformation.setHallStatus(hallStatus);
+        packageInformationService.updatePackageInformation(packageInformation);
+        return AjaxResult.success();
+    }
+
+
+
+    /**
+     * @Params : roundsId
+     * @Description : 修改组织方开标大厅状态流转
+     */
+    @PostMapping("/supplier/edit_hall_status/{openingId}/{hallStatus}")
+    public  AjaxResult  updateSupplierHallStatus(@PathVariable("openingId") String openingId,@PathVariable("hallStatus") String hallStatus){
+         Opening  opening = openingService.findOne(openingId);
+        opening.setHallStatus(hallStatus);
+        openingService.save(opening);
+        return AjaxResult.success();
+    }
+
+
+    /**
+     * @Params : roundsId
+     * @Description : 开标记录
+    */
+    @GetMapping("/record_pdf/{roundsId}/{packageId}")
+    public AjaxResult supplierSummary(@PathVariable("roundsId") String roundsId,@PathVariable("packageId") String packageId){
+        return openingService.openingSummary(roundsId,packageId);
+
+    }
+
+    @PostMapping("/monthlyCalendar")
+    public  AjaxResult  monthlyCalendar(@RequestBody Finder finder){
+            Rounds findRounds = new Rounds();
+            String startTime = finder.getStartTime();
+            Date formartDate = DateUtil.str2Date(startTime);
+            Calendar ca  = Calendar.getInstance();
+            ca.setTime(formartDate);
+            int year = ca.get(Calendar.YEAR);
+            int month =  ca.get(Calendar.MONTH)+1;
+            String firstDayOfMonth = DateUtils.getFisrtDayOfMonth(year, month);
+            /**======================================**/
+                String endTime = finder.getEndTime();
+                Date formartEndDate = DateUtil.str2Date(endTime);
+                Calendar cae  = Calendar.getInstance();
+                cae.setTime(formartEndDate);
+                int yeare = cae.get(Calendar.YEAR);
+                int monthe=  cae.get(Calendar.MONTH)+1;
+         /**======================================**/
+            String lastDayOfMonth = DateUtils.getLastDayOfMonth(yeare, monthe);
+            findRounds.setStartTime(DateUtil.str2DateTime(firstDayOfMonth));
+            findRounds.setEndTime(DateUtil.str2DateTime(lastDayOfMonth));
+            findRounds.setReleaseState("2");
+            List<Rounds> rounds = roundsService.selectRoundsList(findRounds);
+            Map<String ,List<Rounds>> roundsMap = new HashMap<>();
+            for(Rounds item : rounds){
+                List<Rounds>  roundsList = new ArrayList<>();
+                String date = getKey(item.getBidOpeningTime());
+                if(roundsMap.containsKey(date)){
+                    roundsList = roundsMap.get(date);
+                }
+                roundsList.add(item);
+                roundsMap.put(date,roundsList);
+            }
+            List<JSONObject> dayList = new ArrayList<>();
+            for(String key : roundsMap.keySet()){
+                JSONObject obj = new JSONObject();
+                obj.put("day",key);
+                obj.put("val",roundsMap.get(key));
+                dayList.add(obj);
+            }
+        return AjaxResult.success(dayList);
+    }
+
+    public  String getKey(Date date){
+        Calendar ca  = Calendar.getInstance();
+        ca.setTime(date);
+        int year = ca.get(Calendar.YEAR);
+        int month =  ca.get(Calendar.MONTH)+1;
+        int day=  ca.get(Calendar.DATE);
+        return year +"-"+  month + "-" +day;
+    }
+
+}

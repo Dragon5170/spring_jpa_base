@@ -1,0 +1,152 @@
+package com.huazhou.supplier.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.Page;
+import com.huazhou.bid.supplier.entity.FileDownload;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.supplier.dao.DeptSupplierDao;
+import com.huazhou.supplier.entity.DeptSupplier;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class DeptSupplierServImpl extends BaseServiceImpl<DeptSupplier, String> implements DeptSupplierServ {
+    @Autowired
+    DeptSupplierDao deptSupplierDao;
+    @Autowired
+    IDeptService deptService;
+    @Autowired
+    SupplierServ supplierServ;
+
+    @Override
+    public void save(String deptId, String supplierId) {
+        if (CheckUtil.isEmpty(deptId) || CheckUtil.isEmpty(supplierId)) {
+            return;
+        }
+        DeptSupplier deptSupplier = deptSupplierDao.findByDeptIdAndSupplierId(deptId, supplierId);
+        if (CheckUtil.isNotEmpty(deptSupplier)) {
+            return;
+        }
+
+        deptSupplier = new DeptSupplier(getAutoId(), deptId, supplierId);
+        deptSupplierDao.save(deptSupplier);
+
+    }
+
+    @Override
+    public List<Dept> findBySupplierId(String supplierId) {
+        List<String> ids = deptSupplierDao.findBySupplierId(supplierId);
+        return deptService.selectDeptAll().stream().filter(dept -> ids.contains(dept.getDeptId())).collect(Collectors.toList());
+    }
+
+    @Override
+    public Page findBand(String deptId, Finder finder) {
+        List<Supplier> suppliers;
+
+        //获取绑定的供应商id集合
+        List<String> ids = deptSupplierDao.findByDeptId(deptId);
+
+        //如果为空
+        if (CheckUtil.isEmpty(ids)) {
+            suppliers = supplierServ.findAll();
+        } else {
+            suppliers = supplierServ.findByIds(ids);
+        }
+
+        List collect = suppliers.stream()
+                .filter(supplier -> supplier.getStatus().equals(Supplier.StatusEnum.NORMAL.status))
+                .filter(supplier ->
+                        CheckUtil.isEmpty(finder.getKeyword())
+                                || (CheckUtil.isNotEmpty(finder.getKeyword()) && supplier.getName().contains(finder.getKeyword()))
+                )
+                .skip(finder.getStartIndex())
+                .collect(Collectors.toList());
+
+        return new Page(collect, suppliers.size(), finder.getStartIndex());
+    }
+
+    @Override
+    public org.springframework.data.domain.Page findBandNew(String deptId, Finder finder) {
+        //获取绑定的供应商id集合
+        List<String> ids = deptSupplierDao.findByDeptId(deptId);
+        return supplierServ.findAllNew(searchValue(finder,ids),new PageRequest(finder.getPageNo(),finder.getPageSize()));
+    }
+
+    private Specification searchValue(Finder finder,List<String> ids) {
+        Specification query = (Specification<Supplier>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //按状态查询
+            predicates.add(criteriaBuilder.equal(root.get("status"), Supplier.StatusEnum.NORMAL.status));
+            //按名称搜索
+            if (CheckUtil.isNotEmpty(finder.getKeyword())) {
+                predicates.add(criteriaBuilder.like(root.get("name"), "%" + finder.getKeyword() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(ids)) {
+                CriteriaBuilder.In id = criteriaBuilder.in(root.get("id"));
+                ids.forEach(s -> id.value(s));
+                predicates.add(id);
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                    .getRestriction();
+        };
+        return query;
+    }
+
+    @Override
+    public Page findNotBand(String deptId, Finder finder) {
+        List<String> ids = deptSupplierDao.findByDeptId(deptId);
+        List<Supplier> suppliers = supplierServ.findAll();
+        List collect = suppliers.stream()
+                .filter(supplier -> CheckUtil.isEmpty(ids) || (!CheckUtil.isEmpty(ids) && !ids.contains(supplier.getId())))
+                .filter(supplier ->
+                        CheckUtil.isEmpty(finder.getKeyword())
+                                || (CheckUtil.isNotEmpty(finder.getKeyword()) && supplier.getName().contains(finder.getKeyword()))
+                )
+                .skip(finder.getStartIndex())
+                .map(Supplier::toMap)
+                .collect(Collectors.toList());
+
+        return new Page(collect, suppliers.size(), finder.getStartIndex());
+    }
+
+    @Override
+    public List findByOrganId(String organId) {
+        List<String> ids = deptSupplierDao.findByDeptId(organId);
+        if (CheckUtil.isEmpty(ids)) {
+            return null;
+        }
+
+        return supplierServ.findByIds(ids)
+                .stream()
+                .filter(supplier -> supplier.getStatus().equals(Supplier.StatusEnum.NORMAL.status))
+                .map(Supplier::toMap)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public void delete(String deptId, String supplierId) {
+        if (CheckUtil.isEmpty(deptId) || CheckUtil.isEmpty(supplierId)) {
+            return;
+        }
+        deptSupplierDao.deleteByDeptIdAndSupplierId(deptId, supplierId);
+    }
+}
+

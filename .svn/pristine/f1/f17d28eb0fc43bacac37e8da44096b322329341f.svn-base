@@ -1,0 +1,278 @@
+package com.huazhou.project.asset.agency.service;
+
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.agency.dao.IAgencyDao;
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.dto.AgencyOrgan;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * 代理机构管理 服务层实现
+ *
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Service
+public class AgencyServiceImpl implements IAgencyService {
+    @Autowired
+    private IAgencyDao agencyDao;
+    @Autowired
+    private IFileDao fileDao;
+    @Autowired
+    private IFileLogDao iFileLogDao;
+
+    /**
+     * 查询代理机构管理信息
+     *
+     * @param iD 代理机构管理ID
+     * @return 代理机构管理信息
+     */
+    @Override
+    public Agency selectAgencyById(String iD, String xmmc, String fbmc) {
+        return agencyDao.selectAgencyById(iD, xmmc, fbmc);
+    }
+
+    /**
+     * 查询代理机构管理列表
+     *
+     * @param aGENCY 代理机构管理信息
+     * @return 代理机构管理集合
+     */
+    @Override
+    public List<Agency> selectAgencyList(Agency agency) {
+        return agencyDao.selectAgencyList(agency);
+    }
+
+    @Override
+    public List<Agency> selectList() {
+        return agencyDao.selectList();
+    }
+
+    /**
+     * 模糊查詢代理机构名称
+     *
+     * @param aGENCY
+     * @return
+     */
+    public List<Agency> selectAgencyName(Agency aGENCY) {
+        return agencyDao.selectAgencyName(aGENCY);
+    }
+
+    /**
+     * 新增代理机构管理
+     *
+     * @param aGENCY 代理机构管理信息
+     * @return 结果
+     */
+    @Override
+    public int insertAgency(Agency aGENCY) {
+        return agencyDao.insertAgency(aGENCY);
+    }
+
+    /**
+     * 修改代理机构管理
+     *
+     * @param aGENCY 代理机构管理信息
+     * @return 结果
+     */
+    @Override
+    public int updateAgency(Agency aGENCY) {
+        return agencyDao.updateAgency(aGENCY);
+    }
+
+    /**
+     * 保存代理机构管理
+     *
+     * @param aGENCY 代理机构管理信息
+     * @return 结果
+     */
+    @Override
+    public int saveAgency(Agency aGENCY) {
+
+        String id = aGENCY.getId();
+        int rows = 0;
+        User user = ShiroUtils.getUser();
+        if (StringUtils.isNotNull(id)) {
+            rows = agencyDao.updateAgency(aGENCY);
+        } else {
+            aGENCY.setId(StringUtils.uuid());
+            aGENCY.setCzy(user.getUserId());
+            aGENCY.setCzymc(user.getUserName());
+            aGENCY.setCreateDate(new Date());
+            rows = agencyDao.insertAgency(aGENCY);
+        }
+
+
+
+
+        int i = 0;
+        for (File oafile : aGENCY.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(aGENCY.getId());
+                    oafile.setSequence(i++);
+                    oafile.setType("34");//代理机构
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+                }
+
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * 删除代理机构管理信息
+     *
+     * @param iD 代理机构管理ID
+     * @return 结果
+     */
+    @Override
+    public int deleteAgencyById(String iD) {
+        return agencyDao.deleteAgencyById(iD);
+    }
+
+    /**
+     * 批量删除代理机构管理对象
+     *
+     * @param iDs 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int batchDeleteAgency(String[] iDs) {
+        return agencyDao.batchDeleteAgency(iDs);
+    }
+
+
+    /**
+     * G_20210110
+     * 建立代理机构与单位的绑定关系
+     *
+     * @param agencyOrgan
+     * @return
+     */
+    @Override
+    public int saveAgencyAndOrgan(AgencyOrgan agencyOrgan) {
+        //清空
+        agencyDao.deleteAgencyAndOrgan(agencyOrgan.getAgencyId());
+
+
+        if (CheckUtil.isEmpty(agencyOrgan.getOrganIds())) {
+            return 0;
+        }
+
+        //添加
+        Arrays.asList(agencyOrgan.getOrganIds().split(",")).stream().forEach(organId -> {
+            agencyDao.insertAgencyAndOrgan(new HashFMap().p("agencyId", agencyOrgan.getAgencyId()).p("organId", organId));
+        });
+        return 0;
+    }
+
+    @Override
+    public int saveOrganAndAgency(AgencyOrgan agencyOrgan) {
+        //清空
+        agencyDao.deleteOrganAndAgency(agencyOrgan.getOrganId());
+
+        if (CheckUtil.isEmpty(agencyOrgan.getAgencyIds())) {
+            return 0;
+        }
+
+        //添加
+        Arrays.asList(agencyOrgan.getAgencyIds().split(",")).stream().forEach(agencyId -> {
+            agencyDao.insertAgencyAndOrgan(new HashFMap().p("agencyId", agencyId).p("organId", agencyOrgan.getOrganId()));
+        });
+        return 0;
+    }
+
+    /**
+     * G_20210510
+     * 根据单位id获取绑定的代理机构
+     *
+     * @param organId
+     * @return
+     */
+    @Override
+    public List<Agency> findByOrganId(String organId) {
+        return agencyDao.selectAgencyByOrganId(organId);
+    }
+
+    /**
+     * G_20210510
+     * 根据单位id获取全部及绑定的代理机构
+     *
+     * @param organId
+     * @return
+     */
+    @Override
+    public List<Agency> findSelectedByOrganId(String organId) {
+        List<Agency> agencies = selectList();
+        List<Agency> selects = agencyDao.selectAgencyByOrganId(organId);
+
+        for (Agency agency : agencies) {
+            if (selects.stream().filter(a -> agency.getId().equals(a.getId())).findAny().isPresent()) {
+                agency.setZt("1");
+            } else
+                agency.setZt("0");
+        }
+
+        return agencies;
+    }
+}

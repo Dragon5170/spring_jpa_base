@@ -1,0 +1,282 @@
+package com.huazhou.inquiry.service;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.inquiry.dao.BidRegistrationDao;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.entity.BidRegistration;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class BidRegServImpl extends BaseServiceImpl<BidRegistration,String> implements BidRegServ {
+
+    @Autowired
+    BidRegistrationDao bidRegistrationDao;
+    @Autowired
+    ApproveServ approveServ;
+
+
+    @Override
+    @Transactional
+    public int saveBidReg(BidRegistration bidRegistration) {
+        //获取当前供应商及当前项目的历史报名信息(判断是否已报过名)
+        List<BidRegistration> list = getBidRegistrations(bidRegistration.getSupplierId(), bidRegistration.getInquiryId());
+        if (list.size() > 0) {
+            //状态必须是待提交或审核不通过
+            Optional<BidRegistration> first = list.stream().filter(b -> b.getStatus().equals(BidRegistration.StatusEnum.WAIT.status)
+                    || b.getStatus().equals(BidRegistration.StatusEnum.FAILURE.status)).findFirst();
+            if (!first.isPresent()) {
+                return 1;
+            }
+            //否则替换
+            bidRegistration.setId(first.get().getId());
+        } else
+            bidRegistration.setId(getAutoId());
+
+        User user = getUser();
+        bidRegistration.setCreateBy(user.getUserId());
+        bidRegistration.setCreateTime(DateUtil.now());
+        bidRegistration.setUpdateBy(user.getUserId());
+        bidRegistration.setCreateTime(DateUtil.now());
+
+        //保存报名附件
+        if (!CheckUtil.isEmpty(bidRegistration.getFileList())) {
+            bidRegistration.setAttachArray(JSONArray.parseArray(JSON.toJSONString(bidRegistration.getFileList())).toJSONString());
+        }
+
+        //改由前端传递暂存还是提交状态
+//        bidRegistration.setStatus(BidRegistration.StatusEnum.AUDITING.status);
+        bidRegistrationDao.save(bidRegistration);
+        
+        //审核记录添加 提交审核环节
+        if (bidRegistration.getStatus().equals(BidRegistration.StatusEnum.AUDITING.status))
+            approveServ.createSubmit(bidRegistration.getId(), bidRegistration.getSupplierName() + "报名", "提交报名");
+
+        return 0;
+    }
+
+    @Override
+    public List<BidRegistration> getBidRegistrations(String supplierId, String inquiryId) {
+        return bidRegistrationDao.findBySupplierIdAndInquiryId(supplierId, inquiryId);
+    }
+
+    @Override
+    public List<BidRegistration> findByInquiryIds(List<String> inquiryIds) {
+        return bidRegistrationDao.findByInquiryIds(inquiryIds);
+    }
+
+    @Override
+    public List<BidRegistration> findByInquiryIdsAndSupplier(List<String> inquiryIds, String supplierId) {
+        return bidRegistrationDao.findByInquiryIdsAndSupplier(inquiryIds, supplierId);
+    }
+
+    @Override
+    public BidRegistration findById(String id) {
+        return bidRegistrationDao.findOne(id);
+    }
+
+    @Override
+    public Page<BidRegistration> findWaitByInquiryIds(InquiryFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //默认审核中
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                //获取待审核报名
+                predicates.add(criteriaBuilder.equal(root.get("status"), BidRegistration.StatusEnum.AUDITING.status));
+            }
+
+
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In inquiryId = criteriaBuilder.in(root.get("inquiryId"));
+            finder.getInquiryIds().forEach(id -> inquiryId.value(id));
+            predicates.add(inquiryId);
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return bidRegistrationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Page<BidRegistration> findPage(InquiryFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //默认审核中
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            }
+
+            //排除待报名
+            predicates.add(criteriaBuilder.notEqual(root.get("status"), BidRegistration.StatusEnum.WAIT.status));
+
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In inquiryId = criteriaBuilder.in(root.get("inquiryId"));
+            finder.getInquiryIds().forEach(id -> inquiryId.value(id));
+            predicates.add(inquiryId);
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return bidRegistrationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Page<BidRegistration> findPassedBySupplierId(InquiryFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //获取待审核报名
+            predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("status"), BidRegistration.StatusEnum.PASSED.status));
+            predicates.add(criteriaBuilder.equal(root.get("supplierId"), getUser().getDeptId()));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("quotStatus"), finder.getStatus()));
+            }
+
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+
+            //添加满足供应商绑定条件的信息
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return bidRegistrationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int approveReg(Approve approve) {
+        BidRegistration one = bidRegistrationDao.findOne(approve.getTaskId());
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            one.setStatus(BidRegistration.StatusEnum.FAILURE.status);
+        } else {
+            one.setStatus(BidRegistration.StatusEnum.PASSED.status);
+        }
+
+        approveServ.save(approve);
+
+        one.setUpdateBy(getUser().getUserId());
+        one.setUpdateTime(new Date());
+
+        bidRegistrationDao.save(one);
+        return 0;
+    }
+
+    @PersistenceContext
+    protected EntityManager em;
+    /**
+     * 获取当前供应上的报名信息
+     * 必要条件：
+     *   1.询价的采购单位必须先绑定当前的供应商
+     *   2.询价如果限定供应商的(supplierLimit>0),需要严格匹配供应商id
+     *
+     * 筛选条件：
+     *  1.全部询价报名信息
+     *  2.包含待报名的,待审核的,审核通过的,审核不通过
+     * @param finder
+     * @return
+     */
+    @Override
+    public com.huazhou.base.Page<Inquiry> findInquiryBySupplier(InquiryFinder finder) {
+        //询价状态集合
+        List<Integer> statusList = new ArrayList<>();
+
+        //查询待报名的
+        if(!CheckUtil.isEmpty(finder.getStatus()) && finder.getStatus().equals(BidRegistration.StatusEnum.WAIT.status)){
+            //待报名查询时 询价的状态必须为待报名
+            statusList.add(Inquiry.StatusEnum.WAIT_SIGN_UP.status);
+        }else{
+            //审核不通过，审核通过 对应询价状态
+            statusList.add(Inquiry.StatusEnum.WAIT_SIGN_UP.status);
+            statusList.add(Inquiry.StatusEnum.WAIT_DECRYPT.status);
+            statusList.add(Inquiry.StatusEnum.WAIT_CONFIRM.status);
+            statusList.add(Inquiry.StatusEnum.FINISHED.status);
+        }
+
+        StringJoiner sql = new StringJoiner(" ");
+
+        sql.add("SELECT DISTINCT I.* FROM OA_INQUIRY I");
+
+        //查全部询价或者待报名时
+        if(CheckUtil.isEmpty(finder.getStatus()) || finder.getStatus().equals(BidRegistration.StatusEnum.WAIT.status)){
+            sql.add("LEFT");
+        }
+
+        sql.add("JOIN BID_REGISTRATION R ON I.ID = R.INQUIRY_ID ");
+
+        //供应商必须满足条件 公开征集=>绑定单位集合 或者 内定供应商id要包含在询价供指定应商id集合内
+        sql.add("WHERE ((I.SUPPLIER_LIMIT<1 AND I.ORGAN_ID in ('"+finder.getOrganIds().stream().collect(Collectors.joining("','"))+"'))" +
+                " OR (I.SUPPLIER_LIMIT>0 AND INSTR(I.SUPPLIER_IDS,'"+finder.getSupplierId()+"')>0))");
+
+        sql.add("AND I.STATUS IN ("+statusList.stream().map(s->s+"").collect(Collectors.joining(","))+")");
+
+        //查询全部
+        if(CheckUtil.isEmpty(finder.getStatus())){
+            sql.add(" AND (R.SUPPLIER_ID = '"+finder.getSupplierId()+"' " +
+                    "OR (I.STATUS = "+Inquiry.StatusEnum.WAIT_SIGN_UP.status+" AND I.ID NOT IN (SELECT INQUIRY_ID FROM BID_REGISTRATION WHERE INQUIRY_ID = I.ID AND STATUS != 0 AND SUPPLIER_ID= '"+finder.getSupplierId()+"')) )  ");
+        }else if(finder.getStatus().equals(BidRegistration.StatusEnum.WAIT.status)){
+            //待报名查询时,已报过名的必须排除
+            sql.add(" AND I.ID NOT IN (SELECT INQUIRY_ID FROM BID_REGISTRATION WHERE INQUIRY_ID = I.ID AND ID = R.ID AND STATUS != 0 AND SUPPLIER_ID = '"+finder.getSupplierId()+"')");
+        }else{
+            sql.add(" AND R.STATUS = "+finder.getStatus());
+            sql.add(" AND R.SUPPLIER_ID = '"+finder.getSupplierId()+"'");
+        }
+
+        if(CheckUtil.isNotEmpty(finder.getInquiryNo())){
+            sql.add(" AND I.INQUIRY_NO ='"+finder.getInquiryNo()+"'");
+        }
+
+        if(CheckUtil.isNotEmpty(finder.getTitle())){
+            sql.add(" AND I.TITLE ='"+finder.getTitle()+"'");
+        }
+
+        sql.add(" ORDER BY I.UPDATE_TIME DESC");
+
+
+        List<Inquiry> list = em.createNativeQuery(sql.toString(),Inquiry.class).getResultList();
+
+        return new com.huazhou.base.Page(list.stream().skip(finder.getStartIndex()).limit(finder.getPageSize()).collect(Collectors.toList()),list.size());
+    }
+}

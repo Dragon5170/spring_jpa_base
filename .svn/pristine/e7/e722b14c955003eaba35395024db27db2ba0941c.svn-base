@@ -1,0 +1,642 @@
+package com.huazhou.project.asset.assetFlow.controller;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agencyformExp.domain.AgencyFormExp;
+import com.huazhou.project.asset.agencyformExp.service.IAgencyFromExpService;
+import com.huazhou.project.asset.assetFlow.service.IAssetFlowService;
+import com.huazhou.project.asset.assetForm.dao.IAssetFormDao;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.cgyx.domain.Cgyx;
+import com.huazhou.project.asset.cgyx.domain.FormCgyx;
+import com.huazhou.project.asset.cgyx.service.ICgyxService;
+import com.huazhou.project.asset.fbxxb.domain.FBXXB;
+import com.huazhou.project.asset.fbxxb.service.IFBXXBService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.projectnameLog.dao.IProjectnameLogDao;
+import com.huazhou.project.asset.projectnameLog.domain.ProjectnameLog;
+import com.huazhou.project.asset.tBDWB.domain.TBDWB;
+import com.huazhou.project.asset.tBDWB.service.ITBDWBService;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import org.activiti.engine.HistoryService;
+import org.activiti.engine.history.HistoricTaskInstanceQuery;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * 资产审批流程 控制层处理
+ *
+ * @author huazhou
+ * @date 2018-09-30
+ */
+@Controller
+@RequestMapping("/asset/assetFlow")
+public class AssetFlowController extends BaseController {
+    private String prefix = "asset/assetFlow";
+
+    @Autowired
+    private IAssetFlowService assetFlowService;
+    @Autowired
+    private IUserDao userDao;
+    @Autowired
+    private IAssetFormDao assetFormDao;
+    @Autowired
+    private IAssetFormService assetFormService;
+    @Autowired
+    private IAgencyFromExpService agencyFromExpService;
+    @Autowired
+    private IFileService ifileService;
+    @Autowired
+    private HistoryService historyService;
+    @Autowired
+    private IUserService userService;
+    @Autowired
+    private IProjectnameLogDao projectnameLogDao;
+
+    //分包信息
+    @Autowired
+    IFBXXBService ifbxxbService;
+    //投标单位
+    @Autowired
+    ITBDWBService itbdwbService;
+
+    @Autowired
+    private ICgyxService cgyxService;
+
+    /**
+     * 查询资产审批流程列表
+     * 候选人candidate
+     */
+    @GetMapping("/list")
+    /*@RequiresPermissions("asset:assetFlow:list")*/
+    @ResponseBody
+    public TableDataInfo list(AssetForm assetForm) {
+        if (assetForm != null) {
+            if (assetForm.getStartPrice() != null && assetForm.getEndPrice() != null) {
+                if (assetForm.getStartPrice().compareTo(assetForm.getEndPrice()) == 1) {
+                    BigDecimal dibd = assetForm.getStartPrice();
+                    assetForm.setStartPrice(assetForm.getEndPrice());
+                    assetForm.setEndPrice(dibd);
+                }
+            }
+            if (assetForm.getMoneyScope().equals("-1")) {
+                assetForm.setMoneyScope("");
+            }
+        }
+
+        //G_20230606按名称查询
+        assetForm.setLoginName(getUser().getUserName());
+        setPageInfo(assetForm);
+
+
+        /**
+         *  G_根据当前用户查找
+         *  流程开始时
+         *
+         */
+        List<AssetForm> list = assetFlowService.getAssetForms(assetForm);
+
+
+        for (AssetForm assetForm1 : list) {
+            assetForm1.setUserName(getUser().getUserName());
+        }
+
+
+        return getDataTable(list);
+
+    }
+
+
+
+    /**
+     * 保存资产审批流程
+     * assetForm.getIsxld() 校领导对应的userId
+     */
+    @ResponseBody
+    @PostMapping("/submitAudit")
+    @RequiresPermissions("asset:assetFlow:add")
+    public Message submitAudit(AssetForm assetForm) {
+
+        User user = ShiroUtils.getUser();
+        //执行审批操作
+        if (assetFlowService.saveAssetFlow(assetForm, user) > 0) {
+            //更新下一步 审批流程
+            if (assetForm.getIsxld() != null && assetForm.getIsxld() != "") {
+                //获取校领导用户信息
+                User user1 = userDao.selectUserById(assetForm.getIsxld());
+                AssetForm assetForm1 = assetFormDao.selectAssetFormById(assetForm.getId());
+
+                //更新校领导信息到审批人
+                assetFormDao.updateXldSp(assetForm1.getProcInsId(), user1.getLoginName());
+            }
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+
+
+
+
+
+
+    /**
+     * 新增资产审批流程
+     */
+    @GetMapping("/add")
+    @RequiresPermissions("asset:assetFlow:add")
+    public String add() {
+        return prefix + "/AssetFormAdd";
+    }
+
+    /**
+     * 修改资产审批流程
+     */
+    @GetMapping("/edit/{id}")
+    @RequiresPermissions("asset:assetFlow:edit")
+    public String edit(@PathVariable("id") String id, Model model) {
+        AssetForm assetForm = assetFormService.selectAssetFormById(id);
+        model.addAttribute("assetForm", assetForm);
+        return prefix + "/assetFlowEdit";
+    }
+
+    /**
+     * 查看资产审批流程
+     */
+    @GetMapping("/view/{id}")
+    @RequiresPermissions("asset:assetFlow:view")
+    public String view(@PathVariable("id") String id, Model model) {
+        AssetForm assetForm = assetFormService.selectAssetFormWitItemsById(id);
+
+        // assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+        assetForm.setFileList(ifileService.selectFILEByBusId(id));
+
+        List<FormCgyx> formCgyxes = cgyxService.selectFormCgyxList(assetForm.getId());
+        if(0 != formCgyxes.size()){
+            for (FormCgyx fc:formCgyxes) {
+                assetForm.getFileList().addAll(ifileService.selectFILEByBusId(fc.getYxId()));
+            }
+        }
+        /*Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }*/
+
+//        String num = assetForm.getFundsLb();
+//        if ("3".equals(num)) {
+//            String director = assetForm.getDirector();
+//            List<User> userList = userService.selectUser(director);
+//
+//            User userSchoolList = userService.selectSchoolUser(director);
+//
+//            model.addAttribute("userList", userList);
+//            model.addAttribute("userSchoolList", userSchoolList);
+//        }
+
+        model.addAttribute("assetForm", assetForm);
+        model.addAttribute("act", assetForm.getAct());
+
+        AgencyFormExp exp=new AgencyFormExp();
+        exp.setFormId(assetForm.getId());
+        List<AgencyFormExp> expList=agencyFromExpService.selectAgencyFormExpListBy(exp);
+        if(!CheckUtil.isEmpty(expList)){
+            model.addAttribute("expList",expList);
+            model.addAttribute("isShow",true);
+        }else{
+            //获取供应商
+            List<FBXXB> fbxxbs = ifbxxbService.selectFBXXBById(assetForm.getId());
+            fbxxbs.forEach(fbxxb -> {
+                List<TBDWB> tbdwbs = itbdwbService.selectTBDWBById(fbxxb.getId());
+                model.addAttribute("suppliers", tbdwbs);
+            });
+            model.addAttribute("isShow",false);
+        }
+
+
+        return prefix + "/assetFlowView";
+    }
+
+    @GetMapping()
+    @RequiresPermissions("asset:assetFlow:view")
+    String assetFlow() {
+        return prefix + "/assetFlow";
+    }
+
+
+    /**
+     * 查看项目编号是否已存在
+     *
+     * @param numberRule
+     * @param id
+     * @return
+     */
+    @ResponseBody
+    @PostMapping("/isExist")
+    public Message numberRoleIsExist(@RequestParam("numberRule") String numberRule, @RequestParam("id") String id) {
+        AssetForm assetForm = null;
+        assetForm = assetFormService.isExistNum(numberRule, id);
+        if (assetForm != null) {
+            return Message.error(-1, "项目编号" + numberRule + "已存在");
+        }
+
+        return Message.ok();
+    }
+
+    @ResponseBody
+    @PostMapping("/insertAudit")
+    public void insertAudit() {
+        HistoricTaskInstanceQuery histTaskQuery = historyService.createHistoricTaskInstanceQuery().finished()
+                .includeProcessVariables().orderByHistoricTaskInstanceEndTime().desc();
+
+    }
+
+    /**
+     * 补充材料流程
+     */
+    @ResponseBody
+    @PostMapping("/saveAccessoryAmend")
+    public Message saveAccessoryAmend(AssetForm assetForm) {
+
+        User user = ShiroUtils.getUser();
+        //获取原项目信息
+        AssetForm aForm = assetFormService.selectAssetFormById(assetForm.getId());
+
+        if (assetFlowService.saveAccessoryAmend(assetForm, user) > 0) {
+
+            /*添加项目名称更改日志*/
+
+            //获取原项目名称
+            String oldContent = aForm.getProgramName();//项目原名称
+            //新项目名称
+            String programName = assetForm.getProgramName();
+            //原名称和新名称不一致，存入变更记录表
+            if (StringUtils.isNotEmpty(programName) && !(oldContent.equals(programName))) {
+                ProjectnameLog projectnameLog = new ProjectnameLog();
+                projectnameLog.setID(StringUtils.uuid());//变更记录id
+                projectnameLog.setOldContent(oldContent);//原名称
+                projectnameLog.setNewContent(assetForm.getProgramName());//新名称
+                projectnameLog.setUserId(user.getUserId());//变更人id
+                projectnameLog.setUserName(user.getUserName());//变更人名称
+                projectnameLog.setUpdateTime(new Date());//变更时间
+                projectnameLog.setProjectId(assetForm.getId());//项目id
+                //新增变更记录表
+                projectnameLogDao.insertProjectnameLog(projectnameLog);
+            }
+
+
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+
+    /**
+     * 删除资产审批流程
+     */
+    @PostMapping("/remove/{taskId}")
+    @ResponseBody
+    @RequiresPermissions("asset:assetFlow:remove")
+    public Message remove(@PathVariable("taskId") String taskId) {
+        if (assetFlowService.deleteAssetFlowById(taskId) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "orderRepeal")
+    public String orderRepeal(AssetForm assetForm, HttpServletRequest request, Model model) {
+
+        return prefix + "/orderRepeal";
+    }
+
+    // 1采购单位审核
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "interiorAudit")
+    public String interiorAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+
+
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+
+        model.addAttribute("act", assetForm.getAct());
+        model.addAttribute("assetForm", form);
+        return prefix + "/interiorAudit";
+    }
+
+    // 2主管部门审核
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "chargeAudit")
+    public String chargeAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/chargeAudit";
+    }
+
+    // 3主管校领导审核
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "leaderAudit")
+    public String leaderAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/leaderAudit";
+    }
+
+    // 4财务处资金审核
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "finaceFirstAudit")
+    public String finaceFirstAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/finaceFirstAudit";
+    }
+
+    // 5财务处资金审批
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "finaceAudit")
+    public String finaceAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/finaceAudit";
+    }
+
+    // 6国资处经办人审核
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "handleAudit")
+    public String handleAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/handleAudit";
+    }
+
+    // 7国资处经办人审批
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "directorAudit")
+    public String directorAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        AgencyFormExp exp = new AgencyFormExp();
+        exp.setFormId(form.getId());
+        List<AgencyFormExp> expList = agencyFromExpService.selectAgencyFormExpListBy(exp);
+        model.addAttribute("expList", expList);
+        return prefix + "/directorAudit";
+    }
+
+    // 8校领导审核
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "assetLeaderAudit")
+    public String assetLeaderAudit(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        Cgyx cgyx = cgyxService.selectCgyxById(assetForm.getCgyxId());
+
+        if(null != cgyx){
+            assetForm.getFileList().addAll(ifileService.selectFILEByBusId(cgyx.getId()));
+            model.addAttribute("cgyx", cgyx);
+        }
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/assetLeaderAudit";
+    }
+
+    // 9重新提交申请
+    @RequiresPermissions("asset:assetFlow:edit")
+    @RequestMapping(value = "applyAsset")
+    public String applyAsset(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/applyAsset";
+    }
+
+    //10退回修改补充相关材料
+    @RequestMapping(value = "accessoryAmend")
+    public String accessoryAmend(AssetForm assetForm, HttpServletRequest request, Model model) {
+        AssetForm form = assetFormService.selectAssetFormWitItemsById(assetForm.getId());
+        form.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+        String num = form.getFundsLb();
+        if ("3".equals(num)) {
+            String director = form.getDirector();
+            List<User> userList = userService.selectUser(director);
+
+            User userSchoolList = userService.selectSchoolUser(director);
+
+            model.addAttribute("userList", userList);
+            model.addAttribute("userSchoolList", userSchoolList);
+        }
+
+
+        model.addAttribute("assetForm", form);
+        model.addAttribute("act", assetForm.getAct());
+        return prefix + "/accessoryAmend";
+    }
+
+    /*
+    跳转审核人员页面
+    * */
+    @RequestMapping(value = "updateSpr")
+    public String updateSpr(String id, Model model) {
+        model.addAttribute("ids", id);
+        return prefix + "/userGP";
+    }
+
+    /*
+     * 修改审核人
+     * */
+    @RequestMapping(value = "updateSprs")
+    @ResponseBody
+    public Message updateSprs(AssetForm assetForm) {
+        String id = assetForm.getId();
+        String directorUser = assetForm.getDirectorUser();
+        if (assetFormDao.updateSprs(assetForm) > 0) {
+            return Message.ok();
+        }
+
+        return Message.error();
+    }
+}

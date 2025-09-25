@@ -1,0 +1,378 @@
+//package com.huazhou.demand.util;
+//
+//import com.alibaba.fastjson.JSON;
+//import com.huazhou.base.HashFMap;
+//import com.huazhou.demand.entity.DemandProject;
+//import com.huazhou.demand.entity.ReviewItem;
+//import com.huazhou.demand.entity.ReviewJudge;
+//import com.huazhou.demand.entity.ReviewPlan;
+//import com.huazhou.demand.pojo.ReviewTerms;
+//import com.huazhou.util.*;
+//import com.huazhou.util.word.Docx2HtmlUtil;
+//import com.spire.ms.System.Collections.ArrayList;
+//import org.apache.poi.xwpf.usermodel.*;
+//import org.apache.xmlbeans.XmlCursor;
+//import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTHeight;
+//import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblPr;
+//import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTrPr;
+//import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth;
+//
+//import java.io.*;
+//import java.math.BigInteger;
+//import java.util.Arrays;
+//import java.util.List;
+//import java.util.Map;
+//import java.util.regex.Matcher;
+//import java.util.regex.Pattern;
+//
+///**
+// * 采购需求一般性审查意见生成工具
+// * 模板文件：采购需求一般性审查意见.docx
+// * 生成文件：采购需求一般性审查意见.pdf
+// *
+// * 此工具生成的docx文件，需要JacobUtil 生成pdf
+// */
+//public class CommonReviewUtil extends DocxUtil {
+//
+//    /**
+//     * 需要替换字符串的正则匹配规则
+//     *
+//     * @param str
+//     * @return
+//     */
+//    public Matcher matcher(String str) {
+//        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+////        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+//        Matcher matcher = pattern.matcher(str);
+//        return matcher;
+//    }
+//
+//    /**
+//     * 替换段落里面的变量
+//     *
+//     * @param para   要替换的段落
+//     * @param params 参数
+//     */
+//    public void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params) {
+//        if (!matcher(para.getParagraphText()).find()) {
+//            return;
+//        }
+//
+//        List<XWPFRun> runs = para.getRuns();
+//
+//        //获取段落字号
+//        int fsize = runs.get(0).getFontSize();
+//        //获取字体样式
+//        String fontFamily = runs.get(0).getFontFamily();
+//
+//        //获取段落内容
+//        String text = "";
+//        for (int i = runs.size(); i > 0; i--) {
+//            XWPFRun run = runs.get(0);
+//            text += run.text();
+//            para.removeRun(0);
+//        }
+//
+//
+//        System.out.println("text=" + text);
+//
+//        Matcher matcher = matcher(text);
+//
+//        while (matcher.find()) {
+//            String group = matcher.group(1);
+//            System.out.println("group=" + group);
+//
+//            if ("JUDGE_LIST".equals(group)) {
+//                text = matcher.replaceFirst("");
+//
+//                addJudgesInfo(doc, para);
+//            }
+//            if ("ITEM_LIST".equals(group)) {
+//                text = matcher.replaceFirst("");
+//                addReviewResult(doc, para);
+//            }
+//
+//            if ("SIGN_LIST".equals(group)) {
+//                text = matcher.replaceFirst("");
+//                insertImage(doc, para);
+//            }
+//
+//            Object o = params.get(group);
+//            if (o == null) {
+//                break;
+//            } else {
+//                text = matcher.replaceFirst(o.toString());
+//            }
+//
+//            matcher = matcher(text);
+//
+//            XWPFRun nrun = para.insertNewRun(0);
+//            nrun.setText(text);
+//            if (fsize > 0) {
+//                nrun.setFontSize(fsize);
+//            }
+//            if (fontFamily != "") {
+//                nrun.setFontFamily(fontFamily);
+//            }
+//        }
+//
+//    }
+//
+//    ReviewPlan reviewPlan = null;
+//    List<ReviewItem> reviewItemList = null;
+//    List<File> resultImageList = null;
+//
+//    public void addJudgesInfo(XWPFDocument doc, XWPFParagraph para) {
+//        if (reviewPlan.getJudgeList().isEmpty()) {
+//            return;
+//        }
+//
+//        XmlCursor cursor = para.getCTP().newCursor();
+//        XWPFTable table = doc.insertNewTbl(cursor);
+//        CTTblPr tblPr = table.getCTTbl().getTblPr();
+//        tblPr.getTblW().setType(STTblWidth.DXA);
+//        tblPr.getTblW().setW(new BigInteger("8200"));
+//
+//
+//        XWPFTableRow row_0 = table.getRow(0);
+//
+//        //设置在表格行高
+//        CTTrPr trPr = row_0.getCtRow().addNewTrPr();
+//        CTHeight ht = trPr.addNewTrHeight();
+//        ht.setVal(BigInteger.valueOf(620));
+//
+//
+//        row_0.getCell(0).setText("序号");
+//
+//        /*
+//        XWPFParagraph p = row_0.getCell(0).addParagraph();
+//        XWPFRun headRun0 = p.createRun();
+//        headRun0.setFontSize(12);
+//        headRun0.setBold(true);//是否粗体
+//        headRun0.setText();
+//        */
+//
+//        row_0.addNewTableCell().setText("姓名");
+//        row_0.addNewTableCell().setText("单位");
+//        row_0.addNewTableCell().setText("职务/职称");
+//        row_0.addNewTableCell().setText("联系方式");
+//        row_0.addNewTableCell().setText("备注");
+//
+//        reviewPlan.getJudgeList().forEach(judge -> {
+//            int i = reviewPlan.getJudgeList().indexOf(judge);
+//
+//            insertTableRow(table, 0, (i + 1));
+//            XWPFTableRow row_1 = table.getRow(i + 1);
+//
+//            row_1.getCell(0).setText(i + 1 + "");
+//            row_1.getCell(1).setText(judge.getUserName());
+//            row_1.getCell(2).setText(judge.getUnitName());
+//            row_1.getCell(3).setText(judge.getPosition());
+//            row_1.getCell(4).setText(judge.getPhone());
+//            row_1.getCell(5).setText("");
+//        });
+//
+//        setTableLocation(table, "center");
+//        setCellLocation(table, "CENTER", "center");
+//
+//    }
+//
+//    public void addReviewResult(XWPFDocument doc, XWPFParagraph para) {
+//        if (reviewItemList.isEmpty()) {
+//            return;
+//        }
+//
+//        XmlCursor cursor = para.getCTP().newCursor();
+//        XWPFTable table = doc.insertNewTbl(cursor);
+//        CTTblPr tblPr = table.getCTTbl().getTblPr();
+//        tblPr.getTblW().setType(STTblWidth.DXA);
+//        tblPr.getTblW().setW(new BigInteger("8200"));
+//
+//        XWPFTableRow row_0 = table.getRow(0);
+//
+//        //设置在表格行高
+//        CTTrPr trPr = row_0.getCtRow().addNewTrPr();
+//        CTHeight ht = trPr.addNewTrHeight();
+//        ht.setVal(BigInteger.valueOf(520));
+//
+//
+//        row_0.getCell(0).setText("审查内容");
+//        row_0.addNewTableCell().setText("审查结果");
+//
+//        reviewItemList.forEach(reviewItem -> {
+//            int i = reviewItemList.indexOf(reviewItem);
+//            reviewItem.getTermsArray().forEach(reviewTerms -> {
+//                insertTableRow(table, 0, (i + 1));
+//                XWPFTableRow row_1 = table.getRow(i + 1);
+//                row_1.getCell(0).setText(reviewTerms.getTitle());
+//                row_1.getCell(1).setText(reviewTerms.getScore() == 1 ? "☑是□否" : "□是☑否");
+//            });
+//        });
+////        ☑是□否
+//
+//        int last = reviewItemList.stream().map(i -> i.getTermsArray().size()).reduce(0, (a, b) -> a + b) + 1;
+//        insertTableRow(table, 0, last);
+//        XWPFTableRow row_2 = table.getRow(last);
+//        row_2.getCell(0).setText("审查结论");
+//        row_2.getCell(1).setText(ReviewPlan.StatusEnum.审查通过.status.equals(reviewPlan.getStatus()) ? "通过" : "不通过");
+//
+//
+//        insertTableRow(table, 0, last + 1);
+//        XWPFTableRow row_3 = table.getRow(last + 1);
+//        row_3.getCell(0).setText("审查意见：" + reviewPlan.getOpinion());
+//        row_3.getCell(1).setText("");
+//
+//        //合并前两列
+//        mergeCellsHorizontal(table, last + 1, 0, 1);
+//
+//        setTableLocation(table, "center");
+//        setCellLocation(table, "CENTER", "center");
+//
+//    }
+//
+//    public void insertImage(XWPFDocument doc, XWPFParagraph para) {
+//        if (CheckUtil.isEmpty(resultImageList)) {
+//            return;
+//        }
+//        resultImageList.forEach(image -> {
+//            XWPFRun newParaRun = para.createRun();
+////            newParaRun.addBreak();
+//            int[] sizeArray = getPictureWidthAndHeght(image.getAbsolutePath());
+//            FileInputStream pis = null;
+//            try {
+//
+//                pis = new FileInputStream(image.getAbsolutePath());
+//                newParaRun.addPicture(pis, XWPFDocument.PICTURE_TYPE_PNG, image.getAbsolutePath(), sizeArray[0]/3, sizeArray[1]/3);
+//
+//            } catch (Exception e) {
+//                System.out.println("添加图片失败");
+//            }
+//        });
+//    }
+//
+//    public CommonReviewUtil(ReviewPlan reviewPlan, List<ReviewItem> reviewItemList, List<File> resultImageList) {
+//        this.reviewPlan = reviewPlan;
+//        this.reviewItemList = reviewItemList;
+//        this.resultImageList = resultImageList;
+//    }
+//
+//    static void testGenerateContract() {
+//
+//        String docx = "D:\\enxi\\郑信\\采购需求一般性审查意见书模板.docx";
+//        String docx2 = "D:\\enxi\\郑信\\采购需求一般性审查意见书模板2.docx";
+//        String pdf = "D:\\enxi\\郑信\\采购需求一般性审查意见书模板.pdf";
+//
+//        List<ReviewJudge> list = new ArrayList();
+//
+//        ReviewJudge judge = new ReviewJudge();
+//        judge.setUserName("laowang");
+//        judge.setUnitName("吱吱吱吱吱吱吱");
+//        judge.setPosition("领导");
+//        judge.setPhone("1555555555555");
+//
+//        list.add(judge);
+//
+//
+//        ReviewPlan reviewPlan = new ReviewPlan();
+//        reviewPlan.setJudgeList(list);
+//        reviewPlan.setOpinion("主要审查是否指向特定供应商或者特定产品，如需开展需求调查的，是否按规定开展需求调查。");
+//        reviewPlan.setCreateTime(DateUtil.now());
+//        reviewPlan.setEndTime(DateUtil.now());
+//        reviewPlan.setMeetingRoom("xxxxxxxxx");
+//
+//        DemandProject demandProject = new DemandProject();
+//        demandProject.setProjectName("xxxxxxxxx");
+//        demandProject.setUnitName("bbbbbbbbbbbb");
+//        reviewPlan.setDemandProject(demandProject);
+//
+//
+//        String items = "[{\"id\":\"1a288873a4c24d28873c3b4fa77007f7\",\"standard\":\"主要审查是否指向特定供应商或者特定产品\",\"termsArray\":[{\"memo\":\"润体乳\",\"score\":-1,\"title\":\"如需开展需求调查的，是否按规定开展需求调查\"},{\"memo\":\"\",\"score\":0,\"title\":\"采购需求是否符合预算、资产、财务等管理制度规定\"},{\"memo\":\"\",\"score\":0,\"title\":\"对采购方式、审查规则、合同类型、定价方式的选择是否说明适用理由\"},{\"memo\":\"\",\"score\":0,\"title\":\"属于按规定需要报相关监管部门批准核准的事项是否作出相关安排\"},{\"memo\":\"\",\"score\":0,\"title\":\"采购实施计划是否完整\"}],\"title\":\"采购需求\",\"type\":1}]";
+//
+//        List<ReviewItem> reviewItems = JSON.parseArray(items, ReviewItem.class);
+//
+//
+//
+//        List<File> resultImageList = new ArrayList();
+//        File pic1 = FileUtil.getFileBySavePath("D:\\enxi\\郑信\\pic1.png");
+//        File pic2 = FileUtil.getFileBySavePath("D:\\enxi\\郑信\\pic2.png");
+//        File pic3 = FileUtil.getFileBySavePath("D:\\enxi\\郑信\\pic3.png");
+//        resultImageList.add(pic1);
+//        resultImageList.add(pic2);
+//        if(null != pic3)
+//        resultImageList.add(pic3);
+//
+//        CommonReviewUtil u = new CommonReviewUtil(reviewPlan, reviewItems, resultImageList);
+//
+//        u.replaceAndSave(docx, docx2, reviewPlan.toPdfMap());
+//
+//
+//        System.out.println("文档生成成功");
+//    }
+//
+//    static void insertImage(String picPath, String docPath) {
+//        InputStream is = null;
+//        FileOutputStream fos = null;
+//        InputStream pis = null;
+//        int parentParagraphNum = 3;     // 指定图片插入的段落
+//        try {
+//            is = new FileInputStream(docPath);
+//            pis = new FileInputStream(picPath);
+//            XWPFDocument doc = new XWPFDocument(is);
+//            List<XWPFParagraph> paragraphs = doc.getParagraphs();
+//
+//            for (int i = 0; i < paragraphs.size(); i++) {
+//                if (i == parentParagraphNum) {
+//                    XWPFParagraph lastParagraph = paragraphs.get(i);
+//                    XmlCursor cursor = lastParagraph.getCTP().newCursor();
+//                    XWPFParagraph newPara = doc.insertNewParagraph(cursor);
+//                    XWPFRun newParaRun = newPara.createRun();
+//                    newParaRun.addBreak();
+//                    newParaRun.addBreak();
+//                    newParaRun.addBreak();
+//                    int[] sizeArray = getPictureWidthAndHeght(picPath);
+//                    newParaRun.addPicture(pis, XWPFDocument.PICTURE_TYPE_PNG, picPath, sizeArray[0], sizeArray[1]);
+//                }
+//            }
+//
+//            fos = new FileOutputStream(docPath);
+//            doc.write(fos);
+//
+//            if (is != null) {
+//                is.close();
+//            }
+//            if (fos != null) {
+//                fos.close();
+//            }
+//
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//        }
+//    }
+//
+//    public static void main(String[] args) throws Exception {
+//        testGenerateContract();
+////        testClause();
+////        testInsertImage();
+////        testPdf();
+//    }
+//
+//
+//    static void testPdf() {
+//        String docx="D:\\enxi\\郑信\\采购需求一般性审查意见书模板.docx";
+//        String pdf = "D:\\enxi\\郑信\\采购需求一般性审查意见书模板2.docx";
+//        Docx2HtmlUtil.ConvertToPDF(docx, pdf);
+//    }
+//
+//    private static void testInsertImage() {
+//        String docPath = "D:\\enxi\\郑信\\采购需求一般性审查意见书模板1.docx";
+//
+//        String imgStr = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAlgAAAGQCAYAAAByNR6YAAAAAXNSR0IArs4c6QAAIABJREFUeF7t3W/oPct9F/DPyb25uYnVJG0aY4NFbakPLCJFBGsRKf5BFKniEx+IiqCiiP+1D7RWUNGiVEVEiyDiA/GJiijSoqhQWsQiIv5DY7S1IU2rprYlTW5yc2S/v3N+93zPb/fs7O7M7uzO60tLmv72zM68Zs7u+8zOmXMKfwQIECBAgAABAlkFTllLUxgBAgQIECBAgEAIWAYBAQIECBAgQCCzgICVGVRxBAgQIECAAAEByxggQIAAAQIECGQWELAygyqOAAECBAgQICBgGQMECBAgQIAAgcwCAlZmUMURIECAAAECBAQsY4AAAQIECBAgkFlAwMoMqjgCBAgQIECAgIBlDBAgQIAAAQIEMgsIWJlBFUeAAAECBAgQELCMAQIECBAgQIBAZgEBKzOo4ggQIECAAAECApYxQIAAAQIECBDILCBgZQZVHAECBAgQIEBAwDIGCBAgQIAAAQKZBQSszKCKI0CAAAECBAgIWMYAAQIECBAgQCCzgICVGVRxBAgQIECAAAEByxggQIAAAQIECGQWELAygyqOAAECBAgQICBgGQMECBAgQIAAgcwCAlZmUMURIECAAAECBAQsY4AAAQIECBAgkFlAwMoMqjgCBAgQIECAgIBlDBAgQIAAAQIEMgsIWJlBFUeAAAECBAgQELCMAQIECBAgQIBAZgEBKzOo4ggQIECAAAECApYxQIAAAQIECBDILCBgZQZVHAECBAgQIEBAwDIGCBAgQIAAAQKZBQSszKCKI0CAAAECBAgIWMYAAQIECBAgQCCzgICVGVRxBAgQIECAAAEByxggQIAAAQIECGQWELAygyqOAAECBAgQICBgGQMECBAgQIAAgcwCAlZmUMURIECAAAECBAQsY4AAAQIECBAgkFlAwMoMqjgCBAgQIECAgIBlDBAgQIAAAQIEMgsIWJlBFUeAAAECBAgQELCMAQIECBAgQIBAZgEBKzOo4ggQIECAAAECApYxQIAAAQIECBDILCBgZQZVHAECBAgQIEBAwDIGCBAgQIAAAQKZBQSszKCKI0CAAAECBAgIWMYAAQIECBAgQCCzgICVGVRxBAgQIECAAAEByxggQIAAAQIECGQWELAygyqOAAECBAgQICBgGQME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3a7RBAgQIECAQEkBAaukrrIJECBAgACBJgUErCa7XaMJECBAgACBkgICVkldZRMgQIAAAQJNCghYTXa7RhMgQIAAAQIlBQSskrrKJkCAAAECBJoUELCa7HaNJkCAAAECBEoKCFgldZVNgAABAgQINCkgYDXZ7RpNgAABAgQIlBQQsErqKpsAAQIECBBoUkDAarLbNZoAAQIECBAoKSBgldRVNgECBAgQINCkgIDVZLdrNAECBAgQIFBSQMAqqatsAgQIECBAoEkBAavJbtdoAgQIECBAoKSAgFVSV9kECBAgQIBAkwICVpPdrtEECBAgQIBASQEBq6SusgkQIECAAIEmBQSsJrtdowkQIECAAIGSAgJWSV1lEyBAgAABAk0KCFhNdrtGEyBAgAABAiUFBKySusomQIAAAQIEmhQQsJrsdo0mQIAAAQIESgoIWCV1lU2AAAECBAg0KSBgNdntGk2AAAECBAiUFBCwSuoqmwABAgQIEGhSQMBqsts1mgABAgQIECgpIGCV1FU2AQIECBAg0KSAgNVkt2s0AQIECBAgUFJAwCqpq2wCBAgQIECgSQEBq8lu12gCBAgQIECgpICAVVJX2QQIECBAgECTAgJWk92u0QQIECBAgEBJAQGrpK6yCRAgQIAAgSYFBKwmu12jCRAgQIAAgZICAlZJXWUTIECAAAECTQoIWE12u0YTIECAAAECJQUErJK6yiZAgAABAgSaFBCwmux2jSZAgAABAgRKCghYJXWVTYAAAQIECDQpIGA12e0aTYAAAQIECJQUELBK6iqbAAECBAgQaFJAwGqy2zWaAAECBAgQKCkgYJXUVTYBAgQIECDQpICA1WS3azQBAgQIECBQUkDAKqmrbAIECBAgQKBJAQGryW7XaAIECBAgQKCkgIBVUlfZBAgQIECAQJMCAlaT3a7RBAgQIECAQEkBAaukrrIJECBAgACBJgUErCa7XaMJECBAgACBkgICVkldZRMgQIAAAQJNCghYTXa7RhMgQIAAAQIlBQSskrrKJkCAAAECBJoUELCa7HaNJkCAAAECBEoKCFgldZVNgAABAgQINCkgYDXZ7RpNgAABAgQIlBQQsErqKpsAAQIECBBoUkDAarLbNZoAAQIECBAoKSBgldRVNgECBAgQINCkgIDVZLdrNAECBAgQIFBSQMAqqatsAgQIECBAoEkBAavJbtdoAgQIECBAoKSAgFVSV9kECBAgQIBAkwICVpPdrtEECBAgQIBASQEBq6SusgkQIECAAIEmBQSsJrtdowkQIECAAIGSAgJWSV1lEyBAgAABAk0KCFhNdrtGEyBAgAABAiUFBKySusomQIAAAQIEmhQQsJrsdo0mQIAAAQIESgoIWCV1lU2AAAECBAg0KSBgNdntGk2AAAECBAiUFBCwSuoqmwABAgQIEGhSQMBqsts1mgABAgQIECgpIGCV1FU2AQIECBAg0KSAgNVkt2s0AQIECBAgUFJAwCqpq2wCBAgQIECgSQEBq8lu12gCBAgQIECgpICAVVJX2QQIECBAgECTAgJWk92u0QQIECBAgEBJAQGrpK6yCRAgQIAAgSYFBKwmu12jCRAgQIAAgZICAlZJXWUTIECAAAECTQoIWE12u0YTIECAAAECJQUErJK6yiZAgAABAgSaFBCwmux2jSZAgAABAgRKCghYJXWVTYAAAQIECDQpIGA12e0aTYAAAQIECJQUELBK6iqbAAECBAgQaFJAwGqy2zWaAAECBAgQKCkgYJXUVTYBAgQIECDQpICA1WS3azQBAgQIECBQUkDAKqmrbAIECBAgQKBJAQGryW7XaAIECBAgQKCkgIBVUlfZBAgQIECAQJMCAlaT3a7RBAgQIECAQEkBAaukrrIJECBAgACBJgUErCa7XaMJECBAgACBkgICVkldZRMgQIAAAQJNCghYTXa7RhMgQIAAAQIlBQSskrrKJkCAAAECBJoUELCa7HaNJkCAAAECBEoKCFgldZVNgAABAgQINCkgYDXZ7RpNgAABAgQIlBQQsErqKpsAAQIECBBoUkDAarLbNZoAAQIECBAoKSBgldRVNgECBAgQINCkwP8HL8WrJ3XBdgwAAAAASUVORK5CYII=";
+//        // 图片地址
+//        String picPath = "C:\\Users\\Lenovo\\Desktop\\测试数据\\2.png";
+//        boolean r = ImageAnd64Binary.generateImage(imgStr, picPath);
+//        if (r) {
+//            insertImage(picPath, docPath);
+//        }
+//    }
+//
+//}

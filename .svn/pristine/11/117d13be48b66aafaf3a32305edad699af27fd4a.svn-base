@@ -1,0 +1,319 @@
+//package com.huazhou.demand.util;
+//
+//import com.alibaba.fastjson.JSON;
+//import com.huazhou.demand.entity.DemandProject;
+//import com.huazhou.demand.entity.ReviewItem;
+//import com.huazhou.demand.entity.ReviewJudge;
+//import com.huazhou.demand.entity.ReviewPlan;
+//import com.huazhou.util.CheckUtil;
+//import com.huazhou.util.DateUtil;
+//import com.huazhou.util.DocxUtil;
+//import com.huazhou.util.FileUtil;
+//import com.spire.ms.System.Collections.ArrayList;
+//import org.apache.poi.xwpf.usermodel.*;
+//import org.apache.xmlbeans.XmlCursor;
+//import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
+//
+//import java.io.File;
+//import java.io.FileInputStream;
+//import java.math.BigInteger;
+//import java.util.List;
+//import java.util.Map;
+//import java.util.concurrent.atomic.AtomicInteger;
+//import java.util.regex.Matcher;
+//import java.util.regex.Pattern;
+//
+///**
+// * 采购需求重点审查意见生成工具
+// * 模板文件：采购需求重点审查意见.docx
+// * 生成文件：采购需求重点审查意见.pdf
+// * 此工具生成的docx文件，需要JacobUtil 生成pdf
+// */
+//public class ImportantReviewUtil extends DocxUtil {
+//
+//    /**
+//     * 需要替换字符串的正则匹配规则
+//     *
+//     * @param str
+//     * @return
+//     */
+//    public Matcher matcher(String str) {
+//        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+////        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+//        Matcher matcher = pattern.matcher(str);
+//        return matcher;
+//    }
+//
+//    /**
+//     * 替换段落里面的变量
+//     *
+//     * @param para   要替换的段落
+//     * @param params 参数
+//     */
+//    public void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params) {
+//        if (!matcher(para.getParagraphText()).find()) {
+//            return;
+//        }
+//
+//        List<XWPFRun> runs = para.getRuns();
+//
+//        //获取段落字号
+//        int fsize = runs.get(0).getFontSize();
+//        //获取字体样式
+//        String fontFamily = runs.get(0).getFontFamily();
+//
+//        //获取段落内容
+//        String text = "";
+//        for (int i = runs.size(); i > 0; i--) {
+//            XWPFRun run = runs.get(0);
+//            text += run.text();
+//            para.removeRun(0);
+//        }
+//
+//
+//
+//        System.out.println("text=" + text);
+//
+//        Matcher matcher = matcher(text);
+//
+//        while (matcher.find()) {
+//            String group = matcher.group(1);
+//            System.out.println("group=" + group);
+//
+//            if ("JUDGE_LIST".equals(group)) {
+//                text = matcher.replaceFirst("");
+//                addJudgesInfo(doc, para);
+//            }
+//            if ("ITEM_LIST".equals(group)) {
+//                text = matcher.replaceFirst("");
+//                addReviewResult(doc, para);
+//            }
+//            if ("SIGN_LIST".equals(group)) {
+//                text = matcher.replaceFirst("");
+//                insertImage(doc, para);
+//            }
+//
+//            Object o = params.get(group);
+//            if (o == null) {
+//                break;
+//            } else {
+//                text = matcher.replaceFirst(o.toString());
+//            }
+//
+//            matcher = matcher(text);
+//
+//            XWPFRun nrun = para.insertNewRun(0);
+//            nrun.setText(text);
+//            if (fsize > 0) {
+//                nrun.setFontSize(fsize);
+//            }
+//            if (fontFamily != "") {
+//                nrun.setFontFamily(fontFamily);
+//            }
+//        }
+//
+//    }
+//
+//    ReviewPlan reviewPlan = null;
+//    List<ReviewItem> reviewItemList = null;
+//    List<File> resultImageList = null;
+//
+//    public void addJudgesInfo(XWPFDocument doc, XWPFParagraph para) {
+//        if (reviewPlan.getJudgeList().isEmpty()) {
+//            return;
+//        }
+//
+//        XmlCursor cursor = para.getCTP().newCursor();
+//        XWPFTable table = doc.insertNewTbl(cursor);
+//        CTTblPr tblPr = table.getCTTbl().getTblPr();
+//        tblPr.getTblW().setType(STTblWidth.DXA);
+//        tblPr.getTblW().setW(new BigInteger("9900"));
+//
+//
+//        XWPFTableRow row_0 = table.getRow(0);
+//        //设置在表格行高
+//        CTTrPr trPr = row_0.getCtRow().addNewTrPr();
+//        CTHeight ht = trPr.addNewTrHeight();
+//        ht.setVal(BigInteger.valueOf(620));
+//
+//
+//        row_0.getCell(0).setText("序号");
+//        row_0.addNewTableCell().setText("姓名");
+//        row_0.addNewTableCell().setText("单位");
+//        row_0.addNewTableCell().setText("职务/职称");
+//        row_0.addNewTableCell().setText("联系方式");
+//        row_0.addNewTableCell().setText("备注");
+//
+//        reviewPlan.getJudgeList().forEach(judge -> {
+//            int i = reviewPlan.getJudgeList().indexOf(judge);
+//
+//            insertTableRow(table, 0, (i+1));
+//            XWPFTableRow row_1 = table.getRow(i+1);
+//            row_1.getCell(0).setText(i+1+"");
+//            row_1.getCell(1).setText(judge.getUserName());
+//            row_1.getCell(2).setText(judge.getUnitName());
+//            row_1.getCell(3).setText(judge.getPosition());
+//            row_1.getCell(4).setText(judge.getPhone());
+//            row_1.getCell(5).setText("");
+//        });
+//
+//        setTableLocation(table, "center");
+//        setCellLocation(table, "CENTER", "center");
+//
+//    }
+//    public void addReviewResult(XWPFDocument doc, XWPFParagraph para) {
+//        if (reviewItemList.isEmpty()) {
+//            return;
+//        }
+//
+//        XmlCursor cursor = para.getCTP().newCursor();
+//        XWPFTable table = doc.insertNewTbl(cursor);
+//        CTTblPr tblPr = table.getCTTbl().getTblPr();
+//        tblPr.getTblW().setType(STTblWidth.DXA);
+//        tblPr.getTblW().setW(new BigInteger("9990"));
+//
+//
+//        XWPFTableRow row_0 = table.getRow(0);
+//        //设置在表格行高
+//        CTTrPr trPr = row_0.getCtRow().addNewTrPr();
+//        CTHeight ht = trPr.addNewTrHeight();
+//        ht.setVal(BigInteger.valueOf(520));
+//
+//        row_0.getCell(0).setText("审查内容");
+//        CTTc ctTc = row_0.getCell(0).getCTTc();
+//        CTTcPr ctTcPr = ctTc.addNewTcPr();
+//        ctTcPr.addNewTcW().setW(BigInteger.valueOf(1600));
+//
+//        row_0.addNewTableCell().setText("");
+//        row_0.addNewTableCell().setText("审查结果");
+//
+//
+//        AtomicInteger row = new AtomicInteger(0);
+//        reviewItemList.forEach(reviewItem -> {
+//            reviewItem.getTermsArray().forEach(reviewTerms -> {
+//                insertTableRow(table, row.get(), row.incrementAndGet());
+//                XWPFTableRow row_1 = table.getRow(row.get());
+//                row_1.getCell(0).setText(reviewItem.getTitle());
+//                row_1.getCell(1).setText(reviewTerms.getTitle());
+//                row_1.getCell(2).setText(reviewTerms.getScore()==1?"☑是□否":"□是☑否");
+//            });
+//
+//            mergeCellsVertically(table,0,row.get()-reviewItem.getTermsArray().size()+1,row.get(),"");
+//
+//        });
+////        ☑是□否
+//
+//        insertTableRow(table, row.get(), row.incrementAndGet());
+//        XWPFTableRow row_2 = table.getRow(row.get());
+//        row_2.getCell(0).setText("审查结论");
+//        row_2.getCell(1).setText("");
+//        row_2.getCell(2).setText(ReviewPlan.StatusEnum.审查通过.status.equals(reviewPlan.getStatus()) ? "通过":"不通过");
+//
+//        //合并前两列
+//        mergeCellsHorizontal(table, row.get(), 0, 1);
+//
+//        insertTableRow(table, 0, row.incrementAndGet());
+//        XWPFTableRow row_3 = table.getRow(row.get());
+//        row_3.getCell(0).setText("审查意见："+reviewPlan.getOpinion());
+//        row_3.getCell(1).setText("");
+//        row_3.getCell(2).setText("");
+//        //合并前两列
+//        mergeCellsHorizontal(table, row.get(), 0, 1);
+//
+//
+//        //合并第一行
+//        mergeCellsHorizontal(table, 0, 0, 1);
+//
+//        setTableLocation(table, "center");
+//        setCellLocation(table, "CENTER", "center");
+//
+//    }
+//
+//    public void insertImage(XWPFDocument doc, XWPFParagraph para) {
+//        if (CheckUtil.isEmpty(resultImageList)) {
+//            return;
+//        }
+//        resultImageList.forEach(image -> {
+//            XWPFRun newParaRun = para.createRun();
+////            newParaRun.addBreak();
+//            int[] sizeArray = getPictureWidthAndHeght(image.getAbsolutePath());
+//            FileInputStream pis = null;
+//            try {
+//
+//                pis = new FileInputStream(image.getAbsolutePath());
+//                newParaRun.addPicture(pis, XWPFDocument.PICTURE_TYPE_PNG, image.getAbsolutePath(), sizeArray[0]/3, sizeArray[1]/3);
+//
+//            } catch (Exception e) {
+//                System.out.println("添加图片失败");
+//            }
+//        });
+//    }
+//
+//    public ImportantReviewUtil(ReviewPlan reviewPlan, List<ReviewItem> reviewItemList,List<File> resultImageList) {
+//        this.reviewPlan = reviewPlan;
+//        this.reviewItemList = reviewItemList;
+//        this.resultImageList = resultImageList;
+//    }
+//
+//    static void testGenerateContract() {
+//
+//        String docx = "D:\\enxi\\郑信\\采购需求重点审查意见书模板.docx";
+//        String docx2 = "D:\\enxi\\郑信\\采购需求重点审查意见书模板2.docx";
+//        String pdf = "D:\\enxi\\郑信\\采购需求一般性审查意见书模板.pdf";
+//
+//
+//
+//        List<ReviewJudge> list = new ArrayList();
+//
+//        ReviewJudge judge = new ReviewJudge();
+//        judge.setUserName("laowang");
+//        judge.setUnitName("吱吱吱吱吱吱吱");
+//        judge.setPosition("领导");
+//        judge.setPhone("1555555555555");
+//
+//        list.add(judge);
+//
+//        String item ="[{\"id\":\"1a288873a4c24d28873c3b4fa77007f7\",\"standard\":\"主要审查是否指向特定供应商或者特定产品\",\"termsArray\":[{\"memo\":\"润体乳\",\"score\":-1,\"title\":\"如需开展需求调查的，是否按规定开展需求调查\"},{\"memo\":\"\",\"score\":0,\"title\":\"采购需求是否符合预算、资产、财务等管理制度规定\"},{\"memo\":\"\",\"score\":0,\"title\":\"对采购方式、评审规则、合同类型、定价方式的选择是否说明适用理由\"},{\"memo\":\"\",\"score\":0,\"title\":\"属于按规定需要报相关监管部门批准核准的事项是否作出相关安排\"},{\"memo\":\"\",\"score\":0,\"title\":\"采购实施计划是否完整\"}],\"title\":\"采购需求\",\"type\":1},{\"id\":\"44db3ce5c7764453a14c071480d5f264\",\"standard\":\"主要审查是否指向特定供应商或者特定产品\",\"termsArray\":[{\"score\":1,\"title\":\"资格条件设置是否合理\"},{\"score\":1,\"title\":\"要求供应商提供超过2个同类业务合同的\"},{\"score\":1,\"title\":\"技术要求是否指向特定的专利、商标、品牌、技术路线等\"},{\"score\":1,\"title\":\"评审因素设置是否具有倾向性\"},{\"score\":1,\"title\":\"将有关履约能力作为评审因素是否适当\"}],\"title\":\"非歧视性审查\",\"type\":2},{\"id\":\"5afe01590568485b8f0327843294e6a0\",\"standard\":\"主要审查是否确保充分竞争\",\"termsArray\":[{\"score\":1,\"title\":\"应当以公开方式邀请供应商的，是否依法采用公开竞争方式\"},{\"score\":1,\"title\":\"采购需求的内容是否完整、明确\"},{\"score\":1,\"title\":\"采购需求的内容是否考虑后续采购竞争性\"},{\"score\":1,\"title\":\"评审方法、评审因素、价格权重等评审规则是否适当\"}],\"title\":\"竞争性审查\",\"type\":2},{\"id\":\"fed1bbe4e5754c75858b439ca5d26da5\",\"termsArray\":[{\"score\":1,\"title\":\"进口产品的采购是否必要\"},{\"score\":1,\"title\":\"是否落实支持创新政府采购政策要求\"},{\"score\":1,\"title\":\"是否落实绿色发展、节能环保政府采购政策\"},{\"score\":1,\"title\":\"是否落实中小企业发展政府采购政策要求\"},{\"score\":1,\"title\":\"是否落实支持监狱发展政府采购政策要求\"},{\"score\":1,\"title\":\"是否落实促进残疾人就业政府采购政要求\"}],\"title\":\"采购政策审查\",\"type\":2},{\"id\":\"d5546f7b62fe439d9721f6ae663bf2ca\",\"termsArray\":[{\"score\":1,\"title\":\"合同文本是否按规定由法律顾问审定\"},{\"score\":1,\"title\":\"合同文本运用是否适当\"},{\"score\":1,\"title\":\"是否围绕采购需求和合同履行设置权利义务\"},{\"score\":1,\"title\":\"是否明确知识产权等方面的要求\"},{\"score\":1,\"title\":\"履约验收方案是否完整、标准是否明确\"},{\"score\":1,\"title\":\"风险处置措施和替代方案是否可行\"}],\"title\":\"履约风险审查\",\"type\":2}]";
+//
+//        List<ReviewItem> reviewItems = JSON.parseArray(item,ReviewItem.class);
+//
+//
+//        ReviewPlan reviewPlan = new ReviewPlan();
+//        reviewPlan.setJudgeList(list);
+//        reviewPlan.setOpinion("主要审查是否指向特定供应商或者特定产品，如需开展需求调查的，是否按规定开展需求调查。");
+//
+//        reviewPlan.setCreateTime(DateUtil.now());
+//        reviewPlan.setEndTime(DateUtil.now());
+//        reviewPlan.setMeetingRoom("xxxxxxxxx");
+//
+//        DemandProject demandProject = new DemandProject();
+//        demandProject.setProjectName("xxxxxxxxx");
+//        demandProject.setUnitName("bbbbbbbbbbbb");
+//        reviewPlan.setDemandProject(demandProject);
+//
+//
+//        List<File> resultImageList = new ArrayList();
+//        File pic1 = FileUtil.getFileBySavePath("D:\\enxi\\郑信\\pic1.png");
+//        File pic2 = FileUtil.getFileBySavePath("D:\\enxi\\郑信\\pic2.png");
+//        File pic3 = FileUtil.getFileBySavePath("D:\\enxi\\郑信\\pic3.png");
+//        resultImageList.add(pic1);
+//        resultImageList.add(pic2);
+//        if(null != pic3)
+//            resultImageList.add(pic3);
+//
+//
+//        ImportantReviewUtil u = new ImportantReviewUtil(reviewPlan,reviewItems,resultImageList);
+//        u.replaceAndSave(docx, docx2, reviewPlan.toPdfMap());
+//
+////        System.out.println("文档生成成功");
+//        System.out.println("item = "+JSON.toJSONString(reviewItems));
+//    }
+//
+//
+//    public static void main(String[] args) throws Exception {
+//        testGenerateContract();
+////        testClause();
+//
+//    }
+//
+//}

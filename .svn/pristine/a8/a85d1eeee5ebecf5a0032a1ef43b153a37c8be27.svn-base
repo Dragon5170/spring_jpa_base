@@ -1,0 +1,73 @@
+package com.huazhou.bidding.task;
+
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.dao.Jj_cgxmMapper;
+import com.huazhou.bidding.entity.JjProject;
+import com.huazhou.bidding.entity.Jj_cgxm;
+import com.huazhou.bidding.service.IJj_cgxmService;
+import com.huazhou.bidding.service.JjProjectService;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 竞价项目状态定时任务
+ * 任务描述： 修改竞价项目状态
+ * **/
+
+//@Component
+public class ProjectStatusTask {
+
+    @Autowired
+    private Jj_cgxmMapper jj_cgxmMapper;
+
+    @Autowired
+    private JjProjectService projectService;
+
+ //   @Scheduled(cron = "0 0/1 * * * ? ")  //每分钟执行一次
+    public  void  task(){
+        System.out.println("竞价定时任务开始=====================");
+        //获取所有进行中的项目信息;
+        List<Jj_cgxm> jj_cgxms = jj_cgxmMapper.selectTaskList();
+        // 1 :报名中项目:如果当前时间大于竞价开始时间;项目状态调整为竞价中
+        Date  date = new Date();
+        if(!CollectionUtils.isEmpty(jj_cgxms)) {
+            for (Jj_cgxm item : jj_cgxms){
+                Date startTime  = item.getFpkssj();   //竞价开始时间
+                Date endTime  = item.getFpjssj();   //竞价结束时间
+                if(startTime == null || endTime == null){
+                    continue;
+                }
+                //如果该竞价时间已结束;设置该项目为待确认状态
+                if(item.getSybz().equals("3")){
+                    if(date.getTime() > endTime.getTime()){
+                        System.out.println("修改状态:项目id===================="+item.getId()+"当前页面=====");
+                        item.setSybz(JjStatuEnum.SybzEnum.STATE_RESULT.status);
+                        item.setProcessStatus(JjStatuEnum.StatusEnum.STATE_THREE.status);
+                        jj_cgxmMapper.updateJj_cgxm(item);
+                        JjProject project = projectService.slectById(item.getProjectId());
+                        project.setCgxmStatus(JjStatuEnum.SybzEnum.STATE_RESULT.status);
+                        projectService.updateProject(project);
+                    }
+                }
+
+                // 如果当前时间大于竞价开始时间;设置该项目为竞价状态
+                if(item.getSybz().equals("1") && date.getTime()>startTime.getTime() && date.getTime()<endTime.getTime()){
+                    item.setProcessStatus(JjStatuEnum.StatusEnum.STATE_SECOND.status);
+                    item.setSybz(JjStatuEnum.SybzEnum.STATE_SECOND.status);
+                    jj_cgxmMapper.updateJj_cgxm(item);
+                    JjProject project = projectService.slectById(item.getProjectId());
+                    project.setCgxmStatus(JjStatuEnum.SybzEnum.STATE_SECOND.status);
+                    projectService.updateProject(project);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,261 @@
+package com.huazhou.project.asset.filings.service;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.asset.filings.dao.IFilingsDao;
+import com.huazhou.project.asset.filings.domain.Filings;
+import com.huazhou.project.asset.filings.domain.FilingsPackage;
+import com.huazhou.project.asset.filings.domain.FilingsRecord;
+import com.huazhou.project.asset.filings.domain.PackageTenderer;
+import com.huazhou.project.system.user.domain.User;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+import java.util.List;
+
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+
+@Service
+public class FilingsServiceImpl implements IFilingsService {
+
+    @Autowired
+    private IFilingsDao filingsDao;
+
+    @Autowired
+    private IFileDao fileDao;
+
+    @Autowired
+    private IFileLogDao iFileLogDao;
+
+
+    @Override
+    public int insertFilings(Filings filings) {
+        return filingsDao.insertFilings(filings);
+    }
+
+    @Override
+    public int updateFilings(Filings filings) {
+        User user = getUser();
+
+
+        int iy = filingsDao.updateFilings(filings);
+
+        int i = 0;
+        for (File oafile : filings.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(filings.getId());
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+
+        return iy;
+    }
+
+    @Override
+    public int deleteFilingsById(String id) {
+        return filingsDao.deleteFilingsById(id);
+    }
+
+    @Override
+    public List<Filings> selectFilingsList(Filings filings) {
+        return filingsDao.selectFilingsList(filings);
+    }
+
+    @Override
+    public Filings selectFilingsById(String id) {
+        return filingsDao.selectFilingsById(id);
+    }
+
+    @Override
+    public Filings selectFilingsByProjectId(String projectId) {
+        return filingsDao.selectFilingsByProjectId(projectId);
+    }
+
+
+    /**
+     * 新增采购备案记录
+     *
+     * @param filingsRecord 采购备案记录
+     * @return 结果
+     */
+    @Override
+    public int insertFilingsRecord(FilingsRecord filingsRecord){
+        return filingsDao.insertFilingsRecord(filingsRecord);
+    }
+
+    /**
+     * 查询采购备案记录集合
+     * @param filingsId
+     * @return
+     */
+    @Override
+    public List<FilingsRecord> selectFilingsRecordByFilingsId(String filingsId){
+        return filingsDao.selectFilingsRecordByFilingsId(filingsId);
+    }
+
+
+
+    /**
+     * 查询采购备案包集合
+     * @param filingsId
+     * @return
+     */
+    @Override
+    public List<FilingsPackage> selectFilingsPackageByFilingsId(String filingsId){
+        return filingsDao.selectFilingsPackageByFilingsId(filingsId);
+    }
+
+
+    @Override
+    public int insertFilingsPackage(FilingsPackage filingsPackage) {
+        return filingsDao.insertFilingsPackage(filingsPackage);
+    }
+
+
+    @Override
+    public int updateFilingsPackage(FilingsPackage filingsPackage) {
+        User user = getUser();
+
+
+        int iy = filingsDao.updateFilingsPackage(filingsPackage);
+
+        int i = 0;
+        for (File oafile : filingsPackage.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(filingsPackage.getId());
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+
+        return iy;
+    }
+
+    @Override
+    public int insertPackageTenderer(PackageTenderer packageTenderer) {
+        return filingsDao.insertPackageTenderer(packageTenderer);
+    }
+
+    @Override
+    public int updatePackageTenderer(PackageTenderer packageTenderer) {
+        return filingsDao.updatePackageTenderer(packageTenderer);
+    }
+
+    @Override
+    public FilingsPackage selectFilingsPackageById(String id) {
+        return filingsDao.selectFilingsPackageById(id);
+    }
+
+    @Override
+    public List<PackageTenderer> selectPackageTendererByPackageId(String filingsPackageId){
+        return filingsDao.selectPackageTendererByPackageId(filingsPackageId);
+    }
+
+    @Override
+    public int deletePackageTendererByFilingsPackageId(String filingsPackageId) {
+        return filingsDao.deletePackageTendererByFilingsPackageId(filingsPackageId);
+    }
+}

@@ -1,0 +1,265 @@
+package com.huazhou.equipment.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Page;
+import com.huazhou.equipment.common.ChangeApplyStatus;
+import com.huazhou.equipment.dao.ChangeApplyDao;
+import com.huazhou.equipment.dao.EquipmentCardDao;
+import com.huazhou.equipment.dto.EqFinder;
+import com.huazhou.equipment.entity.ChangeApply;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FuncUtil;
+import com.huazhou.workflow.common.TaskFlowType;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import javax.transaction.Transactional;
+import java.io.UnsupportedEncodingException;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.StringJoiner;
+
+@Service
+public class ChangeApplyServiceImpl extends BaseServiceImpl<ChangeApply,String> implements ChangeApplyService {
+
+	private static final Logger log = LoggerFactory.getLogger(ChangeApplyServiceImpl.class);
+	@Autowired
+	ChangeApplyDao changeApplyDao;
+	
+	@Autowired
+	WfTaskService wfTaskService;
+	
+	@Autowired
+    EquipmentCardDao equipmentCardDao;
+
+    @Autowired
+    private IDeptService deptService;
+
+    String getRegNum(){
+        return FuncUtil.getRandCode(16);
+    }
+
+    @Override 
+    @Transactional
+    public int save(ChangeApply e) {
+        //新增
+        if("".equals(e.getId()) || null==e.getId()){
+            try {
+				create(e);
+			} catch (UnsupportedEncodingException e1) {
+				e1.printStackTrace();
+			}
+        }else {
+            update(e);
+        }
+        return 0;
+    }
+
+    //新增
+    void create(ChangeApply e) throws UnsupportedEncodingException{
+        e.setId(getAutoId());
+        e.setZt(ChangeApplyStatus.DTJ);
+        System.out.println(e.getId());
+        EquipmentCard ec = new EquipmentCard();
+        ec.setId(e.getCard_Id());
+        e.setEquipmentCard(ec);
+        //获取单位id
+        e.setDwId(getOrgan().getDeptId());
+        //获取当前部门id
+        e.setDeptId(getUser().getDeptId());
+        changeApplyDao.save(e);
+        /*String instanceLink = "/zcgl/bdsq/fjckSq.html";
+        String definitionKey =""; 
+        String title ="";
+        //2报损报失审批流程 
+        if(ChangeApplyStatus.BFBS.equals(e.getBgfs()) || ChangeApplyStatus.BSXZ.equals(e.getBgfs())){
+        	definitionKey = ChangeApplyStatus.BSBS;
+        	title = ChangeApplyStatus.BSBSSPLC;
+        }
+        //3校内调拨审批流程
+        if(ChangeApplyStatus.XNDB.equals(e.getBgfs())){
+        	definitionKey = ChangeApplyStatus.XNSP;
+        	title = ChangeApplyStatus.XNDBSPLC;
+        }
+        //4校外调出审批流程
+        if(ChangeApplyStatus.XWDB.equals(e.getBgfs())){
+        	definitionKey = ChangeApplyStatus.XWSP;
+        	title = ChangeApplyStatus.XWDBSPLC;
+        }
+        //5增值减值批流程
+        if(ChangeApplyStatus.ZZJZ.equals(e.getBgfs())){
+        	definitionKey = ChangeApplyStatus.ZZJZSP;
+        	title = ChangeApplyStatus.ZZJZSPLC;
+        }
+        //7退库审批流程
+        if(ChangeApplyStatus.TJXZ.equals(e.getBgfs())){
+        	definitionKey = ChangeApplyStatus.TKSP;
+        	title = ChangeApplyStatus.TKSPLC;
+        }
+        *//*String Api = "http://127.0.0.1:8099/task/start?instanceId=" + e.getId() + "&taskType=" + ChangeApplyStatus.TASKTYPE
+                + "&instanceLink=" + instanceLink + "&definitionKey=" + definitionKey+  "&title=" + URLEncoder.encode(title,"utf-8");*//*
+        *//*String Api = "http://127.0.0.1:8099/task/start?";
+        Map<String, Object> paramMap = new HashMap<String, Object>();
+        paramMap.put("instanceId", e.getId());
+        paramMap.put("taskType", ChangeApplyStatus.TASKTYPE);
+        paramMap.put("instanceLink", instanceLink);
+        paramMap.put("definitionKey", definitionKey);
+        paramMap.put("title", URLEncoder.encode(title,"utf-8"));
+        
+        ConnectionUtil cu = new ConnectionUtil();
+        String tokenJsonStr = cu.doGetPost(Api, "POST", paramMap);
+        JSONObject tokenJson = JSONObject.parseObject(tokenJsonStr);
+        log.info("新增变更申请审批："+tokenJson.toJSONString());*//*
+        WfTask t = new WfTask();
+        t.setInstanceId(e.getId());
+        t.setTaskType(ChangeApplyStatus.TASKTYPE);
+        t.setInstanceLink(instanceLink);
+        t.setDefinitionKey(definitionKey);
+        t.setTitle(title);
+        wfTaskService.startTask(t);*/
+        
+    }
+
+    //修改设备
+    void update(ChangeApply e){
+    	ChangeApply oldca = changeApplyDao.findOne(e.getId());
+    	e.setCzr(oldca.getCzr());
+    	e.setCzrmc(oldca.getCzrmc());
+    	e.setCzsj(oldca.getCzsj());
+
+    	e.setXgr(getUser().getUserId());
+    	e.setXgrmc(getUser().getUserName());
+    	e.setXgsj(new Date());
+    	
+        changeApplyDao.save(e);
+    }
+
+
+
+    @Override
+    public ChangeApply findById(String id) {
+        return changeApplyDao.findOne(id);
+    }
+
+    @Override @Transactional
+    public void delete(String[] ids) {
+    	changeApplyDao.deleteByIds(Arrays.asList(ids));
+    }
+
+    @Override
+    public int startWorkflow(ChangeApply changeApply, User user) {
+        return 0;
+    }
+
+    @Override
+    public Page<ChangeApply> find(EqFinder f) {
+        StringJoiner hql = new StringJoiner(" ");
+        String dwId = getOrgan().getDeptId();
+        hql.add("select r from ChangeApply r join fetch r.equipmentCard ec where r.dwId = '"+dwId+"'");
+
+        if(!CheckUtil.isEmpty(f.getSbName())){
+           // hql.add("and ec.name= '"+f.getSbName()+"'");
+            hql.add("and ec.name like '%"+f.getSbName()+"%'");
+        }
+
+        if(!CheckUtil.isEmpty(f.getDeviceNum())){
+           //  hql.add("and ec.deviceNum= '"+f.getDeviceNum()+"'");
+            hql.add("and ec.deviceNum like '%"+f.getDeviceNum()+"%'");
+        }
+
+        if(!CheckUtil.isEmpty(f.getStatus())){
+            hql.add("and r.zt= '"+f.getStatus()+"'");
+        }
+
+        hql.add("order by r.czsj desc ");
+        f.setHql(hql.toString());
+        System.out.println(hql.toString());
+        return findPageByHql(f);
+    }
+
+    /**
+     * 提交审批
+     * @param e
+     */
+    @Override
+    public void tjsq(ChangeApply e){
+        ChangeApply oldca = changeApplyDao.findOne(e.getId());
+        //设备名称
+        String name = oldca.getEquipmentCard().getName();
+        //领用人单位
+        String receivingOrganId = oldca.getEquipmentCard().getReceivingOrganId();
+        //字典键值转名称
+        String sb_lydw = getByDict("sb_lydw", receivingOrganId);
+
+
+        oldca.setXgr(getUser().getUserId());
+        oldca.setXgrmc(getUser().getUserName());
+        oldca.setXgsj(new Date());
+        oldca.setZt(e.getZt());
+
+
+        changeApplyDao.save(oldca);
+
+        String instanceLink = "/system/bdsq/findBdsqById/"+oldca.getId();
+        String definitionKey ="";
+        String title ="";
+        //2报损报失审批流程
+        if(ChangeApplyStatus.BFBS.equals(oldca.getBgfs()) || ChangeApplyStatus.BSXZ.equals(oldca.getBgfs())){
+            definitionKey = ChangeApplyStatus.BSBS;
+            title = sb_lydw+"关于"+name+"的"+ChangeApplyStatus.BSBSSPLC;
+        }
+        //3校内调拨审批流程
+        if(ChangeApplyStatus.XNDB.equals(oldca.getBgfs())){
+            definitionKey = ChangeApplyStatus.XNSP;
+            title = sb_lydw+"关于"+name+"的"+ChangeApplyStatus.XNDBSPLC;
+        }
+        //4校外调出审批流程
+        if(ChangeApplyStatus.XWDB.equals(oldca.getBgfs())){
+                definitionKey = ChangeApplyStatus.XWSP;
+            title = sb_lydw+"关于"+name+"的"+ChangeApplyStatus.XWDBSPLC;
+        }
+        //5增值减值批流程
+        if(ChangeApplyStatus.ZZJZ.equals(oldca.getBgfs())){
+            definitionKey = ChangeApplyStatus.ZZJZSP;
+            title = sb_lydw+"关于"+name+"的"+ChangeApplyStatus.ZZJZSPLC;
+        }
+        //7退库审批流程
+        if(ChangeApplyStatus.TJXZ.equals(oldca.getBgfs())){
+            definitionKey = ChangeApplyStatus.TKSP;
+            title = sb_lydw+"关于"+name+"的"+ChangeApplyStatus.TKSPLC;
+        }
+
+
+        String taskKey = TaskFlowType.TaskEquFlowTypeEnum.getKey(definitionKey);
+        WfTask t = new WfTask();
+        t.setInstanceId(oldca.getId());
+        t.setTaskType(ChangeApplyStatus.TASKTYPE);
+        t.setInstanceLink(instanceLink);
+        t.setDefinitionKey(taskKey);
+        t.setTitle(title);
+        wfTaskService.startTask(t);
+
+    }
+    /**
+     * 修改状态
+     * @param e
+     */
+    @Override
+    public void updateZt(ChangeApply e){
+        ChangeApply oldca = changeApplyDao.findOne(e.getId());
+        oldca.setXgr(getUser().getUserId());
+        oldca.setXgrmc(getUser().getUserName());
+        oldca.setXgsj(new Date());
+        oldca.setZt(e.getZt());
+        changeApplyDao.save(oldca);
+    }
+}

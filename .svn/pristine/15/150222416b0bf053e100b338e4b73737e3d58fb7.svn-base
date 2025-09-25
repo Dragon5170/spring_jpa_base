@@ -1,0 +1,342 @@
+package com.huazhou.framework.web.controller;
+
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
+import com.huazhou.base.OrganService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.page.PageDomain;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.page.TableSupport;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.role.service.IRoleService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.project.system.xtkz.service.IXTKZService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import javax.servlet.ServletOutputStream;
+import javax.servlet.http.HttpServletResponse;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * web层通用数据处理
+ * 
+ * @author huazhou
+ */
+public class BaseController
+{
+    @Autowired
+    OrganService organService;
+    @Autowired
+    IRoleService roleService;
+
+    protected Dept getOrgan(){
+        return organService.getOrgan();
+    }
+
+    protected List<Dept> findOrgans(){
+        return organService.findOrgans();
+    }
+
+    protected Dept getOrgan(String deptId){
+        return organService.getOrgan(deptId);
+    }
+
+    protected boolean isOrgan(String deptId){
+        return organService.isOrgan(deptId);
+    }
+
+    //获取部门信息
+    protected Dept getDeptById(String deptId){
+        return organService.getDeptById(deptId);
+    }
+
+    /**
+     * 下载文件-不在浏览器中展示，直接下载到客户端电脑
+     * @param file
+     */
+    protected final void sendFile(File file) {
+        try {
+            if (!file.exists()) {
+                return;
+            }
+
+            FileInputStream in = new FileInputStream(file);
+            String name = file.getName();
+
+            // 处理中文名称在各个浏览器内的编码问题
+
+            name = java.net.URLEncoder.encode(name, "UTF-8");
+
+            // 设置返回头部
+            getResponse().reset();
+
+            getResponse().addHeader("Content-disposition", "attachment;filename=\"" + name + "\"");
+            getResponse().addHeader("Content-Length", "" + file.length());
+            getResponse().setContentType("application/octet-stream");
+
+            // 通过response获取ServletOutputStream对象（out）
+            ServletOutputStream out = getResponse().getOutputStream();
+
+            // 创建数据缓冲区
+            byte[] buffter = new byte[1024];
+            int b = 0;
+            while (b != -1) {
+                b = in.read(buffter);
+                // 写到输出流（out）中
+                out.write(buffter, 0, b);
+            }
+            out.flush();
+
+            out.close();
+            in.close();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    protected final HttpServletResponse getResponse() {
+        return ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getResponse();
+    }
+    //切换到新的单位
+    public void setCurrentOrgan(Dept organ) {
+        ShiroUtils.setSession("organId", organ.getDeptId());
+
+        User user = ShiroUtils.getUser();
+
+        Dept dept = getCurrentDept();
+
+        user.setDeptName(dept.getDeptName());
+        user.setDeptId(dept.getDeptId());
+        user.setDept(dept);
+
+        user.setDwName(organ.getDeptName());
+        setUser(user);
+    }
+
+    public void setCurrentDept(Dept dept) {
+        User user = ShiroUtils.getUser();
+        user.setDeptName(dept.getDeptName());
+        user.setDeptId(dept.getDeptId());
+        user.setDept(dept);
+
+        ShiroUtils.setSession("dept", dept);
+    }
+
+    public Object getCurrentOrgan() {
+        return ShiroUtils.getSession().getAttribute("organId");
+    }
+
+    public Dept getCurrentDept() {
+        return (Dept)ShiroUtils.getSession().getAttribute("dept");
+    }
+
+    public User getUser(){
+        return ShiroUtils.getUser();
+    }
+
+    protected Set<String> getRoleList(String userId){
+        return roleService.selectRoleKeys(userId);
+    }
+
+    protected boolean hasRole(String roleKey){
+        Set<String> roleKeys = roleService.selectRoleKeys(getUserId());
+        return roleKeys.stream().filter(k->k.equals(roleKey)).findAny().isPresent();
+    }
+
+
+
+
+    /**
+     * 设置请求分页数据
+     */
+    protected void startPage()
+    {
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        Integer pageNum = pageDomain.getPageNum();
+        Integer pageSize = pageDomain.getPageSize();
+        if (StringUtils.isNotNull(pageNum) && StringUtils.isNotNull(pageSize))
+        {
+            String orderBy = pageDomain.getOrderBy();
+            PageHelper.startPage(pageNum, pageSize, orderBy);
+        }
+    }
+	
+   
+
+    /**
+     * 设置请求分页数据
+     */
+    protected void setPageInfo(Object obj)
+    {
+        PageDomain page = (PageDomain) obj;
+        if (StringUtils.isNotNull(page.getPageNum()) && StringUtils.isNotNull(page.getPageSize()))
+        {
+            int pageNum = Integer.valueOf(page.getPageNum());
+            int pageSize = Integer.valueOf(page.getPageSize());
+            String orderBy = page.getOrderBy();
+            PageHelper.startPage(pageNum, pageSize, orderBy);
+        }
+    }
+
+    /**
+     * 响应请求分页数据
+     */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    protected TableDataInfo getDataTable(List<?> list)
+    {
+        TableDataInfo rspData = new TableDataInfo();
+        rspData.setRows(list);
+        rspData.setTotal(new PageInfo(list).getTotal());
+        return rspData;
+    }
+
+
+    /**
+     * 响应请求分页数据存储总金额
+     */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    protected TableDataInfo getDataTableS(List<?> list,String sumMoney)
+    {
+        TableDataInfo rspData = new TableDataInfo();
+        rspData.setRows(list);
+        rspData.setTotal(new PageInfo(list).getTotal());
+        rspData.setSumMoney(sumMoney);
+        return rspData;
+    }
+    
+
+    
+    public void setUser(User user)
+    {
+        ShiroUtils.setUser(user);
+    }
+
+    public String getUserId()
+    {
+        return ShiroUtils.getUserId();
+    }
+
+    public String getLoginName()
+    {
+        return ShiroUtils.getLoginName();
+    }
+
+    /**
+     * 响应返回结果
+     *
+     * @param rows 影响行数
+     * @return 操作结果
+     */
+    protected AjaxResult toAjax(int rows)
+    {
+        return rows > 0 ? success() : error();
+    }
+
+    /**
+     * 响应返回结果
+     *
+     * @param result 结果
+     * @return 操作结果
+     */
+    protected AjaxResult toAjax(boolean result)
+    {
+        return result ? success() : error();
+    }
+
+    /**
+     * 返回成功
+     */
+    public AjaxResult success()
+    {
+        return AjaxResult.success();
+    }
+
+    /**
+     * 返回失败消息
+     */
+    public AjaxResult error()
+    {
+        return AjaxResult.error();
+    }
+
+    /**
+     * 返回成功消息
+     */
+    public AjaxResult success(String message)
+    {
+        return AjaxResult.success(message);
+    }
+
+    /**
+     * 返回失败消息
+     */
+    public AjaxResult error(String message)
+    {
+        return AjaxResult.error(message);
+    }
+
+    /**
+     * 返回错误码消息
+     */
+    public AjaxResult error(AjaxResult.Type type, String message)
+    {
+        return new AjaxResult(type, message);
+    }
+
+    /**
+     * 页面跳转
+     */
+    public String redirect(String url)
+    {
+        return StringUtils.format("redirect:{}", url);
+    }
+
+
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+    @Autowired
+    IXTKZService ixtkzService;
+    protected List<XTKZMX> getXtkz(String s) {
+        XTKZ xt = new XTKZ();
+        xt.setKZDM(s);
+        List<XTKZ> xtkzs = ixtkzService.selectXTKZList(xt);
+
+        XTKZ xtkz = xtkzs.stream().findAny().orElse(null);
+        if (xtkz == null) {
+            return null;
+        }
+
+        XTKZMX xtkzmx = new XTKZMX();
+        xtkzmx.setXTKZID(xtkz.getID());
+        return ixtkzmxService.selectXTKZMXList(xtkzmx);
+    }
+
+    @Autowired
+    IDictDataService dictDataService;
+
+    //字典键值转名称
+    protected String getByDict(String type, String key) {
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return dictDataService.selectDictDataList(dictData).stream().filter(d -> d.getDictValue().equals(key)).map(DictData::getDictLabel).findAny().orElse("");
+    }
+    //字典键值转名称
+    protected List<DictData> getByDict(String type) {
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return dictDataService.selectDictDataList(dictData);
+    }
+}

@@ -1,0 +1,151 @@
+package com.huazhou.project.system.area.controller;
+ 
+import java.util.List;
+
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.project.system.area.domain.Area;
+import com.huazhou.project.system.area.service.IAreaService;
+
+/**
+ * 地区 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-09-05
+ */
+@Controller
+@RequestMapping("/system/area")
+public class AreaController extends BaseController
+{
+    private String prefix = "system/area";
+	
+	@Autowired
+	private IAreaService areaService;
+	
+	@GetMapping()
+	@RequiresPermissions("system:area:view")
+	String area()
+	{
+	    return prefix + "/area";
+	}
+	
+	/**
+	 * 查询地区列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("system:area:list")
+	@ResponseBody
+	public TableDataInfo list(Area area)
+	{
+		setPageInfo(area);
+        List<Area> list = areaService.selectAreaList(area);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增地区
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("system:area:add")
+	public String add()
+	{
+	    return prefix + "/AreaAdd";
+	}
+
+	/**
+	 * 修改地区
+	 */
+	@GetMapping("/edit/{id}")
+	@RequiresPermissions("system:area:edit")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		Area area = areaService.selectAreaById(id);
+		model.addAttribute("area", area);
+	    return prefix + "/AreaEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看地区
+	 */
+	@GetMapping("/view/{id}")
+	@RequiresPermissions("system:area:view")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		Area area = areaService.selectAreaById(id);
+		model.addAttribute("area", area);
+	    return prefix + "/AreaView";
+	}
+	
+	
+	/**
+	 * 保存地区
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("system:area:add")
+	public Message save(Area area)
+	{
+		if (areaService.saveArea(area) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除地区
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	@RequiresPermissions("system:area:remove")
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (areaService.deleteAreaById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	@ResponseBody
+	@PostMapping("/selectName")
+	public List<Area> selectName(Area area)
+	{
+	
+		List<Area> areas = areaService.selectAreaList(area);
+	    
+		 return areas;
+	}
+	
+	/**
+	 * 批量删除地区
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("system:area:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] ids)
+	{
+		int rows = areaService.batchDeleteArea(ids);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	
+}

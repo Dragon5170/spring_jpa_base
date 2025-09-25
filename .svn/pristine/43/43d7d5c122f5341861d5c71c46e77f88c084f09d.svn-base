@@ -1,0 +1,104 @@
+package com.huazhou.bid.opening.service.impl;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.BidPackageList;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.opening.dao.IAuxiliaryQuotationDao;
+import com.huazhou.bid.opening.dto.Quotation;
+import com.huazhou.bid.opening.entity.AuxiliaryQuotation;
+import com.huazhou.bid.opening.service.IAuxiliaryQuotationService;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.service.IPackageInformationService;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.imageio.spi.RegisterableService;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * @Description
+ **/
+@Service
+public class AuxiliaryQuotationServiceImpl extends BaseServiceImpl<AuxiliaryQuotation,String> implements IAuxiliaryQuotationService {
+
+     @Autowired
+     IAuxiliaryQuotationDao auxiliaryQuotationDao;
+    @Autowired
+    BidPackageServ bidPackageServ;
+
+    @Autowired
+    IPackageInformationService packageInformationService;
+
+     @Transactional
+     @Override
+     public FMap save(AuxiliaryQuotation auxiliaryQuotation,PackageInformation packageInformation) {
+         if(CheckUtil.isEmpty(auxiliaryQuotation.getId())){
+              auxiliaryQuotation.setId(StringUtils.uuid());
+         }
+          auxiliaryQuotation.setQuotations(JSONArray.toJSONString(auxiliaryQuotation.getQuotationList()));
+          auxiliaryQuotationDao.save(auxiliaryQuotation);
+           //填充辅助评标信息
+          if("1".equals(auxiliaryQuotation.getIsSubmit())){
+              Map map = saveBidPackageList(auxiliaryQuotation);
+              //修改状态开标结束
+              packageInformation.setBidOpeningStatus("3");
+              packageInformationService.updatePackageInformation(packageInformation);
+
+              if(200 != Integer.valueOf(map.get("code").toString())){
+                  return ResultUtil.error(map.get("msg").toString());
+              }
+          }
+          return ResultUtil.success();
+     }
+
+    private Map saveBidPackageList(AuxiliaryQuotation aq) {
+        BidPackageList bidPackageList = new BidPackageList();
+        bidPackageList.setPackageId(aq.getPackageId());
+        List<Quotation> quotationList = aq.getQuotationList();
+        List<BidPackage> bidPackages = new ArrayList<>(quotationList.size());
+        quotationList.stream().forEach(item ->{
+            BidPackage  bp = new BidPackage();
+            bp.setPackageId(aq.getPackageId());
+            bp.setAmount(item.getAmount());
+            Registration r = new Registration();
+            r.setId(item.getRegistrationId());
+            bp.setRegistration(r);
+            bidPackages.add(bp);
+        });
+        bidPackageList.setBidPackages(bidPackages);
+        return bidPackageServ.saveBidPackList(bidPackageList);
+    }
+
+    @Override
+     public FMap getView(String id) {
+          AuxiliaryQuotation quotation = auxiliaryQuotationDao.findOne(id);
+          if(CheckUtil.isNotEmpty(quotation) && CheckUtil.isNotEmpty(quotation.getQuotations())){
+               quotation.setQuotationList(JSONArray.parseArray(quotation.getQuotations(), Quotation.class));
+          }
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(quotation.getPackageId());
+        quotation.setPackageInformation(packageInformation);
+        return ResultUtil.success(quotation);
+     }
+
+     @Override
+     public AuxiliaryQuotation findByPackageIdAndRoundsId(String packageId,String roundsId) {
+          AuxiliaryQuotation quotation = auxiliaryQuotationDao.findByPackageIdAndRoundsId(packageId,roundsId);
+          if(CheckUtil.isNotEmpty(quotation) && CheckUtil.isNotEmpty(quotation.getQuotations())){
+               quotation.setQuotationList(JSONArray.parseArray(quotation.getQuotations(), Quotation.class));
+          }
+          return quotation;
+     }
+}

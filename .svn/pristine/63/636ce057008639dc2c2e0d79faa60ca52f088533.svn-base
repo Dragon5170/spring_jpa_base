@@ -1,0 +1,92 @@
+package com.huazhou.asset.dao;
+
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.base.IDao;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.List;
+
+public interface AssetCardDao extends IDao<AssetCard, String> {
+
+    @Modifying
+    @Transactional
+    @Query("delete from AssetCard t where t.assetReg.id =?1")
+    void deleteByAssetRegId(String assetRegId);
+
+
+    @Query("select t from AssetCard t where t.assetReg.id =?1")
+    List<AssetCard> findByAssetRegId(String assetRegId);
+
+    @Query("select t from AssetCard t where t.id in ?1")
+    List<AssetCard> findByIds(List<String> ids);
+
+    @Query("select t from AssetCard t where t.status =?1")
+    List<AssetCard> findLeaveUnused(Integer status);
+
+    @Modifying
+    @Transactional
+    @Query("update AssetCard t set t.name =?1  where t.assetReg.id =?2")
+    void setName(String newName, String id);
+
+    @Modifying
+    @Transactional
+    @Query("update AssetCard t set t.inventoryTIme =?1  where t.assetReg.id =?2")
+    void setInventoryTIme(Date date, String id);
+
+
+    @Modifying
+    @Transactional
+    @Query("update AssetCard t set t.deptId = ?1  where t.deptId is null and t.deptName=?2")
+    void updateDeptIdByName(String deptId, String name);
+
+    @Modifying
+    @Transactional
+    @Query("update AssetCard t set t.deptId = ?1,t.deptName=?2  where t.deptId is null and t.deptName=?3")
+    void updateDeptIdByName(String deptId, String newName, String oldName);
+
+/*
+    @Modifying
+    @Transactional
+    @Query("update AssetCard t set t.receiverId = ?1  where t.receiverId is null and t.receiver=?2")
+    void updateReceiverIdByName(String userId, String name);
+*/
+
+    @Query("select t.id from AssetCard t where t.id = ?1")
+    List<String> findIdById(String id);
+
+    @Query("select count(t.id) from AssetCard t where t.status = ?1")
+    long findTotalNumber(Integer status);
+
+    @Query("select count(t.id) from AssetCard t where  t.assetReg.assetCategoryNo like ?1% and t.status = ?2")
+    long findTypeTotalNumber(String id, int status);
+
+    @Query("select count(t.id) from AssetCard t")
+    long findByAssetCount();
+
+    @Query("select t.num from AssetCard t where t.num like ?1%")
+    List<String> findNumsByNum(String cardNum);
+
+    @Query("select t from AssetCard t where t.num = ?1")
+    List<AssetCard> findByNum(String num);
+
+
+    //@Query("select t from AssetCard t where t.value is not null and t.value > 0 and TO_NUMBER(t.depreciatedSum) < t.value")
+    @Query("select t from AssetCard t where t.assetReg.assetCategoryNo in ?1 and t.status > -1 and t.num is not null and t.value is not null and (t.depreciatedSum is null or t.depreciatedSum < t.value)")
+    List<AssetCard> findDepreciatingByAssetCategoryNos(List<String> assetCategoryNos);
+
+    @Modifying
+    @Transactional
+    @Query("update AssetCard t set t.depreciatedMonths = ?1,t.depreciatedSum=?2  where t.num=?3")
+    void updateDepreciation(String depreciatedMonths, String depreciatedSum, String num);
+
+    @Query("select t from AssetCard t where t.assetReg.acceptanceNo = ?1")
+    List<AssetCard> findByAcceptanceNo(String acceptanceNo);
+
+    @Query("select t from AssetCard t where t.assetReg.acceptanceNo = ?1 and t.assetReg.status>4")
+    List<AssetCard> findPassedByAcceptanceNo(String acceptanceNo);
+
+}

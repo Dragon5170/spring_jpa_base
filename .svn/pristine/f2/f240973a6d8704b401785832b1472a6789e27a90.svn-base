@@ -1,0 +1,109 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.entity.AssetDisposal;
+import com.huazhou.asset.service.AssetDisposalSrv;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 资产处置审批工作流启动监听器
+ * <p>
+ * 启动监听器名称         ${assetDisposeFlowStart}
+ * <p>
+ */
+@Service
+public class AssetDisposeFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    AssetDisposalSrv asseDisposalSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    IUserService userService;
+
+    @Autowired
+    IUserDao userDao;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+
+        //流程所需参数
+        HashFMap map = new HashFMap<>();
+
+        //获取资产处置信息
+        AssetDisposal disposal = asseDisposalSrv.get(delegateExecution.getProcessBusinessKey());
+
+
+
+        //部门领导
+        List<User> users1 = organService.getDeptLeader("managerLeader", disposal.getSourceDeptId());
+        //部门领导
+        setVars("managerLeader", map, users1);
+
+
+        //归口部门
+        if(!CheckUtil.isEmpty(disposal.getDirector()) && !disposal.getDirector().equals("1")){
+            List<User> users2 = organService.getDeptLeader("projectHandledbyLeader",disposal.getDirector());
+            List<User> users3 = organService.getDeptLeader("projectLeader",disposal.getDirector());
+            //归口部门
+            setVars("projectHandledbyLeader", map, users2);
+            //归口部门负责人
+            setVars("projectLeader", map, users3);
+        }else{
+            map.p("projectLeader", null);
+        }
+
+
+        //分管校领导
+        User user = new User();
+        user.setDeptId(disposal.getSourceDeptId());
+        user.setPostCode("schoolLeader");
+        List<User> users4 = userDao.selectUserListByPostCode1(user);
+        //分管校领导
+        setVars("schoolLeader", map, users4);
+
+
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+        //项目提交状态
+        asseDisposalSrv.submit(disposal.getId());
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+
+    public List<User> getDeptLeader(String post) {
+        User user = new User();
+        user.setPostCode(post);
+        return userService.selectUserListLikePostCode(user);
+    }
+}

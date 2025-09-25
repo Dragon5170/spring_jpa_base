@@ -1,0 +1,612 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Page;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.wx.controller.WechatMsg;
+import com.huazhou.project.wx.domain.SendMessage;
+import com.huazhou.purchase.science.service.PostSelectService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DuplicateUtil;
+import com.huazhou.workflow.dao.WfAlarmDao;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.entity.AlarmConf;
+import com.huazhou.workflow.entity.WfAlarm;
+import com.huazhou.workflow.entity.WfTask;
+import org.activiti.engine.task.Task;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+
+/**
+ * 工作流预警通知服务
+ * 1.需要监听工作流启动后，查找下一个环节，创建提醒记录，启动一个工单到达提醒
+ * 2.需要监听当前环节执行完成后，查找当前环节的预警通知，执行更新操作，标记完成时间
+ * 3.启动一个定时任务，查找未完成的预警通知，根据预警时间或超期时间进行提醒。
+ */
+@Service
+public class TaskAlarmServImpl extends BaseServiceImpl implements TaskAlarmServ {
+
+    @Autowired
+    WfAlarmDao alarmDao;
+    @Autowired
+    TaskAlarmConfServ taskAlarmConfServ;
+
+    @Autowired
+    private IUserService userService;
+    @Autowired
+    ActivitiServ activitiServ;
+    @Autowired
+    PostSelectService postSelectService;
+
+    @Autowired
+    WfDeployService wfDeployService;
+
+    @Override
+    public List<WfAlarm> findLast(String instanceId) {
+        return alarmDao.findByInstanceId(instanceId);
+    }
+
+    @Override
+    public List<WfAlarm> findLast(String instanceId, String definitionKey, String organId) {
+        List<WfAlarm> list = new ArrayList<>();
+
+        //任务已到达的预警环节
+        List<WfAlarm> alarms = alarmDao.findByInstanceIdAndDefinitionKey(instanceId, definitionKey);
+
+        //获取流程预警
+        WfAlarm first = alarms
+                .stream()
+                .filter(alarm -> CheckUtil.isEmpty(alarm.getTaskName()))  //流程预警
+                .findFirst()
+                .orElse(null);
+
+
+        if (first != null) {
+            list.add(first);
+        }
+
+        //环节预警集合
+        List<WfAlarm> collect = alarms
+                .stream()
+                .filter(alarm -> !CheckUtil.isEmpty(alarm.getTaskName()))
+                .sorted(Comparator.comparing(WfAlarm::getCreateTime))
+                .collect(Collectors.toList());
+
+
+        //已经办理的环节添加办理人信息，待处理的环节查找待办人的信息
+        collect.forEach(alarm -> {
+            //如果未处理
+            if (CheckUtil.isEmpty(alarm.getEndTime())) {
+                //查找activit工作流
+                Task task = activitiServ.getTaskList(alarm.getInstanceId()).stream().sorted(Comparator.comparing(Task::getCreateTime).reversed()).findFirst().orElse(null);
+                if (task != null) {
+                    List<User> users = postSelectService.findUserByAssigneeAndOrganId(task.getAssignee(), organId);
+                    alarm.setAuditName(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+                } else {
+                }
+            }
+            list.add(alarm);
+        });
+
+
+
+/*
+
+        //如果环节没有走完把待办环节添加进来
+        List<Map> tasks = activitiServ.findProcDefTaskInfo(definitionKey);
+        //如果工作流为空，
+        if (!CheckUtil.isEmpty(tasks)) {
+            tasks.stream()
+                    .filter(t -> !t.get("name").toString().equals(first.getTaskName()))      //排除当前的预警环节
+                    .forEach(t -> {
+                        WfAlarm wfAlarm = alarms.stream().filter(a -> t.get("name").toString().equals(a.getTaskName())).findFirst().orElse(null);
+                        if (wfAlarm == null) {
+                            List<User> users = postSelectService.findUserByAssigneeAndOrganId(t.get("assignee").toString(), organId);
+                            wfAlarm = new WfAlarm(t.get("name").toString());
+                            wfAlarm.setAuditName(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+                        }
+                        list.add(wfAlarm);
+                    });
+        }else{
+
+            //如果不在工作流中，从WfDeploy中查找
+            WfDeploy deploy = wfDeployService.getByDefinitionKey(definitionKey);
+            if (!CheckUtil.isEmpty(deploy) && !CheckUtil.isEmpty(deploy.getApproveTasks())) {
+                Arrays.asList(deploy.getApproveTasks().split(","))
+                        .stream()
+                        .filter(name -> !name.equals(first.getTaskName()))
+                        .collect(Collectors.toList())
+                        .forEach(name -> {
+                            WfAlarm wfAlarm = alarms.stream().filter(a -> name.equals(a.getTaskName())).findFirst().orElse(null);
+                            list.add(wfAlarm);
+                        });
+            }
+        }
+*/
+
+        return list;
+    }
+
+
+    @Override
+    public void finishLast(String instanceId, String taskName) {
+        List<WfAlarm> list = alarmDao.findLastByInstanceId(instanceId, taskName);
+        Optional<WfAlarm> first = list.stream().sorted(Comparator.comparing(WfAlarm::getCreateTime).reversed()).findFirst();
+        if (first.isPresent()) {
+            WfAlarm alarm = first.get();
+            alarm.setEndTime(DateUtil.now());
+            User user = getUser();
+            alarm.setTerminatorId(user.getUserId());
+            alarm.setTerminatorName(user.getUserName());
+            alarmDao.save(alarm);
+        }
+    }
+
+    @Override
+    public void finish(String instanceId) {
+        List<WfAlarm> list = alarmDao.findNotFinishByInstanceId(instanceId);
+        list.forEach(alarm -> {
+            alarm.setEndTime(DateUtil.now());
+            alarmDao.save(alarm);
+        });
+    }
+
+    @Override
+    @Transactional
+    public void delete(String instanceId, String definitionKey) {
+        List<WfAlarm> list = alarmDao.findByInstanceIdAndDefinitionKey(instanceId, definitionKey);
+        list.forEach(alarm -> {
+            alarm.setStatus(WfAlarm.Status.未到.status);
+            alarm.setUpdateTime(DateUtil.now());
+            alarmDao.save(alarm);
+        });
+    }
+
+
+    /**
+     * 启动预警
+     *
+     * @param wfTask
+     * @param taskName
+     * @param assignee 可能是逗号分割的岗位id、用户id
+     */
+    @Override
+    @Transactional
+    public void start(WfTask wfTask, String taskName, String assignee) {
+        List<AlarmConf> confs = taskAlarmConfServ.findAlarmConf(wfTask.getOrganId(), wfTask.getDefinitionKey());
+        if (CheckUtil.isEmpty(confs)) {
+            confs = taskAlarmConfServ.findAlarmConf(wfTask.getDefinitionKey());
+        }
+
+        if (CheckUtil.isEmpty(confs)) {
+            System.out.println("no confs found...");
+            return;
+        }
+
+        //环节名称为空则为启动流程
+        AlarmConf conf = confs.stream().filter(c -> CheckUtil.isEmpty(c.getTaskName())).findFirst().orElse(null);
+        //获取对应环节的预警设置
+        if (!CheckUtil.isEmpty(conf)) {
+            //启动流程的预警
+            startTask(wfTask, conf);
+        }
+
+        AlarmConf conf1 = confs.stream().filter(c -> taskName.equals(c.getTaskName())).findAny().orElse(null);
+        //获取对应环节的预警设置
+        if (!CheckUtil.isEmpty(conf1)) {
+            //启动对应环节的预警
+            startTasks(wfTask, assignee, conf1);
+        }
+
+    }
+
+    //启动对应流程的预警
+    private void startTask(WfTask wfTask, AlarmConf conf) {
+        //查找对应流程的预警
+        List<WfAlarm> alarms = alarmDao.findByTaskInstanceId(wfTask.getTaskInstanceId());
+        Optional<WfAlarm> any = alarms.stream().filter(a -> null == a.getTaskName()).findAny();
+        //如果已经启动则返回
+        if (any.isPresent()) {
+            return;
+        }
+
+        User creator = userService.selectUserById(wfTask.getCreateBy());
+        save(conf, wfTask, null, creator, new Date());
+    }
+
+    /**
+     * 启动对应环节的预警
+     *
+     * @param wfTask
+     * @param assignees 可能是逗号分割的岗位id、用户id
+     * @param conf
+     */
+    private void startTasks(WfTask wfTask, String assignees, AlarmConf conf) {
+
+        List<User> auditors = new ArrayList<>();
+        Arrays.asList(assignees.split(",")).forEach(assignee -> {
+
+            //todo: 根据assignee 按岗位获取user信息
+            List<User> users = userService.selectUserListByPostCode(assignee);
+            if (!CheckUtil.isEmpty(users)) {
+                auditors.addAll(users);
+            }
+
+            //根据assignee按用户id获取用户信息
+            User auditor = userService.selectUserById(assignee);
+            if (auditor != null)
+                auditors.add(auditor);
+        });
+
+
+        if (CheckUtil.isEmpty(auditors)) {
+            System.out.println("no user found...");
+            return;
+        }
+
+        //创建人
+        User creator = userService.selectUserById(wfTask.getCreateBy());
+
+
+        //启动预警
+        WfAlarm wfAlarm = save(conf, wfTask, auditors, creator, new Date());
+
+
+        //发送预警信息
+        sendArriveReminder(wfAlarm);
+
+    }
+
+    /**
+     * 创建一个预警通知
+     *
+     * @param conf
+     * @param wfTask
+     * @param auditors
+     * @param creator
+     * @param arriveDate
+     * @return
+     */
+    WfAlarm save(AlarmConf conf, WfTask wfTask, List<User> auditors, User creator, Date arriveDate) {
+        WfAlarm wfAlarm = new WfAlarm();
+        wfAlarm.setAlarmConf(conf);
+
+        wfAlarm.setDefinitionKey(conf.getDefinitionKey());
+        wfAlarm.setDefinitionName(conf.getDefinitionName());
+
+        wfAlarm.setTitle(wfTask.getTitle());
+        wfAlarm.setTaskName(conf.getTaskName());
+
+        wfAlarm.setOrganId(wfTask.getOrganId());
+        wfAlarm.setOrganName(wfTask.getOrganName());
+        //工作流实例id
+        wfAlarm.setTaskInstanceId(wfTask.getTaskInstanceId());
+
+        //审核类型
+        wfAlarm.setTaskType(wfTask.getTaskType());
+        //审核业务id
+        wfAlarm.setInstanceId(wfTask.getInstanceId());
+        //审核内容详情id
+        wfAlarm.setInstanceLink(wfTask.getInstanceLink());
+
+        //如果审核人集合不为空
+        if (!CheckUtil.isEmpty(auditors)) {
+            //审核人id
+            wfAlarm.setAuditId(auditors.stream().map(User::getUserId).collect(Collectors.joining(",")));
+            //审核人名称
+            wfAlarm.setAuditName(auditors.stream().map(User::getUserName).collect(Collectors.joining(",")));
+        }
+
+        //工单到达时间
+        wfAlarm.setArriveTime(arriveDate);
+
+        //根据到达时间及预警配置生成超时时间
+        wfAlarm.setOverdueTime(conf.getOverdueDate(wfAlarm.getArriveTime()));
+
+        //根据到达时间及预警配置生成预警时间
+        wfAlarm.setAlarmTime(conf.getAlarmDate(wfAlarm.getOverdueTime()));
+
+        wfAlarm.setId(getAutoId());
+        wfAlarm.setCreateBy(creator.getUserId());
+        wfAlarm.setCreatorName(creator.getUserName());
+
+        wfAlarm.setUpdateBy(creator.getUserId());
+        wfAlarm.setCreateTime(new Date());
+        wfAlarm.setUpdateTime(new Date());
+
+
+        //工单完成时间
+        wfAlarm.setEndTime(null);
+
+        alarmDao.save(wfAlarm);
+
+
+        return wfAlarm;
+    }
+
+    //获取系统控制设置时间
+    String getAlarmTimeSetByXTKZ() {
+        List<XTKZMX> list = getXtkz("TASK_ALARM_TIME");
+        return list.stream().map(XTKZMX::getSZ).collect(Collectors.joining(","));
+    }
+
+    @Autowired
+    WechatMsg wechatMsg;
+
+    //构造任务到达提醒信息
+    private boolean sendArriveMsg(WfAlarm alarm) {
+        AtomicBoolean r = new AtomicBoolean(false);
+        //有多个收件人
+        Arrays.asList(alarm.getAuditId().split(",")).forEach(userId -> {
+            SendMessage msg = new SendMessage();
+            msg.setTitle("您有新的待办任务，请及时处理！");
+            msg.setHeadline("任务到达提醒");
+            msg.setManualDate(DateUtil.yearMonthDayTime());
+
+            //内容
+            StringJoiner joiner = new StringJoiner("\n");
+            joiner.add("【" + alarm.getTaskName() + "】 任务到达，请您及时处理！");
+            joiner.add("项目名称：" + alarm.getTitle() + ",");
+            joiner.add("申报人：" + alarm.getCreatorName());
+            joiner.add("采购单位：" + alarm.getOrganName());
+
+
+            msg.setContent(joiner.toString());
+            msg.setRemark("感谢您的支持！");
+
+            //6、工单到达  7、预警提醒  8、超时提醒
+            msg.setCategory("6");
+
+            User user = getUserById(userId);
+            msg.setLoginName(user.getLoginName());
+
+            msg.setDeptId(user.getDeptId());
+            msg.setSender("系统提醒");
+
+            System.out.println("发送微信内容：" + msg.getContent());
+
+            String result = wechatMsg.sendApproval(msg);
+
+            System.out.println("发送微信结果 result=" + result);
+            //有一个收件人接收成功，即可返回成功
+            if (result != null && result.equals("0") && r.get() == false) {
+                r.set(true);
+            }
+        });
+        return r.get();
+    }
+
+    boolean sendAlarmMsg(WfAlarm alarm) {
+        AtomicBoolean r = new AtomicBoolean(false);
+        //有多个收件人
+        Arrays.asList(alarm.getAuditId().split(",")).forEach(userId -> {
+            SendMessage msg = new SendMessage();
+            msg.setTitle("您有新的待办任务，请尽快处理！");
+            msg.setHeadline("预警提醒");
+            msg.setManualDate(DateUtil.yearMonthDayTime());
+
+            StringJoiner joiner = new StringJoiner("\n");
+            joiner.add("【" + alarm.getTaskName() + "】 任务已预警，即将超期，请您尽快处理！");
+            joiner.add("项目名称：" + alarm.getTitle() + ",");
+            joiner.add("申报人：" + alarm.getCreatorName());
+            joiner.add("采购单位：" + alarm.getOrganName());
+            joiner.add("超期时间：" + DateUtil.dateTime2Str(alarm.getOverdueTime()));
+
+            msg.setContent(joiner.toString());
+            msg.setRemark("感谢您的支持！");
+
+            //6、工单到达  7、预警提醒  8、超时提醒
+            msg.setCategory("7");
+
+            User user = getUserById(userId);
+            msg.setLoginName(user.getLoginName());
+
+            msg.setDeptId(user.getDeptId());
+            msg.setSender("系统提醒");
+
+            System.out.println("发送微信内容：" + msg.getContent());
+
+            String result = wechatMsg.sendApproval(msg);
+
+            System.out.println("发送微信结果 result=" + result);
+            //有一个收件人接收成功，即可返回成功
+            if (result != null && result.equals("0") && r.get() == false) {
+                r.set(true);
+            }
+        });
+        return r.get();
+    }
+
+    //发送超期提醒
+    boolean sendOverdueMsg(WfAlarm alarm) {
+        AtomicBoolean r = new AtomicBoolean(false);
+        //有多个收件人
+        Arrays.asList(alarm.getAuditId().split(",")).forEach(userId -> {
+            SendMessage msg = new SendMessage();
+            msg.setTitle("您有新的待办任务，请尽快处理！");
+            msg.setHeadline("任务超期提醒");
+            msg.setManualDate(DateUtil.yearMonthDayTime());
+
+            StringJoiner joiner = new StringJoiner("\n");
+            joiner.add("【" + alarm.getTaskName() + "】 任务已超期，请您尽快处理！");
+            joiner.add("项目名称：" + alarm.getTitle() + ",");
+            joiner.add("申报人：" + alarm.getCreatorName());
+            joiner.add("采购单位：" + alarm.getOrganName());
+
+            msg.setContent(joiner.toString());
+            msg.setRemark("感谢您的支持！");
+
+            //6、工单到达  7、预警提醒  8、超时提醒
+            msg.setCategory("8");
+
+            User user = getUserById(userId);
+            msg.setLoginName(user.getLoginName());
+
+            msg.setDeptId(user.getDeptId());
+            msg.setSender("系统提醒");
+
+            System.out.println("发送微信内容：" + msg.getContent());
+
+            String result = wechatMsg.sendApproval(msg);
+
+            System.out.println("发送微信结果 result=" + result);
+            //有一个收件人接收成功，即可返回成功
+            if (result != null && result.equals("0") && r.get() == false) {
+                r.set(true);
+            }
+        });
+        return r.get();
+    }
+
+
+    //发送工单到达提醒
+    void sendArriveReminder(WfAlarm alarm) {
+        //todo: 构造工单到达提醒消息
+        new Thread(() -> {
+            if (sendArriveMsg(alarm)) {
+                alarm.setArriveStatus(1);
+                alarmDao.save(alarm);
+            }
+        }).start();
+    }
+
+
+    /**
+     * 定时任务
+     * 1.查询没有执行完成且没有发送预警的信息
+     * 2.发送预警
+     * 3.保存已发送状态
+     */
+    @Override
+    public void autoRun() {
+        List<WfAlarm> list = alarmDao.findNotFinished();
+
+        list.forEach(alarm -> {
+            //没有发送预警消息+已经超预警时间+接收预警人员id不能为空
+            if (alarm.getAlarmStatus().equals(0)
+                    && alarm.getAlarmTime().before(DateUtil.now())
+                    && !CheckUtil.isEmpty(alarm.getAuditId())) {
+                boolean r = sendAlarmMsg(alarm);
+                if (r) {
+                    alarm.setAlarmStatus(1);
+                }
+            }
+
+            //没有发送超期+超期已经超期+接收预警人员id不能为空
+            else if (alarm.getOverdueStatus().equals(0)
+                    && alarm.getOverdueTime().before(DateUtil.now())
+                    && !CheckUtil.isEmpty(alarm.getAuditId())) {
+                boolean r = sendOverdueMsg(alarm);
+                if (r) {
+                    alarm.setOverdueStatus(1);
+                }
+            }
+
+            alarm.setStatus(alarm.calcStatus());
+            alarmDao.save(alarm);
+        });
+    }
+
+
+    //查找审批任务没有完成的
+    @Override
+    public List<WfAlarm> getWfAlarmsList() {
+        List<WfAlarm> list = alarmDao.findNotFinished();
+        return list;
+    }
+
+    @Override
+    public List<WfAlarm> findByTaskInstanceIds(List<String> taskInstanceIds) {
+        List<WfAlarm> list = alarmDao.findByTaskInstanceIds(taskInstanceIds);
+        return list;
+    }
+
+    @Override
+    public Page<WfAlarm> find(TaskFinder f) {
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select w from WfAlarm w where w.definitionKey is not null");
+
+        if (!CheckUtil.isEmpty(f.getDefinitionKey())) {
+            hql.add("and(w.definitionKey = '" + f.getDefinitionKey() + "')");
+        }
+
+        if (!CheckUtil.isEmpty(f.getStartTime())) {
+            hql.add("and(w.endTime > " + f.getOracleStartDate() + ")");
+        }
+
+        if (!CheckUtil.isEmpty(f.getEndTime())) {
+            hql.add("and(w.endTime < " + f.getOracleEndDate() + ")");
+        }
+
+        if (CheckUtil.isEmpty(f.getAlarmStatus())) {
+            hql.add("and(w.status = " + f.getAlarmStatus() + ")");
+        }
+
+        if (CheckUtil.isEmpty(f.getOverdueStatus())) {
+            hql.add("and(w.status = " + f.getOverdueStatus() + ")");
+        }
+
+        hql.add("order by w.arriveTime desc");
+
+        f.setHql(hql.toString());
+
+        Page<WfAlarm> page = findPageByHql(f);
+        return page;
+    }
+
+    @Override
+    public List<String> findTaskInstanceIds(TaskFinder f) {
+
+        if (CheckUtil.isEmpty(f.getTaskName())) {
+            return new ArrayList();
+        }
+
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select w from WfAlarm w where w.taskName = '" + f.getTaskName() + "'");
+
+        if (!CheckUtil.isEmpty(f.getDefinitionKey())) {
+            hql.add("and(w.definitionKey = '" + f.getDefinitionKey() + "')");
+        }
+
+        if (!CheckUtil.isEmpty(f.getStartTime())) {
+            hql.add("and(w.endTime > " + f.getOracleStartDate() + ")");
+        }
+
+        if (!CheckUtil.isEmpty(f.getEndTime())) {
+            hql.add("and(w.endTime < " + f.getOracleEndDate() + ")");
+        }
+
+        if (!CheckUtil.isEmpty(f.getAlarmStatus())) {
+            if(f.getAlarmStatus().equals(1)){
+                hql.add("and(w.status > 0)");
+            }else {
+                hql.add("and(w.status < 1)");
+            }
+        }
+
+        if (!CheckUtil.isEmpty(f.getOverdueStatus()) && f.getOverdueStatus().equals(1)) {
+            hql.add("and(w.status = 2)");
+        }
+
+        hql.add("order by w.arriveTime desc");
+        Page<WfAlarm> page = findPageByHql(hql.toString(), 10000, 0);
+        if (CheckUtil.isEmpty(page.getItems())) {
+            return new ArrayList();
+        }
+
+        return page
+                .getItems()
+                .parallelStream()
+                .filter(DuplicateUtil.distinct(WfAlarm::getTaskInstanceId))
+                .map(WfAlarm::getTaskInstanceId)
+                .collect(Collectors.toList());
+    }
+}

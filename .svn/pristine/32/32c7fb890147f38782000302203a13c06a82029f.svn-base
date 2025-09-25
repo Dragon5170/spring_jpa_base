@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>预警明细查询</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+
+    <script>
+        $(function () {
+            resetTaskSelect();
+            loadDept()
+            loadWorkFlow()
+            showPage()
+        });
+
+        let workflowSet = []
+        let definitionKey = ''
+
+        function loadWorkFlow() {
+            loadData('/task/deploy/list', function (item) {
+                if (item.data) {
+                    workflowSet = item.data
+
+                    let html='<option value="">请选择</option>'
+                    workflowSet.forEach(tn=>{
+                        html+='<option value="'+tn.definitionKey+'">'+tn.definitionName+'</option>'
+                    })
+                    $('[name="definitionKey"]').html(html)
+
+                    $('[name="definitionKey"]').on('change', function () {
+                        let wf = workflowSet.find(wf=>wf.definitionKey==$(this).val());
+
+                        let html='<option value="">请选择</option>'
+                        if(wf){
+                            wf.approveTasks.split(',').forEach(tn=>{
+                                html+='<option value="'+tn+'">'+tn+'</option>'
+                            })
+                        }
+                        $('[name="taskName"]').html(html)
+
+                        resetTaskSelect()
+
+                        $('[name="taskName"]').on('change',function (){
+                            if($(this).val()){
+                                $('.task_name_select').show();
+                            }else{
+                                resetTaskSelect()
+                            }
+                        })
+                    })
+                }
+            })
+        }
+
+        function resetTaskSelect() {
+            $('.task_name_select').hide();
+            $('[name="alarmStatus"]').prop('checked', false)
+            $('[name="overdueStatus"]').prop('checked', false)
+        }
+
+        //加载分页
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/task/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true,
+                sidePagination: "server",
+                detailView: false,
+                dataField: "data",
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        title: $('[name="title"]').val().trim(),
+                        definitionKey: $('[name="definitionKey"]').val(),
+                        deptName: $('[name="deptName"]').val(),
+                        taskName: $('[name="taskName"]').val(),
+                        num: $('[name="num"]').val().trim(),
+                        startTime: $('[name="startTime"]').val(),
+                        endTime: $('[name="endTime"]').val(),
+                        alarmStatus: $('[name="alarmStatus"]:checked').val(),
+                        overdueStatus: $('[name="overdueStatus"]:checked').val(),
+                        pageNo: params.pageNumber,
+                        limit: params.pageSize   //每页多少条数据
+                    }
+                },
+                columns: [
+                    {
+                        title: '序号',
+                        width: 40,
+                        align: 'center',
+                        formatter: function (value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'definitionKey',
+                        title: '流程名称',
+                        align: 'center',
+                        formatter(val, row) {
+                            let wf = workflowSet.find(wf=>wf.definitionKey==val)
+                            return wf?wf.definitionName:''
+                        }
+                    }, {
+                        field: 'taskName',
+                        title: '环节',
+                        align: 'center',
+                        formatter(val, row) {
+                            let tns = $('[name="taskName"]').val()
+                            if(!tns){
+                                return row.taskName
+                            }
+                            let ctn = row.approveTasks.split(',').find(tn=> tn == tns)
+                            return ctn?ctn:''
+                        }
+                    }, {
+                        field: 'num',
+                        title: '编号',
+                        align: 'center',
+                    }, {
+                        field: 'title',
+                        title: '名称',
+                        align: 'center',
+                    }, {
+                        field: 'deptName',
+                        title: '部门',
+                        align: 'center',
+                    }, {
+                        field: 'taskAssigneeNames',
+                        title: '审批人',
+                        align: 'center',
+                        formatter(val, row) {
+                            let tns = $('[name="taskName"]').val()
+                            if(!tns){
+                                return row.taskAssigneeNames
+                            }
+
+                            let ctn = row.approveTasks.split(',').find(tn=> tn == tns)
+                            if(!ctn){
+                                return ''
+                            }
+
+                            let ap = row.approveList.find(ap=>ap.taskName == ctn)
+                            return ap?ap.userName:''
+                        }
+                    }, {
+                        field: '',
+                        title: '工单到达时间',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            return al?al.arriveTime:''
+                        }
+                    }, {
+                        field: '',
+                        title: '审批完成时间',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            return al?al.endTime:''
+                        }
+                    }, {
+                        field: '',
+                        title: '流程预警时间',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            if(al){
+                                return al.alarmTime
+                            }else{
+                                return ''
+                            }
+                        }
+                    }, {
+                        field: '',
+                        title: '流程超期时间',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            if(al){
+                                return al.overdueTime
+                            }else{
+                                return ''
+                            }
+                        }
+                    }, {
+                        field: '',
+                        title: '是否预警',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            if(!al){
+                                return ''
+                            }
+                            return al.status>0?'是':'否'
+                        }
+                    }, {
+                        field: '',
+                        title: '是否超期',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            if(!al){
+                                return ''
+                            }
+                            return al.status>1?'是':'否'
+                        }
+                    }, {
+                        field: '',
+                        title: '处理时长',
+                        align: 'center',
+                        formatter(val, row) {
+                            let ctn = $('[name="taskName"]').val()
+                            if(!ctn){
+                                ctn = row.taskName
+                            }
+
+                            if(!row.alarmList){
+                                return ''
+                            }
+
+                            let al = row.alarmList.find(al=>al.taskName == ctn)
+                            if(!al || !al.endTime){
+                                return ''
+                            }
+
+                            return getRemainTime(new Date(al.arriveTime), new Date(al.endTime))
+                        }
+                    }, {
+                        field: 'cz',
+                        title: '操作',
+                        align: 'center',
+                        formatter: function (value, row, index) {
+                            let actions = [];
+                            actions.push('<a class="btn btn-primary btn-sm" href="javascript:;" style="color:#009688" title="查看"  onclick="view(\'' + row.id + '\')"><i class="fa fa-eye"></i>查看</a> ');
+                            return actions.join('');
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                reload()
+            })
+
+            $('#reset').on('click', function () {
+                $('[name="title"]').val('')
+                $('[name="deptName"]').val('')
+                $('[name="definitionKey"]').val('').trigger('change')
+
+                $('[name="taskName"]').html('<option value="">请选择</option>')
+
+                resetTaskSelect();
+
+
+                $('[name="num"]').val('')
+                $('[name="startTime"]').val('')
+                $('[name="endTime"]').val('')
+                reload()
+            })
+        }
+
+        function reload() {
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        function loadDept() {
+            let url = '/system/dept/treeData'
+            $.get(url, function (item) {
+                let html = '<option value="">请选择</option>'
+                if (item && item.length > 0) {
+                    item.forEach(dept => {
+                        if (!!dept.pId && dept.pId != 0) {
+                            html += '<option value="' + dept.name + '">' + dept.name + '</option>'
+                        }
+                    })
+                }
+                $('[name="deptName"]').html(html)
+            })
+        }
+
+        function view(id) {
+            showLayerTopWin1('详情', '/html/workflow/workflowView.html?id=' + id, 0, 0, 1)
+        }
+
+        function getWorkflowById(id) {
+            return $('#table').bootstrapTable('getData').find(w => w.id == id)
+        }
+
+        function exportAlarm(){
+            let param = {
+                title: $('[name="title"]').val().trim(),
+                definitionKey: $('[name="definitionKey"]').val(),
+                deptName: $('[name="deptName"]').val(),
+                taskName: $('[name="taskName"]').val(),
+                num: $('[name="num"]').val().trim(),
+                startTime: $('[name="startTime"]').val(),
+                endTime: $('[name="endTime"]').val(),
+                alarmStatus: $('[name="alarmStatus"]:checked').val(),
+                overdueStatus: $('[name="overdueStatus"]:checked').val(),
+                limit:10000
+            }
+            loadData('/task/alarm/export?'+$.param(param),function (item){
+                if(item.code=200){
+                    window.open(item.data.url)
+                }else{
+                    showAlert(item.msg);
+                }
+            })
+        }
+
+    </script>
+</head>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件 </div>
+                <div class="layui-col-xs6 text-right"
+                     style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件 </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">部门:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <select class="form-contro2" name="deptName"></select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">流程名称:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <select class="form-contro2" name="definitionKey"></select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">环节:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <select class="form-contro2" name="taskName">
+                                <option value="">请选择</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">名称:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" class="form-control" name="title">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">编号:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" class="form-control" name="num">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3 task_name_select">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">审批时间:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="startTime" required="" class="form-control" placeholder="" onclick="laydate()" autocomplete="off" style="width: 45% !important;display: inline;">
+                            <span style="display: inline;">至</span>
+                            <input type="text" name="endTime" required="" class="form-control" placeholder="" onclick="laydate()" autocomplete="off" style="width: 45% !important;display: inline;">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3 task_name_select">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">是否预警:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100" style="line-height: 35px;">
+                            <input class="form-check-input agree" type="radio" name="alarmStatus" value="1">
+                            <span class="adjust1">是</span>
+                            <input class="form-check-input agree" type="radio" name="alarmStatus" value="0" style="margin-left: 7px;">
+                            <span class="adjust2">否</span> </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3 task_name_select">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">是否超期:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100" style="line-height: 35px;">
+                            <input class="form-check-input agree" type="radio" name="overdueStatus" value="1">
+                            <span class="adjust1">是</span>
+                            <input class="form-check-input agree" type="radio" name="overdueStatus" value="0" style="margin-left: 7px;">
+                            <span class="adjust2">否</span> </div>
+                    </div>
+                </div>
+                <!--<div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">状&nbsp;&nbsp;态:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <select class="form-contro2" name="status">
+                                <option value="">全部</option>
+                                <option value="0">待提交</option>
+                                <option value="1">待审核</option>
+                                <option value="2">审核通过</option>
+                                <option value="-1">审核不通过</option>
+                                <option value="-3">已删除</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>-->
+                <div class="layui-col-md2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius"> <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询 </button>
+                        <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"><i class="layui-icon layui-icon-refresh-3" style="margin-right: 4px"></i>重置 </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>流程环节信息 </div>
+        <div class="layui-col-xs6 text-right">
+            <button onclick="exportAlarm()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button">导出 </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+</html>

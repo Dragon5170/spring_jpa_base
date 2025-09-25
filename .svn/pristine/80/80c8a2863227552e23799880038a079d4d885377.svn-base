@@ -1,0 +1,262 @@
+package com.huazhou.project.asset.agency.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bidding.entity.Jj_gysbbj;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.agencyformExp.domain.AgencyFormExp;
+import com.huazhou.project.asset.agencyformExp.service.IAgencyFromExpService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.util.CheckUtil;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 代理机构管理 控制层处理
+ *
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Controller
+@RequestMapping("/asset/agency")
+public class AgencyController extends BaseController {
+    private String prefix = "asset/agency";
+
+    @Autowired
+    private IAgencyService agencyService;
+    @Autowired
+    private IAgencyFromExpService agencyFromExpService;
+    @Autowired
+    private IFileService ifileService;
+
+    @GetMapping()
+    @RequiresPermissions("asset:agency:view")
+    String agency() {
+        return prefix + "/agency";
+    }
+
+    @ResponseBody
+    @PostMapping("/findAllAgency")
+    public FMap findAllAgency() {
+        List<Agency> agencies = agencyService.selectList();
+        return ResultUtil.success(agencies);
+    }
+
+
+    @ResponseBody
+    @GetMapping("/findSelectAgency")
+    public TableDataInfo findSelectAgency(Agency  agency) {
+        startPage();
+        List<Agency> agencies = agencyService.selectAgencyList(agency);
+        return getDataTable(agencies);
+    }
+
+    @ResponseBody
+    @Log(title = "代理机构导出", businessType = BusinessType.EXPORT)
+    @PostMapping("/exportExcel")
+    public AjaxResult exportExcel(Agency agency) {
+      //  agency.setZt("1");
+        List<Agency> agencies = agencyService.selectAgencyList(agency);
+        if(CheckUtil.isNotEmpty(agencies)){
+            for (Agency ag: agencies) {
+                setCategory(ag);
+            }
+        }
+        ExcelUtil<Agency> util = new ExcelUtil<Agency>(Agency.class);
+        return util.exportExcel(agencies, "agency");
+    }
+
+    public  void setCategory(Agency ag){
+        if(CheckUtil.isNotEmpty(ag.getCategory())){
+            List<String> array = JSONArray.parseArray(ag.getCategory(),String.class);
+            String cate = "" ;
+            for(String s :array){
+                if(s.equals("1")){
+                    cate += "货物 ";
+                }
+                if(s.equals("2")){
+                    cate += "工程 ";
+                }
+                if(s.equals("3")){
+                    cate += "服务 ";
+                }
+                cate +="、";
+            }
+            cate = cate.substring(0,cate.length()-1);
+            ag.setCategory(cate);
+        }
+    }
+
+
+    /**
+     * 查询代理机构管理列表
+     */
+    @GetMapping("/list")
+    @RequiresPermissions("asset:agency:list")
+    @ResponseBody
+    public TableDataInfo list(Agency agency) {
+        setPageInfo(agency);
+        List<Agency> list = agencyService.selectAgencyList(agency);
+        return getDataTable(list);
+    }
+
+    @ResponseBody
+    @PostMapping("/selectAgencyName")
+    public List<Agency> selectAgencyName(Agency agency) {
+        List<Agency> list = agencyService.selectAgencyName(agency);
+
+        return list;
+    }
+
+    /**
+     * 新增代理机构管理
+     */
+    @GetMapping("/add")
+    @RequiresPermissions("asset:agency:add")
+    public String add() {
+        return prefix + "/agencyAdd";
+    }
+
+    /**
+     * 修改代理机构管理
+     */
+    @GetMapping("/edit/{id}")
+    @RequiresPermissions("asset:agency:edit")
+    public String edit(@PathVariable("id") String id, Model model) {
+        Agency agency = agencyService.selectAgencyById(id, "", "");
+        agency.setFileList(ifileService.selectFILEByBusId(agency.getId()));
+        model.addAttribute("agency", agency);
+        return prefix + "/agencyEdit";
+    }
+
+    @PostMapping("/view/{id}")
+    @ResponseBody
+    @RequiresPermissions("asset:agency:view")
+    public FMap view(@PathVariable("id") String id) {
+        Agency agency = agencyService.selectAgencyById(id, "", "");
+        agency.setFileList(ifileService.selectFILEByBusId(agency.getId()));
+        if(CheckUtil.isNotEmpty(agency.getCategory())){
+            //String str = assetForm.getDemand();
+            List<String> list = JSONArray.parseArray(agency.getCategory(),String.class);
+            //List<String> list = Arrays.asList(strArray);
+            agency.setCategoryList(list);
+        }
+        return ResultUtil.success(agency);
+    }
+
+
+    @PostMapping("/findById/{id}")
+    @ResponseBody
+    public FMap findById(@PathVariable("id") String id) {
+        Agency agency = agencyService.selectAgencyById(id, "", "");
+        return ResultUtil.success(agency);
+    }
+
+    /**
+     * 查看代理机构管理
+     */
+//    @GetMapping("/view/{iD}")
+//    @RequiresPermissions("asset:agency:view")
+//    public String view(@PathVariable("iD") String iD, Model model) {
+//        Agency agency = agencyService.selectAgencyById(iD, "", "");
+//        agency.setFileList(ifileService.selectFILEByBusId(agency.getId()));
+//        model.addAttribute("agency", agency);
+//        return prefix + "/agencyView";
+//    }
+
+
+    /**
+     * 保存代理机构管理
+     */
+    @ResponseBody
+    @PostMapping("/save")
+    @RequiresPermissions("asset:agency:add")
+    public Message save(@RequestBody  Agency agency) {
+        List<Agency> agencies = agencyService.selectAgencyName(agency);
+        if(CheckUtil.isEmpty(agency.getId()) && agencies.stream().anyMatch(item -> item.getName().equals(agency.getName()))){
+            return Message.error("该代理机构名称已存在");
+        }
+
+        if(CheckUtil.isNotEmpty(agency.getCategoryList())){
+            String category = JSONArray.toJSONString(agency.getCategoryList());
+            agency.setCategory(category);
+        }
+
+        if (agencyService.saveAgency(agency) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    /**
+     * 删除代理机构管理
+     */
+    @PostMapping("/remove/{iD}")
+    @ResponseBody
+    @RequiresPermissions("asset:agency:remove")
+    public Message remove(@PathVariable("iD") String iD) {
+        AgencyFormExp exp = new AgencyFormExp();
+        exp.setAgencyId(iD);
+        List<AgencyFormExp> list = agencyFromExpService.selectAgencyFormExpListBy(exp);
+        if (list != null && list.size() > 0) {
+            return Message.error("此代理机构下有项目，不能删除此代理机构");
+        }
+        if (agencyService.deleteAgencyById(iD) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    /**
+     * 批量删除代理机构管理
+     */
+    @PostMapping("/batchRemove")
+    @ResponseBody
+    @RequiresPermissions("asset:agency:batchRemove")
+    public Message remove(@RequestParam("ids[]") String[] iDs) {
+        int rows = agencyService.batchDeleteAgency(iDs);
+        if (rows > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    /**
+     * 停用启用
+     */
+    @ResponseBody
+    @PostMapping("/updateZt")
+    @RequiresPermissions("asset:agency:add")
+    public Message updateZt(Agency agency) {
+        if (agencyService.updateAgency(agency) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    @PostMapping("/getProjectType")
+    @ResponseBody
+    public FMap getProjectType()
+    {
+        JSONObject result = new JSONObject(2);
+        result.put("projectType",super.getByDict("oa_project_type"));
+        return ResultUtil.success(result);
+    }
+
+}

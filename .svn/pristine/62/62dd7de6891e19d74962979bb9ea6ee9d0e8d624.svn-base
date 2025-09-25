@@ -1,0 +1,245 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.AssetChangeDao;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetChange;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
+
+@Service
+public class AssetChangeSrvImpl extends BaseSrvImpl implements AssetChangeSrv {
+    @Autowired
+    AssetChangeDao assetChangeDao;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    @Autowired
+    ApproveServ approveServ;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    //TODO: 生成设备登记编号
+    String getNum() {
+        return "BG" + DateUtil.yyyymmdd() + (new Random().nextInt(9999 - 1001) + 1001);
+    }
+
+    @Override
+    @Transactional
+    public AssetChange save(AssetChange assetChange) {
+        AssetChange old = null;
+        if (!CheckUtil.isEmpty(assetChange.getId())) {
+            old = assetChangeDao.findOne(assetChange.getId());
+        }
+
+        if (null == old) {
+            assetChange.setNum(getNum());
+        } else {
+            assetChange.setNum(old.getNum());
+
+            //保存不修改状态
+//            assetChange.setStatus(old.getStatus());
+        }
+
+        setBaseInfo(assetChange, old);
+
+        assetChangeDao.save(assetChange);
+
+        return assetChange;
+    }
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        assetChangeDao.delete(id);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int deprecate(String id) {
+        AssetChange one = assetChangeDao.findOne(id);
+        if(CheckUtil.isEmpty(one)){
+            return 1;
+        }
+
+        one.setStatus(AssetChange.StatusEnum.已删除.status);
+
+        setUpdateInfo(one);
+        assetChangeDao.save(one);
+
+        return 0;
+    }
+
+    @Override
+    public AssetChange get(String id) {
+        return assetChangeDao.findOne(id);
+    }
+
+    @Override
+    public Page find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+/*
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+*/
+
+            //申请人匹配
+            if(!CheckUtil.isEmpty(finder.getDeptId())){
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }else if (!CheckUtil.isEmpty(finder.getUserId()) && !CheckUtil.isEmpty(finder.getDeptId())) {
+                Predicate pred0 = criteriaBuilder.equal(root.get("createBy"), finder.getUserId());
+                Predicate pred1 = criteriaBuilder.equal(root.get("deptId"), finder.getDeptId());
+                predicates.add(criteriaBuilder.or(pred1,pred0));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                AssetChange.StatusEnum.getNoneDeprecateStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+
+            if (!CheckUtil.isEmpty(finder.getInstanceIdList())) {
+                CriteriaBuilder.In instanceIds = criteriaBuilder.in(root.get("id"));
+                finder.getInstanceIdList().forEach(s -> instanceIds.value(s));
+                predicates.add(instanceIds);
+            }
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("cardsAttach"), "%" + finder.getName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getNum())) {
+                predicates.add(criteriaBuilder.like(root.get("num"), "%" + finder.getNum() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplicant())) {
+                predicates.add(criteriaBuilder.like(root.get("applicant"), "%" + finder.getApplicant() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDisposalType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getDisposalType()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            if(!CheckUtil.isEmpty(finder.getTargetId())){
+                predicates.add(criteriaBuilder.equal(root.get("targetId"), finder.getTargetId()));
+            }
+
+
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return assetChangeDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int submit(String id) {
+        AssetChange one = assetChangeDao.findOne(id);
+        one.setStatus(AssetChange.StatusEnum.待审核.status);
+        setUpdateInfo(one);
+
+
+        //变更后重新设置资产的领用人、存放地
+        List<AssetCard> collect = one.getCardsAttach().stream().map(c -> {
+            setUpdateInfo(c);
+
+            c.setUnitName(one.getUnitName());
+
+            c.setDeptId(one.getDeptId());
+            c.setDeptName(one.getDeptName());
+
+//            c.setReceiverId(one.getReceiverId());
+            c.setReceiver(one.getReceiver());
+
+            c.setLocation(one.getLocation());
+
+            c.setStatus(AssetCard.StatusEnum.在途.status);
+            return c;
+        }).collect(Collectors.toList());
+
+        one.setCardsAttach(collect);
+
+        assetChangeDao.save(one);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public Approve approve(Approve approve) {
+        AssetChange one = assetChangeDao.findOne(approve.getInstanceId());
+
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            //更新状态为审核不通过
+            one.setStatus(AssetChange.StatusEnum.审核不通过.status);
+        } else {
+            one.setStatus(AssetChange.StatusEnum.审核通过.status);
+
+            //更新资产状态
+            List<AssetCard> collect = one.getCardsAttach().stream().map(assetCard -> {
+                setUpdateInfo(assetCard);
+
+                //根据变更的类型：[报废报损,报失,退库,领用人调整]
+                if (AssetChange.TypeEnum.退库.name().equals(one.getType())) {
+                    assetCard.setStatus(AssetCard.StatusEnum.闲置.status);
+                } else if (AssetChange.TypeEnum.领用人调整.name().equals(one.getType())) {
+                    assetCard.setStatus(AssetCard.StatusEnum.在用.status);
+                }
+
+                return assetCard;
+            }).collect(Collectors.toList());
+
+            //重新赋值
+            one.setCardsAttach(collect);
+
+        }
+
+        setUpdateInfo(one);
+
+        assetChangeDao.save(one);
+
+        return approve;
+    }
+
+}

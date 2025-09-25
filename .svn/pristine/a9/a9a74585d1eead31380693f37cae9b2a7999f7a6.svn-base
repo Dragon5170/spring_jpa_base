@@ -1,0 +1,105 @@
+package com.huazhou.base;
+
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.project.system.xtkz.service.IXTKZService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+
+import java.io.Serializable;
+import java.util.List;
+import java.util.UUID;
+
+
+public abstract class BaseServiceImpl<T,ID extends Serializable> extends BaseBean implements BaseService<T,ID> {
+    @Autowired
+    protected BaseDao<T> baseDao;
+
+    public Page<T> findPageByHql(Finder f){
+        return baseDao.findPageByHql(f);
+    }
+
+    protected String getAutoId(){
+        return UUID.randomUUID().toString().trim().replaceAll("-", "");
+    }
+
+    @Autowired
+    OrganService organService;
+
+    protected User getUserById(String userId){
+        return organService.getUserById(userId);
+    }
+    protected User getUser()
+    {
+        return ShiroUtils.getUser();
+    }
+
+    protected Dept getDeptById(String id){
+        return organService.getDeptById(id);
+    }
+
+    //获取当前用户单位id
+    protected Dept getOrgan(String deptId){
+        return organService.getOrgan(deptId);
+    }
+    protected Dept getOrgan(){
+        return organService.getOrgan();
+    }
+
+    //获取当前用户角色key集合
+    protected List<String> getRolesByUserId(String userId) {
+        return organService.getRolesByUserId(userId);
+    }
+
+    //获取当前用户岗位编号集合
+    protected List<String> getPostsByUserId(String userId) {
+        return organService.getPostsByUserId(userId);
+    }
+
+
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+    @Autowired
+    IXTKZService ixtkzService;
+    protected List<XTKZMX> getXtkz(String s) {
+        XTKZ xt = new XTKZ();
+        xt.setKZDM(s);
+        List<XTKZ> xtkzs = ixtkzService.selectXTKZList(xt);
+
+        XTKZ xtkz = xtkzs.stream().findAny().orElse(null);
+        if (xtkz == null) {
+            return null;
+        }
+
+        XTKZMX xtkzmx = new XTKZMX();
+        xtkzmx.setXTKZID(xtkz.getID());
+        return ixtkzmxService.selectXTKZMXList(xtkzmx);
+    }
+
+    @Autowired
+    IDictDataService dictDataService;
+
+    //字典键值转名称
+    protected String getByDict(String type, String key) {
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return dictDataService.selectDictDataList(dictData).stream().filter(d -> d.getDictValue().equals(key)).map(DictData::getDictLabel).findAny().orElse("");
+    }
+
+    protected void rollback(){
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+    }
+
+    //通过岗位Code查询岗位信息
+    protected String selectPostByCode(String postCode){
+        return organService.selectPostByCode(postCode);
+    }
+}

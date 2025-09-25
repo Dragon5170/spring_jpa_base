@@ -1,0 +1,223 @@
+package com.huazhou.project.wx.controller;
+
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.wx.domain.SendMessage;
+import com.huazhou.project.wx.domain.SendWxmb;
+import com.huazhou.project.wx.service.ISendWxmbService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 绑定微信
+ * 
+ * @author
+ * @date
+ */
+@Controller
+@RequestMapping("/bank/send")
+public class sendController extends BaseController
+{
+    private String prefix = "bank/send";
+    
+    
+    @Autowired
+    private ISendWxmbService iSendWxmbService;
+
+	@Autowired
+	private IDeptService iDeptService;
+
+	@Autowired
+	private WechatMsg wechatMsg;
+	
+	
+	@GetMapping()
+	String send(Model m)
+	{
+	    return prefix + "/sendjl";
+	}
+	
+	/**
+	 * 管理员查询微信发送情况列表
+	 */
+	@GetMapping("/sendlist")
+	@ResponseBody
+	public TableDataInfo sendlist(SendWxmb sendWxmb)
+	{
+		setPageInfo(sendWxmb);
+        List<SendWxmb> list = iSendWxmbService.selectSendList(sendWxmb);
+        if(list.size() != 0){
+			for(SendWxmb sd : list){
+				String st = sd.getSendType();
+				if(!"100".equals(st)){
+					Dept dept = iDeptService.selectDeptById(st);
+					sd.setSendObject(dept.getDeptName() + "-"+sd.getSendObject());
+				}
+			}
+		}
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 推送详情
+	 */
+	@GetMapping("/view/{id}")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		SendWxmb sw = iSendWxmbService.selectSendById(id);
+		if(sw != null){
+			//1、邀请报价  2、预警报价  3、成交 4、终止 5、手动发送 6、工单到达  7、预警提醒  8、超时提醒
+			String mb = sw.getStatus();
+
+			//1、邀请报价
+			if("1".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/tsPage";
+			}
+
+			//2、预警报价
+			if("2".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/yjPage";
+			}
+
+			//3、成交
+			if("3".equals(mb)){
+				if("1".equals(sw.getDeal())){
+					model.addAttribute("sw", sw);
+					return prefix + "/cjPage";
+				}else{
+					model.addAttribute("sw", sw);
+					return prefix + "/wcjPage";
+				}
+			}
+
+			//4、终止
+			if("4".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/zzPage";
+			}
+
+			//5、手动通知
+			if("5".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/sdPage";
+			}
+			//6、工单到达
+			if("6".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/gdPage";
+			}
+			//7、预警提醒
+			if("7".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/spyjPage";
+			}
+			//8、超时提醒
+			if("8".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/csPage";
+			}
+
+			//11、竞价提醒报价 12、竞价预警报价  13、竞价结果通知 14、竞价终止
+			//11、竞价提醒报价
+			if("11".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/jjtsPage";
+			}
+
+			//12、竞价预警报价
+			if("12".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/jjyjPage";
+			}
+
+			//13、竞价结果通知
+			if("13".equals(mb)){
+				if("1".equals(sw.getDeal())){
+					model.addAttribute("sw", sw);
+					return prefix + "/jjcjPage";
+				}else{
+					model.addAttribute("sw", sw);
+					return prefix + "/jjwcjPage";
+				}
+			}
+
+			//14、竞价终止
+			if("14".equals(mb)){
+				model.addAttribute("sw", sw);
+				return prefix + "/jjzzPage";
+			}
+
+
+
+
+
+
+
+		}
+		model.addAttribute("sw", sw);
+		return prefix + "/tsPage";
+	}
+
+	/**
+	 * 查询供应商绑定列表
+	 */
+	@RequestMapping("/WxGysList")
+	@ResponseBody
+	public Map selectWxGysList(SendWxmb sendWxmb, Model model) {
+
+
+		List<SendWxmb> list = iSendWxmbService.selectWxGysList(sendWxmb);
+		for (SendWxmb ls : list){
+			//系统管理员为1 因为管理员没有单位 所以要判断一下
+			if("1".equals(ls.getGysId())){
+				ls.setGysName("系统管理员");
+			}
+		}
+		List<SendWxmb> collect = list.stream().skip(sendWxmb.getStartIndex()).limit(sendWxmb.getPageSize2()).collect(Collectors.toList());
+		return ResultUtil.success(list.size(),collect);
+	}
+
+	/**
+	 * 手动发送模板信息
+	 *
+	 */
+//	@ResponseBody
+//	@RequestMapping("/sendManually")
+//	public Map sendManually(@RequestBody SendWxmb sendWxmb) {
+//		String deptIds = sendWxmb.getGysId();
+//		for (String id : deptIds.split(",")){
+//			SendMessage sm = new SendMessage();
+//			if(!"1".equals(id)){
+//				sm.setDeptId(id);
+//			}
+//			if("1".equals(id)){
+//				sm.setDeptId(id);
+//			}
+//			sm.setHeadline(sendWxmb.getHeadline());
+//			sm.setManualDate(sendWxmb.getManualDate());
+//			sm.setContent(sendWxmb.getContent());
+//			sm.setSender(getUser().getUserName());
+//			sm.setDeptName(getUser().getDept().getDeptName());
+//			sm.setManualDate(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
+//			wechatMsg.sendManually(sm);
+//		}
+//		return ResultUtil.success();
+//	}
+
+
+
+}

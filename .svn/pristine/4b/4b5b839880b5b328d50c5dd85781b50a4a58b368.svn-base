@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="favicon.ico">
+    <link href="../../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../../css/animate.css" rel="stylesheet"/>
+    <link href="../../../css/style.css" rel="stylesheet"/>
+    <link href="../../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link href="../../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+    <link href="../../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../../js/echarts/echarts.min.js"></script>
+
+    <style>
+        .yq_text {
+            line-height: 32px;
+        }
+
+    </style>
+    <script>
+
+    </script>
+</head>
+
+<body>
+
+<div class="bootstrap-table" id="histoicFlowList">
+    <div class="fixed-table-container" style="padding-bottom: 0px;">
+        <div class="table-form-width">
+            <div class="table-form-title ">
+                <img src="/img/title_pic.png">采购信息
+            </div>
+            <table class="table-form">
+                <tbody>
+                <colgroup>
+                    <col width="7%">
+                    <col width="26%">
+                    <col width="7%">
+                    <col width="26%">
+                    <col width="7%">
+                    <col width="26%">
+                </colgroup>
+                <tr>
+                    <td class="tit " style="position:relative;">组织形式</td>
+                    <td>
+                        <select id="organ_form" name="organ_form" class="form-contro2 valid" aria-invalid="false">
+                            <!--                    <option value="-1" selected="selected">请选择组织形式</option>-->
+                        </select>
+                    </td>
+                    <td class="tit">采购方式</td>
+                    <td>
+                        <select id="purchase_method" class="form-contro2 valid" name="purchase_method" aria-invalid="false">
+                        </select>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+            <table id="agency_table" class="table-form bootstrap-table table table-hover">
+                <thead>
+                </thead>
+                <tbody>
+                <tr id="add_row" class="add_row">
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script src="../../../js/jquery.min.js"></script>
+<script src="../../../js/bootstrap.min.js"></script>
+<script src="../../../ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+<script src="../../../ajax/libs/layer/laydate/laydate.js"></script>
+<script src="../../../ajax/libs/iCheck/icheck.min.js"></script>
+<script src="../../../ajax/libs/select/select2.js"></script>
+<!-- bootstrap-table 表格插件 -->
+<script src="../../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+<script src="../../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+<script src="../../../ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+<script src="../../../ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+<!-- jquery-validate 表单验证插件 -->
+<script src="../../../ajax/libs/validate/jquery.validate.min.js"></script>
+<script src="../../../ajax/libs/validate/messages_zh.min.js"></script>
+<!-- jquery-validate 表单树插件 -->
+<script src="../../../ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+<script src="../../../ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+<!-- jquery-export 表格导出插件 -->
+<script src="../../../ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+<script src="../../../ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+<script src="../../../ajax/libs/layer/layer.min.js"></script>
+<script src="../../../huazhou/js/common.js?v=1.1.1"></script>
+<script src="../../../huazhou/js/ry-ui.js?v=1.1.1"></script>
+<script src="../../../ajax/libs/layui/layui.js"></script>
+<script src="../../../js/draggable.js"></script>
+<script src="../../../js/EZView.js"></script>
+<script src="../../../js/base-func.js?v=1.0.5"></script>
+<script src="../../../js/load-data.js?v=1.0.5"></script>
+
+<script>
+
+    //代理机构集合
+    var agencys = [];
+    //代理机构分配结果
+    var agencyAmounts = [];
+    //是否使用代理方式
+    var isAgency=0;
+    //预算总额
+    var totalAmount;
+    //当前实例id
+    var instanceId;
+
+    $(function () {
+        $('#option-frame',parent.document).attr("height",250);
+
+        instanceId = getUrlPara("instanceId");
+
+        //获取预算总额金额
+        postData("/asset/form/financial_amount/get?instanceId="+instanceId, function (r) {
+            totalAmount=r.data;
+        });
+
+        //获取代理公司列表
+        postData("/asset/agency/organ/find?instanceId="+instanceId, function (r) {
+            var agency = {};
+            $.each(r.data,function (i,item) {
+                agency["id"] = item.id;
+                agency["name"] = item.name;
+                agencys.push(agency);
+            });
+        });
+
+        $("#organ_form").on("change",function () {
+            if(isNeedAgency()==1){
+                showAgency();
+            }else{
+                delAgency();
+            }
+        });
+
+        //获取字典中组织形式
+        postData("/asset/organ_form/find?instanceId="+instanceId, function (r) {
+            var html='';
+            $.each(r.data,function (i,item) {
+                if(item.remark.indexOf('代理')>0){
+                    isAgency = 1;
+                    showAgency();
+                }
+
+                html+='<option value="'+item.dictValue+'">'+item.remark+'</option>';
+            });
+            $('#organ_form').append(html);
+        });
+
+
+        //获取字典中采购方式
+        postData("/asset/purchase_method/find?instanceId="+instanceId, function (r) {
+            var html='';
+            $.each(r.data,function (i,item) {
+                html+='<option value="'+item.dictValue+'">'+item.dictLabel+'</option>';
+            });
+            $('#purchase_method').append(html);
+        });
+    });
+
+    function isNeedAgency() {
+        var selectText = $("#organ_form").find('option:selected').text();
+        if(selectText.indexOf("代理")>0){
+            isAgency=1;
+        }else{
+            isAgency=0;
+        }
+        return isAgency;
+    }
+
+    function delAgency() {
+        $("#agency_table tbody").find("tr").each(function(){
+            $(this).remove();
+        });
+        $("#agency_table").hide();
+    }
+    function showAgency() {
+        $("#agency_table").show();
+        var headHtml ="<tr>\n" +
+            "            <th tabindex=\"0\">\n" +
+            "                <div class=\"th-inner \" align=\"center\">代理机构</div>\n" +
+            "                <div class=\"fht-cell\"></div>\n" +
+            "            </th>\n" +
+            "            <th tabindex=\"0\">\n" +
+            "                <div class=\"th-inner \" align=\"center\">项目金额（元）</div>\n" +
+            "                <div class=\"fht-cell\"></div>\n" +
+            "            </th>\n" +
+            "            <th style='position:relative' tabindex=\"0\">\n" +
+            "                <div class=\"th-inner \" align=\"center\">操作</div> " +
+            "               <button style='position: absolute;top: 15px;right: 10px;height: 27px;padding: 0 7px' class=\"layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13\" type=\"button\" onclick=\"addAgency()\" >" +
+            "                   <i class=\"layui-icon layui-icon-add-1\"></i>" +
+            "               </button>\n" +
+            "                <div class=\"fht-cell\"></div>\n" +
+            "            </th>\n" +
+            "        </tr>";
+        $("#agency_table thead").html(headHtml);
+        addAgency();
+    }
+
+    function addAgency() {
+        var html="<tr>\n" +
+            "            <td align='center'><select class=\"organ_form_agencys form-contro2 valid\" name=\"id\"  aria-invalid=\"false\"></select>\n" +
+            "            </td>\n" +
+            "            <td align='center'><input type='number' name='amount' class='form-control'></td>\n" +
+            "            <td align='center'>\n" +
+            "                <button class='btn btn-primary btn-sm delend' onclick='deleRow(this)' type='button'><i\n" +
+            "                        class='layui-icon layui-icon-delete'></i>删除\n" +
+            "                </button>\n" +
+            "            </td>\n" +
+            "        </tr>";
+
+        $("#agency_table tbody").append(html);
+
+        addAgencyOp();
+    }
+
+    function addAgencyOp(){
+        var html;
+        $.each(agencys,function (i, item) {
+            html='<option value="'+item.id+'">'+item.name+'</option>';
+        });
+
+        $('.organ_form_agencys').each(function(){
+            $(this).append(html);
+        });
+    }
+
+    function submitAgencyAmount() {
+
+        if(!getAgencyData()){
+            return false;
+        }
+
+        //提交设置
+        var tissue = $("#organ_form").val();
+        var purchase_method = $("#purchase_method").val();
+        var dto = {};
+        dto["instanceId"] = instanceId;
+        dto["tissue"] = tissue;
+        dto["purchaseMethod"] = purchase_method;
+        dto["agencyAmounts"] = agencyAmounts;
+
+        var data = JSON.stringify(dto);
+        postFormData("/asset/organ_form/purchase_method/add", data, function (r, item) {
+            console.log(item.msg);
+        })
+
+        return true;
+    }
+
+    function getAgencyData() {
+        if(isAgency==0){
+            agencyAmounts=[];
+            return true;
+        }
+
+        var sumAmount=0;
+        var aa = {};
+        $('#agency_table tbody tr').each(function (i) {
+            var amount =$(this).find('input[ name=\'amount\' ]').val();
+            if(amount > 0){
+                aa['amount'] = amount;
+                aa['id'] = $(this).find("option:selected").val();
+                aa['name'] = $(this).find("option:selected").text();
+                agencyAmounts.push(aa);
+                sumAmount += aa['amount'];
+            }
+        });
+
+        if(sumAmount==0){
+            showAlert("代理机构资金不能为空");
+            agencyAmounts=[];
+            return false;
+        }
+
+        if(parseFloat(sumAmount) != parseFloat(totalAmount)){
+            showAlert("代理机构总额必须等于预算总额");
+            agencyAmounts=[];
+            return false;
+        }
+        return true;
+    }
+
+    function deleRow(obj) {
+        $(obj).parent().parent().remove();
+    }
+
+</script>
+
+</body>
+</html>

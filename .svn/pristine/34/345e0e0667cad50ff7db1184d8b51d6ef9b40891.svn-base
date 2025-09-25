@@ -1,0 +1,338 @@
+package com.huazhou.purchase.science.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.service.DictService;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.assetFlow.service.IAssetFlowService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.lsbh.service.LSBHServiceImpl;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.purchase.science.dto.AgencyAmount;
+import com.huazhou.purchase.science.dto.PurchaseOption;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.common.TaskFlowType;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetFormApi extends BaseController {
+
+    @Autowired
+    private DictService dictService;
+    @Autowired
+    private IAssetFormService assetFormService;
+
+    @Autowired
+    private IXTKZMXService ixtkzmxService;
+    @Autowired
+    private LSBHServiceImpl lSBHServiceImpl;
+    @Autowired
+    private IAgencyService agencyService;
+
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    IAssetFlowService assetFlowService;
+
+
+    /**
+     * G_获取财政资金金额
+     * 1.20210515修改为计划总额
+     *
+     * @param instanceId
+     * @return
+     */
+    @RequestMapping("/asset/form/financial_amount/get")
+    @ResponseBody
+    public Map getForm(String instanceId) {
+        AssetForm assetForm = assetFormService.selectAssetFormById(instanceId);
+        return ResultUtil.success(assetForm.getProgramBudget());
+    }
+
+
+    /**
+     * 添加组织形式，采购方式
+     *
+     * @param purchaseOption
+     * @return
+     */
+    @PostMapping("/asset/organ_form/purchase_method/add")
+    @ResponseBody
+    public Map addOrganFormAndPurchaseMethod(@RequestBody PurchaseOption purchaseOption) {
+        AssetForm assetForm = assetFormService.selectAssetFormWitItemsById(purchaseOption.getInstanceId());
+        assetForm.setPurchaseMethod(purchaseOption.getPurchaseMethod());
+        assetForm.setTissue(purchaseOption.getTissue());
+
+        String agencyIds = purchaseOption.getAgencyAmounts().stream().map(AgencyAmount::getId).collect(Collectors.joining(","));
+        assetForm.setAgency(agencyIds);
+
+        assetFormService.updateAssetForm(assetForm);
+
+        //获取代理机构信息
+        assetFormService.bindAgencys(assetForm, purchaseOption.getAgencyAmounts());
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 保存经费编号
+     *
+     * @param purchaseOption
+     * @return
+     */
+    @PostMapping("/asset/fund_number/save")
+    @ResponseBody
+    public Map saveFundNumber(@RequestBody PurchaseOption purchaseOption) {
+        if (CheckUtil.isEmpty(purchaseOption.getInstanceId())
+                || CheckUtil.isEmpty(purchaseOption.getFundNumber())) {
+            return ResultUtil.error();
+        }
+
+
+        AssetForm assetForm = assetFormService.selectAssetFormWitItemsById(purchaseOption.getInstanceId());
+        assetForm.setFundsCode(purchaseOption.getFundNumber());
+        assetFormService.updateAssetForm(assetForm);
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 根据金额获取组织形式
+     * 如果财政资金大于100万必须采用代理机构
+     *
+     * @param amount
+     * @return
+     */
+    @RequestMapping("/asset/organ_form/list")
+    public Map findOrganFormByAmount(BigDecimal amount) {
+        if (CheckUtil.isEmpty(amount)) {
+            return ResultUtil.error();
+        }
+
+        //字典中获取组织形式
+        List<DictData> form = dictService.selectDictData("oa_organizational_form");
+
+        //如果金额大于100万过滤
+        if (amount.compareTo(BigDecimal.valueOf(1000000l)) >= 0) {
+            form = form.stream().filter(f -> f.getDictValue().equals("0")).collect(Collectors.toList());
+        }
+
+        return ResultUtil.success(form);
+    }
+
+    /**
+     * 根据组织形式获取采购方式
+     * @param tissue
+     * @return
+     */
+    @RequestMapping("/asset/purchase_method/list")
+    public Map findPurchaseMethod(String tissue) {
+        if (CheckUtil.isEmpty(tissue)) {
+            return ResultUtil.error();
+        }
+
+        //从字典中取出所有的采购方式
+        List<DictData> form = dictService.selectDictData("oa_buying_method");
+        if (!tissue.contains("代理机构")) {
+            form = form
+                    .stream()
+                    .filter(dictData -> dictData.getDictValue().equals("4")
+                            || dictData.getDictValue().equals("00380012")
+                            || dictData.getDictValue().equals("00380008")
+                    )
+                    .collect(Collectors.toList());
+        }else{
+            form = form.stream()
+                    .filter(dictData -> !dictData.getDictValue().equals("4")
+                            && !dictData.getDictValue().equals("00380012")
+                            && !dictData.getDictValue().equals("00380008")
+                    )
+                    .collect(Collectors.toList());
+        }
+        return ResultUtil.success(form);
+    }
+    /**
+     * 根据组织形式获取采购方式
+     * @param tissue
+     * @return
+     */
+    @RequestMapping("/asset/purchase_method/list1")
+    public Map findPurchaseMethod1(String tissue) {
+        if (CheckUtil.isEmpty(tissue)) {
+            return ResultUtil.error();
+        }
+
+        //从字典中取出所有的采购方式
+        List<DictData> form = dictService.selectDictData("oa_buying_method");
+        /* if (!tissue.contains("代理机构")) {*/
+        if (!tissue.equals("0")) {
+            form = form
+                    .stream()
+                    .filter(dictData -> dictData.getDictValue().equals("4")
+                            || dictData.getDictValue().equals("00380012")
+                            || dictData.getDictValue().equals("00380008")
+                    )
+                    .collect(Collectors.toList());
+        }else{
+            form = form.stream()
+                    .filter(dictData -> dictData.getDictValue().equals("1")
+                            || dictData.getDictValue().equals("00380002")
+                            || dictData.getDictValue().equals("00380004")
+                            || dictData.getDictValue().equals("00380006")
+                            || dictData.getDictValue().equals("00380011")
+                    )
+                    .collect(Collectors.toList());
+        }
+        return ResultUtil.success(form);
+    }
+
+    /**
+     * 单位的采购方式
+     * 根据系统控制变量获取字典中对应的设置
+     * @param instanceId
+     * @return
+     */
+
+    @RequestMapping("/asset/purchase_method/number/get")
+    @ResponseBody
+    public Map findNumber(String instanceId) {
+        AssetForm assetForm = assetFormService.selectAssetFormById(instanceId);
+        if (CheckUtil.isEmpty(assetForm)) {
+            return ResultUtil.error();
+        }
+
+        Double amount = new Double("0");
+        if (!CheckUtil.isEmpty(assetForm.getFinancialAmount())) {
+            amount = assetForm.getFinancialAmount().doubleValue();
+        }
+
+        //G_20210616添加项目超过1百万提示
+        if(amount>=1000000){
+            return ResultUtil.success("项目金额超过一百万,请在计划查询里手动添加。");
+        }
+
+
+        //根据单位获取采购编号
+        String number = ixtkzmxService.selectBhListByDept(getOrgan().getDeptId(), assetForm.getPurchaseMethod(), amount);
+        if (CheckUtil.isEmpty(number)) {
+            return ResultUtil.error("没有设置采购编号规则，请联系管理员");
+        }
+
+
+        //生成编号并保存到采购单中
+        assetForm.setNumberTmp(number);
+        assetFormService.updateAssetForm(assetForm);
+
+        //返回前端
+        return ResultUtil.success().p("number", number);
+    }
+
+    /**
+     * G_20210525
+     * 更新到编号表
+     */
+    @RequestMapping("/asset/purchase_method/number/save")
+    @ResponseBody
+    public Map saveNumber(@RequestBody PurchaseOption purchaseOption) {
+        if (CheckUtil.isEmpty(purchaseOption.getInstanceId())
+                || CheckUtil.isEmpty(purchaseOption.getNumberRule())) {
+            return ResultUtil.error();
+        }
+        AssetForm assetForm = assetFormService.selectAssetFormById(purchaseOption.getInstanceId());
+        if (CheckUtil.isEmpty(assetForm)) {
+            return ResultUtil.error();
+        }
+
+        //获取采购单的编号
+        String numberRule = assetForm.getNumberRule();
+        if (CheckUtil.isEmpty(numberRule)) {
+            return ResultUtil.error();
+        }
+
+        //更新采购编号的方法
+        lSBHServiceImpl.updateLsbhByCgfs(getOrgan().getDeptId(), "cgfskz", numberRule);
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * G_20210510
+     * 根据流程实例id
+     * 获取单位绑定的代理机构
+     *
+     * @param instanceId
+     * @return
+     */
+    @RequestMapping("/asset/agency/organ/find")
+    public Map findOrganAgency(String instanceId) {
+        if (CheckUtil.isEmpty(instanceId)) {
+            return ResultUtil.error();
+        }
+
+        AssetForm assetForm = assetFormService.selectAssetFormById(instanceId);
+        if (CheckUtil.isEmpty(assetForm)) {
+            return ResultUtil.error();
+        }
+
+
+        return ResultUtil.success(agencyService.findByOrganId(assetForm.getOrganId()));
+    }
+
+
+    /**
+     * G_20210526
+     * 获取采购流程的环节名称集合
+     * @return
+     */
+    @RequestMapping("/asset/task_name/list")
+    public Map findPurchaseTaskName(String organId) {
+        String definitionKey=null;
+        if(CheckUtil.isEmpty(organId)){
+            definitionKey = TaskFlowType.getKxyKey(getOrgan().getDeptName());
+        }else
+        definitionKey = TaskFlowType.getKxyKey(getOrgan(organId).getDeptName());
+
+
+        if (definitionKey == null) {
+            return Message.error("没有找到对应的流程");
+        }
+
+        return ResultUtil.success(wfTaskService.findTaskNameList(definitionKey));
+    }
+
+    /**
+     * G_20230717
+     * 获取采购流程的环节名称及办理人集合
+     * @return
+     */
+    @RequestMapping("/asset/task_name_assignee/list")
+    public Map findPurchaseTaskNameAssignee(String organId) {
+        String definitionKey;
+        if(CheckUtil.isEmpty(organId)){
+            definitionKey = TaskFlowType.getKxyKey(getOrgan().getDeptName());
+        }else{
+            definitionKey = TaskFlowType.getKxyKey(getOrgan(organId).getDeptName());
+        }
+
+
+        if (definitionKey == null) {
+            return Message.error("没有找到对应的流程");
+        }
+
+        return ResultUtil.success(wfTaskService.findTasksByDefinitionKey(definitionKey));
+    }
+
+
+
+}

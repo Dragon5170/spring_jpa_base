@@ -1,0 +1,595 @@
+package com.huazhou.asset.util;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.base.Finder;
+import com.huazhou.base.SortEntity;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DocxUtil;
+import com.huazhou.util.word.AsposeUtil;
+import com.huazhou.workflow.entity.Approve;
+import org.apache.poi.xwpf.usermodel.*;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+
+public class AssetRegUtil extends DocxUtil {
+    //资产登记信息
+    AssetReg assetReg;
+    List<Approve> approves;
+
+    /**
+     * 需要替换字符串的正则匹配规则
+     * 替换word文档中{{替换值}}
+     *
+     * @param str
+     * @return
+     */
+    public Matcher matcher(String str) {
+        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+//        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(str);
+        return matcher;
+    }
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param para   要替换的段落
+     * @param params 参数
+     */
+    public void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params) {
+        if (!matcher(para.getParagraphText()).find()) {
+            return;
+        }
+
+        List<XWPFRun> runs = para.getRuns();
+
+        //获取段落字号
+        int fsize = runs.get(0).getFontSize();
+        //获取字体样式
+        String fontFamily = runs.get(0).getFontFamily();
+
+        //获取段落内容
+        String text = "";
+        for (int i = runs.size(); i > 0; i--) {
+            XWPFRun run = runs.get(0);
+            text += run.text();
+            para.removeRun(0);
+        }
+
+        System.out.println("text=" + text);
+
+        Matcher matcher = matcher(text);
+
+        while (matcher.find()) {
+            String group = matcher.group(1);
+            System.out.println("group=" + group);
+
+            Object o = params.get(group);
+            if (o == null) {
+                break;
+            } else {
+                text = matcher.replaceFirst(o.toString());
+            }
+
+            matcher = matcher(text);
+        }
+
+
+        XWPFRun nrun = para.insertNewRun(0);
+        nrun.setText(text);
+        if (fsize > 0) {
+            nrun.setFontSize(fsize);
+        }
+        if (fontFamily != "") {
+            nrun.setFontFamily(fontFamily);
+        }
+
+    }
+
+
+    public AssetRegUtil(AssetReg assetReg, List<Approve> approves) {
+        this.assetReg = assetReg;
+        this.approves = approves;
+    }
+
+    @Override
+    protected void init(XWPFDocument doc) {
+        XWPFTable table = getTable(doc, "参数信息");
+        //添加参数信息
+        addAstParam(table);
+        //添加审批信息
+        addApproves(table);
+    }
+
+    //生成资产参数信息
+    void addAstParam(XWPFTable table) {
+        if (null == table) {
+            return;
+        }
+
+        int n = 0;
+        List<XWPFTableRow> rows = table.getRows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).getTableCells().stream().anyMatch(cell -> cell.getText().equals("参数信息"))) {
+                n = i;
+                break;
+            }
+        }
+
+        //如果没由找到表格
+        if (n == 0) {
+            return;
+        }
+
+        JSONObject json = assetReg.getAstParamAttach();
+
+        //参数数量
+        int size = json.keySet().size();
+
+        //用分页遍历控制行数
+        Finder f = new Finder();
+        //每行三组，名称+值=六个
+        f.setPageSize(3);
+
+        //一共有几行
+        int pageCount = (int) (Math.ceil(size / 3) + (size % 3 > 0 ? 1 : 0)) + 1;
+
+        //表格输出行数
+        AtomicInteger row = new AtomicInteger(n + 1);
+
+        //按页输出
+        IntStream.range(1, pageCount).forEach(i -> {
+            //设置当前页
+            f.setPageNo(i);
+
+            //如果大于第一页
+            if (i > 1) {
+                //复制表格第三行
+                insertTableRow(table, 3, row.addAndGet(1));
+            }
+
+            //第一行
+            XWPFTableRow row_1 = table.getRow(row.get());
+            AtomicInteger col = new AtomicInteger();
+
+            List<SortEntity> list = trans(json);
+
+            list.stream()
+                    .sorted(Comparator.comparing(SortEntity::getSort))
+                    .skip(f.getStartIndex())
+                    .limit(f.getPageSize())
+                    .forEach(entry -> {
+                        //获取名称
+                        String title = getParamTitle(assetReg.getType(), entry.getName());
+                        if(!CheckUtil.isEmpty(title)){
+                            setCellText(row_1.getCell(col.get()), "" + title);
+                            setCellHorizontalLocation(row_1.getCell(col.get()), "LEFT");
+                            setCellText(row_1.getCell(col.addAndGet(1)), "" + entry.getValue());
+                            setCellHorizontalLocation(row_1.getCell(col.get()), "LEFT");
+                            col.addAndGet(1);
+                        }
+                    });
+        });
+    }
+
+    //生成审批数据
+    void addApproves(XWPFTable table) {
+        //表格没找到
+        if (null == table) {
+            return;
+        }
+        //审批记录为空
+        if (null == approves) {
+            return;
+        }
+
+        //找到插入行
+        int n = 0;
+        List<XWPFTableRow> rows = table.getRows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).getTableCells().stream().anyMatch(cell -> cell.getText().equals("审核环节"))) {
+                n = i;
+                break;
+            }
+        }
+
+        //如果没由找到表格审批行
+        if (n == 0) {
+            return;
+        }
+
+
+        //表格输出行数
+        AtomicInteger row = new AtomicInteger(n + 1);
+
+        approves.forEach(approve -> {
+            System.out.println("indexof=" + approves.indexOf(approve));
+            if (approves.indexOf(approve) > 0) {
+                insertTableRow(table, row.get(), row.addAndGet(1));
+            }
+
+            System.out.println("approve=" + approve);
+
+            //第一行
+            XWPFTableRow row_1 = table.getRow(row.get());
+            setCellText(row_1.getCell(0), "" + (approves.indexOf(approve) + 1));
+            setCellText(row_1.getCell(1), (approve.getTaskName() == null ? "" : approve.getTaskName()));
+            setCellText(row_1.getCell(2), (approve.getUserName() == null ? "" : approve.getUserName()));
+            setCellText(row_1.getCell(3), (approve.getDateTime() == null ? "" : approve.getDateTime()));
+            setCellText(row_1.getCell(4), (approve.getAgree() == null ? "" : "1".equals(approve.getAgree()) ? "同意" : "不同意"));
+            setCellText(row_1.getCell(5), (approve.getComment() == null ? "" : approve.getComment()));
+        });
+    }
+
+
+    void setCellText(XWPFTableCell cell, String text) {
+        setCellText(cell, text, "宋体", 9);
+    }
+
+    //根据英文key生成中文
+    String getParamTitle(String type, String key) {
+        String title = "";
+        if ("A".equals(type)) {
+            title = getParamTitleA(key);
+        } else if ("B".equals(type)) {
+            title = getParamTitleB(key);
+        } else if ("C".equals(type)) {
+            title = getParamTitleC(key);
+        } else if ("D".equals(type)) {
+            title = getParamTitleD(key);
+        } else if ("E".equals(type)) {
+            title = getParamTitleE(key);
+        } else if ("F".equals(type)) {
+            title = getParamTitleF(key);
+        } else if ("G".equals(type)) {
+            title = getParamTitleG(key);
+        }
+        return title;
+    }
+
+    String getParamTitleA(String key) {
+        String title = "";
+        if ("model".equals(key)) {
+            title = "型号";
+        } else if ("specification".equals(key)) {
+            title = "规格";
+        } else if ("national".equals(key)) {
+            title = "资产国别";
+        } else if ("brand".equals(key)) {
+            title = "品牌";
+        } else if ("manufacturer".equals(key)) {
+            title = "厂商";
+        } else if ("supplier".equals(key)) {
+            title = "供应商";
+        } else if ("factoryNum".equals(key)) {
+            title = "出厂编号";
+        } else if ("factoryDate".equals(key)) {
+            title = "出厂日期";
+        } else if ("warrantyDate".equals(key)) {
+            title = "保修截止日期";
+        } else if ("depreciationType".equals(key)) {
+            title = "折旧类型";
+//        } else if ("depreciationYears".equals(key)) {
+//            title = "折旧年限";
+        } else if ("depreciationMonths".equals(key)) {
+            title = "折旧年限(月)";
+        }
+        return title;
+    }
+
+    String getParamTitleB(String key) {
+        String title = "";
+        if ("model".equals(key)) {
+            title = "型号";
+        } else if ("specification".equals(key)) {
+            title = "规格";
+        } else if ("national".equals(key)) {
+            title = "资产国别";
+        } else if ("brand".equals(key)) {
+            title = "品牌";
+        } else if ("manufacturer".equals(key)) {
+            title = "厂商";
+        } else if ("supplier".equals(key)) {
+            title = "供应商";
+        } else if ("factoryNum".equals(key)) {
+            title = "出厂编号";
+        }
+        return title;
+    }
+
+    String getParamTitleC(String key) {
+        String title = "";
+        if ("model".equals(key)) {
+            title = "型号";
+        } else if ("specification".equals(key)) {
+            title = "规格";
+        } else if ("national".equals(key)) {
+            title = "资产国别";
+        } else if ("manufacturer".equals(key)) {
+            title = "厂商";
+        } else if ("brand".equals(key)) {
+            title = "品牌";
+        } else if ("factoryDate".equals(key)) {
+            title = "出厂日期";
+        } else if ("depreciationType".equals(key)) {
+            title = "折旧类型";
+//        } else if ("depreciationYears".equals(key)) {
+//            title = "折旧年限";
+        } else if ("depreciationMonths".equals(key)) {
+            title = "折旧年限(月)";
+        } else if ("plateNo".equals(key)) {
+            title = "车牌号";
+        } else if ("engineNo".equals(key)) {
+            title = "发动机号";
+        } else if ("vin".equals(key)) {
+            title = "车架号";
+        } else if ("seatNo".equals(key)) {
+            title = "座位数";
+        } else if ("vehicleDisplacement".equals(key)) {
+            title = "排气量";
+        } else if ("plateColor".equals(key)) {
+            title = "车牌颜色";
+        } else if ("vehicleColor".equals(key)) {
+            title = "车辆颜色";
+        }
+        return title;
+    }
+
+    String getParamTitleD(String key) {
+        String title = "";
+        if ("publisher".equals(key)) {
+            title = "出版商";
+        } else if ("supplier".equals(key)) {
+            title = "供应商";
+        } else if ("bookId".equals(key)) {
+            title = "图书编码";
+        } else if ("publishDate".equals(key)) {
+            title = "出版日期";
+        }
+        return title;
+    }
+
+    String getParamTitleE(String key) {
+        String title = "";
+        if ("owner".equals(key)) {
+            title = "产权人";
+        } else if ("address".equals(key)) {
+            title = "坐落地址";
+        } else if ("certDate".equals(key)) {
+            title = "发证日期";
+        } else if ("tenderUnit".equals(key)) {
+            title = "施工单位";
+        } else if ("upNo".equals(key)) {
+            title = "地上层数";
+        } else if ("useArea".equals(key)) {
+            title = "使用面积";
+        } else if ("certNo".equals(key)) {
+            title = "产权证编号";
+        } else if ("plannedUse".equals(key)) {
+            title = "工作量法";
+        } else if ("buildStruct".equals(key)) {
+            title = "建筑结构";
+//        } else if ("depreciationYears".equals(key)) {
+//            title = "折旧年限";
+        } else if ("depreciationMonths".equals(key)) {
+            title = "折旧年限(月)";
+        } else if ("downNo".equals(key)) {
+            title = "地下层数";
+        } else if ("designUnit".equals(key)) {
+            title = "设计单位";
+        } else if ("floorArea".equals(key)) {
+            title = "建筑面积";
+        } else if ("depreciationType".equals(key)) {
+            title = "折旧类型";
+        }
+        return title;
+    }
+
+    String getParamTitleF(String key) {
+        String title = "";
+        if ("regOrgan".equals(key)) {
+            title = "登记机关";
+        } else if ("authorDate".equals(key)) {
+            title = "授权日期";
+        } else if ("certNo".equals(key)) {
+            title = "证书号";
+        } else if ("author".equals(key)) {
+            title = "发明/著作人";
+        } else if ("patentNo".equals(key)) {
+            title = "专利号";
+        } else if ("approvalNo".equals(key)) {
+            title = "批准文号";
+        }
+        return title;
+    }
+
+    String getParamTitleG(String key) {
+        String title = "";
+        if ("developer".equals(key)) {
+            title = "开发商";
+        } else if ("opsProvider".equals(key)) {
+            title = "运维商";
+        } else if ("versionNo".equals(key)) {
+            title = "版本号";
+        }
+        return title;
+    }
+
+    public Map getMap(String assetNum, String category1, String category2) {
+        //转成字符串
+        String s = JSON.toJSONString(assetReg);
+        //转成map格式
+        JSONObject map = JSON.parseObject(s);
+
+        map.put("assetNum", assetNum);
+
+        //两个时间改成字符串格式
+        map.put("createTime", DateUtil.dateTime2Str(assetReg.getCreateTime()));
+        map.put("arrivalDate", DateUtil.date2Str(assetReg.getArrivalDate()));
+        map.put("receiveTime", DateUtil.dateTime2Str(assetReg.getReceiveTime()));
+        map.put("assetCategory", null == assetReg.getAssetCategory() ? "" : assetReg.getAssetCategory());
+        map.put("remarks", null == assetReg.getRemarks() ? "" : assetReg.getRemarks());
+        map.put("invoiceNum", null == assetReg.getInvoiceNum() ? "" : assetReg.getInvoiceNum());
+
+        map.put("acceptanceNo", null == assetReg.getAcceptanceNo() ? "" : assetReg.getAcceptanceNo());
+        map.put("projectName", null == assetReg.getProjectName() ? "" : assetReg.getProjectName());
+        map.put("contractNo", null == assetReg.getContractNo() ? "" : assetReg.getContractNo());
+        map.put("supplier", (null == assetReg.getAstParamAttach() || null == assetReg.getAstParamAttach().get("supplier")) ? "" : assetReg.getAstParamAttach().get("supplier").toString());
+        map.put("purchaseWay", null == assetReg.getPurchaseWay() ? "" : assetReg.getPurchaseWay());
+        map.put("category1", category1);
+        map.put("category2", category2);
+
+
+        map.put("sn", null == assetReg.getSn() ? "" : assetReg.getSn());
+        map.put("amount", null == assetReg.getAmount() ? "" : assetReg.getAmount());
+        map.put("receiver", null == assetReg.getReceiver() ? "" : assetReg.getReceiver());
+        map.put("location", null == assetReg.getLocation() ? "" : assetReg.getLocation());
+        map.put("deptName", null == assetReg.getDeptName() ? "" : assetReg.getDeptName());
+
+        return map;
+    }
+
+    static void create(String docx, String docx2) {
+
+        AssetReg assetReg = new AssetReg();
+        assetReg.setAstParamAttach(JSON.parseObject("{\"owner\":\"xxx\",\"address\":\"xxxxxxxxxxxxx\",\"certDate\":\"2023-10-09\",\"tenderUnit\":\"xxx\",\"upNo\":\"40\",\"useArea\":\"1000\",\"certNo\":\"xxx\",\"plannedUse\":\"xxx\",\"buildStruct\":\"xxx\",\"depreciationYears\":\"6\",\"downNo\":\"3\",\"designUnit\":\"xxxx\",\"floorArea\":\"12000\",\"depreciationType\":\"工作量法\"}"));
+//        assetReg.setInvoiceAttach(JSON.parseArray("[{\"fileName\":\"附件.txt\",\"filePath\":\"/profile/upload/20231009/2023109113033_1010744396.txt\",\"localPath\":\"D://File//upload/20231009/2023109113033_1010744396.txt\"}]",UploadFile.class));
+//        assetReg.setAssetImage(JSON.parseArray("[{\"fileName\":\"二维码.jpg\",\"filePath\":\"/profile/upload/20231009/2023109113030_1377567628.jpg\",\"localPath\":\"D://File//upload/20231009/2023109113030_1377567628.jpg\"}]",UploadFile.class));
+//        assetReg.setAssetAttach(JSON.parseArray("[{\"fileName\":\"附件.txt\",\"filePath\":\"/profile/upload/20231009/2023109113036_1010744396.txt\",\"localPath\":\"D://File//upload/20231009/2023109113036_1010744396.txt\"}]", UploadFile.class));
+        assetReg.setAcceptanceNo("20231006741004100000");
+        assetReg.setProjectName("ttt22222");
+        assetReg.setProjectNumber("地理所-邀请招标-2022-4-3");
+        assetReg.setPurchaseWay("其他");
+        assetReg.setName("境外土地");
+        assetReg.setCategoryNo("A01030100");
+        assetReg.setCategory("境外土地");
+        assetReg.setAssetCategoryNo("A01030100");
+        assetReg.setAssetCategory("境外土地");
+        assetReg.setType("E");
+        assetReg.setSn("HNYZA010301002023100939961001");
+        assetReg.setQuantity(2);
+        assetReg.setPrice(new BigDecimal("2000.00"));
+        assetReg.setAmount(new BigDecimal("4000.00"));
+        assetReg.setSourceType("新购");
+        assetReg.setArrivalDate(new Date());
+        assetReg.setUsedType("");
+        assetReg.setRemarks("xxxxxxxxxxxxxxx");
+        assetReg.setDeptId("eb9f2e8d69bd4ff7bad8cd4961492a50");
+        assetReg.setDeptName("采购部");
+        assetReg.setUnitName("河南医学高等专科学校");
+        assetReg.setHandler("采购部门");
+        assetReg.setManager("admin");
+        assetReg.setPhone("");
+//        assetReg.setReceiverId("480a4cb831294c408de16f348c3876be");
+        assetReg.setReceiver("yz_003");
+        assetReg.setReceiveTime(new Date());
+        assetReg.setLocation("谢谢谢谢");
+        assetReg.setReviewResultTips("");
+        assetReg.setStatus(4);
+        assetReg.setFundsType("");
+        assetReg.setProcurement("");
+        assetReg.setContractNo("WSCGHT20231061051456");
+        assetReg.setInvoiceNum("xxxxxx");
+        assetReg.setVoucherNo("sdgfskldfjklasjdfkljasldfk");
+        assetReg.setTaskId("");
+        assetReg.setTaskName("");
+        assetReg.setId("e999067aad2141c88043752cadfc3bfa");
+        assetReg.setCreateBy("217d89f464ee40dd92c1fe23544378ae");
+        assetReg.setCreateName("采购部门");
+        assetReg.setCreateTime(new Date());
+        assetReg.setUpdateBy("217d89f464ee40dd92c1fe23544378ae");
+        assetReg.setUpdateName("采购部门");
+        assetReg.setUpdateTime(new Date());
+
+
+        Approve approve = new Approve();
+        approve.setId("79b73d6f243244a2a02ac3f8e200bbe6");
+        approve.setTaskId("");
+        approve.setInstanceId("");
+        approve.setAgree("0");
+        approve.setComment("测试");
+        approve.setTaskName("主管校领导");
+        approve.setUserId("");
+        approve.setUserName("张进忠");
+        approve.setDateTime("2023-10-18 13:56:20");
+        approve.setApproveLink("审核");
+        approve.setIsNext(0);
+        approve.setNextUserId("");
+        approve.setOpenId("");
+        approve.setThhj("");
+        approve.setAgreeName("0");
+
+        Approve approve1 = new Approve();
+        approve1.setId("79b73d6f243244a2a02ac3f8e200bbe5");
+        approve1.setTaskId("");
+        approve1.setInstanceId("");
+        approve1.setAgree("1");
+        approve1.setComment("测试");
+        approve1.setTaskName("主管校领导");
+        approve1.setUserId("");
+        approve1.setUserName("张进忠");
+        approve1.setDateTime("2023-10-18 13:56:20");
+        approve1.setApproveLink("审核");
+        approve1.setIsNext(0);
+        approve1.setNextUserId("");
+        approve1.setOpenId("");
+        approve1.setThhj("");
+        approve1.setAgreeName("0");
+
+
+        AssetRegUtil u = new AssetRegUtil(assetReg, Arrays.asList(approve, approve1));
+        u.replaceAndSave(docx, docx2, u.getMap("", "", ""));
+
+        System.out.println("文档生成成功");
+    }
+
+
+    //因为排序要求，重新设置key值用于定义显示先后顺序
+    List<SortEntity> trans(JSONObject json) {
+        List<SortEntity> list = new ArrayList<>();
+        json.entrySet()
+                .stream()
+                .forEach(es -> {
+                    SortEntity ent = new SortEntity();
+                    if ("brand".equals(es.getKey())) {
+                        ent.setSort(1);
+                    } else if ("model".equals(es.getKey())) {
+                        ent.setSort(2);
+                    } else if ("specification".equals(es.getKey())) {
+                        ent.setSort(3);
+                    } else if ("depreciationType".equals(es.getKey())) {
+                        ent.setSort(30);
+//                    } else if ("depreciationYears".equals(es.getKey())) {
+//                        ent.setSort(31);
+                    } else if ("depreciationMonths".equals(es.getKey())) {
+                        ent.setSort(31);
+                    } else {
+                        ent.setSort(20);
+                    }
+                    ent.setName(es.getKey());
+                    ent.setValue("" + es.getValue());
+                    list.add(ent);
+                });
+
+        return list;
+    }
+
+
+    public static void main(String[] args) throws Exception {
+        String docx = "D:\\workspace\\ex_hnyz\\target\\classes\\河南医学高等专科学校固定资产卡片模板.docx";
+        String docx2 = "C:\\Users\\Lenovo\\Desktop\\河南医学高等专科学校固定资产卡片模板1.docx";
+        String pdf = "C:\\Users\\Lenovo\\Desktop\\河南医学高等专科学校固定资产卡片模板1.pdf";
+
+        create(docx, docx2);
+        AsposeUtil.wordToPdf(docx2, pdf);
+    }
+
+}

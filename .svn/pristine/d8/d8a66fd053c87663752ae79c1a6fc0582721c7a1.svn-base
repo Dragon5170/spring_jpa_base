@@ -1,0 +1,430 @@
+package com.huazhou.util;
+
+import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.util.Units;
+import org.apache.poi.xwpf.usermodel.*;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.math.BigInteger;
+import java.math.RoundingMode;
+import java.text.NumberFormat;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.stream.Collectors;
+
+/**
+ * word模板内容替换工具
+ */
+public abstract class DocxUtil {
+    protected abstract void init(XWPFDocument doc);
+
+    /**
+     * 实现对word读取、替换、保存
+     *
+     * @param inFile word模板路径和名称
+     * @param data   填充数据
+     * @throws InvalidFormatException
+     * @throws IOException
+     */
+    public void replaceAndSave(String inFile, String outFile, Map<String, Object> data) {
+        XWPFDocument document;
+        try {
+            InputStream is = new FileInputStream(inFile);
+            document = new XWPFDocument(OPCPackage.open(is));
+
+            init(document);
+
+            // 替换段落里面的变量
+            replaceInPara(document, data);
+
+            // 替换表格里面的变量
+            replaceInTable(document, data);
+
+            OutputStream os = new FileOutputStream(outFile);
+            document.write(os);
+
+            close(is);
+            close(os);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param doc    要替换的文档
+     * @param params 参数
+     */
+    private void replaceInPara(XWPFDocument doc, Map<String, Object> params) {
+        Iterator<XWPFParagraph> iterator = doc.getParagraphsIterator();
+        XWPFParagraph para;
+        while (iterator.hasNext()) {
+            para = iterator.next();
+            replaceInPara(doc, para, params);
+        }
+    }
+
+    /**
+     * 替换表格里面的变量
+     *
+     * @param doc    要替换的文档
+     * @param params 参数
+     */
+    public void replaceInTable(XWPFDocument doc, Map<String, Object> params) {
+        Iterator<XWPFTable> iterator = doc.getTablesIterator();
+        while (iterator.hasNext()) {
+            XWPFTable table = iterator.next();
+            List<XWPFTableRow> rows = table.getRows();
+            for (XWPFTableRow row : rows) {
+                List<XWPFTableCell> cells = row.getTableCells();
+                for (XWPFTableCell cell : cells) {
+                    List<XWPFParagraph> paras = cell.getParagraphs();
+                    for (XWPFParagraph para : paras) {
+                        replaceInPara(doc, para, params);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 表格中指定位置插入一行，并将某一行的样式复制到新增行
+     *
+     * @param rowIndex    需要复制的行位置
+     * @param newRowIndex 需要新增一行的位置
+     */
+    protected void insertTableRow(XWPFTable table, int rowIndex, int newRowIndex) {
+        // 在表格中指定的位置新增一行
+        XWPFTableRow targetRow = table.insertNewTableRow(newRowIndex);
+        // 获取需要复制行对象
+        XWPFTableRow copyRow = table.getRow(rowIndex);
+        //复制行对象
+        targetRow.getCtRow().setTrPr(copyRow.getCtRow().getTrPr());
+        //或许需要复制的行的列
+        List<XWPFTableCell> copyCells = copyRow.getTableCells();
+        //复制列对象
+        XWPFTableCell targetCell = null;
+        for (int i = 0; i < copyCells.size(); i++) {
+            XWPFTableCell copyCell = copyCells.get(i);
+            targetCell = targetRow.addNewTableCell();
+            targetCell.getCTTc().setTcPr(copyCell.getCTTc().getTcPr());
+            if (copyCell.getParagraphs() != null && copyCell.getParagraphs().size() > 0) {
+                targetCell.getParagraphs().get(0).getCTP().setPPr(copyCell.getParagraphs().get(0).getCTP().getPPr());
+                if (copyCell.getParagraphs().get(0).getRuns() != null
+                        && copyCell.getParagraphs().get(0).getRuns().size() > 0) {
+                    XWPFRun cellR = targetCell.getParagraphs().get(0).createRun();
+                    //复制行的字体
+                    cellR.setFontFamily(copyCell.getParagraphs().get(0).getRuns().get(0).getFontFamily());
+                    cellR.setFontSize(copyCell.getParagraphs().get(0).getRuns().get(0).getFontSize());
+                    cellR.setBold(copyCell.getParagraphs().get(0).getRuns().get(0).isBold());
+                }
+            }
+        }
+
+    }
+
+    /**
+     * 获取页面的表格
+     *
+     * @param doc
+     * @param title
+     * @return
+     */
+    protected XWPFTable getTable(XWPFDocument doc, String title) {
+        return doc.getTables().stream().filter(table -> table.getText().replaceAll("\\n", "").replaceAll("\\t", "").contains(title)).findAny().orElse(null);
+    }
+
+    protected List<XWPFTable> getTables(XWPFDocument doc, String title) {
+        return doc.getTables().stream().filter(table -> table.getText().replaceAll("\\n", "").replaceAll("\\t", "").contains(title)).collect(Collectors.toList());
+    }
+
+    /**
+     * 删除指定的表格
+     * @param doc
+     * @param table
+     */
+    protected void removeTable(XWPFDocument doc,XWPFTable table){
+        doc.removeBodyElement(doc.getPosOfTable(table));
+    }
+
+    protected void resetTable(XWPFTable nt) {
+        //这个是在子表新建表格外框的
+        nt.getCTTbl().addNewTblPr().addNewTblBorders().addNewLeft()
+                .setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder.SINGLE);
+        nt.getCTTbl().getTblPr().getTblBorders().addNewRight()
+                .setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder.SINGLE);
+        nt.getCTTbl().getTblPr().getTblBorders().addNewTop()
+                .setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder.SINGLE);
+        nt.getCTTbl().getTblPr().getTblBorders().addNewBottom()
+                .setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder.SINGLE);
+        nt.getCTTbl().getTblPr().getTblBorders().addNewInsideH()
+                .setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder.SINGLE);
+        nt.getCTTbl().getTblPr().getTblBorders().addNewInsideV()
+                .setVal(org.openxmlformats.schemas.wordprocessingml.x2006.main.STBorder.SINGLE);
+    }
+
+
+    /**
+     * 设置表格位置
+     *
+     * @param xwpfTable
+     * @param location  整个表格居中center,left居左，right居右，both两端对齐
+     */
+    protected void setTableLocation(XWPFTable xwpfTable, String location) {
+        CTTbl cttbl = xwpfTable.getCTTbl();
+        CTTblPr tblpr = cttbl.getTblPr() == null ? cttbl.addNewTblPr() : cttbl.getTblPr();
+        CTJc cTJc = tblpr.addNewJc();
+        cTJc.setVal(STJc.Enum.forString(location));
+    }
+
+    /**
+     * 设置单元格水平位置和垂直位置
+     *
+     * @param xwpfTable
+     * @param verticalLoction    单元格中内容垂直上TOP，下BOTTOM，居中CENTER，BOTH两端对齐
+     * @param horizontalLocation 单元格中内容水平居中center,left居左，right居右，both两端对齐
+     */
+    protected void setCellLocation(XWPFTable xwpfTable, String verticalLoction, String horizontalLocation) {
+        List<XWPFTableRow> rows = xwpfTable.getRows();
+        for (XWPFTableRow row : rows) {
+            List<XWPFTableCell> cells = row.getTableCells();
+            for (XWPFTableCell cell : cells) {
+                setCellHorizontalLocation(cell,horizontalLocation);
+                cell.setVerticalAlignment(XWPFTableCell.XWPFVertAlign.valueOf(verticalLoction));//垂直居中
+            }
+        }
+    }
+
+    protected void setCellHorizontalLocation(XWPFTableCell cell,String horizontalLocation){
+        CTP ctp = cell.getCTTc().getPList().get(0);
+        CTPPr ctppr = ctp.getPPr();
+        if (ctppr == null) {
+            ctppr = ctp.addNewPPr();
+        }
+
+        CTJc ctjc = ctppr.getJc();
+        if (ctjc == null) {
+            ctjc = ctppr.addNewJc();
+        }
+        ctjc.setVal(STJc.Enum.forString(horizontalLocation)); //水平居中
+    }
+
+    /**
+     * 可关闭的流
+     */
+    protected void close(Closeable is) {
+        if (is != null) {
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+
+    /**
+     * 跨列合并
+     *
+     * @param table
+     * @param row      所合并的行
+     * @param fromCell 起始列
+     * @param toCell   终止列
+     */
+    public static void mergeCellsHorizontal(XWPFTable table, int row, int fromCell, int toCell) {
+        for (int cellIndex = fromCell; cellIndex <= toCell; cellIndex++) {
+            XWPFTableCell cell = table.getRow(row).getCell(cellIndex);
+            if (cellIndex == fromCell) {
+                cell.getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.RESTART);
+            } else {
+                cell.getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.CONTINUE);
+            }
+        }
+    }
+
+    /**
+     * 跨行合并
+     *
+     * @param table
+     * @param col
+     * @param fromRow
+     * @param toRow
+     */
+    public static void mergeCellsVertically(XWPFTable table, int col, int fromRow, int toRow, String text) {
+        for (int rowIndex = fromRow; rowIndex <= toRow; rowIndex++) {
+            XWPFTableCell cell = table.getRow(rowIndex).getCell(col);
+            if (rowIndex == fromRow) {
+                cell.getCTTc().addNewTcPr().addNewVMerge().setVal(STMerge.RESTART);
+            } else {
+                cell.getCTTc().addNewTcPr().addNewVMerge().setVal(STMerge.CONTINUE);
+            }
+            cell.setText(text);
+        }
+    }
+
+    public static void setCellText2(XWPFTableCell cell, String text, String bgcolor, String textColor, int width) {
+        CTTc cttc = cell.getCTTc();
+        CTTcPr cellPr = cttc.addNewTcPr();
+        cellPr.addNewTcW().setW(BigInteger.valueOf(width));
+        CTTcPr ctPr = cttc.addNewTcPr();
+        CTShd ctshd = ctPr.addNewShd();
+        ctshd.setFill(bgcolor);
+        ctPr.addNewVAlign().setVal(STVerticalJc.CENTER);
+        cttc.getPList().get(0).addNewPPr().addNewJc().setVal(STJc.CENTER);
+
+        XWPFParagraph para = cell.getParagraphs().get(0);
+        XWPFRun run = para.createRun();
+        run.setColor(textColor);
+        String[] textArr = text.split("s");
+        for (int i = 0; i < textArr.length; i++) {
+            if (i > 0) {
+                run.setColor(textColor);//CB4335
+                run.setFontSize(10);
+                run.addBreak();
+            }
+            run.setText(textArr[i]);
+        }
+    }
+
+
+    protected abstract Matcher matcher(String str);
+
+    protected abstract void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params);
+
+
+    //替换掉所有标记(为了提取标记外的内容)
+    protected void replaceMarkByBlank(XWPFParagraph para) {
+        if (!matcher(para.getParagraphText()).find()) {
+            return;
+        }
+        List<XWPFRun> runs = para.getRuns();
+
+        //获取段落内容
+        String text = "";
+        for (int i = runs.size(); i > 0; i--) {
+            XWPFRun run = runs.get(0);
+            text += run.text();
+            para.removeRun(0);
+        }
+
+        Matcher matcher = matcher(text);
+        while (matcher.find()) {
+            text = matcher.replaceFirst(" ");
+            matcher = matcher(text);
+        }
+    }
+
+
+    /**
+     * 计算图片宽高
+     *
+     * @param picPath
+     * @return
+     */
+    public static int[] getPictureWidthAndHeight(String picPath) {
+        int[] sizeArray = new int[2];
+        BufferedImage bf = null;
+        try {
+            bf = ImageIO.read(new File(picPath));
+            int width = bf.getWidth();
+            int height = bf.getHeight();
+            int widthEMU = Units.toEMU(width);
+            int heightEMU = Units.toEMU(height);
+
+            if (widthEMU / 360000 > 16) {
+                NumberFormat f = NumberFormat.getNumberInstance();
+                f.setMaximumFractionDigits(0);
+                f.setRoundingMode(RoundingMode.UP);
+                //获取图片的EMU和图片在文档中最大EMU的比例值
+                double d = widthEMU / (360000 * 14d);
+                //根据比例值计算得出适合文档的最大EMU数值
+                widthEMU = Integer.parseInt(f.format(widthEMU / d).replace(",", ""));
+                heightEMU = Integer.parseInt(f.format(heightEMU / d).replace(",", ""));
+                sizeArray[0] = widthEMU;
+                sizeArray[1] = heightEMU;
+            }
+
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        return sizeArray;
+    }
+
+    protected int[] getBufferedImage(byte[] bytes) {
+        //将in作为输入流，读取图片存入image中，而这里in可以为ByteArrayInputStream();
+        int a4w = 6000000;
+        int[] a = new int[2];
+
+        try {
+
+            BufferedImage read = ImageIO.read(new ByteArrayInputStream(bytes));
+
+            int i = a4w / read.getWidth();
+
+            a[0] = read.getWidth() * i;
+            a[1] = read.getHeight() * i;
+
+        } catch (IOException e) {
+            a[0] = a4w;
+            a[1] = a4w;
+        }
+
+        return a;
+    }
+    protected int[] getBufferedImage(String filePath) {
+        //将in作为输入流，读取图片存入image中，而这里in可以为ByteArrayInputStream();
+        int a4w = 6000000;
+        int[] a = new int[2];
+
+        try {
+
+            BufferedImage read = ImageIO.read(new FileInputStream(filePath));
+
+            int i = a4w / read.getWidth();
+
+            a[0] = read.getWidth() * i;
+            a[1] = read.getHeight() * i;
+
+        } catch (IOException e) {
+            a[0] = a4w;
+            a[1] = a4w;
+        }
+
+        return a;
+    }
+
+
+    protected static void setCellText(XWPFTableCell cell, String text, String fontName, Integer fontSize) {
+        XWPFRun run = cell.getParagraphs().get(0).createRun();
+        run.setText(text, 0);
+        // 新建 字体配置对象
+        CTFonts font = run.getCTR().addNewRPr().addNewRFonts();
+        //改变中文字体设置这个
+        font.setEastAsia(fontName);
+        //改变数字或者英文字体需要设置这个
+        font.setAscii(fontName);
+        run.setFontSize(fontSize);
+    }
+
+    /**
+     * 插入图片
+     */
+    public static void insertPic(XWPFParagraph para, File file,int w,int h) {
+        try {
+            InputStream in = new FileInputStream(file);
+            XWPFRun picRun = para.createRun();
+            picRun.addPicture(in, 5, "", Units.toEMU(w), Units.toEMU(h));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+}

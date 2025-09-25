@@ -1,0 +1,170 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.*;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.ScoreJudges;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.judge.service.ScoreJudgesServ;
+import com.huazhou.bid.judge.service.ScoreRulesServ;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@RestController
+public class ScoreXJudgeApi extends BaseController {
+    @Autowired
+    ScoreJudgesServ scoreJudgesServ;
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    /**
+     * 设置评审因素与评委绑定关系
+     *
+     * @param {"judgeSelects":[{"checked":false,"userId":"1","userName":"admin"},{"checked":true,"userId":"2","userName":"abc"}],"scoreItemId":"c69bd062ea8c46a49119035ced0f5166","scoreItemName":"sss","scoreName":"xxx"}
+     * @return
+     */
+    @RequestMapping("/rounds/scoreJudge/save")
+    public Map saveRoundsScoreXJudge(@RequestBody ScoreJudges scoreJudges) {
+        if (CheckUtil.isEmpty(scoreJudges)
+                || scoreJudges.getScoreXJudges().stream().anyMatch(s -> CheckUtil.isEmpty(s.getScoreItemId()))) {
+            return ResultUtil.error();
+        }
+
+        //获取轮次进度信息
+        PackageSteps packageSteps = packageStepsServ.get(scoreJudges.getRoundsId(), scoreJudges.getPackageNumber());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        //如果是综合评分法
+        if (ReviewMethodEnum.综合评分法.type.equals(packageSteps.getRoundsSteps().getReviewMethod())) {
+            //验证报价项目的评审人员只能是1人
+            //1.获取评分项的报价项scoreItemId
+            List<Score> roundsScores = scoreRulesServ.findRoundsScores(scoreJudges.getRoundsId(), scoreJudges.getPackageNumber());
+            List<String> scoreItemIds = roundsScores
+                    .stream()
+                    .filter(score -> Score.TypeEnum.报价项.type.equals(score.getType()))
+                    .flatMap(score -> score.getScoreItems().stream().map(ScoreItem::getId))
+                    .collect(Collectors.toList());
+
+            //报价项不能为空
+            if (CheckUtil.isEmpty(scoreItemIds)) {
+                return ResultUtil.error("当前项目采用的是综合评分法,评审办法中必须有报价项目！");
+            }
+
+            //2.过滤出报价项目选定的评委
+            List<ScoreXJudge> collect = scoreJudges
+                    .getScoreXJudges()
+                    .stream()
+                    .filter(scoreXJudge -> scoreItemIds.contains(scoreXJudge.getScoreItemId()))
+                    .collect(Collectors.toList());
+
+            //报价项目的评审人员只能是1人
+            if (!CheckUtil.isEmpty(collect.get(0).getJudgeSelects()) && collect.get(0).getJudgeSelects().stream().filter(judgeSelect -> judgeSelect.isChecked()).count() > 1) {
+                return ResultUtil.error("报价项目的评审人员只能是1人");
+            }
+        }
+
+        int i = scoreJudgesServ.save(scoreJudges);
+        if (i != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 拷贝分包的评委设置信息
+     */
+    @RequestMapping("/rounds/scoreJudge/copy")
+    public Map saveRoundsScoreXJudge(ScoreFinder finder) {
+
+        FMap resultMap = new HashFMap();
+        //获取源分包的评审任务规划
+        List<ScoreXJudge> list = scoreJudgesServ.findByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+        //获取复制到的分包编号集合
+        List<String> collect = finder.getPackageNumbers().stream().filter(number -> !number.equals(finder.getPackageNumber())).collect(Collectors.toList());
+
+        //根据分包集合遍历
+        collect.forEach(pn -> {
+            //找出评分规则中当前分包的评分规则
+            List<Score> l2 = scoreRulesServ.findRoundsScores(finder.getRoundsId(), pn);
+
+            //遍历源分包的评委规划
+            list.forEach(sj1 -> {
+                //找到scoreName & scoreItemName 相同的 => 修改源中的scoreItemId 为 复制结果中的scoreItemId
+                l2
+                        .stream()
+                        .filter(score -> score.getMainItem().equals(sj1.getScoreName()))
+                        .forEach(score ->{
+                            Optional<ScoreItem> first = score.getScoreItems().stream().filter(scoreItem -> scoreItem.getSubItem().equals(sj1.getScoreItemName())).findFirst();
+                            if(first.isPresent()){
+                                sj1.setScoreItemId(first.get().getId());
+                            }
+                        });
+            });
+
+            resultMap.p(pn, list);
+
+        });
+        return ResultUtil.success(resultMap);
+    }
+
+    /**
+     * 获取评分项设置
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @RequestMapping("/rounds/scoreJudge/find")
+    public Map findRoundsScoreXJudge(String roundsId, String packageNumber) {
+        if (CheckUtil.isEmpty(roundsId) || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+
+        List<ScoreXJudge> list = scoreJudgesServ.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.success(new ArrayList<>());
+        }
+
+        return ResultUtil.success(list);
+    }
+
+    /**
+     * 获取当前用户(评委)绑定的评分集合
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/rounds/scoreJudge/findScoreXJudge")
+    public Map findRoundsScoreXJudge(ScoreFinder f, String userId) {
+        User user = getUser();
+        //当前用户id
+        f.setUserId(CheckUtil.isEmpty(userId) ? user.getUserId() : userId);
+
+        List<Score> roundsScores = scoreJudgesServ.findRoundsScoreXJudge(f);
+        if (CheckUtil.isEmpty(roundsScores)) {
+            return ResultUtil.error("没有找到当前评委的可评分数据");
+        }
+
+        return ResultUtil.success(roundsScores);
+    }
+}

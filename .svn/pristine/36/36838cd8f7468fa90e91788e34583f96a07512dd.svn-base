@@ -1,0 +1,372 @@
+package com.huazhou.bid.judge.util.score;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.dto.ScoreItem;
+import com.huazhou.bid.judge.dto.ScoreTerms;
+import com.huazhou.bid.judge.util.BidDocUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.word.Docx2HtmlUtil;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.*;
+
+/**
+ * G.20220530
+ * <p>
+ * 提取评分规则工具
+ * 参照标准：
+ * 中新创达咨询有限公司-评审办法表
+ * <p>
+ * 4列-条款号、评审项目、评审因素、评审标准
+ * <p>
+ * 包含资格性审查、符合性审查、报价部分、技术部分、综合部分
+ * <p>
+ * <p>
+ * <p>
+ * 基于代理机构中新创达的综合评分办法表结构：
+ * <p>
+ * ----------------------------------------------------------------------------------------
+ * 条款号      评审项目                      评审因素                      评审标准
+ * ----------------------------------------------------------------------------------------
+ * 2.1.1      资格审查                      1.营业执照
+ * 2.财务证明材料
+ * 3.纳税证明材料
+ * ------------------------------------------------------------------------------------------
+ * 2.1.2      符合性审查                    1.相应人姓名
+ * 2.磋商函签章
+ * -----------------------------------------------------------------------------------------
+ * 2.2.3(1)   磋商报价部分(30分)             磋商报价(30分)                1.xxxxxxxx;(20分)
+ *                                                                       2.xxxxxxxxx(10分)
+ * ----------------------------------------------------------------------------------------
+ * 2.2.3(2)   技术部分部分(40分)             技术要求(25分)                 1.xxxxx;(5分)
+ *                                                                       2.xxxxx(20分)
+ * ---------------------------------------------------
+ * 需求分析(5分)
+ * --------------------------------------------------
+ * 项目实施方案(10分)
+ * -------------------------------------------------------------------------------------
+ * 2.2.3(3)  综合部分(30分)                 企业业绩（6分）
+ * 企业信用等级(2分)
+ * <p>
+ * <p>
+ * <p>
+ * 说明
+ * 1.条款号不得为空
+ * 2.评审项目可以为空(但不能作为评分项)，但是对应的评审因素、评审标准不得为空；
+ * 3.评审因素不得为空
+ * 4.评审标准不得为空
+ * 5.评审因素及评审标准构成评审条款的明细
+ */
+public class ZXCDBidScoreUtil extends BidDocUtil implements BidScoreUtil {
+
+    static String htmlFile;
+    public ZXCDBidScoreUtil(String htmlFile) {
+        this.htmlFile = htmlFile;
+    }
+
+    FMap<String, Integer> head;
+
+    enum ScoreEnum {
+        TITLE("评审办法、评审规则、评分标准"),
+        CLAUSE_NO("条款号"),
+        REVIEW_ITEM("评审项目"),
+        REVIEW_FACTORS("评审因素"),
+        REVIEW_TERMS("评审标准");
+
+        String value;
+
+        ScoreEnum(String value) {
+            this.value = value;
+        }
+    }
+
+    public Result read(String packageNumber) {
+        String html = readHtml(htmlFile);
+        Document doc = Jsoup.parse(html);
+
+        return readWithPn(doc,packageNumber);
+    }
+
+    Result readWithPn(Document doc,String pn){
+        Elements elements = doc.select("table");
+        int index = getTableIndex(elements, ScoreEnum.TITLE.value,pn);
+        //如果按分包编号找不到
+        if (index < 0) {
+            //按照表头查找
+            index = getTableIndex(elements, ScoreEnum.TITLE.value);
+            //如果按照表头找不到直接返回错误
+            if (index < 0){
+                return Result.error("没有找到评审表头[" + ScoreEnum.TITLE.value + "]");
+            }
+        }
+
+        head = readHead(doc, index);
+        HeadCheck headCheck = new HeadCheck(head);
+        if (headCheck.hasErrors()) {
+            return Result.error(headCheck.getMsg());
+        }
+
+        //获取评分结果集合
+        List<Score> scores = readContent(doc, index);
+
+        //校验结果集
+        return getCheckedScores(scores,pn);
+    }
+
+
+    FMap readHead(Document doc, int index) {
+        FMap map = new HashFMap();
+        doc.select("table")
+                .get(index)
+                .select("tr")
+                .forEach(tr -> {
+                    System.out.println(tr.text());
+                    Elements tds = tr.select("td");
+                    for (int i = 0; i < tds.size(); i++) {
+                        if (tds.get(i).text().contains(ScoreEnum.CLAUSE_NO.value)) {
+                            map.p(ScoreEnum.CLAUSE_NO.value, i);
+                        }
+                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_FACTORS.value)) {
+                            map.p(ScoreEnum.REVIEW_FACTORS.value, i);
+                        }
+                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_ITEM.value)) {
+                            map.p(ScoreEnum.REVIEW_ITEM.value, i);
+                        }
+                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_TERMS.value)) {
+                            map.p(ScoreEnum.REVIEW_TERMS.value, i);
+                        }
+                    }
+                });
+        return map;
+    }
+
+
+    List<Score> readContent(Document doc, int index) {
+        Elements trs = doc.select("table")
+                .get(index)
+                .select("tr");
+
+        //获取起始行
+        int start = -1;
+        for (int i = 0; i < trs.size(); i++) {
+            System.out.println(trs.get(i).text());
+            if (trs.get(i).text().contains(ScoreEnum.CLAUSE_NO.value) && trs.get(i).text().contains(ScoreEnum.REVIEW_FACTORS.value)) {
+                start = i + 1;
+                break;
+            }
+        }
+        if (start == -1) {
+            return null;
+        }
+
+        //第一个评分
+        Score score = null;
+        List<Score> scores = new ArrayList();
+
+        //遍历序号以下的明细内容
+        for (int i = start; i < trs.size(); i++) {
+            System.out.println(trs.get(i).text());
+
+            Elements tds = trs.get(i).select("td");
+            Integer rowspan = Integer.parseInt(CheckUtil.isEmpty(tds.attr("rowspan")) ? "1" : tds.attr("rowspan"));
+            Integer colspan = Integer.parseInt(CheckUtil.isEmpty(tds.attr("colspan")) ? "1" : tds.attr("colspan"));
+
+
+            //获取条款号
+            String cn = null == tds.get(head.get(ScoreEnum.CLAUSE_NO.value)) ? "" : tds.get(head.get(ScoreEnum.CLAUSE_NO.value)).text();
+            //获取评审项目
+            String ri = "";
+            if (colspan < 2)
+                ri = null == tds.get(head.get(ScoreEnum.REVIEW_ITEM.value)) ? "" : tds.get(head.get(ScoreEnum.REVIEW_ITEM.value)).text();
+
+            //获取评审因素
+            String rf = null == tds.get(head.get(ScoreEnum.REVIEW_FACTORS.value) - colspan + 1) ? "" : tds.get(head.get(ScoreEnum.REVIEW_FACTORS.value) - colspan + 1).text();
+            String rt = null == tds.get(head.get(ScoreEnum.REVIEW_TERMS.value) - colspan + 1) ? "" : tds.get(head.get(ScoreEnum.REVIEW_TERMS.value) - colspan + 1).text();
+
+
+            //如果获取到新的条款号 score.cn != cn
+            if (!CheckUtil.isEmpty(score) && !CheckUtil.isEmpty(cn) && !score.getSn().equals(cn)) {
+                scores.add(score);
+                score = null;
+            }
+
+            //条款号不填的行会被忽略
+            if (!CheckUtil.isEmpty(cn)) {
+                score = new Score();
+                score.setSn(cn);
+                score.setMainItem(ri);
+
+                setSoreType(score);
+
+                String v = getCleanScore(ri);
+                if (CheckUtil.isNotEmpty(v)) {
+                    score.setScore(new BigDecimal(v));
+                }
+            }
+
+            if (!CheckUtil.isEmpty(rf) && score != null) {
+                ScoreItem scoreItem = new ScoreItem();
+                scoreItem.setId(UUID.randomUUID().toString().trim().replaceAll("-", ""));
+                scoreItem.setSubItem(rf);
+                scoreItem.setTerms(rt);
+                score.addScoreItem(scoreItem);
+
+                String v = getCleanScore(rf);
+                if (CheckUtil.isNotEmpty(v)) {
+                    scoreItem.setScore(new BigDecimal(v));
+                }
+                //获取评分标准
+                findScoreTerms(scoreItem, rt);
+            }
+
+            System.out.println("main="+score.getMainItem());
+
+            //如果跨行
+            if (rowspan > 1) {
+                //起始行从下一行开始，因为当前行已经获取了，结束行减一。
+                List<ScoreItem> sis = findScoreItem(i + 1, trs, rowspan - 1);
+                score.getScoreItems().addAll(sis);
+                i = i + rowspan - 1;
+            }
+
+
+            //重置评审因素序号
+            for(ScoreItem s:score.getScoreItems()){
+                s.setSn(String.valueOf(score.getScoreItems().indexOf(s)+1));
+            }
+
+            if (trs.size() - 1 == i) {
+                scores.add(score);
+            }
+        }
+
+        System.out.println("scores:"+JSON.toJSONString(scores));;
+        return scores;
+    }
+
+
+    //读取评审因素
+    List<ScoreItem> findScoreItem(Integer start, Elements trs, Integer rows) {
+        List<ScoreItem> list = new ArrayList<>();
+        for (int i = start; i < start + rows; i++) {
+            Elements tds = trs.get(i).select("td");
+
+            //评审因素跨行，因此减去两列
+            int rfi = head.get(ScoreEnum.REVIEW_FACTORS.value) - 2;
+            int rti = head.get(ScoreEnum.REVIEW_TERMS.value) - 2;
+
+            String rf = null == tds.get(rfi) ? null : tds.get(rfi).text();
+            String rt = "";
+            if (tds.size() > 1)
+                rt = null == tds.get(rti) ? null : tds.get(rti).text();
+
+            ScoreItem scoreItem = new ScoreItem();
+            scoreItem.setId(UUID.randomUUID().toString().trim().replaceAll("-", ""));
+
+            scoreItem.setSubItem(rf);
+            scoreItem.setTerms(rt);
+
+            //获取评分项的分值
+            String v = getCleanScore(rf);
+            if (CheckUtil.isNotEmpty(v)) {
+                scoreItem.setScore(new BigDecimal(v));
+            }
+
+            //获取第三级评分标准
+            findScoreTerms(scoreItem, rt);
+
+            list.add(scoreItem);
+        }
+        return list;
+    }
+
+    /**
+     * 获取第三级评分标准
+     * 1.如果不包含平分项
+     * @param scoreItem
+     * @param rt
+     */
+    void findScoreTerms(ScoreItem scoreItem, String rt) {
+        List<String> scoreSign = getScoreSign(rt);
+        //如果rt中包含评分值
+        if(scoreSign.size()>0){
+            List<ScoreTerms> scoreTerms = splitByScore(scoreSign, rt);
+            scoreItem.setTermsList(scoreTerms);
+
+
+//            scoreTerms.forEach(System.out::println);
+        }else{
+            //否则直接获取二级内容
+            ScoreTerms scoreTerms = new ScoreTerms();
+            scoreTerms.setSn("1");
+            scoreTerms.setScore(scoreItem.getScore());
+            //如果rt为空，取评分因素名称作为评分标准名称
+            scoreTerms.setTerms(CheckUtil.isEmpty(rt)?scoreItem.getSubItem():rt);
+            scoreItem.setTermsList(Arrays.asList(scoreTerms));
+        }
+
+    }
+
+    //校验表头标题
+    static class HeadCheck extends DtoCheckUtil<Map> {
+
+        public HeadCheck(Map map) {
+            super(map);
+        }
+
+        @Override
+        protected void check() {
+            if (isEmpty(t.get(ScoreEnum.CLAUSE_NO.value))) {
+                setErrors("评审表头，没有找到[" + ScoreEnum.CLAUSE_NO.value + "]列");
+                return;
+            }
+            if (isEmpty(t.get(ScoreEnum.REVIEW_ITEM.value))) {
+                setErrors("评审表头，没有找到[" + ScoreEnum.REVIEW_ITEM.value + "]列");
+                return;
+            }
+            if (isEmpty(t.get(ScoreEnum.REVIEW_FACTORS.value))) {
+                setErrors("评审表头，没有找到[" + ScoreEnum.REVIEW_FACTORS.value + "]列");
+                return;
+            }
+            if (isEmpty(t.get(ScoreEnum.REVIEW_TERMS.value))) {
+                setErrors("评审表头，没有找到[" + ScoreEnum.REVIEW_TERMS.value + "]列");
+                return;
+            }
+        }
+    }
+
+    public static void main(String[] args) throws IOException {
+
+/*
+        String result="[{\"mainItem\":\"资格审查\",\"scoreItems\":[{\"id\":\"28e3879684384d91a254661b9abfc529\",\"subItem\":\"营业执照\",\"terms\":\"具备合法的营业执照\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"具备合法的营业执照\"}]},{\"id\":\"9e6becc3aa5242c18caaa670daed1173\",\"subItem\":\"财务证明材料\",\"terms\":\"提供财务证明材料（具有经审计的2019）\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"提供财务证明材料（具有经审计的2019）\"}]},{\"id\":\"b8cf6e7ad3f04f96a71798d734f048bc\",\"subItem\":\"缴纳税收的证明材料\",\"terms\":\"\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"缴纳税收的证明材料\"}]}],\"sn\":\"2.1.1\",\"type\":0},{\"mainItem\":\"符合性审查\",\"scoreItems\":[{\"id\":\"086d677bb0de4fdb9570a3f5010c3a1c\",\"subItem\":\"竞争性磋商响应人名称\",\"terms\":\"与营业执照一致\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"与营业执照一致\"}]},{\"id\":\"7532109b8d104fa4a8f4aee6184d0f5f\",\"subItem\":\"磋商函签字盖章\",\"terms\":\"符合第六章“竞争性磋商响应文件格式”要求。\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"符合第六章“竞争性磋商响应文件格式”要求。\"}]},{\"id\":\"88a29be4e60c47a2933f645fd9d47ab6\",\"subItem\":\"机器码\",\"terms\":\"响应文件制作机器码一致废标。\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"响应文件制作机器码一致废标。\"}]}],\"sn\":\"2.1.2\",\"type\":0},{\"mainItem\":\"\",\"scoreItems\":[{\"id\":\"af5c727a22aa43fb8365aeb73a23a337\",\"score\":100.0,\"subItem\":\"分值构成（总分100分）\",\"terms\":\"磋商报价30分 技术部分40分 综合部分30分\",\"termsList\":[{\"score\":100.0,\"sn\":\"1\",\"terms\":\"磋商报价30分 技术部分40分 综合部分30分\"}]}],\"sn\":\"2.2.1\",\"type\":3},{\"mainItem\":\"\",\"scoreItems\":[{\"id\":\"364e13e4ab054c8a821f311afb8e72df\",\"subItem\":\"磋商基准价\",\"terms\":\"满足竞争性磋商文件要求且磋商报价最低的竞争性磋商响应人的最终磋商报价\",\"termsList\":[{\"sn\":\"1\",\"terms\":\"满足竞争性磋商文件要求且磋商报价最低的竞争性磋商响应人的最终磋商报价\"}]}],\"sn\":\"2.2.2\",\"type\":3},{\"mainItem\":\"磋商报价（30分）\",\"score\":30.0,\"scoreItems\":[{\"id\":\"2cf56b9cc8d041c0baa288e3cee8c926\",\"score\":15.0,\"subItem\":\"磋商报价1(15分)\",\"terms\":\"1. 阿三酱豆腐饭卡上四道口附近 2. 啊手动阀手动阀看来上的飞机啊\",\"termsList\":[{\"score\":15.0,\"sn\":\"1\",\"terms\":\"1. 阿三酱豆腐饭卡上四道口附近 2. 啊手动阀手动阀看来上的飞机啊\"}]},{\"id\":\"0599145716ba4d4ba19ac808c04c0291\",\"score\":15.0,\"subItem\":\"磋商报价2(15分)\",\"terms\":\"1. 啊啊时代就发链接的fajsd 2. A’s’d’f’j’a’s’s’d’k’l’f’j；啊sdjflkjasdf\",\"termsList\":[{\"score\":15.0,\"sn\":\"1\",\"terms\":\"1. 啊啊时代就发链接的fajsd 2. A’s’d’f’j’a’s’s’d’k’l’f’j；啊sdjflkjasdf\"}]}],\"sn\":\"2.2.3（1）\",\"type\":1},{\"mainItem\":\"商务部分 （25分）\",\"score\":25.0,\"scoreItems\":[{\"id\":\"f4346747984342d7892053d60033d38e\",\"score\":10.0,\"subItem\":\"商务部分1（10分）\",\"terms\":\"供应商用真实系统进行演示录制，不接受PPT、DEMO形式，以下主要功能： 1、演示和阐述系统整体设计思路、UI规划。设计规划思路清晰得2分，设计规划思路较清晰1分，设计规划思路不清晰或操作复杂0分。（2分） 2、采购申请审批：采购申请审核、辅助经费审核演示。满足需求得3分，基本满足1分，演示不满足或未演示0分。（3分） 3、工作流平台图形化流程配置，满足需求得3分，基本满足1分，演示不满足或未演示0分。（3分） 4、政府采购意向公开：采购意向公开项目的审核、管理、发布等功能完整，能关联采购项目、发布公告自动提醒，满足需求得2分 ，基本满足1分，不满足或未演示0分。（2分）\",\"termsList\":[{\"score\":2.0,\"sn\":\"1\",\"terms\":\"供应商用真实系统进行演示录制，不接受PPT、DEMO形式，以下主要功能： 1、演示和阐述系统整体设计思路、UI规划。设计规划思路清晰得2分，设计规划思路较清晰1分，设计规划思路不清晰或操作复杂0分。\"},{\"score\":3.0,\"sn\":\"2\",\"terms\":\" 2、采购申请审批：采购申请审核、辅助经费审核演示。满足需求得3分，基本满足1分，演示不满足或未演示0分。\"},{\"score\":3.0,\"sn\":\"3\",\"terms\":\" 3、工作流平台图形化流程配置，满足需求得3分，基本满足1分，演示不满足或未演示0分。\"},{\"score\":2.0,\"sn\":\"4\",\"terms\":\" 4、政府采购意向公开：采购意向公开项目的审核、管理、发布等功能完整，能关联采购项目、发布公告自动提醒，满足需求得2分 ，基本满足1分，不满足或未演示0分。\"}]},{\"id\":\"359052d1a34b438d91a5b79d35b7c6cd\",\"score\":15.0,\"subItem\":\"商务部分2（15分）\",\"terms\":\"1、公告可以通过模版生成；安排开标评标场地和时间，对于有冲突的，系统给出警告提示。满足需求得3分、基本满足1分、不满足或未演示0分。（3分） 2、专家管理：专家注册、专家库管理、专家随机抽取管理，满足需求得3分，功能基本满足1分，未演示或不满足0分。（3分） 3、供应商管理：供应商注册、供应商报名（线上、线下）、招标文件下载、供应商管理。满足需求得3分，具备功能1分，不满足或未演示0分。（3分） 4、代理机构管理：代理机构能线上接受委托后组织开展公告发布、招标文件起草系统、结果维护等，满足需求得3分，功能基本满足1分，不满足或未演示0分。（3分） 5、报表统计：报表平台的报表制作，在线绘制二维表和图表统计功能，满足需求得3分，基本满足1分，不满足或未演示0分。（3分）\",\"termsList\":[{\"score\":3.0,\"sn\":\"1\",\"terms\":\"1、公告可以通过模版生成；安排开标评标场地和时间，对于有冲突的，系统给出警告提示。满足需求得3分、基本满足1分、不满足或未演示0分。\"},{\"score\":3.0,\"sn\":\"2\",\"terms\":\" 2、专家管理：专家注册、专家库管理、专家随机抽取管理，满足需求得3分，功能基本满足1分，未演示或不满足0分。\"},{\"score\":3.0,\"sn\":\"3\",\"terms\":\" 3、供应商管理：供应商注册、供应商报名（线上、线下）、招标文件下载、供应商管理。满足需求得3分，具备功能1分，不满足或未演示0分。\"},{\"score\":3.0,\"sn\":\"4\",\"terms\":\" 4、代理机构管理：代理机构能线上接受委托后组织开展公告发布、招标文件起草系统、结果维护等，满足需求得3分，功能基本满足1分，不满足或未演示0分。\"},{\"score\":3.0,\"sn\":\"5\",\"terms\":\" 5、报表统计：报表平台的报表制作，在线绘制二维表和图表统计功能，满足需求得3分，基本满足1分，不满足或未演示0分。\"}]}],\"sn\":\"2.2.3 (2)\",\"type\":2},{\"mainItem\":\"技术部分(40分)\",\"score\":40.0,\"scoreItems\":[{\"id\":\"e1e15a468ef34d48be3df58e1c910d72\",\"score\":25.0,\"subItem\":\"技术要求符合性(25分)\",\"terms\":\"\",\"termsList\":[{\"score\":25.0,\"sn\":\"1\",\"terms\":\"技术要求符合性(25分)\"}]},{\"id\":\"70662969851b40c08d45d74a3c11fb79\",\"score\":5.0,\"subItem\":\"需求分析(5分)\",\"terms\":\"\",\"termsList\":[{\"score\":5.0,\"sn\":\"1\",\"terms\":\"需求分析(5分)\"}]},{\"id\":\"445e012460884873a9e2e69b9dfdde42\",\"score\":10.0,\"subItem\":\"项目实施方案(10分)\",\"terms\":\"\",\"termsList\":[{\"score\":10.0,\"sn\":\"1\",\"terms\":\"项目实施方案(10分)\"}]}],\"sn\":\"2.2.3（3）\",\"type\":2}]";
+        System.out.println(result.length());
+*/
+
+//        String pfdocx = "D:\\workspace\\ex_cggl\\doc\\辅助招标\\评分模板\\正式评分标准模板2.docx";
+//        String pfhtml = "D:\\workspace\\ex_cggl\\doc\\辅助招标\\评分模板\\正式评分标准模板2.html";
+//        String docx = "C:\\Users\\Lenovo\\Desktop\\磋商文件-河南工业职业技术学院招标采购管理系统项目.docx";
+//        String docx = "C:\\Users\\Lenovo\\Desktop\\磋商文件-招标采购管理系统项目.docx";
+//        String xmlFile = "C:\\Users\\Lenovo\\Desktop\\磋商文件-招标采购管理系统项目.html";
+
+        String docx = "C:\\Users\\Lenovo\\Desktop\\测试招标文件.docx";
+        String xmlFile = "C:\\Users\\Lenovo\\Desktop\\测试招标文件.html";
+
+
+        Docx2HtmlUtil.ConvertToHtml(docx, xmlFile);
+//        BidScoreUtil docUtil = new ZXCDBidScoreUtil(xmlFile);
+//        Result map = docUtil.read("1");
+
+//        System.out.println(JSON.toJSONString(map));
+
+    }
+
+}

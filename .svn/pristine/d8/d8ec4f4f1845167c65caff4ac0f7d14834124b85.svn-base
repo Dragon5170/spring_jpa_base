@@ -1,0 +1,94 @@
+package com.huazhou.project.asset.assetFlow.controller;
+
+import com.huazhou.base.Finder;
+import com.huazhou.base.OrganService;
+import com.huazhou.base.Page;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.service.DictService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.workflow.domain.Act;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetFlowApi extends BaseController {
+
+    @Autowired
+    IAssetFormService assetFormService;
+    @Autowired
+    DictService dictService;
+    @Autowired
+    OrganService organService;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+
+/*
+    void findWait(TaskFinder f, List<AssetForm> list) {
+        User user = getUser();
+        Dept organ = organService.getOrgan(user.getDeptId());
+        if(null == organ){
+            return;
+        }
+
+        Page<WfTask> taskPage = wfTaskService.findWait(organ.getDeptId(),user.getUserId(),f);
+        taskPage.getItems()
+                .stream()
+                .forEach(t->{
+                    AssetForm assetForm = assetFormService.selectAssetFormById(t.getInstanceId());
+                    Act act = new Act();
+                    //这里传任务id
+                    act.setTaskId(t.getId());
+                    act.setTaskName(t.getTaskName());
+                    act.setTaskDefKey(t.getTaskDefKey());
+
+
+                    assetForm.setAct(act);
+
+                    list.add(assetForm);
+                });
+    }
+*/
+
+
+    /**
+     * 根据采购金额获取对应的组织形式
+     * @param instanceId
+     */
+    @RequestMapping("/task/buying_method/list")
+    public Map findOrganFormList(String instanceId){
+        AssetForm assetForm = assetFormService.selectAssetFormById(instanceId);
+        if(CheckUtil.isEmpty(assetForm)){
+            return ResultUtil.error();
+        }
+
+        //系统控制变量
+        List<XTKZMX> kzbl = ixtkzmxService.selectXTKZMXListByDept(assetForm.getOrganId(), "cgfskz");
+
+        //字典取采购方式集合
+        List<DictData> form = dictService.selectDictData("oa_buying_method");
+
+        return ResultUtil.success(form.stream().filter(f->{
+            return kzbl.stream().filter(k->k.getSZ().equals(f.getDictValue())).findAny().isPresent();
+        }).collect(Collectors.toList()));
+    }
+
+}

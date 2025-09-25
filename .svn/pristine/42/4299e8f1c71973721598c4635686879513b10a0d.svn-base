@@ -1,0 +1,94 @@
+package com.huazhou.acceptance.aop;
+
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.acceptance.service.AcceptanceSrv;
+import com.huazhou.project.asset.assetForm.domain.Progress;
+import com.huazhou.project.asset.assetForm.service.IProgressService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.aspectj.lang.JoinPoint;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.annotation.Before;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * 验收变动后更新项目进度
+ */
+
+@Component
+@Aspect
+public class AcceptanceChange {
+    @Autowired
+    AcceptanceSrv acceptanceSrv;
+    @Autowired
+    IProgressService progressService;
+
+    @Around("execution(* com.huazhou.acceptance.service.AcceptanceSrv.submit(..))")
+    public Object onSubmit(ProceedingJoinPoint joinPoint) throws Throwable {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        }
+
+        //获取删除结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //删除成功
+        if (r == 0 && !CheckUtil.isEmpty(id)) {
+            Acceptance a = acceptanceSrv.getById(id);
+            if(CheckUtil.isNotEmpty(a) && Acceptance.Status.待审核.status.equals(a.getStatus())){
+                onAcceptanceSubmit(a);
+            }
+        }
+
+        return result;
+    }
+
+    //验收提交
+    void onAcceptanceSubmit(Acceptance acceptance){
+        Progress p = new Progress();
+        p.setAssetFormId(acceptance.getProjectId());
+        p.setLinkId(acceptance.getId());
+        //验收提交  4     验收完成 5     资产入库完成  6
+        p.setStatus("4");
+        p.setCreateDate(DateUtil.now());
+        progressService.deleteProgressById(p.getAssetFormId(),p.getStatus());
+        progressService.insertProgress(p);
+    }
+
+
+    @Before("execution(* com.huazhou.acceptance.service.AcceptanceSrv.passedReview(..))")
+    public void onPassedReview(JoinPoint joinPoint) throws Throwable {
+        Acceptance acceptance = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            acceptance = (Acceptance) args[0];
+        } else {
+            return;
+        }
+
+        Acceptance a = acceptanceSrv.getById(acceptance.getId());
+        if(CheckUtil.isNotEmpty(a)){
+            onAcceptanceDone(a);
+        }
+
+        return;
+    }
+
+    //验收完成
+    void onAcceptanceDone(Acceptance acceptance){
+        Progress p = new Progress();
+        p.setAssetFormId(acceptance.getProjectId());
+        p.setLinkId(acceptance.getId());
+        //验收完成 5     资产入库完成  6
+        p.setStatus("5");
+        p.setCreateDate(DateUtil.now());
+        progressService.deleteProgressById(p.getAssetFormId(),p.getStatus());
+        progressService.insertProgress(p);
+    }
+
+}

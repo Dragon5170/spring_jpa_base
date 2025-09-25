@@ -1,0 +1,614 @@
+package com.huazhou.taskCenter.service;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.taskCenter.domain.Assignments;
+import com.huazhou.taskCenter.domain.MsgParam;
+import com.huazhou.taskCenter.domain.MsgReceivers;
+import com.huazhou.taskCenter.domain.ParamTask;
+import com.huazhou.taskCenter.entity.TaskCenterRecord;
+import com.huazhou.taskCenter.error.CustomException;
+import com.huazhou.util.AesUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfFailedTask;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfFailedTaskService;
+import com.huazhou.workflow.service.WfTaskService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * @Description
+ **/
+@Slf4j
+@Service
+public class TaskMsgServiceImpl implements TaskMsgService{
+
+    @Autowired
+    IUserService userService;
+
+    @Autowired
+    IDeptService deptService;
+
+    @Autowired
+    RestTemplate restTemplate;
+
+    @Value("${oaMsg.appId}")
+    String appId;
+
+    @Value("${oaMsg.accessToken}")
+    String accessToken;
+
+    @Value("${oaMsg.msgSchoolCode}")
+    String schoolCode;
+
+    @Value("${oaMsg.msgTagId}")
+    String tagId;
+
+    @Value("${oaMsg.msgUrl}")
+    String msgUrl;
+
+    @Value("${oaMsg.taskUrl}")
+    String taskUrl;
+
+
+    @Value("${oaMsg.msgSubject}")
+    String msgSubject;
+
+    @Value("${huazhou.systemName}")
+    String systemName;
+
+    @Value("${huazhou.version}")
+    String version;
+
+    @Value("${huazhou.sso-host}")
+    String host;
+
+    @Value("${oaMsg.bizKey}")
+    String bizKey;
+
+    @Value("${spring.profiles.active}")
+    public String profile;
+
+    @Autowired
+    TaskCenterRecordService  taskCenterRecordService;
+
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    WfFailedTaskService wfFailedTaskService;
+
+    @Override
+    public FMap   sendMsg(WfTask wfTask){
+        if (profile.equals("prod")){
+            MsgParam msgParam = createMsgParam(wfTask);
+            HttpEntity<Object> httpEntity = new HttpEntity<>(msgParam,getHeader());
+                try {
+                    ResponseEntity<String> res = restTemplate.postForEntity(msgUrl, httpEntity, String.class);
+                    saveRecord("msg","INSERT", wfTask,JSON.toJSONString(msgParam),"SUCCESS","");
+                    return ResultUtil.success(res.getBody());
+                } catch (CustomException e) {
+                    saveRecord("msg","INSERT", wfTask, JSON.toJSONString(msgParam),"ERROR",e.getBody());
+//                    JSONObject info = JSONObject.parseObject(e.getBody());
+//                    String msg = info.getJSONObject("error").get("message").toString();
+                    e.printStackTrace();
+                    log.info("error===="+e.toString());
+                    System.out.println(e.toString());
+                }
+        }
+         return ResultUtil.success();
+    }
+
+
+
+
+    @Override
+    public FMap sendTask(WfTask wfTask, String type, Approve approve) {
+        if (profile.equals("prod")){
+            MultiValueMap<String,Object>  param = new LinkedMultiValueMap<>();
+            if(type.equals(ParamTask.INTEGER)){
+                param = getTaskParam(wfTask);
+            }else{
+                param = getUpdateTaskParam(wfTask,approve);
+            }
+            HttpEntity<MultiValueMap<String,Object>> httpEntity = new HttpEntity<MultiValueMap<String,Object>>(param,getFormDataHeader());
+            try {
+                ResponseEntity<String> res = restTemplate.postForEntity(taskUrl, httpEntity, String.class);
+
+                saveRecord("task",type, wfTask, JSON.toJSONString(param),"SUCCESS","");
+
+                return ResultUtil.success(res.getBody());
+            } catch (CustomException e) {
+
+                saveRecord("task",type, wfTask,JSON.toJSONString(param),"ERROR",e.getBody());
+
+//                JSONObject info = JSONObject.parseObject(e.getBody());
+//                String msg = info.getJSONObject("error").get("message").toString();
+//                System.out.println(msg);
+
+                e.printStackTrace();
+                log.info("error===="+e.toString());
+                System.out.println(e.toString());
+            }
+
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @Override
+    public FMap sendReissue(TaskCenterRecord taskCenterRecord) {
+        if (profile.equals("prod")){
+            if(taskCenterRecord.getType().equals("task")){
+                return  sendReissueTask(taskCenterRecord);
+            }else{
+                return sendReissueMsg(taskCenterRecord);
+            }
+        }
+      return  ResultUtil.error();
+    }
+
+
+
+    @Override
+    public FMap updateTaskStatus(String instanceId) {
+        if (!profile.equals("prod")){
+            return ResultUtil.error();
+        }
+        WfTask wafTask = wfTaskService.findByInstanceId(instanceId);
+        List<Approve> approves = approveServ.findByInstanceId(instanceId);
+        if(CheckUtil.isNotEmpty(approves)){
+            System.out.println("====deleteOaMsg====="+approves.get(0));
+            sendTask(wafTask, ParamTask.UPDATE,  approves.get(0));
+        }
+        WfFailedTask wfFailedTask = wfFailedTaskService.findByInstanceId(instanceId);
+        if(CheckUtil.isNotEmpty(wfFailedTask)){
+            wfFailedTaskService.deleteTask(wfFailedTask);
+        }
+        return ResultUtil.success();
+    }
+
+    @Override
+    public FMap sendTask(WfFailedTask wfFailedTask,String type) {
+        if(CheckUtil.isEmpty(wfFailedTask)){
+            return ResultUtil.error();
+        }
+        if (!profile.equals("prod")){
+            return ResultUtil.error();
+        }
+
+        List<Approve> approves = approveServ.findByInstanceId(wfFailedTask.getInstanceId());
+        if(CheckUtil.isEmpty(approves)){
+            return ResultUtil.error();
+        }
+            MultiValueMap<String,Object>  param = new LinkedMultiValueMap<>();
+            if(type.equals(ParamTask.INTEGER)){
+                param = getTaskParam(approves.get(0),wfFailedTask);
+            }else{
+                param = getUpdateTaskParam(approves.get(0));
+            }
+            HttpEntity<MultiValueMap<String,Object>> httpEntity = new HttpEntity<MultiValueMap<String,Object>>(param,getFormDataHeader());
+            try {
+                ResponseEntity<String> res = restTemplate.postForEntity(taskUrl, httpEntity, String.class);
+
+                saveRecord("task",type, approves.get(0), JSON.toJSONString(param),"SUCCESS","");
+
+                return ResultUtil.success(res.getBody());
+            } catch (CustomException e) {
+
+                saveRecord("task",type, approves.get(0),JSON.toJSONString(param),"ERROR",e.getBody());
+
+//                JSONObject info = JSONObject.parseObject(e.getBody());
+//                String msg = info.getJSONObject("error").get("message").toString();
+//                System.out.println(msg);
+
+                e.printStackTrace();
+                log.info("error===="+e.toString());
+                System.out.println(e.toString());
+
+            }
+        return ResultUtil.success();
+    }
+
+
+
+
+
+    private FMap sendReissueMsg(TaskCenterRecord taskCenterRecord) {
+        MsgParam msgParam = JSON.parseObject(taskCenterRecord.getMsg(),MsgParam.class);
+        HttpEntity<Object> httpEntity = new HttpEntity<>(msgParam,getHeader());
+        try {
+            ResponseEntity<String> res = restTemplate.postForEntity(msgUrl, httpEntity, String.class);
+            saveRecord("msg",taskCenterRecord,JSON.toJSONString(msgParam),"SUCCESS","");
+            return ResultUtil.success(res.getBody());
+        } catch (CustomException e) {
+            saveRecord("msg",taskCenterRecord, JSON.toJSONString(msgParam),"ERROR",e.getBody());
+            /*
+            JSONObject info = JSONObject.parseObject(e.getBody());
+            String msg = info.getJSONObject("error").get("message").toString();
+            log.info("error===="+msg);
+            System.out.println(msg);*/
+
+            e.printStackTrace();
+            log.info("error===="+e.toString());
+            System.out.println(e.toString());
+        }
+        return ResultUtil.error("推送失败");
+    }
+
+
+    FMap sendReissueTask(TaskCenterRecord taskCenterRecord){
+        MultiValueMap<String,Object>  param = JSON.parseObject(taskCenterRecord.getMsg(),MultiValueMap.class);
+        HttpEntity<MultiValueMap<String,Object>> httpEntity = new HttpEntity<MultiValueMap<String,Object>>(param,getFormDataHeader());
+        try {
+            ResponseEntity<String> res = restTemplate.postForEntity(taskUrl, httpEntity, String.class);
+
+            saveRecord("task",taskCenterRecord, JSON.toJSONString(param),"SUCCESS","");
+
+            return ResultUtil.success(res.getBody());
+        } catch (CustomException e) {
+
+            saveRecord("task",taskCenterRecord,JSON.toJSONString(param),"ERROR",e.getBody());
+/*
+            JSONObject info = JSONObject.parseObject(e.getBody());
+            String msg = info.getJSONObject("error").get("message").toString();
+            System.out.println(msg);*/
+
+            e.printStackTrace();
+            log.info("error===="+e.toString());
+            System.out.println(e.toString());
+        }
+       return ResultUtil.error("推送失败");
+    }
+
+
+
+    private void  saveRecord(String type,String msgType,WfTask wfTask,String msg,String status,String errorInfo){
+       TaskCenterRecord  record = new TaskCenterRecord();
+       record.setMsgType(msgType);
+       record.setMsg(msg);
+       record.setType(type);
+       record.setTitle(wfTask.getTitle());
+       record.setTaskAssigneeNames(wfTask.getTaskAssigneeNames());
+       record.setErrorInfo(errorInfo);
+       record.setStatus(status);
+       record.setId(StringUtils.uuid());
+       record.setCreateTime(new Date());
+        record.setIsReissue(1);
+       taskCenterRecordService.save(record);
+   }
+
+
+    private void  saveRecord(String type,String msgType,Approve approve,String msg,String status,String errorInfo){
+        TaskCenterRecord  record = new TaskCenterRecord();
+        record.setMsgType(msgType);
+        record.setMsg(msg);
+        record.setType(type);
+        record.setTitle(approve.getTaskName());
+        record.setTaskAssigneeNames(approve.getUserName());
+        record.setErrorInfo(errorInfo);
+        record.setStatus(status);
+        record.setId(StringUtils.uuid());
+        record.setCreateTime(new Date());
+        record.setIsReissue(1);
+        taskCenterRecordService.save(record);
+    }
+
+
+
+    private void  saveRecord(String type,TaskCenterRecord taskCenterRecord,String msg,String status,String errorInfo){
+        TaskCenterRecord  record = new TaskCenterRecord();
+        record.setMsgType(taskCenterRecord.getMsgType());
+        record.setMsg(msg);
+        record.setType(type);
+        record.setTitle(taskCenterRecord.getTitle());
+        record.setTaskAssigneeNames(taskCenterRecord.getTaskAssigneeNames());
+        record.setErrorInfo(errorInfo);
+        record.setStatus(status);
+        record.setId(StringUtils.uuid());
+        record.setCreateTime(new Date());
+        record.setIsReissue(2);
+        taskCenterRecordService.save(record);
+    }
+
+
+  public   MultiValueMap<String,Object> getTaskParam(WfTask wfTask){
+      MultiValueMap<String,Object> param = new LinkedMultiValueMap<>();
+      JSONObject taskList = new JSONObject();
+      taskList.put("inserttasks", createTaskParam(wfTask));
+      param.add("appId", appId);
+      param.add("taskInfo", taskList);
+      return  param;
+  }
+
+    public   MultiValueMap<String,Object> getTaskParam(Approve approve,WfFailedTask wfFailedTask){
+        MultiValueMap<String,Object> param = new LinkedMultiValueMap<>();
+        JSONObject taskList = new JSONObject();
+        taskList.put("inserttasks", createTaskParam(approve,wfFailedTask));
+        param.add("appId", appId);
+        param.add("taskInfo", taskList);
+        return  param;
+    }
+
+
+    public   MultiValueMap<String,Object> getUpdateTaskParam(WfTask wfTask,Approve approve){
+        MultiValueMap<String,Object> param = new LinkedMultiValueMap<>();
+        JSONObject taskList = new JSONObject();
+        taskList.put("updatetasks", updateTaskParam(wfTask,approve));
+        param.add("appId", appId);
+        param.add("taskInfo", taskList);
+        return  param;
+    }
+
+    public   MultiValueMap<String,Object> getUpdateTaskParam(Approve approve){
+        MultiValueMap<String,Object> param = new LinkedMultiValueMap<>();
+        JSONObject taskList = new JSONObject();
+        taskList.put("updatetasks", updateTaskParam(approve));
+        param.add("appId", appId);
+        param.add("taskInfo", taskList);
+        return  param;
+    }
+
+
+    JSONArray  createTaskParam(WfTask wfTask){
+       JSONArray paramTaskList = new JSONArray();
+       ParamTask paramTask = new ParamTask();
+       paramTask.setApp_id(appId);
+       paramTask.setTask_id(wfTask.getTaskId());
+      // paramTask.setCreated_by_ids("001");
+     //  paramTask.setCreated_by_names("测试001");
+       //paramTask.setCreated_by_depts("测试部门");
+       paramTask.setBiz_key(bizKey);
+       paramTask.setBiz_domain(systemName);
+       paramTask.setCreated_on(DateUtils.getTime());
+       paramTask.setPriority("0");
+       paramTask.setSubject("【"+ WorkFlowUtil.TaskType.getTips(wfTask.getTaskType())+"】"+wfTask.getTitle());
+       paramTask.setStatus(ParamTask.StatusEnum.ACTIVE.status);
+       paramTask.setForm_url(host+"?source="+ AesUtil.getEnCode(wfTask.getInstanceLink(),AesUtil.key));
+       paramTask.setForm_mobile_url(host+"?source="+ AesUtil.getEnCode(wfTask.getInstanceLink(),AesUtil.key));
+     //  paramTask.setForm_url_view("http://www.baidu.com");
+     //  paramTask.setForm_mobile_url_view("http://www.baidu.com");
+       paramTask.setNode_id(wfTask.getTaskId());
+       paramTask.setNode_name(wfTask.getTaskName());
+       paramTask.setProcess_instance_id(wfTask.getInstanceId());
+      // paramTask.setProcess_instance_form("http://www.baidu.com");
+     //  paramTask.setProcess_instance_form_view("http://www.baidu.com");
+     //  paramTask.setProcess_instance_initiator("测试");
+       //paramTask.setProcess_instance_initiator_id("2012050190");
+      // paramTask.setProcess_instance_initiator_dp("测试部门");
+      // paramTask.setProcess_instance_start_date("2024-03-05 11:50:00");
+       paramTask.setProcess_instance_status(ParamTask.InstanceStatusEnum.RUNNING.status);
+       //paramTask.setProcess_instance_subject("【测试】流程测试");
+       //paramTask.setProcess_instance_image_url("http://www.baidu.com");
+       paramTask.setProcess_id(wfTask.getTaskId());
+       paramTask.setProcess_name(wfTask.getTitle());
+       paramTask.setProcess_version(version);
+       paramTask.setProcess_source(systemName);
+       paramTask.setAssignments(getAssignments(wfTask.getTaskAssigneeIds()));
+       paramTaskList.add(paramTask);
+       return paramTaskList;
+   }
+
+    JSONArray  createTaskParam(Approve  approve,WfFailedTask wfFailedTask){
+        JSONArray paramTaskList = new JSONArray();
+        ParamTask paramTask = new ParamTask();
+        paramTask.setApp_id(appId);
+        paramTask.setTask_id(approve.getTaskId());
+        paramTask.setBiz_key(bizKey);
+        paramTask.setBiz_domain(systemName);
+        paramTask.setCreated_on(DateUtils.getTime());
+        paramTask.setPriority("0");
+        paramTask.setSubject(wfFailedTask.getTitle());
+        paramTask.setStatus(ParamTask.StatusEnum.ACTIVE.status);
+        paramTask.setForm_url(host+"?source="+ AesUtil.getEnCode(wfFailedTask.getInstanceLink(),AesUtil.key));
+        paramTask.setForm_mobile_url(host+"?source="+ AesUtil.getEnCode(wfFailedTask.getInstanceLink(),AesUtil.key));
+        paramTask.setNode_id(approve.getTaskId());
+        paramTask.setNode_name(approve.getTaskName());
+        paramTask.setProcess_instance_id(approve.getInstanceId());
+        paramTask.setProcess_instance_status(ParamTask.InstanceStatusEnum.RUNNING.status);
+        paramTask.setProcess_id(approve.getTaskId());
+        paramTask.setProcess_name(approve.getTaskName());
+        paramTask.setProcess_version(version);
+        paramTask.setProcess_source(systemName);
+        paramTask.setAssignments(getAssignments(approve.getUserId()));
+        paramTaskList.add(paramTask);
+        return paramTaskList;
+    }
+
+
+
+    JSONArray  updateTaskParam(WfTask wfTask,Approve approve){
+        JSONArray paramTaskList = new JSONArray();
+
+        if(!wfTask.getTaskAssigneeIds().contains(",")){
+            paramTaskList.add(createParamTask(wfTask.getTaskAssigneeIds(),wfTask,approve));
+            return  paramTaskList ;
+        }
+
+        String[] split = wfTask.getTaskAssigneeIds().split(",");
+        for(String st:split){
+            paramTaskList.add(createParamTask(st,wfTask,approve));
+        }
+        return paramTaskList;
+    }
+
+    JSONArray  updateTaskParam(Approve approve){
+        JSONArray paramTaskList = new JSONArray();
+            paramTaskList.add(createParamTask(approve));
+            return  paramTaskList ;
+    }
+
+    public MsgParam createMsgParam(WfTask wfTask) {
+        MsgParam msgParam = new MsgParam();
+        msgParam.setAppId(appId);
+        msgParam.setSubject(msgSubject);
+        msgParam.setContent(wfTask.getTitle());
+        msgParam.setSendType(MsgParam.SendType.PC门户.type);
+       // msgParam.setWxSendType("");
+        msgParam.setTagId(tagId);
+        msgParam.setSchoolCode(schoolCode);
+        List<MsgReceivers> receiversList = getMsgReceivers(wfTask.getTaskAssigneeIds());
+        msgParam.setReceivers(receiversList);
+        msgParam.setSign(receiversList.get(0).getUserId(),accessToken);
+        return msgParam;
+    }
+
+    public HttpHeaders getHeader(){
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("appId",appId);
+        headers.add("accessToken",accessToken);
+        return headers;
+    }
+
+    public HttpHeaders getFormDataHeader(){
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("appId",appId);
+        headers.add("accessToken",accessToken);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        return headers;
+    }
+   
+    public  List<MsgReceivers>  getMsgReceivers(String taskAssigneeIds){
+        
+         List<MsgReceivers> receiversList = new ArrayList<>();
+        
+        if(!taskAssigneeIds.contains(",")){
+            receiversList.add(createReceivers(taskAssigneeIds));
+            return  receiversList ; 
+        }
+        
+        String[] split = taskAssigneeIds.split(",");
+        for(String st:split){
+            receiversList.add(createReceivers(st));
+        }
+        return receiversList;
+    }
+    
+    
+
+    MsgReceivers createReceivers(String userId){
+        MsgReceivers msgReceivers = new MsgReceivers();
+        User user = userService.selectUserOnlyById(userId);
+        msgReceivers.setUserId(user.getLoginName());
+        msgReceivers.setMobile(user.getPhonenumber());
+        msgReceivers.setEmail(user.getEmail());
+        return msgReceivers;
+    }
+
+
+
+    public  List<Assignments>  getAssignments(String taskAssigneeIds){
+
+        List<Assignments> assignmentsList = new ArrayList<>();
+
+        if(!taskAssigneeIds.contains(",")){
+            assignmentsList.add(createAssignments(taskAssigneeIds));
+            return  assignmentsList ;
+        }
+
+        String[] split = taskAssigneeIds.split(",");
+        for(String st:split){
+            assignmentsList.add(createAssignments(st));
+        }
+        return assignmentsList;
+    }
+
+
+
+
+    Assignments createAssignments(String userId){
+        Assignments assignments = new Assignments();
+        User user = userService.selectUserOnlyById(userId);
+        assignments.setAssign_id(user.getLoginName());
+        assignments.setAssign_name(user.getUserName());
+        Dept dept = deptService.selectDeptById(user.getDeptId());
+        if(CheckUtil.isNotEmpty(dept)){
+            assignments.setAssign_dept(dept.getDeptName());
+        }
+        return assignments;
+    }
+
+    //dc5be5adaf484ecc9342da4afcb2c8b8   9f85b081-dc2a-11ee-83cb-dc85def826cd
+    //dc5be5adaf484ecc9342da4afcb2c8b8   9f85b081-dc2a-11ee-83cb-dc85def826cd
+
+    ParamTask createParamTask(String userId,WfTask wfTask,Approve approve){
+        ParamTask paramTask = new ParamTask();
+        paramTask.setApp_id(appId);
+        paramTask.setTask_id(wfTask.getTaskId());
+        User user = userService.selectUserOnlyById(userId);
+        paramTask.setActual_owner_id(user.getLoginName());
+        paramTask.setActual_owner_name(user.getUserName());
+        Dept dept = deptService.selectDeptById(user.getDeptId());
+        if(CheckUtil.isNotEmpty(dept)){
+            paramTask.setActual_owner_dept(dept.getDeptName());
+        }
+        paramTask.setEnd_on(DateUtils.getTime());
+        //审核不通过
+        if("-1".equals(approve.getAgree())){
+            paramTask.setStatus(ParamTask.StatusEnum.ROLLBACK.status);
+        }else{
+            paramTask.setStatus(ParamTask.StatusEnum.COMPLETE.status);
+        }
+        paramTask.setProcess_instance_id(wfTask.getInstanceId());
+        if(CheckUtil.isNotEmpty(wfTask.getEndTime())){
+            paramTask.setProcess_instance_status(ParamTask.InstanceStatusEnum.RUNNING.status);
+        }else{
+            paramTask.setProcess_instance_status(ParamTask.InstanceStatusEnum.COMPLETE.status);
+        }
+        paramTask.setProcess_instance_ent_date(DateUtils.getTime());
+        paramTask.setTask_comment(approve.getComment());
+        return paramTask;
+    }
+
+
+    ParamTask createParamTask(Approve approve){
+        ParamTask paramTask = new ParamTask();
+        paramTask.setApp_id(appId);
+        paramTask.setTask_id(approve.getTaskId());
+        User user = userService.selectUserOnlyById(approve.getUserId());
+        paramTask.setActual_owner_id(user.getLoginName());
+        paramTask.setActual_owner_name(user.getUserName());
+        Dept dept = deptService.selectDeptById(user.getDeptId());
+        if(CheckUtil.isNotEmpty(dept)){
+            paramTask.setActual_owner_dept(dept.getDeptName());
+        }
+        paramTask.setEnd_on(DateUtils.getTime());
+        paramTask.setStatus(ParamTask.StatusEnum.COMPLETE.status);
+        paramTask.setProcess_instance_id(approve.getInstanceId());
+        paramTask.setProcess_instance_status(ParamTask.InstanceStatusEnum.COMPLETE.status);
+        paramTask.setProcess_instance_ent_date(DateUtils.getTime());
+        paramTask.setTask_comment(approve.getComment());
+        return paramTask;
+    }
+
+
+
+}

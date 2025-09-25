@@ -1,0 +1,152 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.AssetAllotDao;
+import com.huazhou.asset.dao.AssetLabelReviewDao;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.*;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
+
+@Service
+public class AssetLabelReviewSrvImpl extends BaseSrvImpl implements AssetLabelReviewSrv {
+    @Autowired
+    AssetAllotDao assetAllotDao;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    @Autowired
+    AssetRegSrv assetRegSrv;
+
+    @Autowired
+    AssetClaimSrv assetClaimSrv;
+
+    @Autowired
+    AssetMaintenanceSrv maintenanceSrv;
+
+    @Autowired
+    AssetLabelReviewDao assetLabelReviewDao;
+
+    @Autowired
+    ApproveServ  approveServ;
+
+
+    @Override
+    public void save(AssetLabelReview assetLabelReview) {
+        assetLabelReview.setCreateBy(ShiroUtils.getUserId());
+        assetLabelReview.setCreateTime(new Date());
+        assetLabelReview.setCreateName(ShiroUtils.getUser().getUserName());
+        assetLabelReview.setStatus(AssetLabelReview.StatusEnum.待审核.status);
+        assetLabelReviewDao.save(assetLabelReview);
+    }
+
+    @Override
+    public AssetLabelReview get(String id) {
+        return assetLabelReviewDao.findOne(id);
+    }
+
+    @Override
+    public Page find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            }else {
+                AssetLabelReview.StatusEnum.getAllStatus().forEach(s -> ids.value(s));
+            }
+            predicates.add(ids);
+
+            if (!CheckUtil.isEmpty(finder.getInType())) {
+                predicates.add(criteriaBuilder.equal(root.get("inType"), finder.getInType()));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("categoryName"), "%" + finder.getName() + "%"));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getCategory())) {
+                predicates.add(criteriaBuilder.equal(root.get("category"), finder.getCategory()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getSn())) {
+                predicates.add(criteriaBuilder.like(root.get("batchNumber"), "%" + finder.getSn() + "%"));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getSourceType())) {
+                predicates.add(criteriaBuilder.equal(root.get("sourceType"), finder.getSourceType()));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                    .getRestriction();
+        };
+
+        return assetLabelReviewDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public FMap approve(Approve approve, Integer type) {
+        if(type == AssetLabelReview.TypeEnum.入库标签.type){
+            assetRegSrv.labelReview(approve);
+        }
+
+
+        //todo： 资产领用贴标签后不再审核
+/*
+        if(type == AssetLabelReview.TypeEnum.领用标签.type){
+            Integer status =   approve.getAgree().equals(Approve.AgreeStatus.AGREE.status) ? AssetClaim.StatusEnum.领用完成.status : AssetClaim.StatusEnum.审核不通过.status;
+            assetClaimSrv.setStatus(status,approve.getInstanceId());
+            approve.setUserName(ShiroUtils.getUser().getUserName());
+            approve.setTaskName("资产标签审核");
+            approve.setApproveLink("资产标签审核");
+            approve.setId(StringUtils.uuid());
+            approveServ.save(approve);
+        }
+*/
+
+
+        if(type == AssetLabelReview.TypeEnum.维护标签.type){
+            maintenanceSrv.labelReview(approve);
+            approve.setUserName(ShiroUtils.getUser().getUserName());
+            approve.setTaskName("资产维护标签审核");
+            approve.setApproveLink("资产维护标签审核");
+            approve.setId(StringUtils.uuid());
+            approveServ.save(approve);
+        }
+
+        Integer status =   approve.getAgree().equals(Approve.AgreeStatus.AGREE.status) ? AssetLabelReview.StatusEnum.审核通过.status : AssetLabelReview.StatusEnum.审核不通过.status;
+        AssetLabelReview one = assetLabelReviewDao.getOne(approve.getTaskId());
+        one.setStatus(status);
+        assetLabelReviewDao.save(one);
+        return ResultUtil.success();
+    }
+}

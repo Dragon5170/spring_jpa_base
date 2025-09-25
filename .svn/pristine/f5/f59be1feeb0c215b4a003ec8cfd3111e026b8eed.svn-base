@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            let element = layui.element;
+        });
+    </script>
+    <script>
+        let roundsId = getUrlPara('roundsId')
+        let packageNumber = getUrlPara('packageNumber')
+        let cUserId = getUrlPara('userId')
+
+        let userId = cUserId==null?'':cUserId
+
+        let scoreDatas = []
+        let maxScore = 0
+        let decryptSuppliers = []
+        let passedFirstReviewSuppliers = []
+        let scoredList = []
+        let maxQuotScore = 0
+
+        function showPackage(roundsId, packageNumber) {
+            loadData('/packageSteps/view?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                let html = '投标文件【' +
+                    item.data.roundsSteps.purchaseWay + '】' +
+                    item.data.roundsSteps.projectName +
+                    '--' +
+                    item.data.packageName + '【' +
+                    item.data.packageNumber + '】'
+
+                $('#packageInfo').html(html)
+
+                $('#roundsId').val(roundsId)
+                $('#packageNumber').val(packageNumber)
+
+            })
+        }
+
+        function showJudge(roundsId) {
+            loadData('/judge/rounds/findByRoundsId?roundsId=' + roundsId + '&userId=' + userId, function (item) {
+                let html = ''
+                let leaderName = ''
+                let selfName = ''
+                item.data.forEach(function (data) {
+                    if (data.judgeType == 1) {
+                        leaderName = data.userName
+                    }
+                    if (data.self) {
+                        selfName = data.userName
+                        userId = data.userId
+                    }
+                })
+                html += '<p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">' + leaderName + '</span> 当前评委：<span style="color:#ed5565;">' + selfName + '</span></p>'
+                $('#judge_show').html(html)
+            })
+        }
+
+        function showScore(roundsId, packageNumber) {
+            let param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            param.userId=userId
+
+            loadData('/rounds/scoreJudge/findScoreXJudge?' + $.param(param), function (item) {
+                if (item.data == undefined) {
+                    showAlert('不是评委')
+                    return
+                }
+                item.data.forEach(function (data) {
+                    if (data.type != 0) {
+                        scoreDatas.push(data)
+                    }
+                })
+                showScoreMainItem()
+
+                //获取报价得分
+                scoreDatas.forEach(function (data) {
+                    if (data.type == 1) {
+                        maxQuotScore = data.score
+                    }
+                })
+            })
+        }
+
+        function showScoreMainItem() {
+            let html = ''
+            scoreDatas.forEach(function (data) {
+                if (data.type == 2) {
+                    html += '<li onclick="showBox(\'' + data.mainItem + '\')">' + data.mainItem + '</li>'
+                }
+            })
+
+            scoreDatas.forEach(function (data) {
+                if (data.type == 1) {
+                    html += '<li onclick="showBox(\'' + data.mainItem + '\')">' + data.mainItem + '</li>'
+                }
+            })
+            $('#scoreItem').html(html)
+
+            let index = setTimeout(function () {
+                $('#scoreItem li:first').click()
+                clearTimeout(index)
+            }, 500)
+        }
+
+        function changeBox(type) {
+            $('#type').val(type)
+            if (type == 1) {
+                $('#score_tree_box').hide()
+                $('#score_tree_box').html('')
+
+                $('#quote_score_box').html(getQuoteBoxHtml())
+                $('#quote_score_box').show()
+            } else {
+                $('#quote_score_box').hide()
+                $('#quote_score_box').html('')
+
+                $('#score_tree_box').html(getScoreBoxHtml())
+                $('#score_tree_box').show()
+            }
+        }
+
+        function showBox(mainItem) {
+            //加载已评分数据
+            loadScored()
+
+            scoreDatas.forEach(function (data) {
+                console.log('scoreDatas', data)
+                if (data.mainItem == mainItem) {
+                    changeBox(data.type)
+
+                    if (data.type == 2) {
+                        showScoreTree(mainItem)
+                        showScoreView()
+                    } else if (data.type == 1) {
+                        showQuotTable(mainItem)
+                    }
+                }
+            })
+        }
+
+        function showQuotTable(mainItem) {
+            scoreDatas.forEach(function (data) {
+                if (data.mainItem == mainItem) {
+                    $('#sn').val(data.sn)
+                    data.scoreItems.forEach(function (scoreItem, index) {
+                        if (index == 0) {
+                            $('#termsSn').val(scoreItem.sn)
+                            $('#scoreItemId').val(scoreItem.id)
+                        }
+                    })
+                }
+            })
+
+            showQuoteScoreTable()
+
+            let index = setTimeout(function () {
+                setBackQuoteScore()
+
+                $('#quote_score_box').show()
+
+                clearTimeout(index)
+            }, 200)
+        }
+
+        function showQuoteScoreTable() {
+            let html = ''
+            passedFirstReviewSuppliers.forEach(function (value, index) {
+                html += '<tr>\n' +
+                    '<td>' + (++index) + '</td>\n' +
+                    '    <td>' + value.supplierName + '</td>\n' +
+                    '    <td>' + value.lastAmount + '</td>\n' +
+                    '    <td><input class="form-check-input" type="radio" name="' + value.supplierId + '_micro" value="1">\n' +
+                    '        <span style="margin-right:8px;">是</span>\n' +
+                    '        <input class="form-check-input" type="radio" name="' + value.supplierId + '_micro" value="0"\n' +
+                    '               checked>\n' +
+                    '        <span style="margin-right:8px;">否</span></td>\n' +
+                    '    <td><input class="form-check-input" type="radio" name="' + value.supplierId + '_prison" value="1">\n' +
+                    '        <span style="margin-right:8px;">是</span>\n' +
+                    '        <input class="form-check-input" type="radio" name="' + value.supplierId + '_prison" value="0"\n' +
+                    '               checked>\n' +
+                    '        <span style="margin-right:8px;">否</span></td>\n' +
+                    '    <td><input class="form-check-input" type="radio" name="' + value.supplierId + '_welfare" value="1">\n' +
+                    '        <span style="margin-right:8px;">是</span>\n' +
+                    '        <input class="form-check-input" type="radio" name="' + value.supplierId + '_welfare" value="0"\n' +
+                    '               checked>\n' +
+                    '        <span style="margin-right:8px;">否</span></td>\n' +
+                    '    <td><input class="form-check-input" type="radio" name="' + value.supplierId + '_joint" value="1">\n' +
+                    '        <span style="margin-right:8px;">是</span>\n' +
+                    '        <input class="form-check-input" type="radio" name="' + value.supplierId + '_joint" value="0"\n' +
+                    '               checked>\n' +
+                    '        <span style="margin-right:8px;">否</span></td>\n' +
+                    '    <td>' +
+                    '       <input type="text" id="' + value.supplierId + '_deductRatio"  value="" readonly class="form-control" style="display: block;">' +
+                    '    </td>\n' +
+                    '    <td>' +
+                    '       <input type="text" id="' + value.supplierId + '_finalAmount"  value="" readonly class="form-control" style="display: block;">' +
+                    '    </td>\n' +
+                    '    <td>' +
+                    '       <input type="text" id="' + value.supplierId + '_finalScore"  value="" readonly class="form-control" style="display: block;">' +
+                    '   </td>\n' +
+                    '    <td>\n' +
+                    '        <button class="btn btn-primary btn-sm" onclick="showBidPackagePdf(\''+value.bidPackageId+'\',\''+value.supplierName+'\')"\n' +
+                    '                style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看\n' +
+                    '        </button>\n' +
+                    '    </td>\n' +
+                    '</tr>\n'
+            })
+            $('#quoteScoreTable > tbody').html(html)
+        }
+
+        //回填已评分数据
+        function setBackQuoteScore() {
+            let termsSn = $('#termsSn').val()
+            let scoreItemId = $('#scoreItemId').val()
+
+            scoredList.forEach(function (data) {
+                if (data.scoreItemId == scoreItemId && data.termsSn == termsSn && data.judge.userId == userId) {
+
+                    data.scoreXSuppliers.forEach(function (ss) {
+                        console.log('setback quote ', ss)
+
+                        if (ss.micro) {
+                            $('input[name="' + ss.supplierId + '_micro"][value="1"]').click()
+                        }
+                        if (ss.prison) {
+                            $('input[name="' + ss.supplierId + '_prison"][value="1"]').click()
+                        }
+                        if (ss.welfare) {
+                            $('input[name="' + ss.supplierId + '_welfare"][value="1"]').click()
+                        }
+                        if (ss.joint) {
+                            $('input[name="' + ss.supplierId + '_joint"][value="1"]').click()
+                        }
+
+                        $('#' + ss.supplierId + '_deductRatio').val(ss.deductRatio)
+                        $('#' + ss.supplierId + '_finalAmount').val(Number(ss.finalAmount).toFixed(2))
+                        $('#' + ss.supplierId + '_finalScore').val(ss.score)
+
+
+                        $('input[name="' + ss.supplierId + '_micro"]').attr("disabled", true)
+                        $('input[name="' + ss.supplierId + '_prison"]').attr("disabled", true)
+                        $('input[name="' + ss.supplierId + '_welfare"]').attr("disabled", true)
+                        $('input[name="' + ss.supplierId + '_joint"]').attr("disabled", true)
+                    })
+                }
+            })
+
+        }
+
+        function showScoreTree(mainItem) {
+            let html = '<li style="text-align: left;line-height: 2;font-size: 18px;">' +
+                '<span class="glyphicon glyphicon-file" aria-hidden="true"></span>&nbsp;' + mainItem +
+                '</li>'
+
+
+            scoreDatas.forEach(function (data) {
+                if (data.mainItem == mainItem) {
+                    data.scoreItems.forEach(function (scoreItem, index) {
+                        let active = ''
+                        if (index == 0) {
+                            active = 'class="active"'
+                        }
+                        html += '<li ' + active + '><a data-toggle="pill" href="javascript:void(0)" onclick="showTerms(\'' + scoreItem.id + '\')"> ' +
+                            '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;' +
+                            scoreItem.subItem + '</a>' +
+                            '</li>'
+                    })
+
+                    $('#sn').val(data.sn)
+
+                    showTerms(data.scoreItems[0].id)
+                }
+            })
+            $('#scoreItemTree').html(html)
+
+            let index = setTimeout(function () {
+                $('#scoreItemTree li a:first').click()
+                clearTimeout(index)
+            }, 500)
+        }
+
+        function showTerms(id) {
+            scoreDatas.forEach(function (data) {
+                data.scoreItems.forEach(function (scoreItem, index) {
+                    if (scoreItem.id == id) {
+                        $('#scoreItemId').val(id)
+                        $('#terms').val(scoreItem.terms != '' ? scoreItem.terms : scoreItem.termsList[0].terms)
+                        showTermsList(scoreItem.termsList)
+                    }
+                })
+            })
+        }
+
+        function showTermsList(termsList) {
+            let html = ''
+            termsList.forEach(function (item, index) {
+                html += '<tr>' +
+                    '<td>' + (++index) + '</td>' +
+                    '<td><a href="javascript:void(0)" onclick="setTermsSn(this,\'' + item.sn + '\',\'' + item.score + '\')"><p>' +
+                    item.terms.trim() +
+                    '</p></a></td>' +
+                    '</tr>'
+            })
+            $('#termsListTable > tbody').html(html)
+
+            //默认点击第一行
+            let index = setTimeout(function () {
+                $('#termsListTable > tbody > tr:first > td > a').click()
+                clearTimeout(index)
+            }, 500)
+        }
+
+
+        function setTermsSn(a, sn, score) {
+            $(a).parent('td').parent('tr').siblings().removeClass('active')
+            $(a).parent('td').parent('tr').addClass('active')
+            $('#termsSn').val(sn)
+            $('#termsScoreLimit').html('得分(上限' + score + '分)')
+
+            showScoreDetails(sn)
+
+            maxScore = score
+        }
+
+        function showScoreDetails(sn) {
+            let scoreItemId = $('#scoreItemId').val()
+            console.log('scoreItemId', scoreItemId)
+            $('#supplierList > tbody .supplierScore').val('')
+            //切换后回填已打分分值
+            scoredList.forEach(function (data) {
+                if (data.scoreItemId == scoreItemId && data.termsSn == sn && data.judge.userId == userId) {
+                    data.scoreXSuppliers.forEach(function (ss) {
+                        $('#' + ss.supplierId + '_score').val(ss.score)
+                    })
+                }
+            })
+        }
+
+        function loadPassedFirstReviewSupplier(roundsId, packageNumber) {
+            loadData('/bidPackage/passedFirstReview/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                item.data.forEach(function (data) {
+                    console.log('passedSupplier', data)
+                    let s = {}
+                    s.supplierId = data.registration.supplierId
+                    s.supplierName = data.registration.supplierName
+                    s.bidPackageId = data.id
+                    s.score = ''
+                    s.amount = data.amount
+                    s.lastAmount = data.lastAmount
+                    passedFirstReviewSuppliers.push(s)
+                })
+            })
+        }
+
+        function loadDecryptSupplier(roundsId, packageNumber,callback) {
+            loadData('/bidPackage/decrypt/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                console.log('passed decrypt suppliers',item.data)
+                if(item.data.length<1){
+                    callback(false)
+                    return
+                }
+                item.data.forEach(function (data) {
+                    console.log('passedSupplier', data)
+                    let s = {}
+                    s.supplierId = data.registration.supplierId
+                    s.supplierName = data.registration.supplierName
+                    s.bidPackageId = data.id
+                    s.score = ''
+                    s.amount = data.amount
+                    s.lastAmount = data.lastAmount
+                    decryptSuppliers.push(s)
+                })
+
+                callback(true)
+            })
+        }
+
+        function showScoreView() {
+            if(decryptSuppliers.length>0){
+                showScoreView1()
+                return
+            }
+
+
+            loadDecryptSupplier(roundsId, packageNumber,function (r) {
+                if (!r) {
+                    return
+                }
+                showScoreView1()
+            })
+        }
+
+        function showScoreView1() {
+            let html = ''
+            decryptSuppliers.forEach(function (data, index) {
+                html += '<tr>' +
+                    '<td>' + (++index) + '</td>' +
+                    '<input type="hidden" name="scoreXSuppliers[' + index + '].supplierId" value="' + data.supplierId + '">' +
+                    '<input type="hidden" name="scoreXSuppliers[' + index + '].supplierName" value="' + data.supplierName + '">' +
+                    '<input type="hidden" name="scoreXSuppliers[' + index + '].bidPackageId" value="' + data.bidPackageId + '">' +
+                    '<td>' + data.supplierName + '</td>' +
+                    '<td>' +
+                    '<button type="button" onclick="showBidPackagePdf(\''+data.bidPackageId+'\',\''+data.supplierName+'\')" class="layui-btn layui-btn-danger" style="background: none;color: #FF5722;font-weight: bold;">\n' +
+                    '    <i class="layui-icon layui-icon-search"></i>\n' +
+                    '</button>\n' +
+                    '</td>\n' +
+                    '<td><input type="text" id="' + data.supplierId + '_score" name="scoreXSuppliers[' + index + '].score" value="' + data.score + '" required readonly class="form-control supplierScore" style="display: block;"></td>\n' +
+                    '</tr>'
+            })
+            $('#supplierList > tbody').html(html)
+
+            //判断是否大于得分上限
+            $('.supplierScore').change(function () {
+                console.log('ss=', $(this).val() > maxScore)
+            })
+        }
+
+
+        function loadScored() {
+
+            scoredList = []
+
+            let data = {}
+            data.roundsId = roundsId
+            data.packageNumber = packageNumber
+            loadData('/scoreDetails/find?' + $.param(data), function (item) {
+                // console.log('loadScore', item.data)
+                item.data.forEach(function (data) {
+                    scoredList.push(data);
+                })
+            })
+        }
+
+        function getQuoteBoxHtml() {
+            let html = '<div class="table-form-width">\n' +
+                '<div class="table-form-title">\n' +
+                '    <div class="layui-col-xs6 text-left">\n' +
+                '<i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;报价评分\n' +
+                '    </div>\n' +
+                '    <br class="clear">\n' +
+                '</div>\n' +
+                '<div class="table_mine2">\n' +
+                '    <table id="quoteScoreTable" class="table table-bordered" style="margin: 0px;">\n' +
+                '        <thead>\n' +
+                '            <tr>\n' +
+                '                <th scope="col" style="text-align: center;width: 60px;">序号</th>\n' +
+                '                <th scope="col" style="text-align: center;">响应供应商</th>\n' +
+                '                <th scope="col" style="text-align: center;">报价金额(元)</th>\n' +
+                '                <th scope="col" style="text-align: center;">是否小微企业</th>\n' +
+                '                <th scope="col" style="text-align: center;">是否监狱企业</th>\n' +
+                '                <th scope="col" style="text-align: center;">是否残疾人福利性单位</th>\n' +
+                '                <th scope="col" style="text-align: center;">是否联合分包</th>\n' +
+                '                <th scope="col" style="text-align: center;">扣除百分比(%)</th>\n' +
+                '                <th scope="col" style="text-align: center;">落实政策价格(元)</th>\n' +
+                '                <th scope="col" style="text-align: center;">报价得分(上限' + maxQuotScore + '分)</th>\n' +
+                '                <th scope="col" style="text-align: center;width:90px">投标一览表</th>\n' +
+                '            </tr>\n' +
+                '        </thead>\n' +
+                '        <tbody style="text-align: center;">\n' +
+                '        </tbody>\n' +
+                '    </table>\n' +
+                '</div>\n' +
+                '</div>\n' +
+                '<div class="form-group">\n' +
+                '<div class=" " style="text-align: center">\n' +
+                '</div>\n' +
+                '</div>'
+            return html
+        }
+
+        function getScoreBoxHtml() {
+            let html = '<div class="table-form-width">\n' +
+                '<div class=" layui-row toggle-content">\n' +
+                '    <div class="col-md-2 borderboxa">\n' +
+                '<ul id="scoreItemTree" class="nav nav-pills nav-stacked">\n' +
+                '    <li style="text-align: left;line-height: 2;font-size: 18px;"><span\n' +
+                '            class="glyphicon glyphicon-file" aria-hidden="true"></span>&nbsp;评分项目\n' +
+                '    </li>\n' +
+                '    <li class="active"><a data-toggle="pill" href="#label1"> <span\n' +
+                '            class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;项目业绩(9分)</a>\n' +
+                '    </li>\n' +
+                '    <li><a data-toggle="pill" href="#label2"><span\n' +
+                '            class="glyphicon glyphicon-modal-window" aria-hidden="true"></span>&nbsp;&nbsp;企业实力(12分)</a>\n' +
+                '    </li>\n' +
+                '    <li><a data-toggle="pill" href="#label3"><span\n' +
+                '            class="glyphicon glyphicon-modal-window" aria-hidden="true"></span>&nbsp;&nbsp;培训服务要求(3分)</a>\n' +
+                '    </li>\n' +
+                '    <li><a data-toggle="pill" href="#label4"><span\n' +
+                '            class="glyphicon glyphicon-modal-window" aria-hidden="true"></span>&nbsp;&nbsp;售后服务(6分)</a>\n' +
+                '    </li>\n' +
+                '</ul>\n' +
+                '    </div>\n' +
+                '    <div class="col-md-10">\n' +
+                '<div class="tab-content">\n' +
+                '    <div id="label1" class="tab-pane fade in active">\n' +
+                '        <div class="layui-row">\n' +
+                '            <div class="col-md-6 borderboxb">\n' +
+                '                <div class="table-form-width">\n' +
+                '                    <div class="table-form-title">\n' +
+                '                        <div class="layui-col-xs6 text-left"><i\n' +
+                '                                class="fa fa-server c_ea3c14"\n' +
+                '                                aria-hidden="true"></i>&nbsp;评分标准\n' +
+                '                        </div>\n' +
+                '                        <br class="clear">\n' +
+                '                    </div>\n' +
+                '                    <table class="table table-bordered" style="margin: 0px;">\n' +
+                '                        <thead>\n' +
+                '                        <tr>\n' +
+                '                            <th scope="col" style="text-align: center;width: 60px;">\n' +
+                '                                序号\n' +
+                '                            </th>\n' +
+                '                            <th scope="col" style="text-align: center;">评分标准</th>\n' +
+                '                        </tr>\n' +
+                '                        </thead>\n' +
+                '                    </table>\n' +
+                '                    <div class="table_mine2">\n' +
+                '                        <table id="termsListTable" class="table table-bordered"\n' +
+                '                               style="margin-top:-45px;">\n' +
+                '                            <thead style="opacity: 0;">\n' +
+                '                            <tr>\n' +
+                '                                <th scope="col"\n' +
+                'style="text-align: center;width: 60px;">序号\n' +
+                '                                </th>\n' +
+                '                                <th scope="col" style="text-align: center;">评分标准\n' +
+                '                                </th>\n' +
+                '                            </tr>\n' +
+                '                            </thead>\n' +
+                '                            <tbody style="text-align: center;">\n' +
+                '                            </tbody>\n' +
+                '                        </table>\n' +
+                '                    </div>\n' +
+                '                </div>\n' +
+                '            </div>\n' +
+                '            <div class="col-md-6 borderboxc">\n' +
+                '                <div class="table-form-width">\n' +
+                '                    <div class="table-form-title">\n' +
+                '                        <div class="layui-col-xs6 text-left"><i\n' +
+                '                                class="fa fa-server c_ea3c14"\n' +
+                '                                aria-hidden="true"></i>&nbsp;评价得分\n' +
+                '                        </div>\n' +
+                '                        <br class="clear">\n' +
+                '                    </div>\n' +
+                '                    <table class="table table-bordered" style="margin:0px;">\n' +
+                '                        <thead>\n' +
+                '                        <tr>\n' +
+                '                            <th scope="col" style="text-align: center;width: 60px;">\n' +
+                '                                序号\n' +
+                '                            </th>\n' +
+                '                            <th scope="col"\n' +
+                '                                style="text-align: center;    width: 280px;">响应供应商\n' +
+                '                            </th>\n' +
+                '                            <th scope="col"\n' +
+                '                                style="text-align: center;    width: 110px;">投标内容查看\n' +
+                '                            </th>\n' +
+                '                            <th id="termsScoreLimit" scope="col"\n' +
+                '                                style="text-align: center;">得分(上限9分)\n' +
+                '                            </th>\n' +
+                '                        </tr>\n' +
+                '                        </thead>\n' +
+                '                    </table>\n' +
+                '                    <div class="table_mine2">\n' +
+                '                        <table id="supplierList" class="table table-bordered"\n' +
+                '                               style="margin-top: -45px">\n' +
+                '                            <thead style="opacity: 0;">\n' +
+                '                            <tr>\n' +
+                '                                <th scope="col"\n' +
+                'style="text-align: center;width: 60px;">序号\n' +
+                '                                </th>\n' +
+                '                                <th scope="col"\n' +
+                'style="text-align: center;    width: 280px;">\n' +
+                '响应供应商\n' +
+                '                                </th>\n' +
+                '                                <th scope="col"\n' +
+                'style="text-align: center;    width: 110px;">\n' +
+                '投标内容查看\n' +
+                '                                </th>\n' +
+                '                                <th scope="col" style="text-align: center;">\n' +
+                '得分(上限9分)\n' +
+                '                                </th>\n' +
+                '                            </tr>\n' +
+                '                            </thead>\n' +
+                '                            <tbody style="text-align: center;">\n' +
+                '                            </tbody>\n' +
+                '                        </table>\n' +
+                '                    </div>\n' +
+                '                </div>\n' +
+                '            </div>\n' +
+                '        </div>\n' +
+                '    </div>\n' +
+                '</div>\n' +
+                '                                </div>\n' +
+                '                            </div>\n' +
+                '                        </div>'
+            return html
+        }
+
+        $(function () {
+            showJudge(roundsId)
+            showPackage(roundsId, packageNumber)
+            showScore(roundsId, packageNumber)
+            loadPassedFirstReviewSupplier(roundsId, packageNumber)
+
+        })
+    </script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;"><strong> <i class="fa fa-server c_ea3c14"
+                                                                               style="color: #ed5565;"></i></strong>
+                <span id="packageInfo">投标文件【公开招标】教学科研设备采购项目--xx科研设备采购【第1包】</span></div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button type="button" onclick="showBidDoc()" class="layui-btn layui-btn-primary">招标书</button>
+                <button type="button" onclick="closeWin()" class="layui-btn layui-btn-primary">关闭</button>
+            </div>
+            <br class="clear">
+        </div>
+    </div>
+</form>
+<form id="scoreForm" class="form-horizontal" onsubmit="return false;">
+    <input type="hidden" id="roundsId" name="roundsId" value="">
+    <input type="hidden" id="packageNumber" name="packageNumber" value="">
+    <input type="hidden" id="scoreItemId" name="scoreItemId" value="">
+    <input type="hidden" id="sn" name="sn" value="">
+    <input type="hidden" id="termsSn" name="termsSn" value="">
+    <input type="hidden" id="type" name="type" value="0">
+    <div class="layui-elem-quote" id="judge_show">
+        <p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">张思</span> 当前评委：<span style="color:#ed5565;">李良</span>
+        </p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="table-form-width">
+            <!--选项卡-->
+            <div class="layui-tab layui-tab-card">
+                <ul class="layui-tab-title" id="scoreItem">
+                </ul>
+                <div class="layui-tab-content">
+                    <!--报价评分-->
+                    <div id="quote_score_box" class="layui-tab-item"></div>
+                    <!--报价评分-->
+                    <!--商务评价-->
+                    <div id="score_tree_box" class="layui-tab-item"></div>
+                </div>
+            </div>
+            <!--选项卡-->
+        </div>
+    </div>
+</form>
+</body>
+</html>

@@ -1,0 +1,473 @@
+package com.huazhou.bid.judge.service;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dao.PackageStepsDao;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.dto.PurchaseWayEnum;
+import com.huazhou.bid.judge.dto.ReviewMethodEnum;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.RoundsSteps;
+import com.huazhou.bid.project.domain.BiddingFileRecord;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.service.IBiddingFileRecordService;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.word.AsposeUtil;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+@Slf4j
+@Service
+public class PackageStepsServImpl extends BaseServiceImpl implements PackageStepsServ {
+    @Autowired
+    PackageStepsDao packageStepsDao;
+
+    @Autowired
+    ScoreDetailsServ scoreDetailsServ;
+
+    @Autowired
+    BidPackageServ bidPackageServ;
+    @Autowired
+    JudgeScoreStepsServ judgeScoreStepsServ;
+
+    @Override
+    @Transactional
+    public void create(RoundsSteps roundsSteps, List<PackageInformation> packageInformations) {
+
+        //按照roundsId,packageNumber 删除老的(防止多余的分包)
+        List<PackageSteps> list = packageStepsDao.findByRoundsId(roundsSteps.getRoundsId());
+        list.forEach(p->{
+            packageStepsDao.delete(p);
+        });
+
+        //重新生成
+        packageInformations
+                .stream()
+                .filter(p -> !CheckUtil.isEmpty(p.getId()))
+                .forEach(pageInfo -> {
+                    //生成分包进度
+                    User user = getUser();
+                    PackageSteps packageSteps = new PackageSteps();
+                    packageSteps.setId(getAutoId());
+                    packageSteps.setCreateName(user.getUserName());
+                    packageSteps.setCreateBy(user.getUserId());
+                    packageSteps.setCreateTime(DateUtil.now());
+                    packageSteps.setUpdateBy(user.getUserId());
+                    packageSteps.setUpdateName(user.getUserName());
+                    packageSteps.setUpdateTime(DateUtil.now());
+
+                    packageSteps.setRoundsSteps(roundsSteps);
+                    packageSteps.setPackageId(pageInfo.getId());
+                    packageSteps.setPackageNumber(pageInfo.getPackageNumber());
+                    packageSteps.setPackageName(pageInfo.getPackageName());
+                    packageSteps.setBudgetAmount(pageInfo.getAmount());
+
+                    packageStepsDao.save(packageSteps);
+                });
+    }
+
+    @Override
+    @Transactional
+    public PackageSteps save(PackageSteps packageSteps) {
+        //如果不传轮次进度返回错误
+        if (CheckUtil.isEmpty(packageSteps.getRoundsSteps())) {
+            return null;
+        }
+
+        User user = getUser();
+
+        PackageSteps old = null;
+        if (!CheckUtil.isEmpty(packageSteps.getPackageId())) {
+            old = packageStepsDao.findByPackageId(packageSteps.getPackageId());
+        } else if (!CheckUtil.isEmpty(packageSteps.getId())) {
+            old = packageStepsDao.findOne(packageSteps.getId());
+        }
+
+        if (!CheckUtil.isEmpty(old)) {
+            packageSteps.setId(old.getId());
+            packageSteps.setCreateName(old.getCreateName());
+            packageSteps.setCreateBy(old.getCreateBy());
+            packageSteps.setCreateTime(old.getCreateTime());
+        } else {
+            packageSteps.setId(getAutoId());
+            packageSteps.setCreateName(user.getUserName());
+            packageSteps.setCreateBy(user.getUserId());
+            packageSteps.setCreateTime(DateUtil.now());
+        }
+
+        packageSteps.setUpdateBy(user.getUserId());
+        packageSteps.setUpdateName(user.getUserName());
+        packageSteps.setUpdateTime(DateUtil.now());
+
+        packageStepsDao.save(packageSteps);
+
+        return packageSteps;
+    }
+
+    @Override
+    public Page<PackageSteps> find(BidFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            }else{
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                PackageSteps.StatusEnum.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            }
+
+
+            //按分包编号查询
+            if (CheckUtil.isNotEmpty(finder.getPackageNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("packageNumber"), "%" + finder.getPackageNumber() + "%"));
+            }
+
+            //按轮次编号查询
+            if (CheckUtil.isNotEmpty(finder.getRoundsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsSteps").get("roundsNumber"), "%" + finder.getRoundsNumber() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsSteps").get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return packageStepsDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public PackageSteps get(String roundsId, String packageNumber) {
+        return packageStepsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber).stream().findAny().orElse(null);
+    }
+
+    @Override
+    public List<PackageSteps> getByRoundsId(String roundsId) {
+        return packageStepsDao.findByRoundsId(roundsId);
+    }
+
+    void updateStatus(PackageSteps packageSteps, PackageSteps.StatusEnum statusEnum) {
+        User user = getUser();
+        packageSteps.setStatus(statusEnum.status);
+        packageSteps.setUpdateTime(DateUtil.now());
+        packageSteps.setUpdateBy(user.getUserId());
+        packageSteps.setUpdateName(user.getUserName());
+        packageStepsDao.save(packageSteps);
+    }
+
+    @Override
+    public PackageSteps findByPackageId(String packageId) {
+        return packageStepsDao.findByPackageId(packageId);
+    }
+
+
+    //=============================================汇总操作可退回==================================================
+
+    /**
+     * 初审汇总
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    public int previewSummary(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return 1;
+        }
+        updateStatus(packageSteps, PackageSteps.StatusEnum.PREVIEW_FINISHED);
+        return 0;
+    }
+
+    /**
+     * 初审退回
+     * 1.分包进度退到待初审
+     * 2.评委初审进度退回到未确认
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    @Transactional
+    public int previewReturn(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return 1;
+        }
+        updateStatus(packageSteps, PackageSteps.StatusEnum.WAIT_PREVIEW);
+
+        //评委审查项确认完成 退回已确认=>未确认
+        judgeScoreStepsServ.reviewReturn(roundsId, packageNumber, Arrays.asList(Score.TypeEnum.审查项.type));
+
+        return 0;
+    }
+
+
+    /**
+     * 评审汇总
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    @Transactional
+    public PackageSteps reviewSummary(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return null;
+        }
+
+        //保存轮次分包进度已汇总
+        updateStatus(packageSteps, PackageSteps.StatusEnum.REVIEW_FINISHED);
+
+        return packageSteps;
+    }
+
+
+    /**
+     * 评审退回
+     * 1.分包进度退到初审已确认
+     * 2.评委评审进度退回到未确认
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    public int reviewReturn(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return 1;
+        }
+        updateStatus(packageSteps, PackageSteps.StatusEnum.PREVIEW_CONFIRMED);
+
+        //评委确认退回
+        judgeScoreStepsServ.reviewReturn(roundsId, packageNumber, Arrays.asList(Score.TypeEnum.报价项.type, Score.TypeEnum.评分项.type));
+        return 0;
+    }
+
+
+    //===========================================汇总确认不可退回===================================================
+
+    /**
+     * 初审汇总确认
+     * 1.更新分包进度
+     * 2.更新投标信息进度
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    @Transactional
+    public PackageSteps confirmPreview(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return null;
+        }
+
+        //保存轮次分包进度已确认
+        updateStatus(packageSteps, PackageSteps.StatusEnum.PREVIEW_CONFIRMED);
+
+        //查找初审评分通过的供应商信息
+        List<String> supplierIds = scoreDetailsServ.findPreviewPassed(roundsId, packageNumber);
+
+        //如果通过初审的为空
+        if (CheckUtil.isEmpty(supplierIds)) {
+            //todo: 如果没有一家通过，小于3家？
+        }
+
+        //设置初审已通过
+        bidPackageServ.setPreviewPassed(roundsId, packageNumber, supplierIds);
+
+        return packageSteps;
+    }
+
+    /**
+     * 评审汇总确认
+     * 1.更新分包进度
+     * 2.更新投标信息进度
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+
+    @Override
+    @Transactional
+    public PackageSteps confirmReview(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return null;
+        }
+
+        //保存轮次分包进度已确认
+        updateStatus(packageSteps, PackageSteps.StatusEnum.REVIEW_CONFIRMED);
+
+        //保存轮次分包投标信息汇总
+        bidPackageServ.setReviewFinish(roundsId, packageNumber);
+
+        return packageSteps;
+    }
+
+    @Override
+    @Transactional
+    public int confirmResult(String roundsId, String packageNumber, String supplierId, String dealReason) {
+        //根据轮次id,分包编号获取分包进度信息
+        List<PackageSteps> list = packageStepsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if(CheckUtil.isEmpty(list) || list.size()>1){
+            return 11;
+        }
+
+        //获取待确认的，不能是已确认过的
+        PackageSteps packageSteps = list.stream().filter(p -> PackageSteps.ResultStatusEnum.WAIT.status.equals(p.getStatus())).findFirst().orElse(null);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            //结果已经确认过了
+            return 12;
+        }
+
+        //判断评审汇总确认，区分两种情况：1.最低价评标法=>是否初审汇总已确认，2.综合评分法=>是否评审汇总已确认
+
+        //如果是竞争性谈判 或者 最低价中标法,分包进度必须是初审汇总已确认
+        if ((PurchaseWayEnum.竞争性谈判.name().equals(packageSteps.getRoundsSteps().getPurchaseWay())
+                || ReviewMethodEnum.最低评标价法.type.equals(packageSteps.getRoundsSteps().getReviewMethod()))
+                 && packageSteps.getStatus() < PackageSteps.StatusEnum.PREVIEW_CONFIRMED.status){
+            //最低价评标法分包进度小于初审已确认，返回错误
+            return 13;
+        }else if(packageSteps.getStatus() < PackageSteps.StatusEnum.REVIEW_CONFIRMED.status){
+            //综合评分法分包进度小于评审已确认，返回错误
+            return 14;
+        }
+
+        //更新投标信息，确认成交供应商
+        int r = bidPackageServ.resultConfirm(roundsId, packageNumber, supplierId, dealReason);
+        if (r != 0) {
+            return r;
+        }
+
+        //更新分包进度，确认评分结果
+        User user = getUser();
+        packageSteps.setResultStatus(PackageSteps.ResultStatusEnum.DONE.status);
+        packageSteps.setUpdateBy(user.getUserId());
+        packageSteps.setUpdateName(user.getUserName());
+        packageSteps.setUpdateTime(DateUtil.now());
+        packageStepsDao.save(packageSteps);
+        return 0;
+    }
+
+//==========================================招标文件处理=============================================================
+
+    @Autowired
+    IBiddingFileRecordService biddingFileRecordService;
+
+    @Override
+    public List<UploadFile> findDocuments(String roundsId, String packageNumber) {
+        PackageSteps packageSteps = get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return null;
+        }
+
+        List<UploadFile> docs = packageSteps.getDocs();
+        System.out.println(HuazhouConfig.getProfile());
+        System.out.println(HuazhouConfig.getStaticAccess());
+        //如果已经保存直接返回文件集合
+        if (!CheckUtil.isEmpty(docs)) {
+            docs.stream().filter(file->CheckUtil.isEmpty(file.getFilePath())).forEach(file -> {
+                file.setFileName(file.getFileName().replace("document",packageSteps.getRoundsSteps().getProjectName()+"_招标文件"));
+                file.setFilePath(file.getLocalPath().replaceAll("\\\\","/").replace(HuazhouConfig.getProfile().replaceAll("//","/"),HuazhouConfig.getStaticAccess()+"/"));
+            });
+            return docs;
+        }
+
+        //下面是补救措施
+
+        //3.获取招标文件保存到目标文件夹
+        BiddingFileRecord biddingFileRecord = new BiddingFileRecord();
+        biddingFileRecord.setRoundsId(roundsId);
+        List<BiddingFileRecord> biddingFileRecords = biddingFileRecordService.selectBiddingFileRecordList(biddingFileRecord);
+        BiddingFileRecord fileRecord = biddingFileRecords.stream().filter(b -> b.getPackageNumber().equals(packageNumber)).findAny().orElse(null);
+
+        if (CheckUtil.isEmpty(fileRecord) || CheckUtil.isEmpty(fileRecord.getFileUrl())) {
+            log.info("BiddingFileRecord=>" + JSON.toJSONString(biddingFileRecords));
+            return null;
+        }
+
+        File docxFile = FileUtil.getFileBySavePath(fileRecord.getFileUrl());
+        if (CheckUtil.isEmpty(docxFile)) {
+            return null;
+        }
+
+        String pfPdfPath = docxFile.getAbsolutePath().replace(".docx", "") + ".pdf";
+        AsposeUtil.wordToPdf(fileRecord.getFileUrl(), pfPdfPath);
+
+        //保存文件路径
+        savePackageDocs(packageSteps, pfPdfPath, docxFile.getAbsolutePath());
+
+        //返回文件集合
+        return packageSteps.getDocs();
+    }
+
+
+    /**
+     * 保存招标文件到分包进度中
+     *
+     * @param packageSteps 分包进度实体类
+     * @param pfPdfPath
+     * @param docxPath
+     */
+
+    @Override
+    @Transactional
+    public void savePackageDocs(PackageSteps packageSteps, String pfPdfPath, String docxPath) {
+        File pdfFile = FileUtil.getFileBySavePath(pfPdfPath);
+
+        //招标文件pdf格式
+        UploadFile file1 = new UploadFile();
+        file1.setFileName(packageSteps.getRoundsSteps().getProjectName()+"_招标文件.pdf");
+        file1.setLocalPath(pdfFile.getAbsolutePath());
+        file1.setFilePath(file1.getLocalPath().replaceAll("\\\\","/").replace(HuazhouConfig.getProfile().replaceAll("//","/"),HuazhouConfig.getStaticAccess()+"/"));
+
+        //招标文件原文docx格式
+        File docxFile = FileUtil.getFileBySavePath(docxPath);
+        UploadFile file2 = new UploadFile();
+        file2.setFileName(packageSteps.getRoundsSteps().getProjectName()+"_招标文件.docx");
+        file2.setLocalPath(docxFile.getAbsolutePath());
+        file2.setFilePath(file2.getLocalPath().replaceAll("\\\\","/").replace(HuazhouConfig.getProfile().replaceAll("//","/"),HuazhouConfig.getStaticAccess()+"/"));
+
+        //生成文件集合
+        List<UploadFile> docs = Arrays.asList(file1, file2);
+        packageSteps.setDocs(docs);
+        //保存
+        save(packageSteps);
+    }
+}

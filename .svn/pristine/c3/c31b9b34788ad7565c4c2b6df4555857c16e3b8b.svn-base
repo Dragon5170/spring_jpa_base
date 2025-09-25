@@ -1,0 +1,119 @@
+package com.huazhou.bulletin.aop;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.service.BulletinServ;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.Arrays;
+import java.util.List;
+
+@Component
+@Aspect
+public class BulletinSender {
+    //接收公告地址
+    final static List<String> onlineUrls = Arrays.asList("http://127.0.0.1/inquiry/bulletin/test","http://192.168.31.100:8081/api/siteNotice");
+    final static List<String> offlineUrls= Arrays.asList("http://127.0.0.1/inquiry/bulletin/test","http://192.168.31.100:8081/api/offiline");
+
+    @Autowired
+    BulletinServ bulletinServ;
+
+ /*   private RestTemplate restTemplate;
+    private ClientHttpRequestFactory factory;
+
+    @Autowired
+    public void setFactory() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setReadTimeout(5000);//ms
+        factory.setConnectTimeout(15000);//ms
+        this.factory = factory;
+    }
+
+    @Autowired
+    public void setRestTemplate() {
+        this.restTemplate = new RestTemplate(this.factory);
+    }*/
+
+        /**
+         * 公告发布成功后发送公告信息
+         */
+    @Around("execution(* com.huazhou.bulletin.service.BulletinServ.online(..))")
+    public Object online(ProceedingJoinPoint joinPoint) throws Throwable {
+        String ids=null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            ids = (String) args[0];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //发布成功
+        if (r == 0 && !CheckUtil.isEmpty(ids)) {
+            List<Bulletin> list = bulletinServ.findByIds(Arrays.asList(ids.split(",")));
+            new Thread(()->sendBulletinOnline(list)).start();
+        }
+        //返回result
+        return result;
+    }
+
+    void sendBulletinOnline(List<Bulletin> list) {
+        onlineUrls.forEach(url->{
+            list.forEach(bulletin -> {
+                try{
+                    RestTemplate restTemplate = new RestTemplate();
+                    JSONObject body = restTemplate.postForObject(url, bulletin, JSONObject.class);
+                    System.out.println(body);
+                }catch (Exception e){
+                    e.printStackTrace();
+                }
+            });
+        });
+    }
+
+
+
+ /**
+     * 公告撤销成功后发送公告信息
+     */
+    @Around("execution(* com.huazhou.bulletin.service.BulletinServ.offline(..))")
+    public Object offline(ProceedingJoinPoint joinPoint) throws Throwable {
+        String ids=null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            ids = (String) args[0];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //撤销成功成功
+        if (r == 0 && !CheckUtil.isEmpty(ids)) {
+            List<Bulletin> list = bulletinServ.findByIds(Arrays.asList(ids.split(",")));
+            new Thread(()->sendBulletinOffline(list)).start();
+        }
+        //返回result
+        return result;
+    }
+
+    void sendBulletinOffline(List<Bulletin> list) {
+        offlineUrls.forEach(url->{
+            list.forEach(bulletin -> {
+                try{
+                    RestTemplate restTemplate = new RestTemplate();
+                    JSONObject body = restTemplate.postForObject(url, bulletin.toIdMap(), JSONObject.class);
+                    System.out.println(body);
+                }catch (Exception e){
+                    e.printStackTrace();
+                }
+            });
+        });
+    }
+
+}

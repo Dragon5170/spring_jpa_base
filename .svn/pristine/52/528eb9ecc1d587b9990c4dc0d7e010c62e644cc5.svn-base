@@ -1,0 +1,138 @@
+package com.huazhou.consumption.service.impl;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.consumption.dao.LowConsumptionContractDao;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.entity.LowConsumptionContract;
+import com.huazhou.consumption.entity.WarehouseEntry;
+import com.huazhou.consumption.service.LowConsumptionContractService;
+import com.huazhou.consumption.service.LowConsumptionContractService;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @Description
+ **/
+@Service
+public class LowConsumptionContractServiceImpl extends BaseSrvImpl  implements LowConsumptionContractService {
+
+    @Autowired
+    LowConsumptionContractDao lowConsumptionContractDao;
+    @Autowired
+    IFileService fileService;
+    @Override
+    public Page<LowConsumptionContract> list(ConsumptionFinder finder) {
+        return lowConsumptionContractDao.findAll(searchQuery(finder), new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public LowConsumptionContract view(String id) {
+        LowConsumptionContract lcc = findById(id);
+        lcc.setFileList(fileService.selectFILEByBusId(id));
+        return lcc;
+    }
+
+    @Override
+    public LowConsumptionContract findById(String id) {
+        return lowConsumptionContractDao.findOne(id);
+    }
+
+    @Override
+    public void delete(LowConsumptionContract lowConsumptionContract) {
+        lowConsumptionContract.setStatus(LowConsumptionContract.StatusEnum.删除.status);
+        lowConsumptionContractDao.save(lowConsumptionContract);
+    }
+
+    @Override
+    public void enable(LowConsumptionContract lowConsumptionContract) {
+        lowConsumptionContract.setStatus(LowConsumptionContract.StatusEnum.启用.status);
+        lowConsumptionContractDao.save(lowConsumptionContract);
+    }
+
+    @Override
+    public void stop(LowConsumptionContract lowConsumptionContract) {
+        lowConsumptionContract.setStatus(LowConsumptionContract.StatusEnum.停用.status);
+        lowConsumptionContractDao.save(lowConsumptionContract);
+    }
+
+    @Override
+    public LowConsumptionContract findByNumberNo(String numberNo) {
+        return lowConsumptionContractDao.findByNumberNo(numberNo);
+    }
+
+
+    Specification searchQuery(ConsumptionFinder finder){
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (!CheckUtil.isEmpty(finder.getSupplierName())) {
+                predicates.add(criteriaBuilder.like(root.get("supplierName"), "%" + finder.getSupplierName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getContractName())) {
+                predicates.add(criteriaBuilder.like(root.get("contractName"), "%" + finder.getContractName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getYear())) {
+                predicates.add(criteriaBuilder.like(root.get("year"), "%" + finder.getYear() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getPutUnderDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("putUnderDeptName"), "%" + finder.getPutUnderDeptName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getPutUnderDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("putUnderDeptId"),  finder.getPutUnderDeptId()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"),  finder.getStatus() ));
+            }else{
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"),  LowConsumptionContract.StatusEnum.删除.status));
+            }
+            if (!CheckUtil.isEmpty(finder.getUserId())){
+                predicates.add(criteriaBuilder.equal(root.get("createBy"),  finder.getUserId() ));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptId())){
+                predicates.add(criteriaBuilder.equal(root.get("deptId"),  finder.getDeptId() ));
+            }
+                return criteriaQuery
+                        .where(criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                        .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                        .getRestriction();
+
+        };
+        return  query;
+    }
+
+    @Override
+    public void save(LowConsumptionContract lowConsumptionContract) {
+        LowConsumptionContract old = null;
+        if(CheckUtil.isNotEmpty(lowConsumptionContract.getId())){
+            old = findById(lowConsumptionContract.getId());
+        }
+        setBaseInfo(lowConsumptionContract,old);
+        lowConsumptionContractDao.save(lowConsumptionContract);
+        //添加文件
+        saveFile(lowConsumptionContract);
+    }
+
+
+    private void saveFile(LowConsumptionContract lowConsumptionContract) {
+        if(CheckUtil.isNotEmpty(lowConsumptionContract.getFileList())){
+            fileService.deleteFILEBybussid(lowConsumptionContract.getId());
+            for(File file :lowConsumptionContract.getFileList()){
+                file.setBusinessId(lowConsumptionContract.getId());
+                fileService.saveFILE(file);
+            }
+        }
+    }
+
+}

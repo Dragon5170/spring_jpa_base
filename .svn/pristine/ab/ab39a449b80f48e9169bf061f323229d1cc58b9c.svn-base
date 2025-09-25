@@ -1,0 +1,322 @@
+package com.huazhou.consumption.service.impl;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dao.ConsumptionGoodsDao;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.CollectingDistributionService;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.consumption.service.GoodsItemService;
+import com.huazhou.consumption.service.RecordLogService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * @Description
+ **/
+@Service
+public class ConsumptionGoodsServiceImpl extends BaseSrvImpl implements ConsumptionGoodsService {
+
+    @Autowired
+    ConsumptionGoodsDao consumptionGoodsDao;
+
+    @Autowired
+    RecordLogService recordLogService;
+
+    @Autowired
+    GoodsItemService goodsItemService;
+    @Autowired
+    CollectingDistributionService collectingDistributionService;
+
+    @Override
+    public void save(WarehouseEntry warehouseEntry) {
+        User user = ShiroUtils.getUser();
+        consumptionGoodsDao.deleteWarehouseEntryById(warehouseEntry.getId());
+        if(WarehouseEntry.TypeEnum.计划外.type.intValue() == warehouseEntry.getType().intValue()){
+            collectingDistributionService.deleteCollectingId(warehouseEntry.getId());
+        }
+        List<String> ids = warehouseEntry.getDetailsList().stream().map(ConsumptionGoods::getCategoryNumber).collect(Collectors.toList());
+        List<GoodsItem> goodsItems = goodsItemService.findByIds(ids);
+        Map<String, GoodsItem> goodsItemMap = goodsItems.stream().collect(Collectors.toMap(GoodsItem::getId, p -> p));
+        int i = 1;
+        for (ConsumptionGoods item : warehouseEntry.getDetailsList()) {
+            item.setNumberNo(warehouseEntry.getNumberNo());
+            item.setGoodsNumber(getGoodsNumber(goodsItemMap.get(item.getCategoryNumber()).getAbbreviation(),i));
+            item.setIsDanger(goodsItemMap.get(item.getCategoryNumber()).getIsDanger());
+            item.setIsRare(goodsItemMap.get(item.getCategoryNumber()).getIsRare());
+            item.setType(goodsItemMap.get(item.getCategoryNumber()).getCategory());
+            setBaseParam(item,warehouseEntry,user);
+            consumptionGoodsDao.save(item);
+            //添加计划外明细
+            saveDistribution(warehouseEntry,item);
+
+            i++;
+            //添加操作记录
+            recordLogService.save(RecordLog.saveRecordLog(item,warehouseEntry,user));
+        }
+    }
+
+    private void saveDistribution(WarehouseEntry warehouseEntry,ConsumptionGoods consumptionGoods) {
+      if(WarehouseEntry.TypeEnum.计划内.type.intValue() == warehouseEntry.getType().intValue()){
+          return ;
+      }
+        CollectingDistribution  cd = new CollectingDistribution();
+        cd.setCollectionTime(consumptionGoods.getCreateTime());
+        cd.setRecipient(consumptionGoods.getRecipient());
+        cd.setCollectingId(consumptionGoods.getWarehouseEntryId());
+        cd.setQuantity(consumptionGoods.getQuantity());
+        cd.setDeptId(consumptionGoods.getDeptId());
+        cd.setDeptName(consumptionGoods.getDeptName());
+        cd.setConsumptionGoodsId(consumptionGoods.getId());
+        cd.setNumberNo(consumptionGoods.getNumberNo());
+        cd.setUnit(consumptionGoods.getUnit());
+        cd.setGoodsName(consumptionGoods.getGoodsName());
+        cd.setGoodsNumber(consumptionGoods.getGoodsNumber());
+        cd.setSpecifications(consumptionGoods.getSpecifications());
+        cd.setBrand(consumptionGoods.getBrand());
+        cd.setCategoryName(consumptionGoods.getCategoryName());
+        cd.setCategoryNumber(consumptionGoods.getCategoryNumber());
+        cd.setIsDanger(consumptionGoods.getIsDanger());
+        cd.setIsLock(ConsumptionGoods.LockEnum.锁定.status);
+        cd.setIsRare(consumptionGoods.getIsRare());
+        cd.setDisposeQuantity(BigDecimal.ZERO);
+        cd.setWriteOffQuantity(BigDecimal.ZERO);
+        cd.setUseQuantity(consumptionGoods.getQuantity());
+        cd.setPrice(consumptionGoods.getPrice());
+        cd.setRecipientType(CollectingDistribution.RecipientType.采购入库.status);
+        cd.setType(consumptionGoods.getType());
+        cd.setStatus(CollectingDistribution.StatusEnum.在用.status);
+        cd.setCreateTime(new Date());
+        User user = ShiroUtils.getUser();
+        cd.setCreateBy(user.getUserId());
+        cd.setCreateName(user.getUserName());
+        cd.setUpdateBy(user.getUserId());
+        cd.setUpdateName(user.getUserName());
+        cd.setUpdateTime(new Date());
+        cd.setId(StringUtils.uuid());
+        collectingDistributionService.save(cd);
+    }
+
+    public  String getGoodsNumber(String abbreviation, Integer number) {
+            return  abbreviation + DateUtil.yyyymm()+String.format("%04d", number);
+    }
+
+    @Override
+    public List<ConsumptionGoods> findByWarehouseEntryId(String id) {
+        return consumptionGoodsDao.findByWarehouseEntryId(id);
+    }
+
+    @Override
+    public List<ConsumptionGoods> findByGoodsName(ConsumptionFinder find) {
+        List<Integer> status = new ArrayList<>();
+        status.add(ConsumptionGoods.StatusEnum.闲置.status);
+        status.add(ConsumptionGoods.StatusEnum.部分闲置.status);
+        find.setStatusList(status);
+        return consumptionGoodsDao.findAll(searchQuery(find));
+    }
+
+    @Override
+    public ConsumptionGoods view(String id) {
+        return consumptionGoodsDao.findOne(id);
+    }
+
+    @Override
+    public List<ConsumptionGoods> findByIds(List<String> ids) {
+        return consumptionGoodsDao.findByIds(ids);
+    }
+
+    /**
+     *
+     * @Description : 领用修改库存
+    */
+    @Override
+    public void updateQuantity(ConsumptionGoods consumptionGoods, Collecting collecting, BigDecimal quantity) {
+        consumptionGoodsDao.save(consumptionGoods);
+        //添加操作记录
+        recordLogService.save(RecordLog.saveRecordLog(consumptionGoods,collecting,ShiroUtils.getUser(),quantity));
+    }
+
+    /**
+     *
+     * @Description : 处置修改库存
+     */
+    @Override
+    public void updateQuantity(ConsumptionGoods consumptionGoods, DisposalDetail disposalDetail) {
+        consumptionGoodsDao.save(consumptionGoods);
+        //添加操作记录
+        recordLogService.save(RecordLog.saveRecordLog(consumptionGoods,disposalDetail));
+    }
+
+    /**
+     *
+     * @Description : 销账修改库存
+     */
+    @Override
+    public void updateQuantity(ConsumptionGoods consumptionGoods, WriteOffAccount writeOffAccount) {
+        consumptionGoodsDao.save(consumptionGoods);
+        //添加操作记录
+        recordLogService.save(RecordLog.saveRecordLog(consumptionGoods,writeOffAccount));
+    }
+
+    @Override
+    public Page<ConsumptionGoods> find(ConsumptionFinder finder) {
+        return consumptionGoodsDao.findAll(searchQuery(finder), new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public void updateIsLock(String id) {
+        consumptionGoodsDao.updateIsLock(id);
+    }
+
+    @Override
+    public List<ConsumptionGoods> findAll(ConsumptionFinder find) {
+        return consumptionGoodsDao.findAll(searchQuery(find));
+    }
+
+
+    Specification searchQuery(ConsumptionFinder finder){
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (!CheckUtil.isEmpty(finder.getIsLock())) {
+                predicates.add(criteriaBuilder.equal(root.get("isLock"),  finder.getIsLock()));
+            }
+            if (!CheckUtil.isEmpty(finder.getCategory())) {
+                predicates.add(criteriaBuilder.like(root.get("categoryName"), "%" + finder.getCategory() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getQuantity())) {
+                predicates.add(criteriaBuilder.greaterThan(root.get("remainingQuantity"),  finder.getQuantity()));
+            }
+            if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> ids.value(s));
+                predicates.add(ids);
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNames())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsName"), "%" + finder.getGoodsNames() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsNumber"), "%" + finder.getGoodsNumber() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getContractName())) {
+                predicates.add(criteriaBuilder.like(root.get("contractName"), "%" + finder.getContractName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("deptName"), "%" + finder.getDeptName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"),  finder.getDeptId()));
+            }
+            if (!CheckUtil.isEmpty(finder.getNumberNo())) {
+                predicates.add(criteriaBuilder.like(root.get("numberNo"), "%" + finder.getNumberNo() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getIsRare())) {
+                predicates.add(criteriaBuilder.equal(root.get("isRare"),  finder.getIsRare()));
+            }
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"),  finder.getUserId()));
+            }
+            if (!CheckUtil.isEmpty(finder.getWarehouseEntryType())) {
+                predicates.add(criteriaBuilder.equal(root.get("warehouseEntryType"),  finder.getWarehouseEntryType()));
+            }
+            if (!CheckUtil.isEmpty(finder.getIsDanger())) {
+                predicates.add(criteriaBuilder.equal(root.get("isDanger"),  finder.getIsDanger()));
+            }
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"),  finder.getStatus()));
+            }
+            if (!CheckUtil.isEmpty(finder.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"),  finder.getType()));
+            }
+            if (!CheckUtil.isEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("submitTime"),  finder.getStartTime()));
+            }
+            if (!CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("submitTime"),  finder.getEndTime()));
+            }
+            if (!CheckUtil.isEmpty(finder.getAcceptanceDate())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("acceptanceDate"),  finder.getAcceptanceDate()));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplyStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createTime"),  finder.getApplyStartTime()));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplyEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createTime"),  finder.getApplyEndTime()));
+            }
+            return criteriaQuery
+                    .where(criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return  query;
+    }
+
+
+
+
+
+    void setBaseParam(ConsumptionGoods consumptionGoods, WarehouseEntry warehouseEntry, User user){
+        consumptionGoods.setId(StringUtils.uuid());
+        //consumptionGoods.setRecipient(warehouseEntry.getRecipient());
+        consumptionGoods.setRecipientDate(warehouseEntry.getCreateTime());
+        consumptionGoods.setContractName(warehouseEntry.getContractName());
+        consumptionGoods.setWarehouseEntryType(warehouseEntry.getType());
+        consumptionGoods.setAcceptanceDate(warehouseEntry.getAcceptanceDate());
+        consumptionGoods.setWarehouseEntryId(warehouseEntry.getId());
+        consumptionGoods.setSupplierId(warehouseEntry.getSupplierId());
+        consumptionGoods.setSupplierName(warehouseEntry.getSupplierName());
+        consumptionGoods.setIsLock(ConsumptionGoods.LockEnum.锁定.status);
+        consumptionGoods.setDeptName(warehouseEntry.getDeptName());
+        consumptionGoods.setDeptId(warehouseEntry.getDeptId());
+        consumptionGoods.setDeptName(warehouseEntry.getDeptName());
+        //设置状态/数量
+        setQuantityParam(consumptionGoods,warehouseEntry);
+        Date date = new Date();
+        consumptionGoods.setCreateBy(user.getUserId());
+        consumptionGoods.setCreateName(user.getUserName());
+        consumptionGoods.setCreateTime(date);
+        consumptionGoods.setUpdateBy(user.getUserId());
+        consumptionGoods.setUpdateName(user.getUserName());
+        consumptionGoods.setUpdateTime(date);
+    }
+
+   /**
+    * @Description :  设置数量
+   */
+    private void setQuantityParam(ConsumptionGoods consumptionGoods, WarehouseEntry warehouseEntry) {
+        if(WarehouseEntry.TypeEnum.计划内.type.intValue() == warehouseEntry.getType().intValue()){
+            consumptionGoods.setStatus(ConsumptionGoods.StatusEnum.闲置.status);
+            //领用数量
+            consumptionGoods.setCollectingQuantity(BigDecimal.ZERO);
+            //库存数量
+            consumptionGoods.setRemainingQuantity(consumptionGoods.getQuantity());
+        }else{
+            consumptionGoods.setStatus(ConsumptionGoods.StatusEnum.在用.status);
+            //领用数量
+            consumptionGoods.setCollectingQuantity(consumptionGoods.getQuantity());
+            //库存数量
+            consumptionGoods.setRemainingQuantity(BigDecimal.ZERO);
+        }
+        //销账数量
+        consumptionGoods.setWriteOffQuantity(BigDecimal.ZERO);
+
+        //处置数量
+        consumptionGoods.setDisposalQuantity(BigDecimal.ZERO);
+    }
+}

@@ -1,0 +1,101 @@
+package com.huazhou.project.asset.assetForm.statisticsController;
+
+import com.google.common.collect.Lists;
+import com.huazhou.common.msg.SeriesData;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.dict.domain.DictData;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import java.util.*;
+
+@Controller
+@RequestMapping("/ndasset/analysisPeak")
+public class ndAnalysisPeakController extends BaseController{
+	private String prefix = "ndasset/assetForm";
+
+	@Autowired
+	private INdAssetFormService assetFormService;
+	@Autowired
+	private IDeptService  deptService;
+
+	@GetMapping()
+	@RequiresPermissions("asset:analysisPeak:view")
+	public String assetForm(NdAssetForm assetForm, Model model){
+		List<Map<String,Object>> assetFormList  = Lists.newArrayList();
+		//判断当前登录人的权限
+		if(!SecurityUtils.getSubject().isPermitted("asset:assetForm:all")){
+			assetForm.setSysDeptId(getUser().getDeptId());
+		}
+		if (assetForm.getStart() == null && assetForm.getEnd() == null){
+			Calendar calendar = Calendar.getInstance();
+			int year = calendar.get(Calendar.YEAR);
+			 String start = year +"-01-01";
+			 String end = year+"-12-31";
+			 assetForm.setStart(start);
+			 assetForm.setEnd(end);
+		}
+
+
+		//获取当前统计数据的总金额
+		assetFormList = assetFormService.selectNdAssetSumMap4(assetForm);
+
+		List<String> legend_data  =  new ArrayList<String> ();
+		List<String>  XAxis_data  = new  ArrayList<String> ();
+		/*List<String>  deptIds = new ArrayList<String> ();
+		Set<Integer>  moneyScopes = new HashSet<Integer> ();*/
+		Map<String,Double> series  = new HashMap<String,Double>();
+		List<SeriesData> series_datas = Lists.newArrayList();
+		//图标数据填充
+		for(Map<String,Object> map : assetFormList){
+			List<Double> v_data = Lists.newArrayList();
+			v_data.add(map.get("1")  == null ? 0.0 :Double.parseDouble(map.get("1").toString()) );
+			v_data.add(map.get("2")  == null ? 0.0 :   Double.parseDouble( map.get("2").toString()));
+			v_data.add(map.get("3")  == null ? 0.0 :Double.parseDouble( map.get("3").toString()));
+			v_data.add(map.get("4")  == null ? 0.0 :Double.parseDouble( map.get("4").toString()));
+			v_data.add(map.get("5")  == null ? 0.0 :Double.parseDouble (map.get("5").toString()));
+			v_data.add(map.get("6")  == null ? 0.0 :Double.parseDouble (map.get("6").toString()));
+			v_data.add(map.get("7")  == null ? 0.0 :Double.parseDouble( map.get("7").toString()));
+			v_data.add(map.get("8")  == null ? 0.0 :Double.parseDouble( map.get("8").toString()));
+			v_data.add(map.get("9")  == null ? 0.0 :Double.parseDouble( map.get("9").toString()));
+			v_data.add(map.get("10")  == null ? 0.0 :Double.parseDouble( map.get("10").toString()));
+			v_data.add(map.get("11")  == null ? 0.0 :Double.parseDouble( map.get("11").toString()));
+			v_data.add(map.get("12")  == null ? 0.0 :Double.parseDouble( map.get("12").toString()));
+
+
+
+			legend_data.add((String) map.get("XMMC"));
+			SeriesData series_data = new SeriesData();
+			series_data.setName((String) map.get("XMMC"));
+			series_data.setType("line");
+			series_data.setData(v_data);
+			series_datas.add(series_data);
+		}
+		//查询采购方式集合
+		/*List<DictData>  list =    assetFormService.selectByStatus();
+		for (DictData  dic:list   ) {
+			String dictLabel = dic.getDictLabel();
+			XAxis_data.add(dictLabel);
+		}*/
+
+		model.addAttribute("assetFormList", assetFormList);
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("legend_data",legend_data);
+		//model.addAttribute("XAxis_data", XAxis_data);
+		model.addAttribute("series_data", series_datas);
+
+
+		return prefix + "/analysisPeak";
+	}
+
+}

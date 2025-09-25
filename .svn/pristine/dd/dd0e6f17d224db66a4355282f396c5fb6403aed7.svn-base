@@ -1,0 +1,494 @@
+/**
+ * 
+ */
+package com.huazhou.project.wxgzh.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.wxgzh.domain.Bdwx;
+import com.huazhou.project.wxgzh.domain.DataEntity;
+import com.huazhou.project.wxgzh.domain.SendMessage;
+import com.huazhou.project.wxgzh.domain.SendWxmb;
+import com.huazhou.project.wxgzh.service.ISendWxmbService;
+import com.huazhou.project.wxgzh.service.IWxService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import javax.net.ssl.HttpsURLConnection;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStreamWriter;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @author ssf123
+ *
+ */
+@Service
+public class WechatMsg {
+
+    private static final Logger log = LoggerFactory.getLogger(WechatMsg.class);
+    @Autowired
+    private IWxService iWxService;
+
+    @Autowired
+    private ISendWxmbService sendWxmbService;
+
+    @Autowired
+    private IUserService userService;
+
+
+	/*public static void main(String[] args) {
+        WechatMsg wm = new WechatMsg();
+        wm.SendWeChatMsg(wm.getToken());
+    }*/
+
+	/*public static void main(String[] args) {
+        WechatMsg wm = new WechatMsg();
+        wm.getOpenId(wm.getToken());
+    }*/
+	
+	
+	/**
+     * 获取OpenId
+     * 
+     * @return OpenId
+     */
+    public String getOpenId(String token) {
+        // 授予形式
+        String grant_type = "client_credential";
+        //应用ID
+        String appid = "wx2ddf1b8fdb6c67fd";
+        //密钥
+        String secret = "e3de9d12366ca965550798aea70282e9";
+        //token
+        String tokenID = token;
+        // 接口地址拼接参数
+        String getOpenIdApi = "https://api.weixin.qq.com/cgi-bin/user/get?access_token=" + tokenID + "&next_openid=";
+        String tokenJsonStr = doGetPost(getOpenIdApi, "GET", null);
+        JSONObject tokenJson = JSONObject.parseObject(tokenJsonStr);
+        System.out.println("获取到的OpenId : " + tokenJson);
+        return getOpenIdApi;
+    }
+	
+    /**
+     * 获取token
+     * 
+     * @return token
+     */
+    public String getToken() {
+        // 授予形式
+        String grant_type = "client_credential";
+        //应用ID
+        String appid = "wx2ddf1b8fdb6c67fd";
+        //密钥
+        String secret = "e3de9d12366ca965550798aea70282e9";
+        // 接口地址拼接参数
+        String getTokenApi = "https://api.weixin.qq.com/cgi-bin/token?grant_type=" + grant_type + "&appid=" + appid
+                + "&secret=" + secret;
+
+        String tokenJsonStr = doGetPost(getTokenApi, "GET", null);
+        JSONObject tokenJson = JSONObject.parseObject(tokenJsonStr);
+        String token = tokenJson.get("access_token").toString();
+        System.out.println("获取到的TOKEN : " + token);
+        return token;
+    }
+    
+    /**
+     * 通过openid获取用户信息
+     * 
+     * @return 用户信息
+     */
+    public JSON getUser(String token,String openid) {
+       
+        // 接口地址拼接参数
+        String getTokenApi = "https://api.weixin.qq.com/cgi-bin/user/info?access_token=" + token + "&openid=" + openid
+                + "&lang=zh_CN";
+      
+        String tokenJsonStr = doGetPost(getTokenApi, "GET", null);
+        JSONObject tokenJson = JSONObject.parseObject(tokenJsonStr);
+        //String token = tokenJson.get("access_token").toString();
+        System.out.println("获取到的用户信息 : " + tokenJson);
+        return tokenJson;
+    }
+    
+    /***
+     * 发送消息
+     * 
+     * @param token
+     */
+    public void SendWeChatMsg(String token) {
+    	SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        // 接口地址
+        String sendMsgApi = "https://api.weixin.qq.com/cgi-bin/message/template/send?access_token="+token;
+        //openId
+        //o8Rrj6FLmlt0SG50X_yXgCWa3teg   尚
+        //o8Rrj6N4CQJci3kCcTJLN3g6dyyU
+        //o8Rrj6CKC4bxVzKRCX5MV0TFpJe0
+        //o8Rrj6L3tl2E9LOsHbV7_NKXuS98   博                           
+        String toUser = "o8Rrj6FLmlt0SG50X_yXgCWa3teg";
+        //消息模板ID
+        String template_id = "kmwSKxI24tNee3n4IExOVclS0TPwYvrk3epMj9tST_k";
+        String url = "www.baidu.com";
+        
+        //整体参数map
+        Map<String, Object> paramMap = new HashMap<String, Object>();
+        //消息主题显示相关map
+        Map<String, Object> dataMap = new HashMap<String, Object>();
+        //根据自己的模板定义内容和颜色
+        dataMap.put("first",new DataEntity("恭喜您购买成功","#173177"));
+        dataMap.put("keyword1",new DataEntity("201706021002431","#173177"));
+        dataMap.put("keyword2",new DataEntity("1280","#173177"));
+        dataMap.put("keyword3",new DataEntity("笔记本","#173177"));
+        String date = format.format(new Date());
+        dataMap.put("keyword4",new DataEntity(date,"#173177"));
+        dataMap.put("remark",new DataEntity("河南省政府采购商城","#173177"));
+        paramMap.put("touser", toUser);
+        paramMap.put("template_id", template_id);
+        paramMap.put("url", url);
+        paramMap.put("data", dataMap);
+	   
+        System.out.println("微信消息："+dataMap);
+        System.out.println(doGetPost(sendMsgApi,"POST",paramMap));
+    }
+    /**
+     * 调用接口 post
+     * @param apiPath
+     */
+    public String doGetPost(String apiPath,String type,Map<String,Object> paramMap){
+        OutputStreamWriter out = null;
+        InputStream is = null;
+        String result = null;
+        try{
+            URL url = new URL(apiPath);// 创建连接
+            HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+            connection.setDoOutput(true);
+            connection.setDoInput(true);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod(type) ; // 设置请求方式
+            connection.setRequestProperty("Accept", "application/json"); // 设置接收数据的格式
+            connection.setRequestProperty("Content-Type", "application/json"); // 设置发送数据的格式
+            connection.connect();
+            if(type.equals("POST")){
+                out = new OutputStreamWriter(connection.getOutputStream(), "UTF-8"); // utf-8编码
+                out.append(JSON.toJSONString(paramMap));
+                System.out.println("JSON:"+JSON.toJSONString(paramMap));
+                out.flush();
+                out.close();
+            }
+            
+            // 读取响应
+            is = connection.getInputStream();
+            int length = (int) connection.getContentLength();// 获取长度
+            if (length != -1) {
+                byte[] data = new byte[length];
+                byte[] temp = new byte[512];
+                int readLen = 0;
+                int destPos = 0;
+                while ((readLen = is.read(temp)) > 0) {
+                    System.arraycopy(temp, 0, data, destPos, readLen);
+                    destPos += readLen;
+                }
+                result = new String(data, "UTF-8"); // utf-8编码
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        } finally {
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return  result;
+    }
+
+
+    /**
+     *手动发送模板消息
+     * @return
+     */
+    public void sendManually(SendMessage send){
+        String token = getToken();
+        sendManually(token,send);
+    }
+
+    /**
+     * 审批提醒模板消息
+     * @return
+     */
+    public String sendApproval(SendMessage send){
+        String code ="";
+        try {
+            String token = getToken();
+            code = sendApproval(token,send);
+        }catch (Exception e){
+            code = "1";
+        }
+        return code;
+    }
+
+
+    /***
+     * 手动发送模板消息
+     * @param token
+     */
+    public void sendManually(String token,SendMessage send) {
+        // 接口地址
+        String sendMsgApi = "https://api.weixin.qq.com/cgi-bin/message/template/send?access_token="+token;
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        System.out.println(token);
+        if(send != null){
+            //通过deptid查询openid
+            List<Bdwx> bd = iWxService.selectOpenidByDeptid(send.getDeptId());
+            for (Bdwx bdwx : bd) {
+                if(null == bdwx){
+                    break;
+                }
+                //消息模板ID
+                //新的采购单通知
+                //恩熙
+                String template_id = "UaNGvfy8-4ePVsnu8MSmNfKzW3Bv8vFNZBzgKqf_QK4";
+
+                //农大
+                //String template_id = "E1q5__KwCJZDsq8XDk_p14GngbC-3X35DnyrCphSt30";
+                String toUser = bdwx.getOpenId();
+
+                /*SendWxmb sendWxmb = new SendWxmb();
+                sendWxmb.setDdStatus("2");
+                sendWxmb.setDdbh(ddbh);
+                sendWxmb.setOpenId(toUser);
+                sendWxmb.setSendStatus("1"); //1、发送成功    2、发送失败
+                List<SendWxmb> sw = sendWxmbService.selectSendWxmb(sendWxmb);
+                if(sw.size() > 0){
+                    break;
+                }*/
+                //整体参数map
+                Map<String, Object> paramMap = new HashMap<String, Object>();
+                //消息主题显示相关map
+                Map<String, Object> dataMap = new HashMap<String, Object>();
+                //根据自己的模板定义内容和颜色
+                //标题
+                dataMap.put("first",new DataEntity("您好，您有新的提醒，请查看！","#173177"));
+                //详细内容 标题
+                dataMap.put("keyword1",new DataEntity(send.getHeadline(),"#173177"));
+                //日期
+                dataMap.put("keyword2",new DataEntity(send.getManualDate(),"#173177"));
+                //内容
+                dataMap.put("keyword3",new DataEntity(send.getContent(),"#19A4FF"));
+
+                String remark = "感谢您对采购工作的支持！";
+                //备注
+                dataMap.put("remark",new DataEntity(remark,"#173177"));
+                paramMap.put("touser", toUser);
+                paramMap.put("template_id", template_id);
+                //paramMap.put("url", send.getUrl());
+                paramMap.put("data", dataMap);
+
+                System.out.println("微信消息："+dataMap);
+                String sendContent = JSON.toJSONString(dataMap);
+                log.debug("微信消息："+dataMap);
+                String fsxx =  doGetPost(sendMsgApi,"POST",paramMap);
+                System.out.println("doGetPost:"+fsxx);
+                JSONObject fsxxJson = JSONObject.parseObject(fsxx);
+                String errcode = fsxxJson.get("errcode").toString();
+                if("0".equals(errcode) || "0" == errcode){
+                    SendWxmb cg = new SendWxmb();
+                    cg.setId(StringUtils.uuid());
+                    //1、邀请报价  2、预警报价  3、成交  4、终止、5、手动发送
+                    cg.setStatus("5");
+                    cg.setOpenId(toUser);
+                    cg.setDeptId(send.getDeptId());
+                    //1、成功  2、失败
+                    cg.setSendStatus("1");
+                    cg.setSendContent(sendContent);
+                    cg.setDeptName(send.getDeptName());
+                    cg.setSender(send.getSender());
+                    cg.setHeadline(send.getHeadline());
+                    cg.setContent(send.getContent());
+                    cg.setManualDate(send.getManualDate());
+                    cg.setRemark(remark);
+                    cg.setTitle("您好，您有新的提醒，请查看！");
+                    sendWxmbService.saveSendWxmb(cg);
+                }else{
+                    SendWxmb cg = new SendWxmb();
+                    cg.setId(StringUtils.uuid());
+                    //1、邀请报价  2、预警报价  3、成交 4、终止、5、手动发送
+                    cg.setStatus("5");
+                    cg.setOpenId(toUser);
+                    cg.setDeptId(send.getDeptId());
+                    //1、成功  2、失败
+                    cg.setSendStatus("2");
+                    cg.setSendContent(sendContent);
+                    cg.setDeptName(send.getDeptName());
+                    cg.setSender(send.getSender());
+                    cg.setHeadline(send.getHeadline());
+                    cg.setContent(send.getContent());
+                    cg.setManualDate(send.getManualDate());
+                    cg.setRemark(remark);
+                    cg.setTitle("您好，您有新的提醒，请查看！");
+                    sendWxmbService.saveSendWxmb(cg);
+                }
+
+            }
+
+        }
+
+    }
+
+
+    /***
+     * 审批模板消息
+     * @param token
+     */
+    public String sendApproval(String token,SendMessage send) {
+        String code = "";
+        // 接口地址
+        String sendMsgApi = "https://api.weixin.qq.com/cgi-bin/message/template/send?access_token="+token;
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+        System.out.println(token);
+        if(send != null){
+            //通过deptid查询openid
+            List<Bdwx> bd = iWxService.selectOpenidByLoginName(send.getLoginName());
+            User u = userService.selectUserByName(send.getLoginName());
+            for (Bdwx bdwx : bd) {
+                if(null == bdwx){
+                    break;
+                }
+                //消息模板ID
+                //新的采购单通知
+                //恩熙
+                String template_id = "UaNGvfy8-4ePVsnu8MSmNfKzW3Bv8vFNZBzgKqf_QK4";
+
+                //农大
+                //String template_id = "E1q5__KwCJZDsq8XDk_p14GngbC-3X35DnyrCphSt30";
+                String toUser = bdwx.getOpenId();
+
+                /*SendWxmb sendWxmb = new SendWxmb();
+                sendWxmb.setDdStatus("2");
+                sendWxmb.setDdbh(ddbh);
+                sendWxmb.setOpenId(toUser);
+                sendWxmb.setSendStatus("1"); //1、发送成功    2、发送失败
+                List<SendWxmb> sw = sendWxmbService.selectSendWxmb(sendWxmb);
+                if(sw.size() > 0){
+                    break;
+                }*/
+                //整体参数map
+                Map<String, Object> paramMap = new HashMap<String, Object>();
+                //消息主题显示相关map
+                Map<String, Object> dataMap = new HashMap<String, Object>();
+                //根据自己的模板定义内容和颜色
+                //标题
+                dataMap.put("first",new DataEntity(send.getTitle(),"#173177"));
+                //详细内容 标题
+                dataMap.put("keyword1",new DataEntity(send.getHeadline(),"#173177"));
+                //日期
+                dataMap.put("keyword2",new DataEntity(send.getManualDate(),"#173177"));
+                //内容
+                dataMap.put("keyword3",new DataEntity(send.getContent(),"#19A4FF"));
+
+                String remark = send.getRemark();
+                //备注
+                dataMap.put("remark",new DataEntity(remark,"#173177"));
+                paramMap.put("touser", toUser);
+                paramMap.put("template_id", template_id);
+                if(null !=send.getUrl()){
+                    paramMap.put("url", send.getUrl());
+                }
+                paramMap.put("data", dataMap);
+
+                System.out.println("微信消息："+dataMap);
+                String sendContent = JSON.toJSONString(dataMap);
+                log.debug("微信消息："+dataMap);
+                String fsxx =  doGetPost(sendMsgApi,"POST",paramMap);
+                System.out.println("doGetPost:"+fsxx);
+                JSONObject fsxxJson = JSONObject.parseObject(fsxx);
+                String errcode = fsxxJson.get("errcode").toString();
+                //0 为成功   否则是失败
+                code = errcode;
+                if("0".equals(errcode) || "0" == errcode){
+                    SendWxmb cg = new SendWxmb();
+                    cg.setId(StringUtils.uuid());
+                    //1、邀请报价  2、预警报价  3、成交  4、终止、5、手动发送 6、工单到达  7、预警提醒  8、超时提醒
+                    //11、竞价提醒报价 12、竞价预警报价  13、竞价结果通知 14、竞价终止
+                    cg.setStatus(send.getCategory());
+                    cg.setOpenId(toUser);
+                    cg.setDeptId(send.getDeptId());
+                    //1、成功  2、失败
+                    cg.setSendStatus("1");
+                    cg.setSendContent(sendContent);
+                    cg.setDeptName(send.getDeptName());
+                    cg.setSender(send.getSender());
+                    cg.setHeadline(send.getHeadline());
+                    cg.setContent(send.getContent());
+                    cg.setManualDate(send.getManualDate());
+                    cg.setRemark(remark);
+                    cg.setTitle(send.getTitle());
+                    cg.setReceiver(u.getUserName());
+                    if(null !=send.getUrl()){
+                        cg.setUrl(send.getUrl());
+                    }
+
+                    if(null !=send.getInquiryName()){
+                        cg.setInquiryName(send.getInquiryName());
+                    }
+                    if(null !=send.getInquiryno()){
+                        cg.setInquiryno(send.getInquiryno());
+                    }
+                    if(null !=send.getDeptName()){
+                        cg.setDeptName(send.getDeptName());
+                    }
+                    sendWxmbService.saveSendWxmb(cg);
+                }else{
+                    SendWxmb cg = new SendWxmb();
+                    cg.setId(StringUtils.uuid());
+                    //1、邀请报价  2、预警报价  3、成交  4、终止 5、手动发送  6、工单到达  7、预警提醒  8、超时提醒
+                    //11、竞价提醒报价 12、竞价预警报价  13、竞价结果通知 14、竞价终止
+                    cg.setStatus(send.getCategory());
+                    cg.setOpenId(toUser);
+                    cg.setDeptId(send.getDeptId());
+                    //1、成功  2、失败
+                    cg.setSendStatus("2");
+                    cg.setSendContent(sendContent);
+                    cg.setDeptName(send.getDeptName());
+                    cg.setSender(send.getSender());
+                    cg.setHeadline(send.getHeadline());
+                    cg.setContent(send.getContent());
+                    cg.setManualDate(send.getManualDate());
+                    cg.setRemark(remark);
+                    cg.setTitle(send.getTitle());
+                    cg.setReceiver(u.getUserName());
+                    if(null !=send.getUrl()){
+                        cg.setUrl(send.getUrl());
+                    }
+                    if(null !=send.getInquiryName()){
+                        cg.setInquiryName(send.getInquiryName());
+                    }
+                    if(null !=send.getInquiryno()){
+                        cg.setInquiryno(send.getInquiryno());
+                    }
+                    if(null !=send.getDeptName()){
+                        cg.setDeptName(send.getDeptName());
+                    }
+                    sendWxmbService.saveSendWxmb(cg);
+                }
+
+            }
+
+        }
+
+        return code;
+
+    }
+}

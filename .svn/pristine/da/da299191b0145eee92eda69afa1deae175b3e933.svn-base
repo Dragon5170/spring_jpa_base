@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html>
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+<link href="/ajax/libs/iCheck/custom.css"
+	th:href="@{/ajax/libs/iCheck/custom.css}" rel="stylesheet" />
+<link href="/ajax/libs/select/select2.css"
+	th:href="@{/ajax/libs/select/select2.css}" rel="stylesheet" />
+<!--<link href="/huazhou/css/huazhou.css"
+	th:href="@{/huazhou/css/huazhou.css}" rel="stylesheet" />-->
+<style>
+.access li {
+	line-height: 34px;
+}
+	.add_row:hover{
+		background:none!important;
+	}
+</style>
+<body>
+	<form class="form-horizontal m" id="form-assetForm-add">
+		<div class="table-form-width">
+			<div class='table-form-title'>
+				<img src="/img/title_pic.png" th:src="@{/img/title_pic.png}" />基本信息
+			</div>
+			<table class="table-form">
+				<colgroup>
+					<col width="7%">
+					<col width="26%">
+					<col width="7%">
+					<col width="26%">
+					<col width="7%">
+					<col width="26%">
+				</colgroup>
+				<tbody>
+					<!--<tr style="height: 37px;background:rgba(25,164,255,1);">
+						<td colspan="8" style="font-size: 15px;color:#fff"><span class="glyphicon glyphicon-triangle-right" style="margin-right: 10px;color: yellow;margin-left: 26px;"></span>项目信息</td>
+					</tr>-->
+					<tr>
+						<td class="tit pro">采购单位：&nbsp;</td>
+						<td align="center" >
+							<input type="text" class="form-control" name="purchaseCompany" id="deptname" th:value="${dept}">
+						</td>
+						<td class="tit pro impor_infor">经办人：</td>
+						<td align="center"><input style="text-align: center" id="operatorName"  th:value="${userName}" name="operatorName" class="form-control" type="text" maxlength="10"></td>
+						<td class="tit pro impor_infor">电话：</td>
+						<td><input id="responTel" style="text-align: center" name="responTel" class="form-control" type="text" minlength="11" maxlength="11"></td>
+
+					</tr>
+					<tr>
+						<td class="tit pro impor_infor">采购项目名称：</td>
+						<td ><input style="text-align: center" id="programName" name="programName" class="form-control" type="text" maxlength="50"></td>
+						<td class="tit pro">项目类别：</td>
+						<td align="center" >
+							<label th:each='lb,lbStat:${@dictDataService.selectDictDataByType("oa_project_type")}' style="font-weight: 100;">
+								<input id="projectType" name="projectType" type="radio" th:value="${lb.dictValue}" th:text="${lb.dictLabel}+'&nbsp;&nbsp;'" th:checked="${lbStat.index  == 0 }">
+							</label>
+						</td>
+						<td class="tit pro">是否含有进口产品</td>
+						<td class="jk" align="center">
+							<input type="radio" name="impotredProduct" id="radio" class="ids" value="1" />是
+							<input type="radio" name="impotredProduct" class="ids" id="radie" value="0" checked="checked"/>否
+						</td>
+						<!--<td class="tit pro impor_infor">网上商城采购：</td>
+						<td class="jk" align="center">
+							<input type="radio" name="iszcsc"  class="ids" value="1" />是
+							<input type="radio" name="iszcsc" class="ids"  value="0" checked="checked"/>否
+						</td>-->
+						<td id="tit7" class="tit pro getFzrTd" style="display:none;">项目负责人：&nbsp;</td>
+						<td class="getFzrTd " align="center" style="display: none">
+							<select name="getFzr" id="getFzr" class="form-control"></select>
+						</td>
+						<input  name="responPerson" type="hidden">
+					</tr>
+					<tr id ="gl_cgyx" style="display: none">
+						<td class="tit pro impor_infor">采购意向关联：</td>
+						<td colspan="5" class="row">
+							<input type="text" onclick="cgyxglNew()" name="cgyxName" id="cgyxName" class="form-control"/>
+							<input type="hidden" name="cgyxId" id="cgyxId" />
+						</td>
+
+					</tr>
+				</tbody>
+			</table>
+		</div>
+		<!--采购内容-->
+		<div class="bootstrap-table">
+			<div class="fixed-table-container" style="padding-bottom: 0px;">
+				<div class="table-form-width" style="position:relative;">
+					<div class='table-form-title'>
+						<img src="/img/title_pic.png" th:src="@{/img/title_pic.png}" />采购内容
+					</div>
+					<table class="table-form bootstrap-table table table-hover "
+						   data-mobile-responsive="true">
+
+						<thead>
+						<tr>
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">项目内容</div>
+								<div class="fht-cell"></div></td>
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">规格/参数</div>
+								<div class="fht-cell"></div></td>
+
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">数量</div>
+								<div class="fht-cell"></div></td>
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">计量单位</div>
+								<div class="fht-cell"></div></td>
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">单价（元）</div>
+								<div class="fht-cell"></div></td>
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">总价（元）</div>
+								<div class="fht-cell"></div></td>
+							<td class="tit" tabindex="0"><div class="th-inner " align="center">操作</div>
+								<div class="fht-cell"></div></td>
+						</tr>
+						</thead>
+						<tbody id="trs">
+						<tr></tr>
+						<!--<tr>
+							<td  align='center' class='first' ><input id='items["0"].itemName' name='items["0"].itemName' class='form-control required' onclick='selectCategoryTree(this)'><i class='fa fa-sort-down'></i><input  name='items["0"].purchaseItem' type='hidden'></td>
+                            <td  align='center' ><input id='items["0"].param' name='items["0"].param' class='form-control'  ></td>
+                            <td  align='center' ><input type='text' id='items["0"].purchaseNum' name='items["0"].purchaseNum' class='form-control required' onBlur='updateNum(this)' ></td>
+                            <td  align='center' ><input id='items["0"].measurement' name='items["0"].measurement' class='form-control required'  ></td>
+                            <td  align='center' ><input type='text' id='items["0"].price' name='items["0"].price' min='1' class='form-control required' onBlur='updatePrice(this)' ></td>
+                            <td  align='center' ><input id='items["0"].total' name='items["0"].total' class='form-control countprice' readonly='readonly' ></td>
+                            <td  align='center' ><button class='btn btn-primary btn-sm delend' onclick='deleRow(this)' type='button'><i class='layui-icon layui-icon-delete' ></i>删除</button></td>
+						</tr>-->
+
+						</tbody>
+
+					</table>
+					<div class="add_row" style="position:absolute;top:12px;right: 15px">
+						<div colspan="7" align="center" style="border: none">
+							<div style="">
+								<button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+										type="button" onclick="addRow()" >
+									<i class="layui-icon layui-icon-add-1"></i>
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<!--经费来源-->
+		<div class="table-form-width">
+			<div class='table-form-title'>
+				<img src="/img/title_pic.png" th:src="@{/img/title_pic.png}" />经费来源
+			</div>
+			<table class="table-form">
+				<tbody>
+				<tr>
+					<td class="tit pro impor_infor">项目预算(元)：</td>
+					<td><input style="text-align: center" id="programBudget" name="programBudget" class="form-control" type="number" readonly="readonly"></td>
+					<td class="tit pro">财政资金(元)：</td>
+					<td align="center"><input id="financialAmount" name="financialAmount" style="text-align: center" class="form-control" type="text" value="0" ></td>
+					<td class="tit pro">自有资金(元)：</td>
+					<td align="center"><input id="privateAmount" name="privateAmount" style="text-align: center" class="form-control" type="text" value="0"></td>
+				</tr>
+				<!--<tr>
+					<td class="tit pro impor_infor">经费类别：</td>
+					<td align="center"><label
+							th:each='lb,lbStat:${@dictDataService.selectDictDataByType("oa_buying_lb")}'
+							style="font-weight: 100;"> <input id="fundsLb"
+															  name="fundsLb" type="radio" th:value="${lb.dictValue}"
+															  th:text="${lb.dictLabel}+'&nbsp;&nbsp;'" onchange="show(this)" th:checked="${lbStat.index == 0 }">
+					</label></td>
+					<input id="purchaseCompany" name="purchaseCompany"
+						   th:value="${dept}" type="hidden">
+					<td class="tit pro ">经费编号：</td>
+					<td ><input style="text-align: center" id="fundsCode" name="fundsCode" class="form-control" type="text" maxlength="65"></td>
+				</tr>-->
+				</tbody>
+			</table>
+		</div>
+		<!--采购信息-->
+		<div class="table-form-width"  id="histoicFlowList">
+			<div class="table-form-title " style="position:relative;">
+				<img src="/img/title_pic.png">采购信息
+				<div id="addAgencyBtn" style="position:absolute;right: 15px;top: 2px;display: none">
+					<button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+							type="button" onclick="addAgency()" >
+						<i class="layui-icon layui-icon-add-1"></i>
+					</button>
+				</div>
+				<div id="addXyGysBtn" style="position:absolute;right: 15px;top: 0;display: none">
+					<button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+							type="button" onclick="addXyGysBtn()" >
+						<i class="layui-icon layui-icon-add-1"></i>
+					</button>
+				</div>
+			</div>
+			<table class="table-form">
+				<tbody>
+				<colgroup>
+					<col width="7%">
+					<col width="43%">
+					<col width="7%">
+					<col width="43%">
+
+				</colgroup>
+				<tr>
+					<td class="tit " style="position:relative;">组织形式</td>
+					<td>
+						<select id="organ_form" name="tissue" class="form-contro2 valid" aria-invalid="false">
+							<!--<option value="-1" selected="selected">请选择组织形式</option>-->
+						</select>
+					</td>
+					<td class="tit ">采购方式</td>
+					<td class="">
+						<select id="purchase_method" class="form-contro2 valid" name="purchaseMethod" aria-invalid="false">
+							<!--<option value="-1" selected="selected">请选择组织形式</option>-->
+						</select>
+					</td>
+				</tr>
+				</tbody>
+			</table>
+			<!--代理机构table-->
+			<table id="agency_table" class="table-form bootstrap-table table table-hover" style="display: none">
+				<thead>
+				<tr>
+					<td class="tit" tabindex="0">
+						<div class="th-inner " align="center">代理机构</div>
+						<div class="fht-cell"></div>
+					</td>
+					<td class="tit" tabindex="0">
+						<div class="th-inner " align="center">项目金额（元）</div>
+						<div class="fht-cell"></div>
+					</td>
+					<td class="tit" tabindex="0">
+						<div class="th-inner " align="center">操作</div>
+						<div class="fht-cell"></div>
+					</td>
+				</tr>
+				</thead>
+				<tbody>
+				<tr>
+					<td align="center">
+						<select class="organ_form_agencys form-contro2 valid" name="agencyAmount[0].id"  aria-invalid="false" ></select>
+					</td>
+					<td align="center"><input type="text" name="agencyAmount[0].amount" class="form-control" value="0"></td>
+					<td align="center">
+						<button class="btn btn-primary btn-sm delend" onclick="deleRow(this)" type="button"><i class="layui-icon layui-icon-delete"></i>删除
+						</button>
+					</td>
+				</tr>
+				</tbody>
+			</table>
+			<!--协议供应商table-->
+			<table id="xyGys_table" class="table-form bootstrap-table table table-hover" style="display: none">
+				<thead>
+					<tr>
+						<td class="tit" tabindex="0">
+							<div class="th-inner " align="center">供应商名称</div>
+							<div class="fht-cell"></div>
+						</td>
+						<td class="tit" tabindex="0">
+							<div class="th-inner " align="center">操作</div>
+							<div class="fht-cell"></div>
+						</td>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td align="center">
+							<select class="organ_form_xyGys form-contro2 valid" name="supplierAmount['0'].id"  aria-invalid="false" >
+
+							</select>
+						</td>
+						<td align="center">
+							<button class="btn btn-primary btn-sm delend" onclick="deleRow(this)" type="button"><i class="layui-icon layui-icon-delete"></i>删除
+							</button>
+						</td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+		<!--附件信息-->
+		<div class="bootstrap-table">
+			<div class="fixed-table-container" style="padding-bottom: 0px;">
+				<div class="table-form-width" style="position:relative;">
+					<div class='table-form-title'>
+						<img src="/img/title_pic.png" th:src="@{/img/title_pic.png}" />附件信息
+					</div>
+					<table class="table-form bootstrap-table table table-hover "
+						   data-mobile-responsive="true">
+						<colgroup>
+							<col width="7%">
+							<col width="93%">
+						</colgroup>
+						<tbody>
+						<tr class="sbqdInput">
+							<td class="tit pro impor_infor">设备清单：&nbsp;</td>
+							<td colspan="6" class="row"><input
+									class="fileupload col-md-2 f3" type="file" name="file" multiple style="width: 90px">
+								<ul class="access adjunct col-md-8" id="_files3">
+								</ul></td>
+						</tr>
+						<tr class="sbcsInput">
+							<td class="tit pro impor_infor">设备参数：&nbsp;</td>
+							<td colspan="6" class="row"><input
+									class="fileupload col-md-2 f4" type="file" name="file" multiple style="width: 90px">
+								<ul class="access adjunct col-md-8" id="_files4">
+								</ul></td>
+						</tr>
+						</tbody>
+						<tbody class="import" style="display: none">
+						<tr>
+							<td class="tit pro" rowspan="2">进口产品相关附件：&nbsp;</td>
+							<td colspan="6" class="row">
+								<p class="tit col-md-2">进口产品申请表以及专家论证：&nbsp;</p> <input
+									class="fileupload col-md-2 f2" type="file" name="file" multiple style="width: 90px" />
+								<ul class="access adjunct col-md-8" id="_files2">
+								</ul>
+							</td>
+						</tr>
+						</tbody>
+						<tbody class="import2" style="display: none">
+						<tr>
+							<td class="tit pro impor_infor" rowspan="2">零星采购报价单：&nbsp;</td>
+							<td colspan="6" class="row">
+								<input class="fileupload col-md-2 f5" type="file" name="file" multiple style="width: 90px" />
+								<ul class="access adjunct col-md-8" id="_files5">
+								</ul>
+							</td>
+						</tr>
+						</tbody>
+						<tr class="rest">
+							<td class="tit pro">采购项目相关附件：&nbsp;</td>
+							<td colspan="6" class="row"><input
+									class="fileupload col-md-2 f0" type="file" name="file" multiple style="width: 90px" />
+								<ul class="access col-md-8" id="_files">
+								</ul></td>
+						</tr>
+					</table>
+				</div>
+			</div>
+		</div>
+
+
+		<div class="form-group">
+			<div class=" " style="text-align: center">
+				<button type="submit" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-3D">保存</button>
+				&nbsp;
+				<button th:onclick="'javascript:layer_close()'"
+					class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" type="button">关闭</button>
+			</div>
+		</div>
+
+	</form>
+	<div th:include="include::footer"></div>
+	<script src="../static/ajax/libs/layui/layui.js"
+		th:src="@{/ajax/libs/layui/layui.js}"></script>
+	<script src="/huazhou/asset/assetForm/add.js?v=1.9"
+		th:src="@{/huazhou/asset/assetForm/add.js?v=1.9}"></script>
+	<script
+		src="../static/ajax/libs/jQuery-File-Upload-9.22.0/vendor/jquery.ui.widget.js"
+		th:src="@{/ajax/libs/jQuery-File-Upload-9.22.0/vendor/jquery.ui.widget.js}"></script>
+
+	<script
+		src="../static/ajax/libs/jQuery-File-Upload-9.22.0/jquery.iframe-transport.js"
+		th:src="@{/ajax/libs/jQuery-File-Upload-9.22.0/jquery.iframe-transport.js}"></script>
+	<script
+		src="../static/ajax/libs/jQuery-File-Upload-9.22.0/jquery.fileupload.js"
+		th:src="@{/ajax/libs/jQuery-File-Upload-9.22.0/jquery.fileupload.js}"></script>
+	<script src="../../../js/base-func.js?v=1.0.5"></script>
+	<script src="../../../js/load-data.js?v=1.0.5"></script>
+	<script>
+		function delFile(obj) {
+			$(obj).parent("li").remove();
+		}
+		var _files_num = 0;
+		$(function() {
+			$('.f0')
+					.fileupload(
+							{
+								url : ctx + "system/upload/uploadfile",
+								dataType : 'json',
+								add : function(e, data) {
+									data.submit();
+								},
+								done : function(e, data) {
+									if (data.result.state == "SUCCESS") {
+
+										var v_li = '<li>                                                                                   '
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />              '
+												+ '                  <input    type="hidden" name="fileList['+_files_num+'].type"  value="0" />'
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />              '
+												+ '					<a href="'+ctx+data.result.url+'">'
+												+ data.result.title
+												+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+												+ '</li>                                                                                  ';
+
+										$("#_files").append(v_li);
+
+										_files_num++;
+									} else if (data.result.state == "FAILED") {
+										$.modalAlert(data.result.msg, "error");
+									}
+								}
+							});
+			//num = $('.add_row').parent().children("tr").length - 2;
+		});
+
+
+		$(function() {
+			$('.f1')
+					.fileupload(
+							{
+								url : ctx + "system/upload/uploadfile",
+								dataType : 'json',
+								add : function(e, data) {
+									data.submit();
+								},
+								done : function(e, data) {
+									if (data.result.state == "SUCCESS") {
+
+										var v_li = '<li>                                                                                   '
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />              '
+												+ '                  <input    type="hidden" name="fileList['+_files_num+'].type"  value="1" />'
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />              '
+												+ '					<a href="'+ctx+data.result.url+'">'
+												+ data.result.title
+												+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+												+ '</li>                                                                                  ';
+
+										$("#_files1").append(v_li);
+
+										_files_num++;
+									} else if (data.result.state == "FAILED") {
+										$.modalAlert(data.result.msg, "error");
+									}
+								}
+							});
+			//num = $('.add_row').parent().children("tr").length - 2;
+		});
+
+
+		$(function() {
+			$('.f2')
+					.fileupload(
+							{
+								url : ctx + "system/upload/uploadfile",
+								dataType : 'json',
+								add : function(e, data) {
+									data.submit();
+								},
+								done : function(e, data) {
+									if (data.result.state == "SUCCESS") {
+
+										var v_li = '<li>                                                                                   '
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />              '
+												+ '                  <input    type="hidden" name="fileList['+_files_num+'].type"  value="2" />'
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />              '
+												+ '					<a href="'+ctx+data.result.url+'">'
+												+ data.result.title
+												+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+												+ '</li>                                                                                  ';
+
+										$("#_files2").append(v_li);
+
+										_files_num++;
+									} else if (data.result.state == "FAILED") {
+										$.modalAlert(data.result.msg, "error");
+									}
+								}
+							});
+			//num = $('.add_row').parent().children("tr").length - 2;
+		});
+
+
+		$(function() {
+			$('.f3')
+					.fileupload(
+							{
+								url : ctx + "system/upload/uploadfile",
+								dataType : 'json',
+								add : function(e, data) {
+									data.submit();
+								},
+								done : function(e, data) {
+									if (data.result.state == "SUCCESS") {
+
+										var v_li = '<li>                                                                                   '
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />              '
+												+ '                  <input    type="hidden" name="fileList['+_files_num+'].type"  value="3" />'
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />              '
+												+ '					<a href="'+ctx+data.result.url+'">'
+												+ data.result.title
+												+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+												+ '</li>                                                                                  ';
+
+										$("#_files3").append(v_li);
+
+										_files_num++;
+									} else if (data.result.state == "FAILED") {
+										$.modalAlert(data.result.msg, "error");
+									}
+								}
+							});
+
+		});
+		$(function() {
+			$('.f5').fileupload({
+				url : ctx + "system/upload/uploadfile",
+				dataType : 'json',
+				add : function(e, data) {
+					data.submit();
+				},
+				done : function(e, data) {
+					if (data.result.state == "SUCCESS") {
+						var v_li = '<li>                                                                                   '
+								+ '<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />'
+								+ '<input    type="hidden" name="fileList['+_files_num+'].type"  value="5" />'
+								+ '<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />'
+								+ '<a href="'+ctx+data.result.url+'">'
+								+ data.result.title
+								+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+								+ '</li>                                                                                  ';
+						$("#_files5").append(v_li);
+						_files_num++;
+					} else if (data.result.state == "FAILED") {
+						$.modalAlert(data.result.msg, "error");
+					}
+				}
+			});
+		});
+
+	</script>
+
+	<script>
+
+	$.isIE = function(){
+		return !!window.ActiveXObject || "ActiveXObject" in window;
+	};
+		var _files_num = 0;
+		$(function() {
+			$('.f4')
+					.fileupload(
+							{
+								url : ctx + "system/upload/uploadfile",
+								dataType : "json" ,
+								add : function(e, data) {
+									data.submit();
+								},
+								done : function(e, data) {
+
+
+									if (data.result.state == "SUCCESS") {
+
+										var v_li = '<li>                                                                                   '
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />              '
+												+ '                  <input    type="hidden" name="fileList['+_files_num+'].type"  value="4" />'
+												+ '					<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />              '
+												+ '					<a href="'+ctx+data.result.url+'">'
+												+ data.result.title
+												+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+												+ '</li>                                                                                  ';
+
+										$("#_files4").append(v_li);
+
+										_files_num++;
+									} else if (data.result.state == "FAILED") {
+										$.modalAlert(data.result.msg, "error");
+									}
+								}
+							});
+
+		});
+
+
+	</script>
+
+
+	<script>
+		$(function() {
+			$("#radio").click(
+							function() {
+								if ($("input#radio[type='radio']").attr(
+										"checked") == "checked") {
+									$(".import").hide();
+								} else {
+									$(".import").show();
+								}
+                            });
+
+			$("#radie").click(
+							function() {
+								if ($("input#radie[type='radie']").attr("checked") == "checked") {
+									$(".import").show();
+								} else {
+									$(".import").hide();
+								}
+                            });
+		});
+	</script>
+	<script>
+		var Amount1=0;
+		var Amount2=0;
+		var Amount3;
+		$('#financialAmount').change(function () {
+			Amount1=parseFloat($(this).val());
+			if(isNaN(Amount1)){
+				return false
+			}
+			Amount3=Amount1+Amount2;
+			getZzxs(Amount3)
+
+		});
+
+		$('#privateAmount').change(function () {
+			Amount2=parseFloat($(this).val());
+			if(isNaN(Amount1)){
+				return false
+			}
+			Amount3=Amount1+Amount2;
+			getZzxs(Amount3)
+
+		});
+
+
+
+		/*选择组织形式*/
+		$('#organ_form').bind("change",function () {
+			state = $('#organ_form option:selected').text();
+			getCgfs(state);
+			switch (state) {
+				case '自行组织':
+					//委托代理机构展示
+					$('#agency_table').hide();
+					$('#agency_table select').attr("disabled",true);
+					$('#agency_table input').attr("disabled",true);
+					$('#addAgencyBtn').hide();
+					//协议供应商展示
+					$('#xyGys_table').hide();
+					$('#xyGys_table select').attr("disabled",true);
+					$('#addXyGysBtn').hide();
+					//零星采购展示
+					$('.import2').hide();
+					break;
+				case '委托代理机构':
+					//委托代理机构展示
+					$('#agency_table').show();
+					$('#agency_table select').attr("disabled",false);
+					$('#agency_table input').attr("disabled",false);
+					$('#addAgencyBtn').show();
+					//协议供应商展示
+					$('#xyGys_table').hide();
+					$('#xyGys_table select').attr("disabled",true);
+					$('#addXyGysBtn').hide();
+					//零星采购展示
+					$('.import2').hide();
+					$('.sbqdInput').show();
+					$('.sbcsInput').show();
+					$('.sbqdInput *').attr("disabled",false);
+					$('.sbcsInput *').attr("disabled",false);
+					break;
+
+			}
+		});
+
+		/*选择采购方式*/
+
+		$('#purchase_method').bind("change",function () {
+			state1 =$('#purchase_method option:selected').text();
+			switch (state1) {
+				case '协议供应商':
+					//委托代理机构展示
+					$('#agency_table').hide();
+					$('#agency_table select').attr("disabled",true);
+					$('#agency_table input').attr("disabled",true);
+					$('#addAgencyBtn').hide();
+					//协议供应商展示
+					$('#xyGys_table').show();
+					$('#xyGys_table select').attr("disabled",false);
+					$('#addXyGysBtn').show();
+					//零星采购展示
+					$('.import2').hide();
+					$('.sbqdInput').show();
+					$('.sbcsInput').show();
+					$('.sbqdInput *').attr("disabled",false);
+					$('.sbcsInput *').attr("disabled",false);
+                    $('.sbqdInput td ul li').remove('.spashow');
+                    $('.sbcsInput td ul li').remove('.spashow');
+					break;
+				case '零星采购':
+					//委托代理机构展示
+					$('#agency_table').hide();
+					$('#agency_table select').attr("disabled",true);
+					$('#agency_table input').attr("disabled",true);
+					$('#addAgencyBtn').hide();
+					//协议供应商展示
+					$('#xyGys_table').hide();
+					$('#xyGys_table select').attr("disabled",true);
+					$('#addXyGysBtn').hide();
+					//零星采购展示
+					$('.import2').show();
+					$('.sbqdInput').hide();
+					$('.sbcsInput').hide();
+					$('.sbqdInput *').attr("disabled",true);
+					$('.sbcsInput *').attr("disabled",true);
+                    $('.sbqdInput td ul').append('<li class="spashow"></li>');
+                    $('.sbcsInput td ul').append('<li class="spashow"></li>');
+					break;
+				case '网上商城采购':
+					$('#agency_table').hide();
+					$('#agency_table select').attr("disabled",true);
+					$('#agency_table input').attr("disabled",true);
+					$('#addAgencyBtn').hide();
+					//协议供应商展示
+					$('#xyGys_table').hide();
+					$('#xyGys_table select').attr("disabled",true);
+					$('#addXyGysBtn').hide();
+					//零星采购展示
+					$('.import2').hide();
+					$('.sbqdInput').show();
+					$('.sbcsInput').show();
+					$('.sbqdInput *').attr("disabled",false);
+					$('.sbcsInput *').attr("disabled",false);
+					$('.sbqdInput td ul li').remove('.spashow');
+					$('.sbcsInput td ul li').remove('.spashow');
+					break;
+			}
+		});
+		/*获取组织形式*/
+		function getZzxs(amount) {
+			$.ajax({
+				type: 'get',
+				url: "/asset/organ_form/list?amount="+amount,
+				contentType: 'application/json',
+				dataType: 'json',
+				success: function (r) {
+					if(r.code==200){
+						var html="";
+						//console.log(r.data)
+						$('#agency_table').show();
+						$('#addAgencyBtn').show();
+						$.each(r.data,function(i){
+							html+="<option value='"+r.data[i].dictValue+"'>"+r.data[i].dictLabel+"</option>"
+						});
+						 nx=encodeURI(r.data[0].dictLabel);
+
+						$('#organ_form').html(html);
+						getCgfs(nx);
+
+                        $('#agency_table').show();
+                        $('#agency_table select').attr("disabled",false);
+                        $('#agency_table input').attr("disabled",false);
+                        $('#addAgencyBtn').show();
+                        //协议供应商展示
+                        $('#xyGys_table').hide();
+                        $('#xyGys_table select').attr("disabled",true);
+                        $('#addXyGysBtn').hide()
+
+
+					}
+				}
+			});
+		}
+		/*获取采购方式*/
+		function getCgfs(amount) {
+			$.ajax({
+				type: 'get',
+				url: "/asset/purchase_method/list?tissue="+amount,
+				contentType: 'application/json',
+				dataType: 'json',
+				success: function (r) {
+					if(r.code==200){
+						var html="";
+						$.each(r.data,function(i){
+							html+="<option value='"+r.data[i].dictValue+"'>"+r.data[i].dictLabel+"</option>"
+						});
+						$('#purchase_method').html(html);
+						state1 =$('#purchase_method option:selected').text();
+						switch (state1) {
+							case '协议供应商':
+								//委托代理机构展示
+								$('#agency_table').hide();
+								$('#agency_table select').attr("disabled",true);
+								$('#agency_table input').attr("disabled",true);
+								$('#addAgencyBtn').hide();
+								//协议供应商展示
+								$('#xyGys_table').show();
+								$('#xyGys_table select').attr("disabled",false);
+								$('#addXyGysBtn').show();
+								//零星采购展示
+								$('.import2').hide();
+								$('.sbqdInput').show();
+								$('.sbcsInput').show();
+								$('.sbqdInput *').attr("disabled",false);
+								$('.sbcsInput *').attr("disabled",false);
+								$('.sbqdInput td ul li').remove('.spashow');
+								$('.sbcsInput td ul li').remove('.spashow');
+								break;
+							case '零星采购':
+								//委托代理机构展示
+								$('#agency_table').hide();
+								$('#agency_table select').attr("disabled",true);
+								$('#agency_table input').attr("disabled",true);
+								$('#addAgencyBtn').hide();
+								//协议供应商展示
+								$('#xyGys_table').hide();
+								$('#xyGys_table select').attr("disabled",true);
+								$('#addXyGysBtn').hide();
+								//零星采购展示
+								$('.import2').show();
+								$('.sbqdInput').hide();
+								$('.sbcsInput').hide();
+								$('.sbqdInput *').attr("disabled",true);
+								$('.sbcsInput *').attr("disabled",true);
+								$('.sbqdInput td ul').append('<li class="spashow"></li>');
+								$('.sbcsInput td ul').append('<li class="spashow"></li>');
+								break;
+						}
+					}
+				}
+			});
+		}
+
+		/*获取代理机构*/
+		getDljg();
+		function getDljg() {
+			$.ajax({
+				type: 'get',
+				url: "/organ/agency/list",
+				contentType: 'application/json',
+				dataType: 'json',
+				success: function (r) {
+					if(r.code==200){addRow();
+						var html="";
+						/*console.log(r.data)*/
+						$.each(r.data,function(i){
+							html+="<option value='"+r.data[i].id+"'>"+r.data[i].name+"</option>"
+						});
+						$('#agency_table tbody .organ_form_agencys:last-child').html(html)
+
+					}
+				}
+			});
+		}
+		function addAgency() {
+			var num = $("#agency_table > tbody > tr").length;
+			$.ajax({
+				type: 'get',
+				url: "/organ/agency/list",
+				contentType: 'application/json',
+				dataType: 'json',
+				success: function (r) {
+					if(r.code==200){
+						var html2="";
+						/*console.log(r.data)*/
+						$.each(r.data,function(i){
+							html2+="<option value='"+r.data[i].id+"'>"+r.data[i].name+"</option>"
+						});
+						var html="<tr>\n" +
+								"            <td align='center'><select class=\"organ_form_agencys form-contro2 valid\" name=\"agencyAmount["+num+"].id\"  aria-invalid=\"false\">"+html2+"</select>\n" +
+								"            </td>\n" +
+								"            <td align='center'><input type='text' name=\"agencyAmount["+num+"].amount\" class='form-control agencyAmountJe'></td>\n" +
+								"            <td align='center'>\n" +
+								"                <button class='btn btn-primary btn-sm delend' onclick='deleRow(this)' type='button'><i\n" +
+								"                        class='layui-icon layui-icon-delete'></i>删除\n" +
+								"                </button>\n" +
+								"            </td>\n" +
+								"        </tr>";
+
+						$("#agency_table tbody").append(html);
+					}
+				}
+			});
+		}
+
+		/*获取协议供应商*/
+		getXyGys();
+		function getXyGys() {
+			$.ajax({
+				type: 'get',
+				url: "/supplier/list_organ",
+				contentType: 'application/json',
+				dataType: 'json',
+				success: function (r) {
+					if(r.code==200){
+						var html="";
+						/*console.log(r.data)*/
+						$.each(r.data,function(i){
+							html+="<option value='"+r.data[i].id+"'>"+r.data[i].name+"</option>"
+						});
+						$('#xyGys_table tbody .organ_form_xyGys:last-child').html(html)
+
+					}
+				}
+			});
+		}
+
+
+		/*添加协议供应商*/
+		function addXyGysBtn() {
+			var num = $("#xyGys_table > tbody > tr").length;
+			$.ajax({
+				type: 'get',
+				url: "/supplier/list_organ",
+				contentType: 'application/json',
+				dataType: 'json',
+				success: function (r) {
+					if(r.code==200){
+						var html2="";
+						/*console.log('协议供应商：'+ r.data)*/
+						$.each(r.data,function(i){
+							html2+="<option value='"+r.data[i].id+"'>"+r.data[i].name+"</option>"
+						});
+						var html="<tr>\n" +
+								"            <td align='center'><select class=\"organ_form_xyGys form-contro2 valid\" name=\"supplierAmount["+num+"].id\"  aria-invalid=\"false\">"+html2+"</select>\n" +
+								"            </td>\n" +
+								"            <td align='center'>\n" +
+								"                <button class='btn btn-primary btn-sm delend' onclick='deleRow(this)' type='button'><i\n" +
+								"                        class='layui-icon layui-icon-delete'></i>删除\n" +
+								"                </button>\n" +
+								"            </td>\n" +
+								"        </tr>";
+
+						$("#xyGys_table tbody").append(html);
+					}
+				}
+			});
+		}
+		function deleRow(obj) {
+			$(obj).parent().parent().remove();
+		}
+	</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+package com.huazhou.bid.judge.aop;
+
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.judge.service.RoundsStepsServ;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+@Component
+@Aspect
+public class RoundsStepsSet {
+
+    @Autowired
+    RoundsStepsServ roundsStepsServ;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    /**
+     * 组织机构解密后更新轮次进度状态为评审中
+     *
+     * @param joinPoint
+     * @return
+     * @throws Throwable
+     */
+    @Around("execution(* com.huazhou.bid.judge.service.BidPackageServ.decryptByOrganizer(..))")
+    public Object decryptCheck(ProceedingJoinPoint joinPoint) throws Throwable {
+        String roundsId = null;
+        String packageNumber = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            roundsId = (String) args[0];
+            packageNumber = (String) args[1];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //组织机构解密成功
+        if (r == 0 && !CheckUtil.isEmpty(roundsId) && !CheckUtil.isEmpty(packageNumber)) {
+            //更新轮次进度为评审状态
+            int sr = roundsStepsServ.startReview(roundsId);
+            //如果更新成功
+            if (sr == 0) {
+                Rounds rounds = new Rounds();
+                rounds.setId(roundsId);
+                //总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+                rounds.setCondition("3");
+                roundsService.updateRounds(rounds);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 监听分包进度，每次分包进度确认后，查看是否全部确认完成，如果全部完成更新轮次进度
+     * @param joinPoint
+     * @return
+     * @throws Throwable
+     */
+    @Around("execution(* com.huazhou.bid.judge.service.PackageStepsServ.confirmResult(..))")
+    public Object resultCheck(ProceedingJoinPoint joinPoint) throws Throwable {
+        String roundsId = null;
+        String packageNumber = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            roundsId = (String) args[0];
+            packageNumber = (String) args[1];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //如果确认成功
+        if (r == 0 && !CheckUtil.isEmpty(roundsId) && !CheckUtil.isEmpty(packageNumber)) {
+            List<PackageSteps> list = packageStepsServ.getByRoundsId(roundsId);
+
+            //如果没有匹配到未确认的
+            if (list.stream().noneMatch(p->PackageSteps.ResultStatusEnum.WAIT.status.equals(p.getResultStatus()))) {
+                roundsStepsServ.finishReview(roundsId);
+
+                Rounds rounds = new Rounds();
+                rounds.setId(roundsId);
+                //总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+                rounds.setCondition("5");
+                roundsService.updateRounds(rounds);
+            }
+        }
+        return result;
+    }
+}

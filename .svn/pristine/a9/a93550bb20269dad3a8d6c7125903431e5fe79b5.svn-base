@@ -1,0 +1,193 @@
+package com.huazhou.contract.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.contract.dto.ContractFinder;
+import com.huazhou.contract.entity.ApplyPayment;
+import com.huazhou.contract.service.ApplyPaymentSrv;
+import com.huazhou.contract.util.ApplyPaymentCheck;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.LockUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.Map;
+
+@RestController
+public class ApplyPaymentApi  extends BaseController {
+    @Autowired
+    ApplyPaymentSrv applyPaymentSrv;
+    @Autowired
+    ApproveServ approveServ;
+    
+    /**
+     * 保存合同的支付申请
+     *
+     * @param applyPayment
+     * @return
+     */
+    @RequestMapping("/applyPayment/save")
+    public Map save(@RequestBody ApplyPayment applyPayment) {
+        DtoCheckUtil check = new ApplyPaymentCheck(applyPayment);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        boolean lock = LockUtil.lock(applyPayment.getContractNo());
+        if(!lock){
+            return ResultUtil.error("请重试！");
+        }
+
+        try{
+            //G_20230610 设计要求剩余金额已未删除状态的支付为准
+            BigDecimal residualAmount = applyPaymentSrv.getResidualAmount(applyPayment.getContractNo(),applyPayment.getId());
+            if(applyPayment.getPayAmount().compareTo(residualAmount)>0){
+                return ResultUtil.error("支付金额不能大于剩余金额");
+            }
+
+            int r = applyPaymentSrv.save(applyPayment);
+            if (r!=0) {
+                return ResultUtil.error();
+            }
+
+            return ResultUtil.success();
+
+        }finally {
+            LockUtil.unlock(applyPayment.getContractNo());
+        }
+
+    }
+
+    @RequestMapping("/applyPayment/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        ApplyPayment applyPayment = applyPaymentSrv.getById(id);
+        if (CheckUtil.isEmpty(applyPayment)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(applyPayment);
+    }
+
+
+    @RequestMapping("/applyPayment/find")
+    public Map find(ContractFinder finder) {
+        if (CheckUtil.isEmpty(finder)) {
+            return ResultUtil.error();
+        }
+
+        //如果是部门主管
+        if(hasRole("ROLE_ORGAN_NORMAL_AUDIT")){
+            finder.setDeptId(getUser().getDeptId());
+        }else if(!hasRole("1")){
+            finder.setUserId(getUser().getUserId());
+        }
+
+        Page<ApplyPayment> page = applyPaymentSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    @RequestMapping("/applyPayment/review/wait")
+    public Map findReviewWait(ContractFinder finder) {
+        if (CheckUtil.isEmpty(finder)) {
+            return ResultUtil.error();
+        }
+
+        //获取待审核状态
+        if(CheckUtil.isEmpty(finder.getStatus())){
+            finder.setStatusList(ApplyPayment.StatusEnum.getReviewStatus());
+        }
+
+        if(hasRole("ROLE_ORGAN_NORMAL_AUDIT")){
+            finder.setDeptId(getUser().getDeptId());
+        }else if(!hasRole("1")){
+            finder.setUserId(getUser().getUserId());
+        }
+
+        Page<ApplyPayment> page = applyPaymentSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    /**
+     * 删除
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/applyPayment/remove")
+    public Map remove(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = applyPaymentSrv.remove(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+    /**
+     * 提交审核
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/applyPayment/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        ApplyPayment r = applyPaymentSrv.submit(id);
+        if (r == null) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/applyPayment/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        ApplyPayment one = applyPaymentSrv.review(approve);
+        if (one == null) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(one);
+    }
+
+    /**
+     * 获取剩余金额
+     * @param contractNo
+     * @return
+     */
+    @RequestMapping("/applyPayment/residualAmount")
+    public Map getResidualAmount(String contractNo,String id) {
+        if (CheckUtil.isEmpty(contractNo)) {
+            return ResultUtil.error();
+        }
+
+        BigDecimal residualAmount = applyPaymentSrv.getResidualAmount(contractNo,id);
+
+        return ResultUtil.success(residualAmount);
+    }
+}

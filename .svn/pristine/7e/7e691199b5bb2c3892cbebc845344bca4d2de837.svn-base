@@ -1,0 +1,256 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetAllotCheck;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetAllot;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.service.AssetAllotSrv;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.LockUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetAllotApi extends BaseController {
+    @Autowired
+    AssetAllotSrv assetAllotSrv;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @RequestMapping("/asset/allot/save")
+    public Map save(@RequestBody AssetAllot assetAllot) {
+        AssetAllotCheck check = new AssetAllotCheck(assetAllot);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        User user = getUser();
+        assetAllot.setSourceDeptId(user.getDeptId());
+        assetAllot.setUnitName(getOrgan().getDeptName());
+
+        AssetAllot allot = assetAllotSrv.save(assetAllot);
+        if (CheckUtil.isEmpty(allot)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/allot/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetAllotSrv.delete(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/allot/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetAllot assetAllot = assetAllotSrv.get(id);
+        if (CheckUtil.isEmpty(assetAllot)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(assetAllot);
+    }
+
+    @RequestMapping("/asset/allot/creator/find")
+    public Map findByCreator(AssetFinder finder) {
+        if(!SecurityUtils.getSubject().hasRole("1")){
+            finder.setUserId(ShiroUtils.getUserId());
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        }
+        Page page = assetAllotSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 调拨查询
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/allot/find")
+    public Map find(AssetFinder finder) {
+        if(!hasRole("1")){
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        }
+
+        Page page = assetAllotSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    @RequestMapping("/asset/allot/review/find")
+    public Map findByReview(AssetFinder finder) {
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.ASSET_REG_ALLOT_DEFKEY, getUser().getUserId());
+
+        if(CheckUtil.isEmpty(waitList)){
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        finder.setInstanceIdList(ids);
+        finder.setStatusList(AssetAllot.StatusEnum.getReviewStatus());
+
+        Page page = assetAllotSrv.find(finder);
+        Map<String,String>  taskMap = new HashMap<>();
+        waitList.stream().forEach(item -> taskMap.put(item.getInstanceId(),item.getTaskId()));
+        List<AssetAllot> dataList = page.getContent();
+        dataList =   dataList.stream().map(item ->{
+            if(taskMap.containsKey(item.getId())){
+                item.setTaskId(taskMap.get(item.getId()));
+            }
+            return item;
+        }).collect(Collectors.toList());
+        return ResultUtil.success(page.getTotalElements(), dataList);
+    }
+
+    @RequestMapping("/asset/allot/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+
+        //提交前校验变更中的资产是否
+        AssetAllot allot = assetAllotSrv.get(id);
+        //获取资产id
+        List<String> cardIds = allot.getCardsAttach().stream().map(AssetCard::getId).collect(Collectors.toList());
+
+        //锁标识
+        String key = cardIds.stream().collect(Collectors.joining(""));
+
+        //加锁
+        if (!LockUtil.lock(key)) {
+            return ResultUtil.error();
+        }
+
+        try {
+
+            //获取数据库中最新状态
+            List<AssetCard> cards = assetCardSrv.findByIds(cardIds);
+            //查找可以变更的
+            AssetCard assetCard = cards
+                    .stream().filter(c ->
+                            !AssetCard.StatusEnum.在用.status.equals(c.getStatus())
+                                    && !AssetCard.StatusEnum.闲置.status.equals(c.getStatus())
+                    ).findFirst()
+                    .orElse(null);
+
+            //如果不为空
+            if (null != assetCard) {
+                return ResultUtil.error("资产编号为：【" + assetCard.getNum() + "】的不能提交");
+            }
+
+
+            //提交保存
+            int r = assetAllotSrv.submit(id);
+            if (r > 0) {
+                return ResultUtil.error();
+            }
+            return startTask(allot);
+        }finally {
+            LockUtil.unlock(key);
+        }
+
+    }
+
+    public  Map startTask(AssetAllot allot){
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(allot.getId());
+        t.setInstanceLink("/html/asset/allotReview.html?id=" + allot.getId());
+        t.setSponsorLink("/html/asset/allotView.html?id=" + allot.getId());
+        t.setTitle(allot.getSource()+"资产调拨审批");
+        t.setNum(allot.getNum());
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.ASSET_REG_ALLOT_DEFKEY);
+        t.setDefinitionName(WorkFlowUtil.TaskType.ASSET_REG_ALLOT_DEFKEY.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.ASSET_REG_ALLOT_DEFKEY);
+
+        //启动工作流审批流程
+        return wfTaskService.startTask1(t);
+    }
+
+    @RequestMapping("/asset/allot/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        assetAllotSrv.approve(approve);
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/asset/allot/review/complete")
+    public Map complete(@RequestBody Approve approve) {
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        return wfTaskService.complete(approve);
+    }
+
+
+
+
+}

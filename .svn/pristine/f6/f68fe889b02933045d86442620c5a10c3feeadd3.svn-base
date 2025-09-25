@@ -1,0 +1,266 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.AssetDisposalDao;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.dto.DisposalIdentInfo;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetDisposal;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
+
+@Service
+public class AssetDisposalSrvImpl extends BaseSrvImpl implements AssetDisposalSrv {
+    @Autowired
+    AssetDisposalDao assetDisposalDao;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    @Autowired
+    ApproveServ approveServ;
+
+    //TODO: 生成设备登记编号
+    String getNum() {
+        return "CZ"+DateUtil.yyyymmdd() + (new Random().nextInt(9999-1001)+1001);
+    }
+
+    @Override
+    @Transactional
+    public AssetDisposal save(AssetDisposal assetDisposal) {
+        AssetDisposal old = null;
+        if(!CheckUtil.isEmpty(assetDisposal.getId())){
+            old = assetDisposalDao.findOne(assetDisposal.getId());
+        }
+
+        setBaseInfo(assetDisposal,old);
+
+        if(null == old){
+            assetDisposal.setNum(getNum());
+        }else{
+            assetDisposal.setNum(old.getNum());
+
+            //保存不修改状态
+            assetDisposal.setStatus(old.getStatus());
+        }
+
+        assetDisposalDao.save(assetDisposal);
+
+        return assetDisposal;
+    }
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        assetDisposalDao.delete(id);
+        return 0;
+    }
+
+    @Override
+    public AssetDisposal get(String id) {
+        return assetDisposalDao.findOne(id);
+    }
+
+    @Override
+    public Page find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+//            if (!CheckUtil.isEmpty(finder.getUserId())) {
+//                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+//            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+//                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+//            }
+
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                Predicate pred1 = criteriaBuilder.equal(root.get("createBy"), finder.getUserId());
+                Predicate pred2 = criteriaBuilder.equal(root.get("sourceDeptId"), finder.getDeptId());
+                predicates.add(criteriaBuilder.or(pred1, pred2));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                AssetDisposal.StatusEnum.getAllStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+            if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("sourceDeptId"), finder.getDeptId()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getIsWriteOff())) {
+                predicates.add(criteriaBuilder.equal(root.get("isWriteOff"), finder.getIsWriteOff()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("cardsAttach"), "%" + finder.getName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getInstanceIdList())) {
+                CriteriaBuilder.In instanceIds = criteriaBuilder.in(root.get("id"));
+                finder.getInstanceIdList().forEach(s -> instanceIds.value(s));
+                predicates.add(instanceIds);
+            }
+
+            if (!CheckUtil.isEmpty(finder.getNum())) {
+                predicates.add(criteriaBuilder.like(root.get("num"), "%" + finder.getNum() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplicant())) {
+                predicates.add(criteriaBuilder.like(root.get("applicant"), "%" + finder.getApplicant() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDisposalType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getDisposalType()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return assetDisposalDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int submit(String id) {
+        AssetDisposal one = assetDisposalDao.findOne(id);
+        one.setStatus(AssetDisposal.StatusEnum.待审核.status);
+
+        //提交后变更资产状态
+        List<AssetCard> collect = one.getCardsAttach().stream().map(c -> {
+            setUpdateInfo(c);
+            c.setStatus(AssetCard.StatusEnum.在途.status);
+            return c;
+        }).collect(Collectors.toList());
+        one.setCardsAttach(collect);
+
+        setUpdateInfo(one);
+
+
+        assetDisposalDao.save(one);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public Approve approve(Approve approve) {
+        AssetDisposal one = assetDisposalDao.findOne(approve.getTaskId());
+
+        if (Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())) {
+            //更新状态为审核不通过
+            one.setStatus(AssetDisposal.StatusEnum.审核不通过.status);
+        } else {
+            one.setStatus(AssetDisposal.StatusEnum.审核通过.status);
+
+            //更新资产状态
+            List<AssetCard> collect = one.getCardsAttach().stream().map(assetCard -> {
+                setUpdateInfo(assetCard);
+
+                if (AssetDisposal.TypeEnum.报废.name().equals(one.getType())) {
+                    assetCard.setStatus(AssetCard.StatusEnum.报废.status);
+                } else if (AssetDisposal.TypeEnum.报失.name().equals(one.getType())) {
+                    assetCard.setStatus(AssetCard.StatusEnum.报失.status);
+                }
+
+                return assetCard;
+            }).collect(Collectors.toList());
+            //重新赋值
+            one.setCardsAttach(collect);
+            //修改资产状态
+            assetCardSrv.setStatusByDisposal(one);
+        }
+
+        setUpdateInfo(one);
+
+        assetDisposalDao.save(one);
+
+        approve.setTaskName(one.getSource());
+        approve.setApproveLink(one.getType());
+        approveServ.save(approve);
+        return approve;
+    }
+
+    @Transactional
+    @Override
+    public void writeOff(String id) {
+        AssetDisposal disposal = get(id);
+        List<AssetCard> cardsAttach = disposal.getCardsAttach();
+        List<String> ids = new ArrayList<>();
+        cardsAttach =  cardsAttach.stream().map(item -> {
+            item.setStatus(AssetCard.StatusEnum.销账.status);
+            item.setWriteOffBy(ShiroUtils.getUserId());
+            item.setWriteOffByName(ShiroUtils.getUser().getUserName());
+            item.setWriteOffTime(new Date());
+            ids.add(item.getId());
+            return item;
+        }).collect(Collectors.toList());
+        disposal.setCardsAttach(cardsAttach);
+        disposal.setIsWriteOff(1);
+        assetDisposalDao.save(disposal);
+        //修改资产状态
+        assetCardSrv.setStatusByDisposal(disposal);
+    }
+
+    @Override
+    @Transactional
+    public AssetDisposal setIdentInfo(DisposalIdentInfo disposalIdentInfo) {
+        AssetDisposal old = assetDisposalDao.findOne(disposalIdentInfo.getDisposalId());
+        if(CheckUtil.isEmpty(old)){
+            return null;
+        }
+
+        User user = getUser();
+        disposalIdentInfo.setIdentTime(DateUtil.now());
+        disposalIdentInfo.setUserId(user.getUserId());
+        disposalIdentInfo.setUserName(user.getUserName());
+
+        List<DisposalIdentInfo> attach = old.getIdentAttaches();
+        if(CheckUtil.isEmpty(attach)){
+            attach = new ArrayList<>();
+            attach.add(disposalIdentInfo);
+            old.setIdentAttaches(attach);
+        }else{
+            attach.add(disposalIdentInfo);
+            old.setIdentAttaches(attach);
+        }
+
+        setUpdateInfo(old);
+
+        assetDisposalDao.save(old);
+
+        return old;
+    }
+
+}

@@ -1,0 +1,721 @@
+package com.huazhou.project.asset.filings.controller;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.demand.entity.AssetsAllocation;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agency.domain.NdAgency;
+import com.huazhou.project.asset.agency.service.INdAgencyService;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdCgyx;
+import com.huazhou.project.asset.assetForm.domain.Progress;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdCgyxService;
+import com.huazhou.project.asset.assetForm.service.IProgressService;
+import com.huazhou.project.asset.assetItems.domain.NdAssetItems;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.filings.domain.Filings;
+import com.huazhou.project.asset.filings.domain.FilingsPackage;
+import com.huazhou.project.asset.filings.domain.FilingsRecord;
+import com.huazhou.project.asset.filings.domain.PackageTenderer;
+import com.huazhou.project.asset.filings.service.IFilingsService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.util.CheckUtil;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+/**
+ * 采购备案
+ *
+ * @author huazhou
+ * @date 2024-03-06
+ */
+@Controller
+@RequestMapping("/ndasset/filings")
+public class FilingsController extends BaseController {
+
+    private String prefix = "ndasset/filings";
+
+    @Autowired
+    private IFilingsService filingsService;
+
+    @Autowired
+    private INdAssetFormService ndAssetFormService;
+
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+    @Autowired
+    IDeptService deptService;
+
+    @Autowired
+    private IFileService ifileService;
+
+    @Autowired
+    private INdCgyxService cgyxService;
+
+    @Autowired
+    private INdAgencyService agencyService;
+
+    @Autowired
+    private IProgressService progressService;
+
+
+    @GetMapping("/filings")
+    public String filings(Model model)
+    {
+        return prefix + "/filings";
+    }
+
+    /**
+     * 查询资产审批单管理列表
+     */
+    @GetMapping("/filingsList")
+    @ResponseBody
+    public TableDataInfo filingsList(Filings filings)
+    {
+        NdAssetForm af = new NdAssetForm();
+        af.setZt("2");
+        //获取系统控制变量 医专金额限制
+//        List<XTKZMX> xktqmx = new ArrayList<>();
+//        if(!getUserId().equals("1")){
+//            filings.setUserId(getUserId());
+//            af.setCzy(getUserId());
+//            xktqmx = ixtkzmxService.selectXTKZMXListByDept(getUser().getDept().getParentId(),"HNYZ_AMOUNT");
+//        }else {
+//            List<Dept> depts = deptService.selectDeptByName("河南医学高等专科学校");
+//            xktqmx = ixtkzmxService.selectXTKZMXListByDept(depts.get(0).getDeptId(),"HNYZ_AMOUNT");
+//        }
+//
+//        String sz = "0";
+//        for (XTKZMX xk:xktqmx) {
+//            if("SPORADIC_AMOUNT".equals(xk.getKey())){
+//                sz = xk.getSZ();
+//            }
+//        }
+//        BigDecimal xktqje = new BigDecimal(sz);
+//        af.setEndPrice(xktqje);
+
+        //让组织形式有值  用来查询 自行组织 和 集中采购机构采购 （公共资源交易中心）
+        af.setTissue("1");
+        if(!getUserId().equals("1")){
+            filings.setUserId(getUserId());
+            af.setCzy(getUserId());
+        }
+        List<NdAssetForm> assetForms = ndAssetFormService.selectNdAssetFormFilingsList(af);
+        if(CheckUtil.isNotEmpty(assetForms)){
+            for (NdAssetForm a:assetForms){
+                Filings f = new Filings();
+                f.setId(StringUtils.uuid());
+                f.setProjectId(a.getId());
+                f.setPurchaseCompany(a.getPurchaseCompany());
+                f.setProgramName(a.getProgramName());
+                f.setProgramBudget(a.getProgramBudget());
+                f.setNumberRule(a.getNumberRule());
+                f.setAuditDate(a.getAuditDate());
+                f.setStatus("1");
+                f.setDeptId(a.getSysDeptId());
+                f.setDeptName(a.getDeptName());
+                f.setUserId(a.getCzy());
+                f.setUserName(a.getCzymc());
+                f.setTissue(a.getTissue());
+                filingsService.insertFilings(f);
+                //组织形式是  集中采购机构采购
+                if("1".equals(a.getTissue())){
+                    Map<String, NdAssetItems> uniqueRecords = new LinkedHashMap<>();
+                    for (NdAssetItems record : a.getItems()) {
+                        uniqueRecords.put(record.getPackageNo(), record);
+                    }
+                    List<NdAssetItems> distinctRecords = new ArrayList<>(uniqueRecords.values());
+
+                    for (NdAssetItems record : distinctRecords) {
+                        FilingsPackage fp = new FilingsPackage();
+                        fp.setId(StringUtils.uuid());
+                        fp.setProjectId(a.getId());
+                        fp.setFilingsId(f.getId());
+                        fp.setPackageId(record.getId());
+                        fp.setPackageNo(record.getPackageNo());
+                        fp.setPackageName(record.getPackageName());
+                        fp.setPackageAmount(record.getAmount());
+                        filingsService.insertFilingsPackage(fp);
+                    }
+                }
+
+            }
+        }
+
+        //用来查询 自行组织 和  集中采购机构采购
+        filings.setTissue("12");
+        setPageInfo(filings);
+        List<Filings> list = filingsService.selectFilingsList(filings);
+        return getDataTable(list);
+    }
+
+
+    @ResponseBody
+    @PostMapping("/getView/{id}")
+    public FMap view(@PathVariable("id") String id)
+    {
+        JSONObject result = new JSONObject();
+        Filings f = filingsService.selectFilingsById(id);
+        f.setFileList(ifileService.selectFILEByBusId(f.getId()));
+        NdAssetForm af = ndAssetFormService.selectNdAssetFormWitItemsById(f.getProjectId());
+        NdCgyx cgyx = cgyxService.selectNdCgyxById(af.getCgyxId());
+        if(CheckUtil.isNotEmpty(af.getAgency())){
+            String agency  = af.getAgency();
+            NdAgency agency1 = agencyService.selectNdAgencyById(agency,"","");
+            if(CheckUtil.isNotEmpty(agency1.getCategory())){
+                //String str = assetForm.getDemand();
+                List<String> list = JSONArray.parseArray(agency1.getCategory(),String.class);
+                //List<String> list = Arrays.asList(strArray);
+                agency1.setCategoryList(list);
+            }
+            if(CheckUtil.isNotEmpty(agency1.getCategoryList())){
+                String category = "";
+                for (String ay:agency1.getCategoryList()) {
+                    if("1".equals(ay)){
+                        category+= "货物类、";
+                    }
+                    if("2".equals(ay)){
+                        category+= "工程类、";
+                    }
+                    if("3".equals(ay)){
+                        category+= "服务类";
+                    }
+                }
+                af.setAgencyName(agency1.getName()+"("+category+")");
+            }else{
+                af.setAgencyName(agency1.getName());
+            }
+
+
+        }
+
+        //获取系统控制变量 医专金额限制
+        List<XTKZMX> xktqmx = ixtkzmxService.selectXTKZMXListByDept(getUser().getDept().getParentId(),"HNYZ_AMOUNT");
+        String sz = "0";
+        for (XTKZMX xk:xktqmx) {
+            if("BIDDING_AMOUNT".equals(xk.getKey())){
+                sz = xk.getSZ();
+            }
+        }
+        BigDecimal xktqje = new BigDecimal(sz);
+        result.put("xktqje", xktqje);
+
+        Map<String,List<NdAssetItems>> map = new HashMap<>();
+        for (NdAssetItems ai:af.getItems()) {
+            List<NdAssetItems> items = new ArrayList<>();
+            if(CheckUtil.isEmpty(ai.getPackageNo())){
+                ai.setPackageNo("1");
+                ai.setPackageName("1包");
+                ai.setAmount(af.getProgramBudget());
+            }
+            if(map.containsKey(ai.getPackageNo())){
+                items = map.get(ai.getPackageNo());
+            }
+            items.add(ai);
+            map.put(ai.getPackageNo(),items);
+        }
+        JSONArray jsonArray = new JSONArray();
+        for (String s:map.keySet()) {
+            JSONObject jo = new JSONObject();
+            jo.put("packageNo",s);
+            jo.put("packageName",map.get(s).stream().filter(assetItems -> assetItems.getPackageNo().equals(s)).findFirst().get().getPackageName());
+            jo.put("amount",map.get(s).stream().filter(assetItems -> assetItems.getPackageNo().equals(s)).findFirst().get().getAmount());
+            jo.put("items",map.get(s));
+            jsonArray.add(jo);
+        }
+
+        List<FilingsRecord> fr = filingsService.selectFilingsRecordByFilingsId(id);
+        List<FilingsPackage> fp = filingsService.selectFilingsPackageByFilingsId(id);
+
+        result.put("filings",f);
+        result.put("assetForm",af);
+        result.put("filingsRecord",fr);
+        result.put("cgyx", cgyx);
+        result.put("jsonArray", jsonArray);
+        result.put("filingsPackage",fp);
+        return ResultUtil.success(result);
+    }
+
+
+    @ResponseBody
+    @PostMapping("/save")
+    public Message save(@RequestBody Filings filing)
+    {
+        if(!"4".equals(filing.getStatus())){
+            //待提交
+            filing.setStatus("2");
+        }
+        int i = filingsService.updateFilings(filing);
+        if (i == 1){
+            return Message.ok();
+        }else if(i == 2) {
+            return Message.error("系统异常，请联系管理员！");
+        }
+        return Message.error();
+    }
+
+
+    @ResponseBody
+    @PostMapping( "/submit/{id}")
+    public Message submit(@PathVariable("id") String id)
+    {
+        Filings filing = new Filings();
+        filing.setId(id);
+        //已提交
+        filing.setStatus("3");
+        filing.setSubmitDate(new Date());
+        filingsService.updateFilings(filing);
+
+        FilingsRecord fr = new FilingsRecord();
+        fr.setId(StringUtils.uuid());
+        fr.setFilingsId(id);
+        fr.setProcess("备案提交");
+        fr.setOperation(getUserId());
+        fr.setOperationName(getUser().getUserName());
+        fr.setStatus("备案提交");
+        fr.setOperationTime(new Date());
+        filingsService.insertFilingsRecord(fr);
+
+        Filings f = filingsService.selectFilingsById(id);
+        Progress p = new Progress();
+        p.setAssetFormId(f.getProjectId());
+        p.setLinkId(id);
+        p.setStatus("3");
+        p.setCreateDate(new Date());
+        progressService.deleteProgressById(p.getAssetFormId(),p.getStatus());
+        progressService.insertProgress(p);
+        return Message.ok();
+    }
+
+    @ResponseBody
+    @PostMapping( "/goBack")
+    public Message goBack(@RequestBody Filings filings)
+    {
+        Filings filing = new Filings();
+        filing.setId(filings.getId());
+        //已退回
+        filing.setStatus("4");
+        filing.setSubmitDate(new Date());
+        filingsService.updateFilings(filing);
+
+        FilingsRecord fr = new FilingsRecord();
+        fr.setId(StringUtils.uuid());
+        fr.setFilingsId(filings.getId());
+        fr.setProcess("备案退回");
+        fr.setOperation(getUserId());
+        fr.setOperationName(getUser().getUserName());
+        fr.setStatus("备案退回");
+        fr.setOpinion(filings.getOpinion());
+        fr.setOperationTime(new Date());
+        filingsService.insertFilingsRecord(fr);
+        return Message.ok();
+    }
+
+
+    @GetMapping("/filingsConfirm")
+    public String filingsConfirm(Model model)
+    {
+        return prefix + "/filingsConfirm";
+    }
+
+    /**
+     * 查询已提交备案
+     */
+    @GetMapping("/submittedList")
+    @ResponseBody
+    public TableDataInfo submittedList(Filings filings)
+    {
+        //已提交
+        filings.setStatus("3");
+        setPageInfo(filings);
+        List<Filings> list = filingsService.selectFilingsList(filings);
+        return getDataTable(list);
+    }
+
+
+
+    //代理机构备案
+    @GetMapping("/agencies")
+    public String agencies(Model model)
+    {
+        return prefix + "/agencies";
+    }
+
+    /**
+     * 查询资产审批单管理列表
+     */
+    @GetMapping("/agenciesList")
+    @ResponseBody
+    public TableDataInfo agenciesList(Filings filings)
+    {
+        NdAssetForm af = new NdAssetForm();
+        //已审批通过的项目
+        af.setZt("2");
+        //获取系统控制变量 医专金额限制
+//        List<XTKZMX> xktqmx = new ArrayList<>();
+//        if(!getUserId().equals("1")){
+//            filings.setDeptId(getUser().getDeptId());
+//            af.setAgency(getUser().getDeptId());
+//            xktqmx = ixtkzmxService.selectXTKZMXListByDept(getUser().getDept().getParentId(),"HNYZ_AMOUNT");
+//        }else {
+//            List<Dept> depts = deptService.selectDeptByName("河南医学高等专科学校");
+//            xktqmx = ixtkzmxService.selectXTKZMXListByDept(depts.get(0).getDeptId(),"HNYZ_AMOUNT");
+//        }
+//
+//        String sz = "0";
+//        for (XTKZMX xk:xktqmx) {
+//            if("BIDDING_AMOUNT".equals(xk.getKey())){
+//                sz = xk.getSZ();
+//            }
+//        }
+//        BigDecimal xktqje = new BigDecimal(sz);
+//        af.setStartPrice(xktqje);
+
+        if(!getUserId().equals("1")){
+            filings.setDeptId(getUser().getDeptId());
+            af.setAgency(getUser().getDeptId());
+        }
+        af.setTissue("0");
+        filings.setTissue("0");
+        List<NdAssetForm> assetForms = ndAssetFormService.selectNdAssetFormAgenciesList(af);
+        if(CheckUtil.isNotEmpty(assetForms)){
+            for (NdAssetForm a:assetForms){
+                Filings f = new Filings();
+                f.setId(StringUtils.uuid());
+                f.setProjectId(a.getId());
+                f.setPurchaseCompany(a.getPurchaseCompany());
+                f.setProgramName(a.getProgramName());
+                f.setProgramBudget(a.getProgramBudget());
+                f.setNumberRule(a.getNumberRule());
+                f.setAuditDate(a.getAuditDate());
+                f.setStatus("1");
+                f.setDeptId(a.getAgency());
+                f.setTissue(a.getTissue());
+                filingsService.insertFilings(f);
+
+                Map<String, NdAssetItems> uniqueRecords = new LinkedHashMap<>();
+                for (NdAssetItems record : a.getItems()) {
+                    uniqueRecords.put(record.getPackageNo(), record);
+                }
+
+                List<NdAssetItems> distinctRecords = new ArrayList<>(uniqueRecords.values());
+
+                for (NdAssetItems record : distinctRecords) {
+                    FilingsPackage fp = new FilingsPackage();
+                    fp.setId(StringUtils.uuid());
+                    fp.setProjectId(a.getId());
+                    fp.setFilingsId(f.getId());
+                    fp.setPackageId(record.getId());
+                    fp.setPackageNo(record.getPackageNo());
+                    fp.setPackageName(record.getPackageName());
+                    fp.setPackageAmount(record.getAmount());
+                    filingsService.insertFilingsPackage(fp);
+                }
+
+//                for (NdAssetItems ai:a.getItems()) {
+//                    FilingsPackage fp = new FilingsPackage();
+//                    fp.setId(StringUtils.uuid());
+//                    fp.setProjectId(a.getId());
+//                    fp.setFilingsId(f.getId());
+//                    fp.setPackageId(ai.getId());
+//                    fp.setPackageNo(ai.getPackageNo());
+//                    fp.setPackageName(ai.getPackageName());
+//                    fp.setPackageAmount(ai.getAmount());
+//                    filingsService.insertFilingsPackage(fp);
+//                }
+                
+            }
+        }
+        setPageInfo(filings);
+        List<Filings> list = filingsService.selectFilingsList(filings);
+        return getDataTable(list);
+    }
+
+
+    @ResponseBody
+    @PostMapping("/getFilingsPackage/{id}")
+    public FMap getFilingsPackage(@PathVariable("id") String id)
+    {
+        JSONObject result = new JSONObject();
+        FilingsPackage fp = filingsService.selectFilingsPackageById(id);
+        fp.setFileList(ifileService.selectFILEByBusId(id));
+        List<PackageTenderer> pt = filingsService.selectPackageTendererByPackageId(id);
+        fp.setPackageTendererList(pt);
+        result.put("filingsPackage",fp);
+        //result.put("packageTenderer",pt);
+        result.put("bidMode",super.getByDict("oa_bid_Mode"));
+        return ResultUtil.success(result);
+    }
+
+
+    @ResponseBody
+    @PostMapping("/savePackage")
+    public Message savePackage(@RequestBody FilingsPackage filingsPackage)
+    {
+        List<PackageTenderer> packageTenderers = filingsPackage.getPackageTendererList();
+        filingsService.deletePackageTendererByFilingsPackageId(filingsPackage.getId());
+        String transactionUnit = "";
+        String contacts = "";
+        String telephone = "";
+        String amount = "";
+        if(CheckUtil.isNotEmpty(packageTenderers)){
+            for (PackageTenderer pt:packageTenderers) {
+                pt.setId(StringUtils.uuid());
+                pt.setProjectId(filingsPackage.getProjectId());
+                pt.setFilingsId(filingsPackage.getFilingsId());
+                pt.setFilingsPackageId(filingsPackage.getId());
+                filingsService.insertPackageTenderer(pt);
+                if("1".equals(pt.getTermination())){
+                    transactionUnit += pt.getTransactionUnit()+"、";
+                    contacts += pt.getContacts()+"、";
+                    telephone += pt.getTelephone()+"、";
+                    amount += pt.getBidAmount()+"、";
+                }
+            }
+            int lastIndex = transactionUnit.lastIndexOf("、");
+            transactionUnit = transactionUnit.substring(0,lastIndex);
+            filingsPackage.setTransactionUnit(transactionUnit);
+
+            int lastIndex2 = contacts.lastIndexOf("、");
+            contacts = contacts.substring(0,lastIndex2);
+            filingsPackage.setContacts(contacts);
+
+            int lastIndex3 = telephone.lastIndexOf("、");
+            telephone = telephone.substring(0,lastIndex3);
+            filingsPackage.setTelephone(telephone);
+
+            int lastIndex4 = amount.lastIndexOf("、");
+            amount = amount.substring(0,lastIndex4);
+            filingsPackage.setAmount(amount);
+        }
+
+        int i = filingsService.updateFilingsPackage(filingsPackage);
+        if (i == 1){
+            return Message.ok();
+        }else if(i == 2) {
+            return Message.error("系统异常，请联系管理员！");
+        }
+        return Message.error();
+    }
+
+
+    //招标办 备案
+    @GetMapping("/bidOffice")
+    public String bidOffice(Model model)
+    {
+        return prefix + "/bidOffice";
+    }
+
+    /**
+     * 查询资产审批单管理列表
+     */
+    @GetMapping("/bidOfficeList")
+    @ResponseBody
+    public TableDataInfo bidOfficeList(Filings filings)
+    {
+        NdAssetForm af = new NdAssetForm();
+        //已审批通过的项目
+        af.setZt("2");
+        if(!getUserId().equals("1")){
+            filings.setDeptId(getUser().getDeptId());
+        }
+        af.setTissue("3");
+        filings.setTissue("3");
+        List<NdAssetForm> assetForms = ndAssetFormService.selectNdAssetFormBidOfficeList(af);
+        if(CheckUtil.isNotEmpty(assetForms)){
+            for (NdAssetForm a:assetForms){
+                Filings f = new Filings();
+                f.setId(StringUtils.uuid());
+                f.setProjectId(a.getId());
+                f.setPurchaseCompany(a.getPurchaseCompany());
+                f.setProgramName(a.getProgramName());
+                f.setProgramBudget(a.getProgramBudget());
+                f.setNumberRule(a.getNumberRule());
+                f.setAuditDate(a.getAuditDate());
+                f.setStatus("1");
+                f.setDeptId(getUser().getDeptId());
+                f.setTissue(a.getTissue());
+                filingsService.insertFilings(f);
+
+                Map<String, NdAssetItems> uniqueRecords = new LinkedHashMap<>();
+                for (NdAssetItems record : a.getItems()) {
+                    uniqueRecords.put(record.getPackageNo(), record);
+                }
+
+                List<NdAssetItems> distinctRecords = new ArrayList<>(uniqueRecords.values());
+
+                for (NdAssetItems record : distinctRecords) {
+                    FilingsPackage fp = new FilingsPackage();
+                    fp.setId(StringUtils.uuid());
+                    fp.setProjectId(a.getId());
+                    fp.setFilingsId(f.getId());
+                    fp.setPackageId(record.getId());
+                    fp.setPackageNo(record.getPackageNo());
+                    fp.setPackageName(record.getPackageName());
+                    fp.setPackageAmount(record.getAmount());
+                    filingsService.insertFilingsPackage(fp);
+                }
+
+//                for (NdAssetItems ai:a.getItems()) {
+//                    FilingsPackage fp = new FilingsPackage();
+//                    fp.setId(StringUtils.uuid());
+//                    fp.setProjectId(a.getId());
+//                    fp.setFilingsId(f.getId());
+//                    fp.setPackageId(ai.getId());
+//                    fp.setPackageNo(ai.getPackageNo());
+//                    fp.setPackageName(ai.getPackageName());
+//                    fp.setPackageAmount(ai.getAmount());
+//                    filingsService.insertFilingsPackage(fp);
+//                }
+
+            }
+        }
+        setPageInfo(filings);
+        List<Filings> list = filingsService.selectFilingsList(filings);
+        return getDataTable(list);
+
+
+    }
+
+
+    /**
+     * 校验资产审批单管理
+     */
+
+    @ResponseBody
+    @PostMapping("/checkPackage/{id}")
+    public Message checkPackage(@PathVariable("id") String id)
+    {
+
+        List<FilingsPackage> filingsPackages = filingsService.selectFilingsPackageByFilingsId(id);
+        String s = "0";
+        if(CheckUtil.isNotEmpty(filingsPackages)){
+            for (FilingsPackage fp:filingsPackages) {
+                if("1".equals(fp.getTermination())){
+                    continue;
+                }
+                if(CheckUtil.isEmpty(fp.getTransactionUnit())){
+                    s = "1";
+                    break;
+                }
+            }
+        }
+
+        if("1".equals(s)){
+            return Message.error("请所有分包备案后再提交！");
+        }
+        return Message.success();
+    }
+
+
+
+    @ResponseBody
+    @PostMapping("/getProgressView/{id}")
+    public FMap getProgressView(@PathVariable("id") String id)
+    {
+        JSONObject result = new JSONObject();
+        NdAssetForm af = ndAssetFormService.selectNdAssetFormWitItemsById(id);
+        Filings f = filingsService.selectFilingsByProjectId(id);
+        if(CheckUtil.isNotEmpty(f)){
+            f.setFileList(ifileService.selectFILEByBusId(f.getId()));
+        }
+        NdCgyx cgyx = cgyxService.selectNdCgyxById(af.getCgyxId());
+        if(CheckUtil.isNotEmpty(af.getAgency())){
+            String agency  = af.getAgency();
+            NdAgency agency1 = agencyService.selectNdAgencyById(agency,"","");
+            if(CheckUtil.isNotEmpty(agency1.getCategory())){
+                //String str = assetForm.getDemand();
+                List<String> list = JSONArray.parseArray(agency1.getCategory(),String.class);
+                //List<String> list = Arrays.asList(strArray);
+                agency1.setCategoryList(list);
+            }
+            if(CheckUtil.isNotEmpty(agency1.getCategoryList())){
+                String category = "";
+                for (String ay:agency1.getCategoryList()) {
+                    if("1".equals(ay)){
+                        category+= "货物类、";
+                    }
+                    if("2".equals(ay)){
+                        category+= "工程类、";
+                    }
+                    if("3".equals(ay)){
+                        category+= "服务类";
+                    }
+                }
+                af.setAgencyName(agency1.getName()+"("+category+")");
+            }else{
+                af.setAgencyName(agency1.getName());
+            }
+
+
+        }
+
+        //获取系统控制变量 医专金额限制
+        List<XTKZMX> xktqmx = ixtkzmxService.selectXTKZMXListByDept(getUser().getDept().getParentId(),"HNYZ_AMOUNT");
+        String sz = "0";
+        for (XTKZMX xk:xktqmx) {
+            if("BIDDING_AMOUNT".equals(xk.getKey())){
+                sz = xk.getSZ();
+            }
+        }
+        BigDecimal xktqje = new BigDecimal(sz);
+        result.put("xktqje", xktqje);
+
+        Map<String,List<NdAssetItems>> map = new HashMap<>();
+        for (NdAssetItems ai:af.getItems()) {
+            List<NdAssetItems> items = new ArrayList<>();
+            if(CheckUtil.isEmpty(ai.getPackageNo())){
+                ai.setPackageNo("1");
+                ai.setPackageName("1包");
+                ai.setAmount(af.getProgramBudget());
+            }
+            if(map.containsKey(ai.getPackageNo())){
+                items = map.get(ai.getPackageNo());
+            }
+            items.add(ai);
+            map.put(ai.getPackageNo(),items);
+        }
+        JSONArray jsonArray = new JSONArray();
+        for (String s:map.keySet()) {
+            JSONObject jo = new JSONObject();
+            jo.put("packageNo",s);
+            jo.put("packageName",map.get(s).stream().filter(assetItems -> assetItems.getPackageNo().equals(s)).findFirst().get().getPackageName());
+            jo.put("amount",map.get(s).stream().filter(assetItems -> assetItems.getPackageNo().equals(s)).findFirst().get().getAmount());
+            jo.put("items",map.get(s));
+            jsonArray.add(jo);
+        }
+        List<FilingsRecord> fr = new ArrayList<>();
+        List<FilingsPackage> fp = new ArrayList<>();
+        if(CheckUtil.isNotEmpty(f)){
+            fr = filingsService.selectFilingsRecordByFilingsId(f.getId());
+            fp = filingsService.selectFilingsPackageByFilingsId(f.getId());
+        }
+
+
+        result.put("filings",f);
+        result.put("assetForm",af);
+        result.put("filingsRecord",fr);
+        result.put("cgyx", cgyx);
+        result.put("jsonArray", jsonArray);
+        result.put("filingsPackage",fp);
+        return ResultUtil.success(result);
+    }
+
+
+}

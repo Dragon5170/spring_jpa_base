@@ -1,0 +1,139 @@
+package com.huazhou.project.asset.assetItems.controller;
+
+import java.util.List;
+
+import com.huazhou.project.asset.assetItems.domain.NdAssetItems;
+import com.huazhou.project.asset.assetItems.service.INdAssetItemsService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 资产审批单明细 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Controller
+@RequestMapping("/ndasset/assetItems")
+public class NdAssetItemsController extends BaseController
+{
+    private String prefix = "ndasset/assetItems";
+	
+	@Autowired
+	private INdAssetItemsService assetItemsService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:assetItems:view")
+	String assetItems()
+	{
+	    return prefix + "/assetItems";
+	}
+	
+	/**
+	 * 查询资产审批单明细列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:assetItems:list")
+	@ResponseBody
+	public TableDataInfo list(NdAssetItems assetItems)
+	{
+		setPageInfo(assetItems);
+        List<NdAssetItems> list = assetItemsService.selectNdAssetItemsList(assetItems);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增资产审批单明细
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:assetItems:add")
+	public String add()
+	{
+	    return prefix + "/AssetItemsAdd";
+	}
+
+	/**
+	 * 修改资产审批单明细
+	 */
+	@GetMapping("/edit/{purchaseItem}")
+	@RequiresPermissions("asset:assetItems:edit")
+	public String edit(@PathVariable("purchaseItem") String purchaseItem, Model model)
+	{
+		NdAssetItems assetItems = assetItemsService.selectNdAssetItemsById(purchaseItem);
+		model.addAttribute("assetItems", assetItems);
+	    return prefix + "/AssetItemsEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看资产审批单明细
+	 */
+	@GetMapping("/view/{purchaseItem}")
+	@RequiresPermissions("asset:assetItems:view")
+	public String view(@PathVariable("purchaseItem") String purchaseItem, Model model)
+	{
+		NdAssetItems assetItems = assetItemsService.selectNdAssetItemsById(purchaseItem);
+		model.addAttribute("assetItems", assetItems);
+	    return prefix + "/AssetItemsView";
+	}
+	
+	
+	/**
+	 * 保存资产审批单明细
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("asset:assetItems:add")
+	public Message save(NdAssetItems assetItems)
+	{
+		if (assetItemsService.saveNdAssetItems(assetItems) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除资产审批单明细
+	 */
+	@PostMapping( "/remove/{purchaseItem}")
+	@ResponseBody
+	@RequiresPermissions("asset:assetItems:remove")
+	public Message remove(@PathVariable("purchaseItem") String purchaseItem)
+	{
+		if (assetItemsService.deleteNdAssetItemsById(purchaseItem) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除资产审批单明细
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:assetItems:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] purchaseItems)
+	{
+		int rows = assetItemsService.batchDeleteNdAssetItems(purchaseItems);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	
+}

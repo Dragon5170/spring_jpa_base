@@ -1,0 +1,58 @@
+package com.huazhou.acceptance.task;
+
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.acceptance.service.AcceptanceSrv;
+import com.huazhou.base.OrganService;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 审批流程结束后的监听器
+ * 审批通过：
+ * 1.更新验收的状态
+ * 审批失败：
+ * 1.更新验收的状态
+ * 2.
+ * ${acceptanceFlowEnd}
+ */
+@Service
+public class AcceptanceFlowEnd implements ExecutionListener {
+
+    @Autowired
+    AcceptanceSrv acceptanceSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    OrganService organService;
+
+    @Autowired
+    ApproveServ approveServ;
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        Acceptance one = acceptanceSrv.getById(delegateExecution.getProcessBusinessKey());
+
+        //如果审批流程通过
+        if(delegateExecution.getVariable("agree").equals("1")){
+            acceptanceSrv.passedReview(one);
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),1);
+        }else{
+            acceptanceSrv.failedReview(one);
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),0);
+        }
+    }
+}

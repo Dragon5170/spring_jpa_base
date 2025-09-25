@@ -1,0 +1,199 @@
+var prefix = ctx + "asset/fBXXB"
+
+function form_search_refresh() {
+
+	var projectBid_search_value = {};
+	var search_form = $("#search_form").serializeArray();
+	$.each(search_form, function(i, field) {
+		projectBid_search_value[field.name] = field.value;
+	});
+
+	var opt = {
+		query : projectBid_search_value
+	};
+	$('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+/*function reset_form() {
+	$("#search_form")[0].reset();
+	$("#actTaskDefKey").trigger("change");
+	$("#moneyScope").trigger("change");
+	$('.bootstrap-table').bootstrapTable('refresh', {
+		query : {
+			"pageNum" : 1
+		}
+	});
+}*/
+
+$(function() {
+	var columns = [{
+		title: '序号',
+		align: 'center',
+		formatter: function (value, row, index) {
+			return index + 1;
+		}
+	},
+		{
+			field : 'projectName',
+			title : '项目名称',
+			align : 'center'
+		},
+		{
+			field : 'programBudget',
+			title : '项目金额（元）',
+			align : 'center',
+			formatter : function(value, row, index) {
+				if (isNumber(value)) {
+					return fmoney(value, 2);
+				}
+				return value;
+			}
+		},
+		{
+			field : 'cgdw',
+			title : '采购单位',
+			align : 'center'
+		},
+		{
+			field : 'cgfsLabel',
+			title : '采购方式',
+			align : 'center'
+		},
+		{
+			field : 'cgspsj',
+			title : '审批时间',
+			align : 'center'
+		},
+		{
+			field : 'status',
+			title : '状态',
+			align : 'center',
+			formatter : function(value, row, index) {
+				if (value==1) {
+					value='已提交';
+					return value;
+				}
+				if (value==2) {
+					value='退回';
+					return value;
+				}
+				if (value==3) {
+					value='起草';
+					return value;
+				}
+				if (value==5) {
+					value='已确认';
+					return value;
+				}
+			}
+
+		},
+		{
+			title : '操作',
+			align : 'center',
+			formatter : function(value, row, index) {
+
+				var actions = [];
+				actions.push('<button class="btn btn-primary btn-sm view'
+					+'" type="button"   onclick="view(\''
+					+ row.id
+					+ '\')"><i class="fa fa-eye"></i> 查看</button> ');
+				if(row.status=='2'||row.status=='3'){
+					actions
+						.push('<button class="btn btn-primary btn-sm eind" ' +
+							' onclick="edit(\''
+							+ row.id
+							+ '\')"><i class="fa fa-edit"></i>编辑</button>'
+						);
+				}
+				
+				if(row.status=='2'||row.status=='3'){
+					actions
+							.push('<button class="btn btn-primary btn-sm audit '
+									
+									+ '" type="button"   onclick="saveZt(\''+row.id+'\',\''+row.agency+'\')"><i class="fa fa-edit"></i>提交</button> ');
+					}
+				
+				
+				return actions.join('');
+			}
+		} ];
+	var url = prefix + "/listcgr";
+	$.initTable(columns, url);
+});
+
+
+/* 采购项目中标-修改 */
+function edit(id) {
+	//var url = prefix + '/editcgr/' + id;
+	var url = '/html/project/filingsEdit.html?id='+id+'&source=cgr'
+	layer_showAuto("采购备案", url,1000,1000,true);
+}
+
+/* 采购项目中标-添加 */
+function add() {
+	var url = prefix + '/cgradd/';
+	layer_showAuto("添加分包及中标信息", url,1000,1000,true);
+}
+
+/* 采购项目中标-查看 */
+function view(id) {
+//	var url = prefix + '/viewcgr/' + id;
+	var url = '/html/project/filingsView.html?id='+id+'&source=cgr';
+	layer_showAuto("查看采购备案", url,1000,1000,true);
+}
+
+// 单条删除
+function remove(id) {
+	$.modalConfirm("确定要删除选中采购项目中标吗？", function() {
+		_ajax(prefix + "/remove/" + id, "", "post");
+	})
+}
+
+// 批量删除
+function batchRemove() {
+	var rows = $.getSelections("id");
+	if (rows.length == 0) {
+		$.modalMsg("请选择要删除的数据", "warning");
+		return;
+	}
+	$.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function() {
+		_ajax(prefix + '/batchRemove', {
+			"ids" : rows
+		}, "post");
+	});
+}
+
+function table_refresh() {
+	$('.bootstrap-table').bootstrapTable('refresh', {
+		query : {}
+	});
+}
+
+function saveZt(id,agency){
+
+	doConfirm("确定要提交此条数据吗，提交之后不能再修改?", function() {
+		// _ajax(prefix + '/saveZt', {
+		// 	"id" :id,
+		// 	"agency":agency,
+		// 	"status":1,
+		// 	"htzt":1
+		// }, "post");
+		let data = {
+			"id" :id,
+			"agency":agency,
+			"status":1,
+			"htzt":1
+		}
+		postFormData('/asset/fBXXB/saveZt',JSON.stringify(data),function (i,result){
+			showAlertCallback(result.msg,function (){
+				form_search_refresh()
+			},'','')
+
+		})
+	});
+	
+	
+}
+
+

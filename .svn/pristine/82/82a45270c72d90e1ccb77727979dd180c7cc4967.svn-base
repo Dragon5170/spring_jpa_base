@@ -1,0 +1,355 @@
+package com.huazhou.bidding.controller;
+
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bidding.entity.JjCjjg;
+import com.huazhou.bidding.entity.Jj_cgxm;
+import com.huazhou.bidding.entity.Jj_xmfb;
+import com.huazhou.bidding.service.IJjCjjgService;
+import com.huazhou.bidding.service.IJj_cgxmService;
+import com.huazhou.bidding.service.IJj_xmfbService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+
+/**
+ * 竞价成交结果Controller
+ * 
+ * @author shangshufeng
+ * @date 2020-08-17
+ */
+@Controller
+@RequestMapping("/cjjg/cjjg")
+public class JjCjjgController extends BaseController
+{
+    private String prefix = "bidding/cjjg";
+
+    @Autowired
+    private IJjCjjgService jjCjjgService;
+
+    @Autowired
+    private IJj_xmfbService xmfbService;
+    @Autowired
+    private IJj_cgxmService cgxmService;
+
+    @RequiresPermissions("cjjg:cjjg:view")
+    @GetMapping()
+    public String cjjg()
+    {
+        return prefix + "/cjjg";
+    }
+
+
+
+
+    /**
+     * 查询采购项目列表
+     */
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(Jj_cgxm jjcgxm)
+    {
+       if(!SecurityUtils.getSubject().hasRole("1")){
+           if(SecurityUtils.getSubject().hasRole("gys")){
+               jjcgxm.setSupplierId(ShiroUtils.getUserId());
+           }else{
+               String deptName = ShiroUtils.getUser().getDeptName();
+               jjcgxm.setCgdwmc(deptName);
+           }
+       }
+        startPage();
+        List<JjCjjg>   list = jjCjjgService.selectNewJjCjjgList(jjcgxm);
+        return getDataTable(list);
+    }
+    
+    /**
+     * 根据项目编号查询包列表
+     */
+    @PostMapping("/fblist")
+    @ResponseBody
+    public TableDataInfo fblist(JjCjjg jjCjjg)
+    {
+        startPage();
+        List<JjCjjg> list = jjCjjgService.selectJjCjjgfb(jjCjjg);
+        return getDataTable(list);
+    }
+    
+    /**
+     * 根据项目编号查询包列表
+     */
+   /* @GetMapping("/fblist/{xmxh}")
+    public String fblist(@PathVariable("xmxh") String xmxh,ModelMap mmap)
+    {
+    	JjCjjg cjjg = new JjCjjg();
+    	cjjg.setXmxh(xmxh);
+        List<JjCjjg> list = jjCjjgService.selectJjCjjgfb(cjjg);
+        mmap.put("jjCjjg", list);
+        return prefix + "/edit2";
+    }*/
+    
+    /**
+     * 根据项目编号查询包列表
+     */
+   /* @GetMapping("/fbxmxh/{xmxh}/{status}")
+    public String fbxmxh(@PathVariable("xmxh") String xmxh,@PathVariable("status") String status,ModelMap mmap)
+    {
+    	JjCjjg cjjg = new JjCjjg();
+    	cjjg.setXmxh(xmxh);
+    	List<JjCjjg> list = jjCjjgService.selectJjCjjgfb(cjjg);
+    	for (JjCjjg jjCjjg : list) {
+			String bbh = jjCjjg.getBbh();
+			cjjg.setBbh(bbh);
+			List<JjCjjg> list2 = jjCjjgService.selectJjCjjggys(cjjg);
+			jjCjjg.setJjcjjg(removal(list2));
+		}
+        mmap.put("cjjg", list);
+        mmap.put("xmxh", xmxh);
+        mmap.put("status", status);
+        return prefix + "/edit2";
+    }*/
+
+    @GetMapping("/fbxmxh/{xmxh}")
+    public String fbxmxh(@PathVariable("xmxh") String xmxh,ModelMap mmap)
+    {
+        List<Jj_xmfb> xmfbList = xmfbService.selectJj_xmfbListByXmid(xmxh);
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(xmxh);
+        mmap.put("xmfbList", xmfbList);
+        mmap.put("xmxh", xmxh);
+        mmap.put("cgxm",cgxm);
+        return prefix + "/edit2";
+    }
+
+
+    @GetMapping("/view/{xmxh}")
+    public String view(@PathVariable("xmxh") String xmxh,ModelMap mmap)
+    {
+        List<Jj_xmfb> xmfbList = xmfbService.selectJj_xmfbListByXmid(xmxh);
+        mmap.put("xmfbList", xmfbList);
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(xmxh);
+        mmap.put("xmxh", xmxh);
+        mmap.put("cgxm",cgxm);
+        return prefix + "/view";
+    }
+
+
+    private List<JjCjjg>  removal(List<JjCjjg> list2){
+        if(!CollectionUtils.isEmpty(list2)){
+            Map<String,List<JjCjjg>>  map = new HashFMap<>();
+            for (JjCjjg cj: list2) {
+                List<JjCjjg> list = new ArrayList<>(1);
+
+                if(map.containsKey(cj.getGysbh()+cj.getBbh())){
+                     list =  map.get(cj.getGysbh() + cj.getBbh());
+                    for (JjCjjg cj2: list){
+                         cj2.setCjzje(cj2.getCjzje()+cj.getCjzje());
+                    }
+                    continue;
+                }
+                list.add(cj);
+                map.put(cj.getGysbh()+cj.getBbh(),list);
+            }
+            List<JjCjjg> list = new ArrayList<>(map.size());
+            for (String  key: map.keySet()) {
+                list.addAll(map.get(key));
+            }
+            return list;
+        }
+      return null;
+    }
+    
+    
+    /**
+     * 根据包编号查询商品列表
+     */
+    /*@GetMapping("/splist")
+    @ResponseBody
+    public TableDataInfo splist(JjCjjg jjCjjg)
+    {
+        startPage();
+        List<JjCjjg> list = jjCjjgService.selectJjCjjgsp(jjCjjg);
+        return getDataTable(list);
+    }*/
+    
+    /**
+     * 根据包编号查询商品列表
+     */
+    @GetMapping("/show_shop/{bbh}")
+    public String show_shop(@PathVariable("bbh") String bbh, ModelMap mmap)
+    {
+    	JjCjjg cjjg = new JjCjjg();
+    	cjjg.setBbh(bbh);
+    	List<JjCjjg> list = jjCjjgService.selectSpxx(cjjg);
+        mmap.put("jjCjjg", list);
+        return prefix + "/show_shop";
+    }
+    
+    /**
+     * 根据包编号查询成交理由
+     */
+    @GetMapping("/cjly/{bbh}")
+    public String cjly(@PathVariable("bbh") String bbh, ModelMap mmap)
+    {
+    	
+    	JjCjjg cjjg = jjCjjgService.selectCjly(bbh);
+        mmap.put("cjjg", cjjg);
+        return prefix + "/cjly";
+    }
+    
+    
+    /**
+     * 根据商品编号查询供应商列表
+     */
+    @GetMapping("/gysspbh/{spbh}")
+    public String gysspbh(@PathVariable("spbh") String spbh,ModelMap mmap)
+    {
+    	JjCjjg cjjg = new JjCjjg();
+    	cjjg.setSpbh(spbh);
+        mmap.put("cjjg", cjjg);
+        return prefix + "/editSpbh";
+    }
+    
+    /**
+     * 根据商品编号查询供应商列表
+     */
+    @PostMapping("/gyslist")
+    @ResponseBody
+    public TableDataInfo gyslist(JjCjjg jjCjjg)
+    {
+        startPage();
+        List<JjCjjg> list = jjCjjgService.selectJjCjjggys(jjCjjg);
+        return getDataTable(list);
+    }
+    
+   
+
+    /**
+     * 导出竞价成交结果列表
+     */
+    @RequiresPermissions("cjjg:cjjg:export")
+    @Log(title = "竞价成交结果", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(JjCjjg jjCjjg)
+    {
+        List<JjCjjg> list = jjCjjgService.selectJjCjjgList(jjCjjg);
+        ExcelUtil<JjCjjg> util = new ExcelUtil<JjCjjg>(JjCjjg.class);
+        return util.exportExcel(list, "cjjg");
+    }
+
+    /**
+     * 新增竞价成交结果
+     */
+    @GetMapping("/add")
+    public String add()
+    {
+        return prefix + "/add";
+    }
+
+    /**
+     * 新增保存竞价成交结果
+     */
+    @RequiresPermissions("cjjg:cjjg:add")
+    @Log(title = "竞价成交结果", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(JjCjjg jjCjjg)
+    {
+        return toAjax(jjCjjgService.insertJjCjjg(jjCjjg));
+    }
+
+    /**
+     * 修改竞价成交结果
+     */
+    @GetMapping("/edit/{cjzje}/{bjlsid}")
+    public String edit(@PathVariable("cjzje") Double cjzje,@PathVariable("bjlsid") String bjlsid, ModelMap mmap)
+    {
+    	JjCjjg cjjg = new JjCjjg();
+    	cjjg.setBjlsid(bjlsid);
+        JjCjjg jjCjjg = jjCjjgService.selectJjCjjgBygysId(cjjg);
+        jjCjjg.setCjzje(cjzje);
+        List<JjCjjg> spList = jjCjjgService.selectJjCjjgsp(jjCjjg);
+        mmap.put("jjCjjg", jjCjjg);
+        mmap.put("spList", spList);
+        JjCjjg bgq = new JjCjjg();
+        bgq = jjCjjgService.selectBgqgys(jjCjjg);
+        if (null == bgq) {
+        	bgq = new JjCjjg();
+        	bgq.setGysmc("0");
+		}
+        mmap.put("bgq", bgq);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 修改保存竞价成交结果
+     */
+    @RequiresPermissions("cjjg:cjjg:edit")
+    @Log(title = "竞价成交结果", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(JjCjjg jjCjjg)
+    {
+
+    	/*JjCjjg jjCjjg2 = jjCjjgService.selectJjCjjgById2(jjCjjg.getBbh());
+	   	if (!"null".equals(jjCjjg2) && null != jjCjjg2)
+	    {
+
+	   		return error("项目已成交，不允许重复成交！");
+	    }*/
+
+        return toAjax(jjCjjgService.updateJjCjjg(jjCjjg));
+    }
+
+    /**
+     * 删除竞价成交结果
+     */
+    @RequiresPermissions("cjjg:cjjg:remove")
+    @Log(title = "竞价成交结果", businessType = BusinessType.DELETE)
+    @PostMapping( "/remove")
+    @ResponseBody
+    public AjaxResult remove(String ids)
+    {
+        return toAjax(jjCjjgService.deleteJjCjjgByIds(ids));
+    }
+    
+
+    /**最终确认**/
+    @PostMapping( "/confirm")
+    @ResponseBody
+    public  AjaxResult  confirm(JjCjjg jjCjjg){
+        return toAjax(jjCjjgService.confirmStatus(jjCjjg));
+    }
+
+
+    /**判断所有包是否已确认**/
+    @GetMapping( "/package_isConfirm/{xmxh}")
+    @ResponseBody
+    public  AjaxResult  package_isConfirm(@PathVariable(value="xmxh") String xmxh){
+        return jjCjjgService.package_isConfirm(xmxh);
+    }
+
+    /**
+     * 竞价结果打印
+     * **/
+
+    @GetMapping( "/print/{projectId}")
+    @ResponseBody
+    public  AjaxResult  print(@PathVariable("projectId") String projectId){
+        return toAjax(jjCjjgService.print(projectId));
+    }
+
+
+}

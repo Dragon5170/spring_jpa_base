@@ -1,0 +1,159 @@
+package com.huazhou.demand.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.demand.pojo.AgencyAmount;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 采购计划
+ */
+@Data
+@Entity
+@Table(name = "DP_PURCHASE_PLAN")
+public class PurchasePlan extends BaseEntity {
+
+    //需求项目id
+    String demandProjectId;
+
+    //最高限价
+    BigDecimal ceilingAmount = BigDecimal.ZERO;
+
+    //自有资金
+    BigDecimal privateAmount = BigDecimal.ZERO;
+    //财政资金
+    BigDecimal financialAmount = BigDecimal.ZERO;
+
+
+    //采购组织形式
+    String organizationalForm;
+    //采购方式
+    String purchaseMethod;
+
+    //采购方式是否需要财政部门批准{0:不需要,1:需要}
+    Integer needApproval;
+
+    //合同类型
+    Integer contractType;
+    //定价方式
+    Integer pricingType;
+    //合同主要条款
+    String mainTerms;
+
+    //实施计划状态
+    Integer status = StatusEnum.待提交.status;
+
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String attachArray;
+
+
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String agencyAmountArray;
+
+    @Transient
+    DemandProject demandProject;
+
+
+
+
+    public void setAttachArray(List<UploadFile> list) {
+        this.attachArray = JSON.toJSONString(list);
+    }
+
+    public List<UploadFile> getAttachArray() {
+        return JSON.parseArray(this.attachArray, UploadFile.class);
+    }
+
+    public void setAgencyAmountArray(List<AgencyAmount> list) {
+        this.agencyAmountArray = JSON.toJSONString(list);
+    }
+
+    public List<AgencyAmount> getAgencyAmountArray() {
+        return JSON.parseArray(this.agencyAmountArray, AgencyAmount.class);
+    }
+
+    public String getStatusTips(){
+        return StatusEnum.getTips(status);
+    }
+
+
+
+
+    public enum ContractTypeEnum{
+        买卖合同(1),
+        政府采购合同(2);
+        Integer type;
+        ContractTypeEnum(Integer type) {
+            this.type = type;
+        }
+
+        public String getTips(Integer type){
+            return Arrays.asList(values()).stream().filter(t->t.type.equals(type)).map(t->t.name()).findFirst().orElse("");
+        }
+
+        public static Map<Integer,String> getAll(){
+            FMap<Integer,String> map = new HashFMap<>();
+            Arrays.asList(values()).forEach(t->{
+                map.p(t.type,t.name());
+            });
+            return map;
+        }
+    }
+    public enum PricingTypeEnum{
+        固定总价(1),
+        固定单价(2);
+        Integer type;
+        PricingTypeEnum(Integer type) {
+            this.type = type;
+        }
+
+        public String getTips(Integer type){
+            return Arrays.asList(values()).stream().filter(t->t.type.equals(type)).map(t->t.name()).findFirst().orElse("");
+        }
+
+        public static Map<Integer,String> getAll(){
+            FMap<Integer,String> map = new HashFMap<>();
+            Arrays.asList(values()).forEach(t->{
+                map.p(t.type,t.name());
+            });
+            return map;
+        }
+    }
+    public enum StatusEnum {
+        已删除(-2),审核不通过(-1), 待提交(0), 待审核(1), 审核通过(2);
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getNoDelStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> !已删除.status.equals(v.status))
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+}

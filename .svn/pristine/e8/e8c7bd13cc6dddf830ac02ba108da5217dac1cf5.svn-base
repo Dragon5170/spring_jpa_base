@@ -1,0 +1,181 @@
+package com.huazhou.workflow.entity;
+
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.Column;
+import javax.persistence.Entity;
+import javax.persistence.Table;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+
+/**
+ * 流程环节预警设置
+ * <p>
+ * 一个工作流通过 definitionKey 定义
+ * 一个工作环节通过 definitionKey taskName 标识
+ */
+@Data
+@Entity
+@Table(name = "WF_ALARM_CONF")
+public class AlarmConf extends AbstractEntity {
+
+    //流程定义key 流程进度
+    String definitionKey;
+
+    //流程定义名称
+    String definitionName;
+
+    //环节名称
+    String taskName;
+
+    //单位id
+    String organId;
+
+    //单位名称
+    String organName;
+
+    //预警类型
+    Integer alarmType = AlarmType.环节.type;
+
+    //备注
+    String memo;
+
+    //状态
+    Integer status = Status.有效.status;
+
+    //完成时限(超期时间=工单到达时间+完成时限)
+    Integer finishLimit;
+    //完成时限类型=>{0:工作日,1:小时}
+    Integer finishLimitType = FinishLimitType.工作日.type;
+    //报警时限(预警时间=超期时间-预警时限)
+    Integer alarmLimit;
+    //报警时限类型=>{0:工作日,1:小时}
+    Integer alarmLimitType = AlarmLimitType.工作日.type;
+
+    //创建人名称
+    String creatorName;
+
+    //修改人名称
+    String editorName;
+
+    public BigDecimal getFinishLimitTrans() {
+        return finishLimitType == FinishLimitType.工作日.type ? new BigDecimal(finishLimit) : new BigDecimal(new Double(finishLimit) / 24).setScale(1, BigDecimal.ROUND_HALF_UP);
+    }
+
+    public BigDecimal getAlarmLimitTrans() {
+        return alarmLimitType == AlarmLimitType.工作日.type ? new BigDecimal(alarmLimit) : new BigDecimal(new Double(alarmLimit) / 24).setScale(1, BigDecimal.ROUND_HALF_UP);
+    }
+
+    public String getAlarmTypeTips() {
+        return AlarmType.getTips(alarmType);
+    }
+
+    public String getAlarmLimitTypeTips() {
+        return AlarmLimitType.getTips(alarmLimitType);
+    }
+
+    public String getFinishLimitTypeTips() {
+        return FinishLimitType.getTips(finishLimitType);
+    }
+
+    public String getStatusTips() {
+        return Status.getTips(status);
+    }
+
+    //预警设置状态
+    public enum Status {
+        停用(0),
+        有效(1);
+
+        public Integer status;
+
+        Status(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values())
+                    .filter(d -> d.status.equals(status))
+                    .findFirst()
+                    .map(d -> d.name())
+                    .orElse("未知");
+        }
+    }
+
+    //预警类型
+    public enum AlarmType {
+        环节(0), 流程(1);
+        public Integer type;
+
+        AlarmType(Integer type) {
+            this.type = type;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values())
+                    .filter(d -> d.type.equals(status))
+                    .findFirst()
+                    .map(d -> d.name())
+                    .orElse("未知");
+        }
+    }
+
+    //报警时限类型
+    public enum AlarmLimitType {
+        工作日(0), 小时(1);
+        public Integer type;
+
+        AlarmLimitType(Integer type) {
+            this.type = type;
+        }
+
+        public static String getTips(Integer type) {
+            return Arrays.stream(values())
+                    .filter(d -> d.type.equals(type))
+                    .findFirst()
+                    .map(d -> d.name())
+                    .orElse("未知");
+        }
+    }
+
+    //完成时限类型
+    public enum FinishLimitType {
+        工作日(0), 小时(1);
+        public Integer type;
+
+        FinishLimitType(Integer type) {
+            this.type = type;
+        }
+
+        public static String getTips(Integer type) {
+            return Arrays.stream(values())
+                    .filter(d -> d.type.equals(type))
+                    .findFirst()
+                    .map(d -> d.name())
+                    .orElse("未知");
+        }
+    }
+
+    Integer getFinishLimitHours() {
+        return finishLimitType == AlarmConf.FinishLimitType.工作日.type ? finishLimit * 24 : finishLimit;
+    }
+    Integer getAlarmLimitHours() {
+        return alarmLimitType == AlarmConf.AlarmLimitType.工作日.type ? alarmLimit * 24 : alarmLimit;
+    }
+
+    //根据当前到达时间获取超期时间
+    public Date getOverdueDate(Date arriveTime){
+        //先获取结束日期
+        return DateUtil.hourAfter(arriveTime, getFinishLimitHours());
+    }
+
+    //根据超期时间获取报警时间
+    public Date getAlarmDate(Date overdueTime){
+        //先获取结束日期
+        return DateUtil.hourBefore(overdueTime, getAlarmLimitHours());
+    }
+
+}

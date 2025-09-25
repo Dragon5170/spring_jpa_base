@@ -1,0 +1,657 @@
+package com.huazhou.demand.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.demand.dto.DpFinder;
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.entity.DemandSurvey;
+import com.huazhou.demand.entity.PurchasePlan;
+import com.huazhou.demand.entity.ReviewPlan;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.demand.pojo.ScheduleInfo;
+import com.huazhou.demand.service.DemandProjectSrv;
+import com.huazhou.demand.service.DemandSurveySrv;
+import com.huazhou.demand.service.PurchasePlanSrv;
+import com.huazhou.demand.service.ReviewPlanSrv;
+import com.huazhou.demand.util.DemandProjectCheck;
+import com.huazhou.demand.util.DemandProjectConfirmPdfUtil;
+import com.huazhou.demand.util.DemandProjectImplementPdfUtil;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.word.AsposeUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class DemandProjectApi extends BaseController {
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+
+    @Autowired
+    PurchasePlanSrv purchasePlanSrv;
+
+    @Autowired
+    DemandSurveySrv demandSurveySrv;
+    @Autowired
+    ApproveServ approveServ;
+
+    @RequestMapping("/demand/project/save")
+    public Map save(@RequestBody DemandProject demandProject) {
+        DemandProjectCheck demandProjectCheck = new DemandProjectCheck(demandProject);
+        if (demandProjectCheck.hasErrors()) {
+            return ResultUtil.error(demandProjectCheck.getMsg());
+        }
+
+        DemandProject r = demandProjectSrv.save(demandProject);
+        if (CheckUtil.isEmpty(r)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(r);
+    }
+
+    @RequestMapping("/demand/project/remove")
+    public Map remove(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = demandProjectSrv.remove(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/demand/project/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        DemandProject one = demandProjectSrv.getById(id);
+
+        DemandSurvey demandSurvey = demandSurveySrv.findByDemandProjectId(one.getId());
+
+        List<Approve> approves = approveServ.findByTaskId(one.getId());
+
+        PurchasePlan plan = purchasePlanSrv.findByDemandProjectId(id);
+        if (!CheckUtil.isEmpty(plan)) {
+            List<Approve> approves1 = approveServ.findByTaskId(plan.getId());
+            if (!CheckUtil.isEmpty(approves1)) approves.addAll(approves1);
+        }
+
+        Map map = one.toMap();
+        map.put("approves", approves);
+        map.put("demandSurvey", demandSurvey);
+
+        return ResultUtil.success(map);
+    }
+
+    @RequestMapping("/demand/project/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = demandProjectSrv.submit(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/demand/project/find")
+    public Map find(DpFinder f) {
+        f.setUserId(getUser().getUserId());
+        Page<DemandProject> page = demandProjectSrv.find(f);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    /**
+     * 采购需求待审核查询
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/wait/find")
+    public Map findWait(DpFinder f) {
+
+        if (CheckUtil.isEmpty(f.getStatus())) {
+            f.setStatusList(Arrays.asList(DemandProject.StatusEnum.待审核.status, DemandProject.StatusEnum.审核通过.status, DemandProject.StatusEnum.待审查.status, DemandProject.StatusEnum.审核不通过.status));
+        }
+
+//        f.setDeptId(getUser().getDeptId());
+
+        Page<DemandProject> page = demandProjectSrv.find(f);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 采购需求审核
+     *
+     * @param approve
+     * @return
+     */
+    @RequestMapping("/demand/project/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        DemandProject project = demandProjectSrv.review(approve);
+        if (project == null) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(project);
+    }
+
+
+    @RequestMapping("/demand/project/type/list")
+    public Map list() {
+        return ResultUtil.success(DemandSurvey.TypeEnum.getAll());
+    }
+
+
+    /**
+     * 查询审核通过
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/review/passed/find")
+    public Map findWaitJudgePlan(DpFinder f) {
+
+        f.setStatus(DemandProject.StatusEnum.审核通过.status);
+
+        Page<DemandProject> page = demandProjectSrv.find(f);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/demand/project/waySurvey/find")
+    public Map waySurveyFind(String waySurvey) {
+        if (CheckUtil.isEmpty(waySurvey)) {
+            return ResultUtil.error();
+        }
+        List<String> ids = demandProjectSrv.findDemandProjectIdsByWaySurvey(waySurvey);
+        return ResultUtil.success(ids);
+    }
+
+
+    /**
+     * 采购查询
+     * 1.申请人只能看自己的
+     * 2.部门只能看部门的
+     * 3.国资能看全部的
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/query")
+    public Map reviewPlanQuery(DpFinder f) {
+
+        //todo: 所有查询暂时集中到一起
+        //按角色查询
+        User user = getUser();
+        Set<String> roleList = getRoleList(user.getUserId());
+        if (roleList.stream().anyMatch(r -> r.equals("ROLE_ORGAN_NORMAL_AUDIT"))) {
+            //2.是部门审核人
+            f.setDeptId(user.getDeptId());
+        } else if (roleList.stream().anyMatch(r -> r.equals("ROLE_ORGAN_PURCHASE_DEPT"))) {
+            //1.如果是经办人
+            f.setUserId(user.getUserId());
+        }
+        //3.是管理员权限
+
+
+/*
+        //按采购方式查找
+        if (!CheckUtil.isEmpty(f.getPurchaseMethod())) {
+            //查找采购计划中包含采购方式的采购需求id集合
+            List<String> demandProjectIds = purchasePlanSrv.findByPurchaseMethod(f.getPurchaseMethod());
+            if (demandProjectIds.size() > 0) {
+                //采购需求id集合取交集
+                f.setDemandProjectIds(demandProjectIds);
+            } else {
+                f.setDemandProjectIds(Arrays.asList("-1"));
+            }
+        }
+*/
+
+        if (CheckUtil.isEmpty(f.getStatus())) {
+            f.setStatusList(Arrays.asList(DemandProject.StatusEnum.待审查.status, DemandProject.StatusEnum.审查通过.status, DemandProject.StatusEnum.审查退回.status));
+        }
+
+        Page<DemandProject> page = demandProjectSrv.find(f);
+        if (CheckUtil.isEmpty(page.getContent())) {
+            return ResultUtil.success(page.getTotalElements(), page.getContent());
+        }
+
+        //当前返回数据的id集合
+        List<String> ids = page.getContent().stream().map(DemandProject::getId).collect(Collectors.toList());
+        //根据id集合获取ReviewPlan
+        List<ReviewPlan> reviewPlans = reviewPlanSrv.findByDemandProjectIds(ids);
+
+
+        List<Map> list = page.getContent().stream().map(project -> {
+            List<ReviewPlan> rps = reviewPlans.stream().filter(plan -> project.getId().equals(plan.getDemandProjectId())).sorted(Comparator.comparing(ReviewPlan::getType)).collect(Collectors.toList());
+
+            Map map = project.toMap();
+            map.put("reviewPlans", rps);
+            return map;
+        }).collect(Collectors.toList());
+
+
+        return ResultUtil.success(page.getTotalElements(), list);
+    }
+
+    /**
+     * 手动设置需求项目审查类型
+     *
+     * @param demandProjectId
+     * @param reviewType
+     * @return
+     */
+    @RequestMapping("/demand/project/setReviewType")
+    public Map setProjectReviewType(String demandProjectId, Integer reviewType) {
+        if (CheckUtil.isEmpty(demandProjectId) || CheckUtil.isEmpty(reviewType)) {
+            return ResultUtil.error();
+        }
+        int r = demandProjectSrv.setDemandProjectReviewType(demandProjectId, reviewType);
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    @Autowired
+    private INdAssetFormService assetFormService;
+    @Autowired
+    private IFileService fILEService;
+
+    @RequestMapping("/demand/project/create")
+    public Map createByAssetForm(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        NdAssetForm assetForm = assetFormService.selectNdAssetFormWitItemsById(id);
+
+        if (CheckUtil.isEmpty(assetForm)
+                || CheckUtil.isEmpty(assetForm.getItems())
+//                || assetForm.getItems().stream().anyMatch(assetItems -> CheckUtil.isEmpty(assetItems.getPackageNo()))
+        ) {
+            return ResultUtil.error();
+        }
+
+        Map map = demandProjectSrv.createByAssetForm(assetForm);
+
+        return ResultUtil.success(map);
+    }
+
+
+    /**
+     * 合成并返回实施计划书
+     * 1.获取采购计划信息
+     * 2.获取项目信息
+     * 3.获取审查计划
+     * 4.获取商务服务要求(可为空)
+     * 5.获取采购实施模板文件
+     * 6.获取合同附件(可为空)
+     * 7.获取审查计划实施安排reviewPlan.scheduleArray(可为空)
+     * 8.初始化合成工具
+     * 9.生成最终word文件路径
+     * 10.生成pdf文件
+     */
+    @RequestMapping("/demand/project/pdf1")
+    public Map getProjectPdf(String id) {
+        //1.获取采购计划信息
+        NdAssetForm assetForm = assetFormService.selectNdAssetFormById(id);
+        if (CheckUtil.isEmpty(assetForm)) {
+            return ResultUtil.error("计划没找到");
+        }
+
+        //2.生成最终word文件路径
+        String docx1 = HuazhouConfig.getProfile() + "/upload/demand/impl_" + assetForm.getId() + ".docx";
+        //最终生成的pdf路径
+        String pdf = HuazhouConfig.getProfile() + "/upload/demand/impl_" + assetForm.getId() + ".pdf";
+
+        //获取已经合成的docx文件
+        java.io.File docx1File = FileUtil.getFileBySavePath(docx1);
+        //如果文件已经生成重新转换下载
+        if (CheckUtil.isNotEmpty(docx1File)) {
+            //按照docx1文件合成pdf文件
+            AsposeUtil.wordToPdf(docx1, pdf);
+            return ResultUtil.success().p("url", pdf.replace(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+        }
+
+
+        //=========================如果没有重新合成=========================
+
+        //2.获取项目信息
+        DemandProject demandProject = demandProjectSrv.getById(assetForm.getId());
+        if (CheckUtil.isEmpty(demandProject)) {
+            return ResultUtil.error("项目信息没找到");
+        }
+
+        //3.获取审查计划
+        List<ReviewPlan> reviewPlans = reviewPlanSrv.findByDemandProjectId(id);
+        if (CheckUtil.isEmpty(reviewPlans)) {
+            return ResultUtil.error("审查信息没找到");
+        }
+
+        //如果评标实施方案为空
+        if (CheckUtil.isEmpty(demandProject.getImplementPlanMap())) {
+            //获取审查计划重点实施方案
+            Optional<ReviewPlan> first = reviewPlans.stream().filter(r -> ReviewTypeEnum.一般审查.type.equals(r.getType())).findFirst();
+            if (first.isPresent()) {
+                demandProject.setImplementPlanMap(first.get().getImplementPlanMap());
+            }
+        }
+
+
+        //4.获取商务服务要求  51：商务要求
+        String businessNeedsDocPath = getDocPath(assetForm, "51");
+        if (CheckUtil.isEmpty(businessNeedsDocPath)) {
+            demandProject.setBusinessNeeds(assetForm.getBusinessNeeds());
+        }
+
+        //5.获取采购实施模板文件
+        String docx = getClass().getResource("/").getPath() + "河南医学高等专科学校政府采购项目采购实施模板.docx";
+
+        //6.获取合同附件 52：合同附件
+        List<String> contractTermsDocPaths = getDocsPath(assetForm, "52");
+        //如果上传了合同附件
+        if (!CheckUtil.isEmpty(contractTermsDocPaths)) {
+            //合并文件形成一个新的模板
+            docx = HuazhouConfig.getProfile() + "/upload/demand/impl_" + demandProject.getId() + "_tpl.docx";
+
+            //合并合同形成新的模板文件
+            getImplTpl(contractTermsDocPaths, docx);
+        }
+
+        //计划安排
+        List<ScheduleInfo> scheduleInfos = null;
+
+        //7.获取审查计划实施安排
+        Optional<ReviewPlan> first = reviewPlans.stream().filter(si -> ReviewTypeEnum.一般审查.type.equals(si.getType()) && !CheckUtil.isEmpty(si.getScheduleArray())).findFirst();
+        //如果存在则添加
+        if (first.isPresent()) {
+            scheduleInfos = first.get().getScheduleArray();
+        }
+
+        //8.初始化合成工具
+        DemandProjectImplementPdfUtil u = new DemandProjectImplementPdfUtil(demandProject, scheduleInfos, null, null);
+
+       //预先创建文件
+        FileUtil.createFileOrFolder(new java.io.File(docx1));
+        //替换文件内容
+        u.replaceAndSave(docx, docx1, demandProject.toPdfMap());
+        //9.生成pdf文件
+        AsposeUtil.wordToPdf(docx1, pdf);
+
+        return ResultUtil.success().p("url", pdf.replace(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+    }
+
+    /**
+     * @param assetForm
+     * @param type      50：技术要求   51：商务要求   52：合同附件   53：调查结果  54：单一来源附件
+     * @return
+     */
+    String getDocPath(NdAssetForm assetForm, String type) {
+        File file = new File();
+        file.setBusinessId(assetForm.getId());
+        file.setType(type);
+        file.setFlag("0");
+
+        List<File> list = fILEService.selectFILEList(file);
+        //如果文件为空取字段
+        if (CheckUtil.isEmpty(list)) {
+            return null;
+        }
+
+        return list.get(0).getFilePath().replace(HuazhouConfig.getStaticAccess(), HuazhouConfig.getProfile());
+    }
+
+    List<String> getDocsPath(NdAssetForm assetForm, String type) {
+        File file = new File();
+        file.setBusinessId(assetForm.getId());
+        file.setType(type);
+        file.setFlag("0");
+
+        List<File> list = fILEService.selectFILEList(file);
+        //如果文件为空取字段
+        if (CheckUtil.isEmpty(list)) {
+            return null;
+        }
+
+        return list.stream()
+                .map(f -> f.getFilePath().replace(HuazhouConfig.getStaticAccess(), HuazhouConfig.getProfile()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 合成并返回需求确定书
+     * 1.获取采购计划信息
+     * 2.获取项目信息
+     * 3.获取需求调查信息
+     * 4.获取审查计划
+     * 5.如果评标实施方案为空
+     * 6.生成最终的pdf名称
+     * 7.获取论证意见书(不为空，且图片格式)
+     * 8.绑定需求调查信息
+     * 9.获取技术要求附件(可为空，获取页面技术要求字段)
+     * 10.获取商务要求附件(可为空，获取页面商务要求字段)
+     * 11.获取调查结果
+     * 12.合并需要合成的文件形成新的模板
+     * 13.填充文档数据
+     * 14.最终合成word文档
+     * 15.最终合成pdf文档
+     */
+    @RequestMapping("/demand/project/pdf2")
+    public Map getProjectPdf2(String id) {
+        //1.获取采购计划信息
+        NdAssetForm assetForm = assetFormService.selectNdAssetFormById(id);
+        if (CheckUtil.isEmpty(assetForm)) {
+            return ResultUtil.error("计划没找到");
+        }
+
+        //2.获取项目信息
+        DemandProject demandProject = demandProjectSrv.getById(assetForm.getId());
+        if (CheckUtil.isEmpty(demandProject)) {
+            return ResultUtil.error("项目信息没找到");
+        }
+
+        //3.获取需求调查信息
+        DemandSurvey demandSurvey = demandSurveySrv.findByDemandProjectId(assetForm.getId());
+
+        //4.获取审查计划
+        List<ReviewPlan> reviewPlans = reviewPlanSrv.findByDemandProjectId(id);
+        if (CheckUtil.isEmpty(reviewPlans)) {
+            return ResultUtil.error("审查信息没找到");
+        }
+
+        //5.如果评标实施方案为空
+        if (CheckUtil.isEmpty(demandProject.getImplementPlanMap())) {
+            //如果没有获取到，从审查计划中获取
+            Optional<ReviewPlan> first = reviewPlans.stream().filter(r -> ReviewTypeEnum.一般审查.type.equals(r.getType())).findFirst();
+            if (first.isPresent()) {
+                demandProject.setImplementPlanMap(first.get().getImplementPlanMap());
+            }
+        }
+
+        //生成最终合成word文档路径
+        String docx1 = HuazhouConfig.getProfile() + "/upload/demand/confirm_" + demandProject.getId() + ".docx";
+        //6.生成最终的pdf名称
+        String pdf = HuazhouConfig.getProfile() + "/upload/demand/confirm_" + assetForm.getId() + ".pdf";
+
+        //获取已经合成的docx文件
+        java.io.File docx1File = FileUtil.getFileBySavePath(docx1);
+        //如果文件已经生成重新转换下载
+        if (CheckUtil.isNotEmpty(docx1File)) {
+            //按照docx1文件合成pdf文件
+            AsposeUtil.wordToPdf(docx1, pdf);
+            return ResultUtil.success().p("url", pdf.replace(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+        }
+
+
+        //=========================如果没有重新合成=========================
+
+        //7.获取论证意见书
+        List<String> argumentsDocPaths = getArgumentDocPath(assetForm);
+        List<java.io.File> argumentsImages = argumentsDocPaths.stream().map((argumentsDocPath) -> FileUtil.getFileBySavePath(argumentsDocPath)).filter(file -> (null != file && file.isFile())).collect(Collectors.toList());
+
+        //必须有论证意见书
+        if (CheckUtil.isEmpty(argumentsImages)) {
+            return ResultUtil.error("论证意见书没有找到！");
+        }
+
+        //8.绑定需求调查信息
+        demandProject.setDemandSurvey(demandSurvey);
+
+        //9.获取技术要求  50：技术要求
+        String technologyNeedsDocPath = getDocPath(assetForm, "50");
+        //如果技术要求为空
+        if (CheckUtil.isEmpty(technologyNeedsDocPath)) {
+            //绑定项目技术要求信息
+            demandProject.setTechnologyNeeds(assetForm.getTechnologyNeeds());
+        }
+
+
+        //10.获取商务要求  51：商务要求
+        String businessNeedsDocPath = getDocPath(assetForm, "51");
+        //商务要求如果为空
+        if (CheckUtil.isEmpty(businessNeedsDocPath)) {
+            //绑定项目商务要求信息
+            demandProject.setBusinessNeeds(assetForm.getBusinessNeeds());
+        }
+
+        //11.获取调查结果  53：调查结果
+        String surveyResultDocPath = getDocPath(assetForm, "53");
+        //如果采购计划存在调查结果附件
+        if (!CheckUtil.isEmpty(surveyResultDocPath)) {
+            demandProject.getDemandSurvey().setSurveyResult("");
+        }
+
+        //合并文件形成一个新的模板名称
+        String mergeDocx = HuazhouConfig.getProfile() + "/upload/demand/confirm_" + demandProject.getId() + "_tpl.docx";
+        //12.合并需要合成的文件形成新的模板
+        getConfirmTpl(technologyNeedsDocPath, businessNeedsDocPath, mergeDocx);
+
+        //13.填充文档数据
+        DemandProjectConfirmPdfUtil u = new DemandProjectConfirmPdfUtil(demandProject, argumentsImages, surveyResultDocPath);
+
+        //14.最终合成word文档
+        u.replaceAndSave(mergeDocx, docx1, demandProject.toPdfMap());
+        //15.最终合成pdf文档
+        AsposeUtil.wordToPdf(docx1, pdf);
+
+        return ResultUtil.success().p("url", pdf.replace(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+    }
+
+    /**
+     * 先解决模板合并问题
+     * 合并后返回一个临时的需求确认书模板
+     *
+     * @param techDocPath
+     * @param tmpPath
+     * @return
+     */
+    void getConfirmTpl(String techDocPath, String businessNeedsDocPath, String tmpPath) {
+        List<String> list = new ArrayList<>();
+
+        String tplDocx1 = getClass().getResource("/").getPath() + "河南医学高等专科学校政府采购项目需求确定书模板.docx";
+        String tplDocx2 = getClass().getResource("/").getPath() + "河南医学高等专科学校政府采购项目需求确定书模板1.docx";
+        String tplDocx3 = getClass().getResource("/").getPath() + "河南医学高等专科学校政府采购项目需求确定书模板2.docx";
+
+        //如果技术要求文件不为空
+        if (!CheckUtil.isEmpty(techDocPath)) {
+            java.io.File file = new java.io.File(techDocPath);
+            //如果技术要求文件确实存在
+            if (file.isFile()) {
+                //加入合并列表
+                list.add(techDocPath);
+            }
+        }
+
+        //如果商务要求文件为空
+        if (CheckUtil.isEmpty(businessNeedsDocPath)) {
+            //直接合成2号模板
+            list.add(tplDocx2);
+        } else {
+            //如果商务要求文件不为空
+            java.io.File file = new java.io.File(businessNeedsDocPath);
+            //如果商务要求文件确实存在
+            if (file.isFile()) {
+                //加入合并列表
+                list.add(businessNeedsDocPath);
+            }
+        }
+
+        //模板文件尾部
+        list.add(tplDocx3);
+
+        //合并文件
+        AsposeUtil.mergeDocx(tplDocx1, list, tmpPath);
+    }
+
+    /*
+    void getImplTpl(String contractDocPath, String tmpPath) {
+        String tplDocx1 = getClass().getResource("/").getPath() + "河南医学高等专科学校政府采购项目采购实施模板.docx";
+        FileUtil.createFileOrFolder(tmpPath);
+        AsposeUtil.mergeDocx(tplDocx1,Arrays.asList(contractDocPath),tmpPath);
+    }
+*/
+
+    /**
+     * 合并合同文档
+     */
+    void getImplTpl(List<String> contractDocPaths, String tmpPath) {
+        String tplDocx1 = getClass().getResource("/").getPath() + "河南医学高等专科学校政府采购项目采购实施模板.docx";
+        FileUtil.createFileOrFolder(tmpPath);
+        AsposeUtil.mergeDocx(tplDocx1, contractDocPaths, tmpPath);
+    }
+
+    //55：论证意见书
+    private List<String> getArgumentDocPath(NdAssetForm assetForm) {
+        File file = new File();
+        file.setBusinessId(assetForm.getId());
+        file.setType("55");
+        file.setFlag("0");
+
+        List<File> list = fILEService.selectFILEList(file);
+        if (CheckUtil.isEmpty(list)) {
+            return Arrays.asList();
+        }
+        return list.stream().map(f -> f.getFilePath().replace(HuazhouConfig.getStaticAccess(), HuazhouConfig.getProfile())).collect(Collectors.toList());
+    }
+
+
+}

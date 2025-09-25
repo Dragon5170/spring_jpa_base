@@ -1,0 +1,131 @@
+package com.huazhou.project.system.xtkz.controller;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+
+import com.huazhou.project.system.xtkz.service.IXTKZService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+
+/**
+ * 系统控制 控制层处理
+ * 
+ * @author huazhou
+ * @date 2021-04-22
+ */
+@Controller
+@RequestMapping("/system/xTKZ")
+public class XTKZController extends BaseController
+{
+    private String prefix = "system/xtkz";
+	
+	@Autowired
+	private IXTKZService xTKZService;
+	
+	@GetMapping()
+	@RequiresPermissions("system:xTKZ:view")
+	String xTKZ()
+	{
+	    return prefix + "/xtkzbl";
+	}
+	
+	/**
+	 * 查询系统控制列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(XTKZ xTKZ)
+	{
+		setPageInfo(xTKZ);
+        List<XTKZ> list = xTKZService.selectXTKZList(xTKZ);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增系统控制
+	 */
+	@GetMapping("/add")
+
+	public String add()
+	{
+	    return prefix + "/add";
+	}
+
+	/**
+	 * 修改系统控制
+	 */
+	@GetMapping("/edit/{id}")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		XTKZ xTKZ = xTKZService.selectXTKZById(id);
+		model.addAttribute("xTKZ", xTKZ);
+	    return prefix + "/edit";
+	}
+	
+	
+	
+	/**
+	 * 添加系统控制明细
+	 */
+	@GetMapping("/kzmx/{id}")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+
+		model.addAttribute("id", id);
+	    return "system/xtkzmx/xtkzmx";
+	}
+	
+	
+	/**
+	 * 保存系统控制
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public Message save(XTKZ xTKZ)
+	{
+		if (xTKZService.saveXTKZ(xTKZ) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除系统控制
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (xTKZService.deleteXTKZById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除系统控制
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("system:xTKZ:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = xTKZService.batchDeleteXTKZ(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	
+}

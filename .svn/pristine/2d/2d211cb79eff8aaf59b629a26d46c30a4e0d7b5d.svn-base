@@ -1,0 +1,168 @@
+package com.huazhou.equipment.entity;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Map;
+
+/**
+ * 设备产卡片=一台设备
+ * 同设备
+ */
+@Data
+@Entity
+@Table(name = "EQP_EQUIPMENT_CARD")
+public class EquipmentCard extends AbstractEntity {
+
+    //部门id
+    @Column(name = "DEPTID",length = 32)
+    String deptId;
+    //单位di
+    @Column(name = "DWID", length = 32)
+    String dwId;
+
+    //设备名称
+    @Column(name = "name", length = 100)
+    String name;
+
+    //型号
+    @Column(name = "model_name", length = 100)
+    String model;
+
+    //规格
+    @Column(name = "specification", length = 100)
+    String specification;
+    //制造商
+    @Column(name = "manufacturer", length = 100)
+    String manufacturer;
+
+    //单价
+    @Column(name = "price", precision = 8, scale = 2)
+    Double price;
+
+
+    //设备编号
+    @Column(name = "device_num", length=100)
+    String deviceNum;
+
+    //设备条码标签
+    @Column(name = "bar_code", length=100)
+    String barCode;
+
+    //对应设备登记信息
+    @ManyToOne
+    @JoinColumn(name = "equipment_reg_id")
+    EquipmentReg equipmentReg;
+
+    //================================设备出厂信息=========================================
+    //出厂编号
+    @Column(name = "factory_num", length = 100)
+    String factoryNum;
+    //出厂日期
+    @JsonFormat(pattern="yyyy-MM-dd",timezone="GMT+8")
+    @Temporal(TemporalType.DATE)
+    @Column(name = "factory_date")
+    Date factoryDate;
+    //保修日期
+    @JsonFormat(pattern="yyyy-MM-dd",timezone="GMT+8")
+    @Temporal(TemporalType.DATE)
+    @Column(name = "warranty_date")
+    Date warrantyDate;
+    //设备图片链接
+    @Column(name = "images_lnk", length = 500)
+    String imagesLnk;
+
+    //=========================================================================================
+    //使用方向
+    @Column(name = "direction_type")
+    Integer directionType;
+
+    //领用人id
+    @Column(name = "receiver_id")
+    String receiverId;
+
+    @Column(name = "receiver_name",length = 20)
+    String receiverName;
+
+    //领用单位 id
+    @Column(name = "receiving_organ_id", length=100)
+    String receivingOrganId;
+    //领用单位名称
+    @Column(name = "receiving_organ_name", length=100)
+    String receivingOrganName;
+
+    //存放地编号
+    @Column(name = "location_num")
+    Integer locationNum;
+
+    //备注
+    @Column(name = "memo", length=100)
+    String memo;
+
+    //当前设备状态
+    @Column(name = "status")
+    Integer status;
+
+    public Map toMap() {
+        return new HashFMap<>()
+                .add("id",id)
+                .add("name", name)
+                .add("factoryNum", factoryNum)
+                .add("factoryDate", factoryDate)
+                .add("warrantyDate", DateUtil.date2Str(warrantyDate))
+                .add("imagesLnk", imagesLnk)
+                .add("model", model)
+                .add("specification", specification)
+                .add("manufacturer", manufacturer)
+                .add("deviceNum", deviceNum)
+                .add("price", price)
+                .add("barCode", barCode)
+                .add("equipmentReg", equipmentReg.toMap1())
+                .add("directionType", directionType)
+                .add("receiverId", receiverId)
+                .add("receiverName", receiverName)
+                .add("receivingOrganId", receivingOrganId)
+                .add("receivingOrganName", receivingOrganName)
+                .add("locationNum", locationNum)
+                .add("location", location)
+                .add("memo", memo)
+                .add("status", status)
+                .add("statusTips", StatusEnum.getTips(status));
+    }
+
+    /**
+     * 设备状态
+     */
+    public enum StatusEnum {
+        WITHDRAWAL(-1, "已销账"),
+        REGED(0, "已登记"),
+        CHANGE(1, "审核中"),
+        INUSE(2, "已入账");
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(step -> step.status.equals(status))
+                    .findFirst()
+                    .map(step -> step.tips)
+                    .orElse("未知");
+        }
+    }
+
+    @Transient
+    String location;
+
+}

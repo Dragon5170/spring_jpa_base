@@ -1,0 +1,161 @@
+package com.huazhou.bid.supplier.controller;
+
+import cn.hutool.core.io.FileUtil;
+import cn.novelweb.tool.upload.local.LocalUpload;
+import cn.novelweb.tool.upload.local.pojo.UploadFileParam;
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.common.exception.file.FileNameLengthLimitExceededException;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.util.CodeUtil;
+import org.apache.commons.fileupload.FileUploadBase;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.xml.bind.SchemaOutputResolver;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * @Description 供应商上传文件
+ **/
+
+@RestController
+public class UploadFileController {
+
+
+    public static final long DEFAULT_MAX_SIZE = 52428800;
+
+
+    // 默认的文件名最大长度
+    public static final int DEFAULT_FILE_NAME_LENGTH = 200;
+
+    private static String subFolder = "uploadfile";
+
+    @Autowired
+    private IRoundsService roundsService;
+
+
+    /**
+     * @Params :
+     * @Description :  pathUrl : projectId+"/"+roundsId+"/"+packageId+"/"+supplierId
+     * @return  :
+    */
+    @ResponseBody
+    @RequestMapping("/bid/upload/uploadfile")
+    public String uploadfile(MultipartFile file, String pathUrl,String fileName) {
+        Rounds rounds = roundsService.selectRoundsById(pathUrl.split("/")[1]);
+        Map<String, Object> imgMap = new HashMap<String, Object>();
+        try {
+            String ext = "." + FileUtil.extName(file.getOriginalFilename());
+            imgMap.put("state", "FAILED");
+            if (HuazhouConfig.fileExt.contains(ext)) {
+                    String path = upload(getUpladPath(pathUrl,rounds.getCreateDate()), file,fileName);
+                    imgMap.put("url", path);
+                    imgMap.put("state", "SUCCESS");
+                   // imgMap.put("title",  new String(file.getOriginalFilename().getBytes("GBK"),StandardCharsets.UTF_8));
+                   // imgMap.put("original",  new String(file.getOriginalFilename().getBytes("GBK"),StandardCharsets.UTF_8));
+                 imgMap.put("title",  CodeUtil.urlDecode(fileName));
+                imgMap.put("original",  CodeUtil.urlDecode(fileName));
+            } else {
+                imgMap.put("msg", "不支持上传" + ext + "类型文件");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return JSON.toJSONString(imgMap);
+    }
+
+
+    public static String getUpladPath(String path, Date date){
+        return subFolder+File.separator+ DateUtils.getBidTime(date)+File.separator+path;
+    }
+
+
+    public static final String upload(String uploadDir, MultipartFile file,String fileName)
+            throws  IOException, FileNameLengthLimitExceededException, FileUploadBase.FileSizeLimitExceededException {
+
+        int fileNamelength = file.getOriginalFilename().length();
+        if (fileNamelength > FileUploadUtils.DEFAULT_FILE_NAME_LENGTH)
+        {
+            throw new FileNameLengthLimitExceededException(file.getOriginalFilename(), fileNamelength,
+                    FileUploadUtils.DEFAULT_FILE_NAME_LENGTH);
+        }
+        assertAllowed(file);
+         fileName =CodeUtil.urlDecode(fileName);
+        //String fileName = new String(file.getOriginalFilename().getBytes("GBK"),StandardCharsets.UTF_8);
+        System.out.println("fileName========================="+fileName);
+        File desc = getAbsoluteFile(uploadDir,  fileName);
+        file.transferTo(desc);
+        return  HuazhouConfig.getStaticAccess()+"/"+uploadDir+"/"+fileName;
+    }
+
+    public static final File getAbsoluteFile(String uploadDir, String filename) throws IOException
+    {
+        File desc = new File(HuazhouConfig.getProfile()+File.separator+uploadDir+File.separator + filename);
+
+        if (!desc.getParentFile().exists())
+        {
+            desc.getParentFile().mkdirs();
+        }
+        if (!desc.exists())
+        {
+            desc.createNewFile();
+        }
+        return desc;
+    }
+
+
+
+
+    /**
+     * 文件大小校验
+     *
+     * @param file 上传的文件
+     * @return
+     * @throws FileUploadBase.FileSizeLimitExceededException 如果超出最大大小
+     */
+    public static final void assertAllowed(MultipartFile file) throws FileUploadBase.FileSizeLimitExceededException
+    {
+        long size = file.getSize();
+        if (DEFAULT_MAX_SIZE != -1 && size > DEFAULT_MAX_SIZE)
+        {
+            throw new FileUploadBase.FileSizeLimitExceededException("not allowed upload upload", size, DEFAULT_MAX_SIZE);
+        }
+    }
+    @Value("${file.save-path:/data-center/files/vip-file-manager}")
+    private String savePath;
+    @Value("${file.conf-path:/data-center/files/vip-file-manager/conf}")
+    private String confFilePath;
+
+    @PostMapping(value = "/breakpoint-upload", consumes = "multipart/*", headers = "content-type=multipart/form-data", produces = "application/json;charset=UTF-8")
+    public FMap breakpointResumeUpload(UploadFileParam param, HttpServletRequest request) {
+        try {
+            // 这里的 chunkSize(分片大小) 要与前端传过来的大小一致
+            cn.novelweb.tool.http.Result result = LocalUpload.fragmentFileUploader(param, confFilePath, savePath, 5242880L, request);
+            return ResultUtil.success(result);
+        } catch (Exception e) {
+            //log.error(e.getMessage(), e);
+        }
+        return ResultUtil.error( "上传失败");
+    }
+
+
+
+}

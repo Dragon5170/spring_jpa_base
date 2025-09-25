@@ -1,0 +1,173 @@
+//package com.huazhou.message.util;
+//
+///**
+// * 站内消息服务接口
+// * @author G./2018/3/23 10:15
+// */
+//
+//import com.alibaba.fastjson.JSON;
+//import com.alibaba.fastjson.JSONObject;
+//import com.huazhou.util.FuncUtil;
+//import org.springframework.stereotype.Component;
+//
+//import javax.websocket.OnClose;
+//import javax.websocket.OnMessage;
+//import javax.websocket.OnOpen;
+//import javax.websocket.Session;
+//import javax.websocket.server.PathParam;
+//import javax.websocket.server.ServerEndpoint;
+//import java.io.IOException;
+//import java.util.HashSet;
+//import java.util.concurrent.ConcurrentHashMap;
+//
+//@Component
+//@ServerEndpoint(value="/endPointServer/{userName}")
+//public class EndPointServer {
+//
+//    //在线用户集合
+//    private static ConcurrentHashMap<String,EndPointServer> onlineUserMap = new ConcurrentHashMap<>();
+//
+//    //用户不在线的消息缓存(超过10分钟持久化到数据库)
+//    public static ConcurrentHashMap<String,HashSet<JSONObject>> offlineMessageMap = new ConcurrentHashMap<>();
+//
+//    //所有用户集合()
+//    private static HashSet<String> allUserSet = new HashSet<>();
+//
+//    private Session session;
+//    /**
+//     * 用户注册聊天
+//     * @author G/2018/5/14 17:22
+//     * @param userName
+//     * @param session
+//     */
+//    @OnOpen
+//    public void onOpen(@PathParam(value="userName") String userName, Session session) throws IOException{
+//        this.session=session;
+//        onlineUserMap.put(userName,this);
+//        //欢迎词
+////        IMessage m=new IMessage("SYSTEM",userName, DateUtil.yearMonthDayTime(),"welcome "+userName+" !!!");
+////        sendMessage(m.toString());
+//
+//        //查找未在线时候的留言
+//        HashSet<JSONObject> offlineSet = offlineMessageMap.get(userName);
+//        if(offlineSet!=null){
+//            for(JSONObject msg:offlineSet){
+//                sendMessage(msg.toString());
+//            }
+//            offlineMessageMap.remove(userName);
+//        }
+//    }
+//
+//    /**
+//     * 用户下线
+//     * @author G/2018/3/26 9:42
+//     * @param
+//     */
+//    @OnClose
+//    public void onClose(){
+//        //从在线集合里删除
+//        for(String key : onlineUserMap.keySet()){
+//            EndPointServer item = onlineUserMap.get(key);
+//            if(item.equals(this)){
+//                onlineUserMap.remove(key);
+//                break;
+//            }
+//        }
+//    }
+//
+//    /**
+//     * 收到消息
+//     * @author G/2018/3/26 9:44
+//     * @param message
+//     * @param session
+//     */
+//    @OnMessage
+//    public void onMessage(String message, Session session) throws IOException {
+//        JSONObject msg= JSON.parseObject(message);
+//        String to =  msg.get("to").toString();
+//        //发送给自己
+//        sendMessage(msg.toString());
+//        if(to.equals("BROADCAST")){
+//            broadCast(msg);
+//        }else{
+//            sendOne(msg);
+//        }
+//    }
+//
+//    /**
+//     * 广播消息给所有人
+//     * @author G/2018/3/29 16:36
+//     * @param msg
+//     */
+//    public void broadCast(JSONObject msg) throws IOException {
+//        //遍历所有用户集合
+//        for(String to : allUserSet){
+//            //如果该用户在线
+//            if(isOnline(to)){
+//                EndPointServer item = onlineUserMap.get(to);
+//                item.sendMessage(msg.toString());
+//            }else{
+//                //如果接收人不在线，保存到离线
+//                saveToOfflineMessageMap(to,msg);
+//            }
+//        }
+//    }
+//
+//    /**
+//     * 给单个用户发送消息
+//     * @author G/2018/3/29 16:15
+//     * @param msg
+//     */
+//    public void sendOne(JSONObject msg) throws IOException {
+////        LogUtil.print(msg.toString());
+//        String to =  msg.get("to").toString();
+//        //如果接收人在线则发送
+//        if(isOnline(to)){
+//            //获取接收人连接
+//            EndPointServer item=onlineUserMap.get(to);
+//            item.sendMessage(msg.toString());
+//        }else{
+//            //如果接收人不在线，保存到离线
+//            saveToOfflineMessageMap(to,msg);
+//        }
+//    }
+//
+//    /**
+//     * 保存到离线用户信息集合
+//     * @author G/2018/4/3 15:16
+//     * @param to
+//     * @param msg
+//     */
+//    synchronized void saveToOfflineMessageMap(String to,JSONObject msg){
+//        //如果接收人不在线，保存到离线
+//        HashSet<JSONObject> toOfflineSet=offlineMessageMap.get(to);
+//        if(toOfflineSet==null){
+//            toOfflineSet = new HashSet<>();
+//        }
+//        msg.put("nonce", FuncUtil.getRandCode(4));
+//        toOfflineSet.add(msg);
+//        offlineMessageMap.put(to,toOfflineSet);
+//    }
+//
+//    /**
+//     * 发送文本消息
+//     * @author G/2018/3/26 9:26
+//     */
+//    public void sendMessage(String message) throws IOException {
+//        if (this.session.isOpen())
+//        this.session.getBasicRemote().sendText(message);
+//    }
+//    /**
+//     * 判断接收人是否在线
+//     * @author G/2018/3/26 9:24
+//     * @param key
+//     */
+//    private boolean isOnline(String key){
+//        return onlineUserMap.get(key)==null?false:true;
+//    }
+//
+//    //外部方法加载用户
+//    public static void addToAllUserSet(String userName){
+//        allUserSet.add(userName);
+//    }
+//}

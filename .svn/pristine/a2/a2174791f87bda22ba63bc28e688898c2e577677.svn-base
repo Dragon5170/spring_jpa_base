@@ -1,0 +1,405 @@
+package com.huazhou.bid.supplier.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bid.project.domain.*;
+import com.huazhou.bid.project.service.IBiddingProjectService;
+import com.huazhou.bid.project.service.IChargeDetailsService;
+import com.huazhou.bid.project.service.IChargeService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.entity.RegistrationReview;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.bid.supplier.service.IRegistrationReviewService;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FuncUtil;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.util.CollectionUtils;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.*;
+
+import javax.validation.Valid;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * 供应商报名
+ * */
+@RestController
+@RequestMapping("/registration")
+public class RegistrationController extends BaseController {
+
+    @Autowired
+    private  IRegistrationService registrationService;
+
+    @Autowired
+    private IRegistrationReviewService registrationReviewService;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Autowired
+    private SupplierServ  supplierServ;
+
+    @Autowired
+    private IFileService  fileService;
+
+    @Autowired
+    IDictDataService dictDataService;
+
+    @Autowired
+    private IRegistrationPackageService registrationPackageService;
+
+    @Autowired
+    private IChargeService chargeService;
+
+    @Autowired
+    private IChargeDetailsService chargeDetailsService;
+
+    @Autowired
+    private IBiddingProjectService biddingProjectService;
+    /***
+     * 报名列表
+     * **/
+    @GetMapping("/list")
+    public TableDataInfo list(Registration registration){
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            registration.setSupplierId(getSupplier().getId());
+        }
+        startPage();
+        List<Map<String,Object>> roundList = roundsService.registrationList(registration);
+        if(!CollectionUtils.isEmpty(roundList)){
+            List<String>  roundIds = new ArrayList<>(roundList.size());
+            roundList.forEach(item ->{
+                roundIds.add(item.get("ID").toString());
+            });
+            //获取所有报名供应商
+            List<Registration> registrationList =  registrationService.findBySupplierIdAndRoundsIdIn(registration.getSupplierId(),roundIds);
+            Map<String ,Registration>  registrationMap = new HashFMap<>();
+            if(!CollectionUtils.isEmpty(registrationList))  {
+                registrationList.forEach(item ->{
+                    registrationMap.put(item.getRoundsId(),item);
+                });
+            }
+            roundList.forEach(item ->{
+                if(registrationMap.containsKey(item.get("ID").toString())){
+                    Integer status = registrationMap.get(item.get("ID").toString()).getStatus();
+                    item.put("STATUS",status);
+                    item.put("SUBMIT_TIME",DateUtil.dateTime2Str(registrationMap.get(item.get("ID").toString()).getSubmitTime()));
+                   if(status == -1 && DateUtil.str2DateTime(item.get("ENROLLENDTIME").toString()).before(new Date())){
+                       item.put("STATUS",98);  //审核退回且超时
+                   }
+                   if(status == 0 && DateUtil.str2DateTime(item.get("ENROLLENDTIME").toString()).before(new Date())){
+                        item.put("STATUS",99);  //审核退回且超时
+                   }
+                }else{
+                    item.put("STATUS",0);
+                    if(item.get("ENROLLENDTIME") != null){
+                        if(DateUtil.str2DateTime(item.get("ENROLLENDTIME").toString()).before(new Date())){
+                            item.put("STATUS",99); //超时
+                        }
+                    }
+                    item.put("SUBMIT_TIME","--");
+                }
+            });
+        }
+        return getDataTable(roundList);
+    }
+
+    /***
+     * 报名审核列表
+     * **/
+    @GetMapping("/audit_list")
+    public Map auditList(Registration registration){
+           Page<Registration> page = registrationService.list(registration);
+          return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    /**
+    * @Params :roundId
+    * @Description : 返回项目轮次信息,分包信息,供应商信息
+    * @return  : com.huazhou.base.AjaxResult
+   */
+   @PostMapping("/toAdd/{roundId}")
+    public  AjaxResult  toAdd(@PathVariable("roundId") String roundId){
+       JSONObject result = getProject(roundId);
+       Supplier supplier = getSupplier();
+       Registration registration = registrationService.findByRoundsIdAndSupplierId(roundId, supplier.getId());
+       result.put("supplier",supplier);
+       String id = StringUtils.uuid();
+       if(registration != null){
+           id = registration.getId();
+           result.put("fileList",getFileList(registration.getId()));
+       }
+       result.put("registration",registration);
+       result.put("id",id);
+       return AjaxResult.success(result);
+   }
+
+    /***
+     * 供应商报名
+     * **/
+    @PostMapping("/save")
+    public AjaxResult save(@RequestBody @Valid Registration  registration , BindingResult bindingResult){
+        registration.validData(bindingResult);
+        Rounds rounds = roundsService.selectRoundsById(registration.getRoundsId());
+       if(rounds == null){
+           return AjaxResult.error("项目信息错误! ");
+       }
+       if(rounds.getEnrollEndTime().before(new Date())){
+           return AjaxResult.error("报名已结束! ");
+       }
+       if(CollectionUtils.isEmpty(registration.getPackageList())){
+            return  AjaxResult.error("请选择标段信息! ");
+       }
+        
+        registrationService.save(registration);
+        return AjaxResult.success();
+    }
+
+
+    /***
+     * 报名查看
+     * **/
+    @PostMapping("/view/{id}")
+    public AjaxResult view(@PathVariable("id") String  id){
+        //获取项目轮次信息
+        JSONObject result = getProject(id);
+        //获取报名信息
+        Registration  registration =   registrationService.findByRoundsIdAndSupplierId(id,getSupplier().getId());
+        result.put("registration",registration);
+        result.put("fileList",getFileList(registration.getId()));
+        result.put("auditList",getAuditList(registration.getId()));
+        return AjaxResult.success(result);
+    }
+
+
+    /**
+     * @Params :  供应商报名 id
+     * @Description :  审核 / 审核查看
+     * @return  : AjaxResult
+    */
+    @PostMapping("/audit_view/{id}")
+    public AjaxResult auditView(@PathVariable("id") String id){
+        Registration  registration =   registrationService.findById(id);
+        JSONObject result = getProject(registration.getRoundsId());
+        result.put("registration",registration);
+        result.put("fileList",getFileList(registration.getId()));
+        result.put("auditList",getAuditList(registration.getId()));
+        return   AjaxResult.success(result);
+    }
+
+    /**
+     * @Params :  供应商报名包 id
+     * @Description :  供应商报名包
+     * @return  : AjaxResult
+     */
+    @PostMapping("/package_view/{id}")
+    public AjaxResult packageView(@PathVariable("id") String id){
+        RegistrationPackage registrationPackage =   registrationPackageService.findById(id);
+        JSONObject result = getProject(registrationPackage.getRoundsId());
+        result.put("registrationPackage",registrationPackage);
+        result.put("fileList",getFileList(registrationPackage.getRegistrationId()));
+        return   AjaxResult.success(result);
+    }
+
+
+
+    /***
+     * 审核
+     * **/
+    @PostMapping("/audit")
+    public AjaxResult audit(@RequestBody RegistrationReview review){
+        if(review.getStatus().intValue() == Registration.StatusEnum.NEGATIVE_ONE.status){
+             if(StringUtils.isEmpty(review.getRemark())){
+                 return AjaxResult.error("请填写审核意见! ");
+             }
+        }
+         registrationService.audit(review);
+        return AjaxResult.success();
+    }
+
+    /**
+     * @Params : roundId
+     * @Description : 根据轮次Id 获取轮次信息和分包信息
+     * @return  : JSONObject
+    */
+    public JSONObject  getProject(String roundId){
+        JSONObject  result  = new JSONObject();
+        //项目信息
+        BiddingProject biddingProject = biddingProjectService.selectBiddingProjectByRoundId(roundId);
+        //获取轮次信息
+        Rounds rounds = roundsService.selectRoundsById(roundId);
+        //根据轮次信息获取分包信息
+        List<PackageInformation> packageList  = roundsService.selectPackageInfoListByRoundsId(roundId);
+        // 收费标准
+        Charge charge = chargeService.selectChargeByRoundsId(roundId);
+        ChargeDetails chargeDetails = new ChargeDetails();
+        chargeDetails.setRoundsId(roundId);
+        List<ChargeDetails> chargeDetailsList = chargeDetailsService.selectChargeDetailsList(chargeDetails);
+        result.put("enterprise_type",getDictData("enterprise_type"));  //企业类型
+        result.put("enterprise_area",getDictData("enterprise_area"));  //企业区域
+        result.put("rounds",rounds);
+        result.put("packageList",packageList);
+        result.put("charge",charge);
+        result.put("chargeDetailsList",chargeDetailsList);
+        result.put("project",biddingProject);
+        return result;
+    }
+
+
+    /**
+     * @Description : 获取供应商信息
+     * @return  : Supplier
+     */
+    public Supplier getSupplier(){
+        return supplierServ.findByLoginName(ShiroUtils.getLoginName());
+    }
+
+
+    /***获取附件信息*/
+    public List<File> getFileList(String busId){
+        return fileService.selectFILEByBusId(busId);
+    }
+
+
+    /***获取审核记录*/
+    public List<RegistrationReview> getAuditList(String registrationId){
+        return registrationReviewService.findByRegistrationId(registrationId);
+    }
+
+
+    /**
+     * @Description : 供应商登记
+     */
+    @PostMapping("/checkIn_view/{id}")
+    public AjaxResult checkInView(@PathVariable("id") String id){
+        JSONObject result = getProject(id);
+      //  List<Registration>  registrationList = registrationService.findByRoundsId(id);
+        List<Registration>  registrationList =   registrationService.findByRoundsIdAndEnrollmentType(id,2);
+        result.put("registrationList",registrationList);
+        return   AjaxResult.success(result);
+    }
+
+    /**
+     * @Description : 供应商登记
+    */
+    @PostMapping("/checkIn/save")
+   public  AjaxResult
+    checkIn(@RequestBody @Valid Registration registration){
+
+        List<PackageInformation> packageList = registration.getPackageList();
+        if(CheckUtil.isEmpty(packageList)){
+           return AjaxResult.error("请选择标段! ");
+         }
+//        List<Registration> supplierList = registration.getSupplierList();
+//        if(CheckUtil.isEmpty(supplierList)){
+//            return AjaxResult.error("请选择供应商! ");
+//        }
+        Supplier s = supplierServ.findByName(registration.getSupplierName());
+        if (CheckUtil.isEmpty(s)) {
+            registration = createSupplier(registration);
+        }else{
+            registration.setSupplierId(s.getId());
+        }
+
+        registrationService.checkIn(registration);
+       return  AjaxResult.success();
+
+   }
+
+    Registration  createSupplier(Registration registration){
+        Supplier  supplier  = new Supplier();
+       supplier.setName(registration.getSupplierName());
+       supplier.setContacts(registration.getContacts());
+       supplier.setLegal(registration.getLegal());
+       supplier.setTelephone(registration.getContactsTel());
+       supplier.setEmail(registration.getEmail());
+       supplier.setZzjgdm(registration.getLetterOfCreditCode());
+       supplier.setAddress(registration.getRegisteredAddress());
+       supplier.setAccountBank(registration.getBank());
+       supplier.setAccountNo(registration.getBankAccount());
+       supplier.setSourceStatus(Supplier.SourceStatusEnum.项目.status);
+       supplier.setStatus(Supplier.StatusEnum.NORMAL.status);
+       supplier.setId(StringUtils.uuid());
+         //初始账号和密码
+       supplier.setLoginName(FuncUtil.getRandName());
+       supplier.setPassword(supplier.getLoginName());
+
+       supplierServ.createSupplierAndUser(supplier);
+        registration.setSupplierId(supplier.getId());
+       return registration;
+     }
+
+
+    /**
+     * @Description : 供应商登记
+     */
+    @PostMapping("/checkIn/edit")
+    public  AjaxResult  checkEdit(@RequestBody Registration registration){
+        List<PackageInformation> packageList = registration.getPackageList();
+        if(CheckUtil.isEmpty(packageList)){
+            return AjaxResult.error("请选择标段! ");
+        }
+        registrationService.checkEdit(registration);
+        return  AjaxResult.success();
+
+    }
+
+
+
+
+    /**
+     * @Description : 供应商登记删除
+     */
+    @PostMapping("/checkIn/remove/{id}")
+    public  AjaxResult  remove(@PathVariable("id") String id){
+        if(CheckUtil.isEmpty(id)){
+            return AjaxResult.error("请检查参数! ");
+        }
+        registrationService.remove(id);
+        return  AjaxResult.success();
+    }
+
+
+
+    /**
+     * @Description : 供应商登记提交
+     */
+    @PostMapping("/checkIn/submit/{id}")
+    public  AjaxResult  submit(@PathVariable("id") String id){
+        if(CheckUtil.isEmpty(id)){
+            return AjaxResult.error("请检查参数! ");
+        }
+        registrationService.submit(id);
+        return  AjaxResult.success();
+    }
+
+
+    public    List<DictData> getDictData(String type){
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return  dictDataService.selectDictDataList(dictData);
+    }
+
+}

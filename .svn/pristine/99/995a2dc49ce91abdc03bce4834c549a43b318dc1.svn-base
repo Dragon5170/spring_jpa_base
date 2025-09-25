@@ -1,0 +1,219 @@
+//package com.huazhou.workflow.aop;
+//
+//import com.huazhou.contract.entity.Contract;
+//import com.huazhou.contract.service.ContractServ;
+//import com.huazhou.project.system.role.domain.Role;
+//import com.huazhou.project.system.role.service.IRoleService;
+//import com.huazhou.project.system.user.domain.User;
+//import com.huazhou.project.system.user.service.IUserService;
+//import com.huazhou.util.CheckUtil;
+//import com.huazhou.workflow.entity.Approve;
+//import com.huazhou.workflow.entity.WfTask;
+//import com.huazhou.workflow.service.TaskAlarmServ;
+//import com.huazhou.workflow.service.WfDeployService;
+//import com.huazhou.workflow.service.WfTaskService;
+//import org.aspectj.lang.ProceedingJoinPoint;
+//import org.aspectj.lang.annotation.Around;
+//import org.aspectj.lang.annotation.Aspect;
+//import org.springframework.beans.factory.annotation.Autowired;
+//import org.springframework.stereotype.Component;
+//
+//import java.util.List;
+//import java.util.Map;
+//import java.util.stream.Collectors;
+//
+//
+///**
+// * 合同预警辅助类
+// */
+//@Component
+//@Aspect
+//public class ContractAlarmSender {
+//
+//    @Autowired
+//    TaskAlarmServ taskAlarmServ;
+//    @Autowired
+//    ContractServ contractServ;
+//    @Autowired
+//    WfTaskService wfTaskService;
+//    @Autowired
+//    WfDeployService wfDeployService;
+//    @Autowired
+//    IRoleService roleService;
+//    @Autowired
+//    IUserService userService;
+//
+//    //合同提交审核
+//    @Around("execution(* com.huazhou.contract.service.ContractServ.submit(..))")
+//    public Object start(ProceedingJoinPoint joinPoint) throws Throwable {
+//
+//        String id = null;
+//        Object[] args = joinPoint.getArgs();
+//        if (args.length > 0) {
+//            id = (String) args[0];
+//        }
+//
+//
+//        //获取结果
+//        Contract contract = (Contract) joinPoint.proceed(args);
+//        //成功后执行
+//        if (!CheckUtil.isEmpty(contract)
+//                && contract.getStatus().equals(Contract.Status.待审核.status)
+//                && !CheckUtil.isEmpty(id)) {
+//
+//            //根据审核key获取审核人信息
+//            List<String> tasks = wfDeployService.findProcDefTask(Contract.APPROVAL_PROCESS);
+//            if(!CheckUtil.isEmpty(tasks)){
+//                startAlarm(contract,tasks.get(0));
+//            }
+//        }
+//
+//        return contract;
+//    }
+//
+//    //合同审核监听
+//    @Around("execution(* com.huazhou.contract.service.ContractServ.review(..))")
+//    public Object review(ProceedingJoinPoint joinPoint) throws Throwable {
+//        Approve approve = null;
+//        Object[] args = joinPoint.getArgs();
+//        if (args.length > 0) {
+//            approve = (Approve) args[0];
+//        }
+//
+//        //获取结果
+//        Object result = joinPoint.proceed(args);
+//        Map map = (Map) result;
+//
+//        if (map != null
+//                && map.get("id") != null
+//                && !CheckUtil.isEmpty(approve)) {
+//            String id = map.get("id").toString();
+//
+//            //根据业务实例id查找任务
+//            List<String> tasks = wfDeployService.findProcDefTask(Contract.APPROVAL_PROCESS);
+//
+//            //找到对应合同
+//            Contract contract = contractServ.get(id);
+//
+//            //结束当前预警任务
+//            finishLast(contract.getProjectId(), tasks.get(0));
+//
+//            //如果任务结束
+//            if (approve.getAgree().equals(Approve.AgreeStatus.AGREE.status)
+//                    && Contract.Status.已通过.status.equals(contract.getStatus())) {
+//                //结束所有预警
+//                finish(contract.getProjectId());
+//            }else if(approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)){
+//                toVoid(contract.getProjectId(),Contract.APPROVAL_PROCESS);
+//            }else if(!CheckUtil.isEmpty(tasks) && tasks.size()>1){
+//                startAlarm(contract,tasks.get(1));
+//            }
+//        }
+//        //返回result
+//        return result;
+//    }
+//
+//    //合同审批监听
+//    @Around("execution(* com.huazhou.contract.service.ContractServ.approve(..))")
+//    public Object approve(ProceedingJoinPoint joinPoint) throws Throwable {
+//        Approve approve = null;
+//        Object[] args = joinPoint.getArgs();
+//        if (args.length > 0) {
+//            approve = (Approve) args[0];
+//        }
+//
+//        //获取结果
+//        Object result = joinPoint.proceed(args);
+//        Map map = (Map) result;
+//
+//        if (map != null
+//                && map.get("instanceId") != null
+//                && !CheckUtil.isEmpty(approve)) {
+//
+//            String instanceId = map.get("instanceId").toString();
+//            if (approve.getAgree().equals(Approve.AgreeStatus.AGREE.status)){
+//                //结束所有预警
+//                finish(instanceId);
+//            }else{
+//                toVoid(instanceId,Contract.APPROVAL_PROCESS);
+//            }
+//
+//        }
+//        //返回result
+//        return result;
+//    }
+//
+//    //启动预警
+//    void startAlarm(Contract contract,String taskName) {
+//
+//        //根据单位id获取角色集合
+//        List<Role> roles = roleService.selectRoleAll();
+//        Role role = roles.stream()
+//                .filter(r -> r.getRoleName().equals(taskName)
+//                        && (r.getOrganId()==null || contract.getOrganId().equals(r.getOrganId())))    //如果角色没有设置单位返回真 否则需要与合同审核人单位id相等
+//                .findAny().orElse(null);
+//
+//        //如果未设置角色返回
+//        if(CheckUtil.isEmpty(role)){
+//            return;
+//        }
+//
+//        //根据角色id获取用户集合
+//        List<User> users = userService.selectUserByRoleId(role.getRoleId());
+//        if(CheckUtil.isEmpty(users)){
+//            return;
+//        }
+//
+//
+//        //查询对应任务
+//        WfTask wfTask = wfTaskService.findByInstanceIdAndDefinitionKey(contract.getProjectId(),Contract.APPROVAL_PROCESS);
+//
+//        //如果没有则创建新任务
+//        if (wfTask == null) {
+//            wfTask = new WfTask();
+//            wfTask.setOrganId(contract.getOrganId());
+//
+//            //这里返回的是合同对应的项目id
+//            wfTask.setInstanceId(contract.getProjectId());
+//
+//            wfTask.setInstanceLink("/html/contract/view.html?id=" + contract.getId());
+//            wfTask.setTitle(contract.getContractName());
+//            //转换成真实的key
+//            wfTask.setDefinitionKey(Contract.APPROVAL_PROCESS);
+//            //设置任务类型
+//            wfTask.setTaskType(Contract.APPROVAL_PROCESS);
+//
+//            //启动审批
+//            wfTaskService.startTask(wfTask);
+//        }
+//
+//
+//        wfTask.setTaskName(taskName);
+//        //保存下一步办理人信息
+//        wfTask.setTaskAssigneeNames(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+//        wfTask.setTaskAssigneeIds(users.stream().map(User::getUserId).collect(Collectors.joining(",")));
+//
+//        //保存
+//        wfTaskService.save(wfTask);
+//
+//
+//        taskAlarmServ.start(wfTask, taskName, users.stream().map(User::getUserId).collect(Collectors.joining(",")));
+//    }
+//
+//    //结束某一环节预警
+//    void finishLast(String instanceId, String taskName) {
+//        taskAlarmServ.finishLast(instanceId, taskName);
+//    }
+//
+//    //结束全部预警
+//    void finish(String instanceId) {
+//        taskAlarmServ.finish(instanceId);
+//    }
+//
+//    //作废预警
+//    void toVoid(String instanceId,String definitionKey){
+//        taskAlarmServ.delete(instanceId,definitionKey);
+//    }
+//
+//
+//}

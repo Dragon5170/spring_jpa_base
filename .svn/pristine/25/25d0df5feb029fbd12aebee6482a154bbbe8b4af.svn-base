@@ -1,0 +1,198 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dao.ScoreJudgesDao;
+import com.huazhou.bid.judge.dto.*;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.ScoreJudges;
+import com.huazhou.bid.judge.util.PreviewResultPdf;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.File;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class ScoreJudgesServImpl extends BaseServiceImpl implements ScoreJudgesServ {
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+    @Autowired
+    ScoreJudgesDao scoreJudgesDao;
+
+    @Autowired
+    ScoreDetailsServ scoreDetailsServ;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+
+    @Override
+    @Transactional
+    public int save(ScoreJudges scoreJudges) {
+        User user = getUser();
+        ScoreJudges old = scoreJudgesDao.findByRoundsIdAndPackageNumber(scoreJudges.getRoundsId(),scoreJudges.getPackageNumber());
+        if(CheckUtil.isEmpty(old)){
+            scoreJudges.setId(getAutoId());
+            scoreJudges.setCreateBy(user.getUserId());
+            scoreJudges.setCreateName(user.getUserName());
+            scoreJudges.setCreateTime(DateUtil.now());
+        }else{
+            scoreJudges.setId(old.getId());
+            scoreJudges.setCreateBy(old.getCreateBy());
+            scoreJudges.setCreateName(old.getCreateName());
+            scoreJudges.setCreateTime(old.getCreateTime());
+        }
+
+        scoreJudges.setUpdateBy(user.getUserId());
+        scoreJudges.setUpdateName(user.getUserName());
+        scoreJudges.setUpdateTime(DateUtil.now());
+
+        scoreJudgesDao.save(scoreJudges);
+
+        return 0;
+    }
+
+    @Override
+    public List<ScoreXJudge> findByRoundsIdAndPackageNumber(String roundsId, String packageNumber){
+        ScoreJudges scoreJudges = scoreJudgesDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if(CheckUtil.isEmpty(scoreJudges)){
+            return null;
+        }
+        return scoreJudges.getScoreXJudges();
+    }
+
+    @Override
+    public boolean hasRight(String roundsId,String packageNumber,String scoreItemId, String userId){
+        ScoreJudges scoreJudges = scoreJudgesDao.findByRoundsIdAndPackageNumber(roundsId,packageNumber);
+        return scoreJudges.getScoreXJudges()
+                .stream()
+                .filter(scoreXJudge -> scoreXJudge.getScoreItemId().equals(scoreItemId))
+                .anyMatch(scoreXJudge ->
+                        scoreXJudge.getJudgeSelects()
+                                .stream()
+                                .anyMatch(judgeSelect -> userId.equals(judgeSelect.getUserId())&&judgeSelect.isChecked()==true)
+                );
+    }
+
+
+    /**
+     * 获取绑定当前评委的轮次评分项
+     * <p>
+     * 1.过滤掉当前评委不能参与的评审因素
+     *
+     * @param f
+     * @return
+     */
+    @Override
+    public List<Score> findRoundsScoreXJudge(ScoreFinder f) {
+        //获取轮次评分数据
+        List<Score> scores = scoreRulesServ.findRoundsScores(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scores)) {
+            return null;
+        }
+
+
+        //获取评审因素id集合
+        List<String> scoreItemIds = scores
+                .stream()
+                .filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType()))       //不包含注释项
+                .flatMap(score -> score.getScoreItems().stream().map(ScoreItem::getId))
+                .collect(Collectors.toList());
+
+
+        if (CheckUtil.isEmpty(scoreItemIds)) {
+            return null;
+        }
+
+        //获取已经设置好的评分项
+        List<ScoreXJudge> scoreXJudges = findByRoundsIdAndPackageNumber(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scoreXJudges)) {
+            return null;
+        }
+
+
+        //过滤出绑定当前评委的评分项
+        List<ScoreXJudge> collect1 = scoreXJudges
+                .stream()
+                .filter(scoreXJudge ->
+                        scoreXJudge
+                                .getJudgeSelects()
+                                .stream()
+                                .anyMatch(judgeSelect -> (CheckUtil.isEmpty(f.getUserId())?true:f.getUserId().equals(judgeSelect.getUserId())) && judgeSelect.isChecked() == true))
+                .collect(Collectors.toList());
+
+        if (CheckUtil.isEmpty(collect1)) {
+            return null;
+        }
+
+        //过滤评委id;
+        for (Score score : scores) {
+            List<ScoreItem> scoreItems = score.getScoreItems();
+            List<ScoreItem> collect = scoreItems
+                    .stream()
+                    .filter(scoreItem -> collect1.stream().anyMatch(scoreXJudge -> scoreXJudge.getScoreItemId().equals(scoreItem.getId())))
+                    .collect(Collectors.toList());
+            score.setScoreItems(collect);
+        }
+
+        //过滤掉评审因素为空的评分项(没有评分权限的项目不显示)
+        return scores.stream().filter(score -> !CheckUtil.isEmpty(score.getScoreItems())).collect(Collectors.toList());
+
+        //显示全部评分项，包含评审因素为空的
+//        return scores;
+    }
+
+
+    @Override
+    public UploadFile getPreviewPdf(String roundsId, String packageNumber) {
+
+        PackageSteps packageSteps = packageStepsServ.get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return null;
+        }
+
+        List<BidPackage> bidPackages = scoreDetailsServ.summaryPreviewItem(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return null;
+        }
+
+        List<ScoreXJudge> scoreXJudges = findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if(CheckUtil.isEmpty(scoreXJudges)){
+            return null;
+        }
+
+        //获取评委集合
+        String judgeNames = scoreXJudges
+                .stream()
+                .flatMap(scoreXJudge -> scoreXJudge.getJudgeSelects().stream().filter(js -> js.isChecked()))
+                .map(JudgeSelect::getUserName)
+                .distinct()
+                .collect(Collectors.joining("、"));
+
+
+        String path = "uploadPdf";
+        String fileName = "ssd_" + roundsId + "_" + packageNumber.hashCode() + ".pdf";
+
+        PdfUtil pdfUtil = new PreviewResultPdf(packageSteps, bidPackages,judgeNames);
+        File pdf = pdfUtil.print(path, fileName);
+        if (null == pdf) {
+            return null;
+        }
+
+        UploadFile file = new UploadFile();
+        //项目名称+包编号+初审汇总表.pdf
+        file.setFileName(packageSteps.getRoundsSteps().getProjectName()+"("+packageSteps.getPackageNumber()+")初审汇总表.pdf");
+        file.setFilePath(HuazhouConfig.getStaticAccess() + "/" + path + "/" + fileName);
+
+        return file;
+    }
+}

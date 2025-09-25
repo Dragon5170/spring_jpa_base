@@ -1,0 +1,739 @@
+package com.huazhou.bid.judge.service;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dao.BidPackageDao;
+import com.huazhou.bid.judge.dto.BidPackageList;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.util.bidListPrice.ZFCGBidListPriceUtil;
+import com.huazhou.bid.judge.util.packs.*;
+import com.huazhou.bid.project.domain.BiddingFileRecord;
+import com.huazhou.bid.project.service.IBiddingFileRecordService;
+import com.huazhou.bid.supplier.dao.FileDownloadDao;
+import com.huazhou.bid.supplier.dao.RegistrationDao;
+import com.huazhou.bid.supplier.entity.FileDownload;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FileUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.File;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+@Service
+@Slf4j
+public class BidPackageServImpl extends BaseSrvImpl implements BidPackageServ {
+    @Autowired
+    BidPackageDao bidPackageDao;
+    @Autowired
+    ScoreDetailsServ scoreDetailsServ;
+
+    @Autowired
+    RegistrationDao registrationDao;
+
+    /**
+     * 辅助招标，手工上传报价
+     *
+     * @param bidPackage
+     * @return
+     */
+    @Override
+    @Transactional
+    public BidPackage save(BidPackage bidPackage) {
+        BidPackage old = null;
+        if (CheckUtil.isEmpty(bidPackage)) {
+            old = bidPackageDao.findOne(bidPackage.getId());
+        }
+
+        setBaseInfo(bidPackage, old);
+
+        return bidPackageDao.save(bidPackage);
+    }
+
+    /**
+     * 辅助招标保存报价
+     *
+     * @param bidPackageList
+     * @return
+     */
+    @Override
+    @Transactional
+    public Map saveBidPackList(BidPackageList bidPackageList) {
+        //包id和报名id不能为空
+        if (CheckUtil.isEmpty(bidPackageList.getPackageId())
+                || CheckUtil.isEmpty(bidPackageList.getBidPackages())
+                || bidPackageList.getBidPackages().stream().filter(bidPackage -> CheckUtil.isEmpty(bidPackage.getRegistration().getId())).findAny().isPresent()
+                || bidPackageList.getBidPackages().stream().filter(bidPackage -> CheckUtil.isEmpty(bidPackage.getAmount())).findAny().isPresent()
+        ) {
+            return ResultUtil.error();
+        }
+
+        //根据分包id获取分包评审进度
+        PackageSteps packageSteps = packageStepsServ.findByPackageId(bidPackageList.getPackageId());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error("没有找到分包信息");
+        }
+
+
+        //供应商报名集合
+        List<Registration> registrationList = new ArrayList<>();
+        //遍历报价集合
+        bidPackageList.getBidPackages().forEach(bidPackage -> {
+            //根据提交的报价中的报名id获取
+            Registration registration = registrationDao.findOne(bidPackage.getRegistration().getId());
+            if (!CheckUtil.isEmpty(registration) && !CheckUtil.isEmpty(registration.getSupplierId())) {
+                //设置报名信息
+                registrationList.add(registration);
+            }
+        });
+
+        //报名集合不等于报价集合，返回错误
+        if (bidPackageList.getBidPackages().size() != registrationList.size()) {
+            return ResultUtil.error("没有找到报名信息");
+        }
+
+        //判断报价中的价格是否超过预算金额
+        if (bidPackageList.getBidPackages().stream().anyMatch(bidPackage -> bidPackage.getAmount().compareTo(packageSteps.getBudgetAmount()) > 0)) {
+            return ResultUtil.error("报价不能超过预算金额");
+        }
+
+
+        //遍历报价集合列表
+        bidPackageList.getBidPackages().forEach(bidPackage -> {
+            //设置报名信息
+            Registration registration = registrationList.stream().filter(r -> r.getId().equals(bidPackage.getRegistration().getId())).findFirst().get();
+
+            //包id
+            bidPackage.setPackageId(bidPackageList.getPackageId());
+            //包编号
+            bidPackage.setPackageNumber(packageSteps.getPackageNumber());
+            //设置包名称
+            bidPackage.setPackageName(packageSteps.getPackageName());
+            //关联报名信息
+            bidPackage.setRegistration(registration);
+
+            //保存报价
+            save(bidPackage);
+        });
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 正式解密后生成投标文件信息
+     *
+     * @param packageSteps
+     * @param destDir      投标文件上传路径
+     * @return
+     */
+    Result create(PackageSteps packageSteps, String destDir) {
+
+        //初始化供应商投标客户端工具
+        SupplierKeyUtil keyUtil = new SupplierKeyUtil(destDir);
+
+        //从upack包中获取key中的内容
+        BidSupplierKey key1 = keyUtil.getUserKey();
+        if (CheckUtil.isEmpty(key1)) {
+            return Result.error("密钥文件有误");
+        }
+
+
+        //获取报名信息
+        Registration registration = registrationDao.findByRoundsIdAndSupplierId(packageSteps.getRoundsSteps().getRoundsId(), key1.getSupplierId());
+        if (CheckUtil.isEmpty(registration)) {
+            return Result.error("获取报名信息失败 supplierId=" + key1.getSupplierId());
+        }
+
+
+        //初始化投标客户端报价工具
+        BidPackUtil bidPackUtil = new BidPackUtil(destDir);
+
+
+        //获取投标客户端硬件信息
+        String hardwareInfo = FileUtil.readFile(bidPackUtil.getUnPackDir() + "local.txt");
+        log.debug("hardwareInfo =>" + hardwareInfo);
+
+
+        //获取客户端投标报价表
+        String htmlPath = bidPackUtil.getUnPackDir() + "finish.html";
+        log.debug("htmlPath =>" + htmlPath);
+        //校验投标报价表
+        ZFCGBidListPriceUtil util = new ZFCGBidListPriceUtil();
+        Result bidPrice = util.read(htmlPath, key1.getSupplierName(), packageSteps.getRoundsSteps().getProjectName(), packageSteps.getPackageNumber());
+        if (bidPrice.getCode().equals(400)) {
+            return bidPrice;
+        }
+
+        System.out.println("报价中解析的信息=>" + bidPrice.toString());
+
+        //报价信息样例=> {"code":200,"data":[{"item":"设备和附属装置","orderBy":"","price":1.9,"remarks":"　","sn":"1"},{"item":"备件、专用工具和消耗品","orderBy":"","price":1.0,"remarks":"　","sn":"2"},{"item":"卖方技术服务（安装、调试、试车、运行）","orderBy":"","price":1.0,"remarks":"　","sn":"3"},{"item":"买方参与技术联络和监造、检验等费","orderBy":"","price":1.0,"remarks":"　","sn":"4"},{"item":"人员培训","orderBy":"","price":1.0,"remarks":"　","sn":"5"},{"item":"运费和保险费","orderBy":"","price":1.0,"remarks":"　","sn":"6"},{"item":"其他","orderBy":"","price":1.0,"remarks":"　","sn":"7"},{"item":"税费","orderBy":"","price":1.0,"remarks":"　","sn":"8"},{"item":"验收费（1×1%）","orderBy":"","price":992.08,"remarks":"　","sn":"9"}],"total":1000.98}
+
+        //投标文件信息提取
+        List<UploadFile> uploadFiles = saveDocs(bidPackUtil);
+
+        //保存投标信息
+        BidPackage bidPackage = save(packageSteps.getPackageNumber(), packageSteps, registration, hardwareInfo, bidPrice, uploadFiles);
+
+        //返回供应商投标价格信息
+        return Result.success(bidPackage.forSupplierMap());
+    }
+
+
+    BidPackage save(String packageNumber,
+                    PackageSteps packageSteps,
+                    Registration registration,
+                    String hardwareInfo,
+                    Result bidResult,
+                    List<UploadFile> docs) {
+
+        //根据报名id获取已经上传的报价信息
+        List<BidPackage> bidPackages = bidPackageDao.findByRegistrationId(registration.getId());
+        //清除已经上传的报价信息
+        bidPackages
+                .stream()
+                .filter(bidPackage -> bidPackage.getPackageNumber().equals(packageNumber))  //判断分包编号是否相等
+                .forEach(bidPackage -> bidPackageDao.delete(bidPackage));
+
+
+        User user = getUser();
+        BidPackage bidPackage = new BidPackage();
+        bidPackage.setId(getAutoId());
+        bidPackage.setCreateBy(user.getUserId());
+        bidPackage.setCreateTime(DateUtil.now());
+        bidPackage.setUpdateBy(user.getUserId());
+        bidPackage.setUpdateTime(DateUtil.now());
+
+
+        //设置分包唯一标识
+        bidPackage.setPackageId(packageSteps.getPackageId());
+        //获取投标报价
+        bidPackage.setAmount(new BigDecimal(bidResult.getData().toString()));
+        //默认报价既是最终报价
+        bidPackage.setLastAmount(bidPackage.getAmount());
+        //设置包名称
+        bidPackage.setPackageName(packageSteps.getPackageName());
+        //包编号
+        bidPackage.setPackageNumber(packageNumber);
+        //投标客户端硬件信息
+        bidPackage.setHardwareInfo(hardwareInfo);
+
+        //设置报名信息
+        bidPackage.setRegistration(registration);
+
+        //保存投文件标信息
+        bidPackage.setDocs(docs);
+
+        bidPackageDao.save(bidPackage);
+
+        return bidPackage;
+    }
+
+
+    List<UploadFile> saveDocs(BidPackUtil bidPackUtil) {
+
+        List<UploadFile> list = new ArrayList<>();
+
+        String docxPath = bidPackUtil.getUnPackDir() + "finish.docx";
+        File docxFile = FileUtil.getFileBySavePath(docxPath);
+        if (!CheckUtil.isEmpty(docxFile)) {
+            UploadFile file1 = new UploadFile();
+            file1.setFileName("finish.docx");
+            file1.setLocalPath(docxFile.getAbsolutePath());
+            list.add(file1);
+        }
+
+        String pdfPath = bidPackUtil.getUnPackDir() + "finish.pdf";
+        File pdfFile = FileUtil.getFileBySavePath(pdfPath);
+        if (!CheckUtil.isEmpty(pdfFile)) {
+            UploadFile file2 = new UploadFile();
+            file2.setFileName("finish.pdf");
+            file2.setLocalPath(pdfFile.getAbsolutePath());
+            list.add(file2);
+        }
+
+
+        String htmlPath = bidPackUtil.getUnPackDir() + "finish.html";
+        File htmlFile = FileUtil.getFileBySavePath(htmlPath);
+        if (!CheckUtil.isEmpty(htmlFile)) {
+            UploadFile file3 = new UploadFile();
+            file3.setFileName("finish.html");
+            file3.setLocalPath(htmlFile.getAbsolutePath());
+            list.add(file3);
+        }
+
+
+        return list;
+    }
+
+    @Override
+    @Transactional
+    public int decryptByOrganizer(String roundsId, String packageNumber) {
+        List<BidPackage> packages = bidPackageDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        if (CheckUtil.isEmpty(packages)) {
+            return 1;
+        }
+
+        packages
+                .stream()
+                .filter(p -> BidPackage.StatusEnum.WAIT_DECRYPT.status.equals(p.getStatus()))     //条件为组织方待解密的
+                .forEach(p -> updateStatus(p, BidPackage.StatusEnum.SCORING));
+
+        return 0;
+    }
+
+    /**
+     * 修改分包投标状态
+     *
+     * @param bidPackage
+     * @param statusEnum
+     */
+    private void updateStatus(BidPackage bidPackage, BidPackage.StatusEnum statusEnum) {
+        User user = getUser();
+        bidPackage.setStatus(statusEnum.status);
+        bidPackage.setUpdateBy(user.getUserId());
+        bidPackage.setUpdateTime(DateUtil.now());
+        bidPackageDao.save(bidPackage);
+    }
+
+    @Override
+    @Transactional
+    public int lastQuotation(String id, BigDecimal lastAmount) {
+        BidPackage bidPackage = bidPackageDao.findOne(id);
+
+        /*
+        if (CheckUtil.isEmpty(bidPackage)) {
+            return 1;
+        }
+
+        //投标报价不等于最终报价（说明已经完成了二次报价），则不能再报价
+        if (null != bidPackage.getLastAmount() && bidPackage.getAmount().compareTo(bidPackage.getLastAmount()) != 0) {
+            return 2;
+        }
+
+        //二次报价必须小于初次报价
+        if (bidPackage.getAmount().compareTo(lastAmount) < 1) {
+            return 3;
+        }*/
+
+        User user = getUser();
+        bidPackage.setUpdateTime(DateUtil.now());
+        bidPackage.setUpdateBy(user.getUserId());
+        bidPackage.setLastAmount(lastAmount);
+        bidPackage.setLastAmountTime(DateUtil.now());
+
+        bidPackageDao.save(bidPackage);
+
+        return 0;
+    }
+
+    @Override
+    public BidPackage getById(String id) {
+        return bidPackageDao.findOne(id);
+    }
+
+    @Override
+    public List<BidPackage> findBySupplierIdAndStatus(String supplierId, List<Integer> status) {
+        return bidPackageDao.findBySupplierIdAndStatus(supplierId, status);
+    }
+
+    @Override
+    public List<BidPackage> findByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        return bidPackageDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+    }
+
+    @Override
+    public List<BidPackage> findDecryptByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        List<BidPackage> list = bidPackageDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        //返回大于待解密的分包投标信息
+//        return list.stream().filter(Objects::nonNull).filter(b -> b.getStatus() > BidPackage.StatusEnum.WAIT_DECRYPT.status).collect(Collectors.toList());
+
+        //G_2023-10-28 todo: 因为包含线下投标的(无需解密)，所以不判断是否待解密,是否有问题待测试验证
+        return list;
+    }
+
+    @Override
+    public List<BidPackage> findFailedPreviewByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        List<BidPackage> list = bidPackageDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        //返回未通过初审的分包投标信息(待初审)
+        return list.stream().filter(Objects::nonNull).filter(b -> BidPackage.StatusEnum.SCORING.status.equals(b.getStatus())).collect(Collectors.toList());
+    }
+
+
+    @Override
+    public List<BidPackage> findPassedPreviewByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        List<BidPackage> list = bidPackageDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        //返回初审已通过的分包投标信息
+        return list.stream().filter(Objects::nonNull).filter(b -> b.getStatus() > BidPackage.StatusEnum.SCORING.status).collect(Collectors.toList());
+
+    }
+
+    @Override
+    public List<BidPackage> findScoredByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        List<BidPackage> list = bidPackageDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        //返回已评分的分包投标信息
+        return list.stream().filter(Objects::nonNull).filter(b -> BidPackage.StatusEnum.SCORED.status.equals(b.getStatus())).collect(Collectors.toList());
+
+    }
+
+
+    /**
+     * 获取审查项评审结果信息
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    public List<BidPackage> findPreviewProgressByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        //取出解密成功的分包投标集合
+        List<BidPackage> bidPackages = findDecryptByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return new ArrayList<>();
+        }
+
+        //如果未获得评分结果,或者重新计算了审查项评分结果
+        if (bidPackages.stream().anyMatch(b -> CheckUtil.isEmpty(b.getScores()))) {
+            bidPackages = scoreDetailsServ.summaryPreviewItem(roundsId, packageNumber);
+        }
+
+        //如果评分结果仍然为空，返回空
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return new ArrayList<>();
+        }
+
+
+        //只返回审查项
+        return bidPackages;
+    }
+
+
+    /**
+     * 设置初审结果
+     * 1.从评分服务中获取初审结果
+     * 2.更新初审结果状态
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param supplierIds   通过供应商id集合
+     */
+
+    @Override
+    @Transactional
+    public void setPreviewPassed(String roundsId, String packageNumber, List<String> supplierIds) {
+        //获取初审评分结果
+        List<BidPackage> bidPackages = scoreDetailsServ.summaryPreviewItem(roundsId, packageNumber);
+        //设置初审结果状态
+        bidPackages
+                .stream()
+                .forEach(b -> {
+                    //如果初审通过，重新设置状态，并保存评分数据
+                    if (supplierIds.contains(b.getRegistration().getSupplierId())) {
+                        updateStatus(b, BidPackage.StatusEnum.PREVIEW_PASSED);
+                    }
+                });
+    }
+
+    /**
+     * 评审已完成
+     * 1.获取评审结果
+     * 2.更新评审结果状态
+     *
+     * @param roundsId
+     * @param packageNumber
+     */
+    @Transactional
+    @Override
+    public void setReviewFinish(String roundsId, String packageNumber) {
+        //获取评分结果已汇总的投标信息，包含评分结果
+        List<BidPackage> packages = scoreDetailsServ.findSummaryBySupplier(roundsId, packageNumber);
+
+        //设置评分状态并保存评分结果，排序等
+        packages
+                .stream()
+                .forEach(b -> {
+                    updateStatus(b, BidPackage.StatusEnum.SCORED);
+                });
+
+    }
+
+    /**
+     * 中标结果确认
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param supplierId
+     * @param dealReason    //成交说明（如果不是最低价或最高分中标，则应该填写成交理由）
+     * @return
+     */
+    @Override
+    @Transactional
+    public int resultConfirm(String roundsId, String packageNumber, String supplierId, String dealReason) {
+        List<BidPackage> list = findScoredByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(list)) {
+            return 1;
+        }
+        User user = getUser();
+        list.forEach(p -> {
+            if (p.getRegistration().getSupplierId().equals(supplierId)) {
+                p.setResultStatus(BidPackage.ResultStatusEnum.WON.status);
+                p.setDealReason(dealReason);
+                p.setUpdateTime(DateUtil.now());
+                p.setUpdateBy(user.getUserId());
+                p.setUpdateName(user.getUserName());
+                bidPackageDao.save(p);
+            } else {
+                p.setResultStatus(BidPackage.ResultStatusEnum.FAILURE.status);
+                p.setUpdateTime(DateUtil.now());
+                p.setUpdateBy(user.getUserId());
+                p.setUpdateName(user.getUserName());
+                bidPackageDao.save(p);
+            }
+        });
+
+        return 0;
+    }
+
+    //================================招标文件打包====================================
+    @Autowired
+    IBiddingFileRecordService biddingFileRecordService;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    /**
+     * 轮次分包供应商投标文件保存规则
+     * <p>
+     * D:\File\2022\1011\dd9f71ffaeed4ac4bb32edeedeb4bec4\c75e09aec335418d8578a2c76d7e30e1\0c7f2d4d19304af08ac9a64d52fd8415\0ce175db060d4cfb9c9231a436e23d41\
+     * 存储路径\年份\月日\------TB_BIDDINGPROJECT.id------\--TB_BID_ROUNDS_STEPS.ROUNDS_ID--\TB_BID_PACKAGE_STEPS.PACKAGE_ID\OA_SUPPLIER.ID                  \
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param bidSupplierKey 供应商key信息
+     * @param destDir        轮次分包供应商投标文件路径
+     * @return
+     */
+    @Override
+    public File getSupplierPackages(String roundsId, String packageNumber, BidSupplierKey bidSupplierKey, String destDir) {
+        try {
+            //1.生成供应商key.txt文件
+            SupplierKeyUtil supplierKeyUtil = new SupplierKeyUtil(bidSupplierKey, destDir);
+            File key = supplierKeyUtil.saveUserKey();
+            log.info("key=>" + key.getAbsolutePath());
+
+
+            //2.生成投标info.txt文件
+            PackageSteps packageSteps = packageStepsServ.get(roundsId, packageNumber);
+            //项目名称要注意不能包含 \/:*?"<>|. 非法字符否则客户端生成会出现问题
+            if (FileUtil.validDirName(packageSteps.getRoundsSteps().getProjectName())) {
+                log.info("项目名称包含非法字符=>" + packageSteps.getRoundsSteps().getProjectName());
+                return null;
+            }
+
+
+            BidInfoKey bidInfoKey = getBidInfoKey(packageSteps);
+
+            BidInfoUtil bidInfoUtil = new BidInfoUtil(bidInfoKey, destDir);
+            File info = bidInfoUtil.saveInfo();
+            log.info("info=>" + info.getAbsolutePath());
+
+
+            //todo: 生成招投标文件(获取文件路径，文件版本号)
+            //3.获取招标文件保存到目标文件夹
+            BiddingFileRecord biddingFileRecord = new BiddingFileRecord();
+            biddingFileRecord.setRoundsId(roundsId);
+            List<BiddingFileRecord> biddingFileRecords = biddingFileRecordService.selectBiddingFileRecordList(biddingFileRecord);
+            BiddingFileRecord fileRecord = biddingFileRecords.stream().filter(b -> b.getPackageNumber().equals(packageNumber)).findAny().orElse(null);
+
+            if (CheckUtil.isEmpty(fileRecord) || CheckUtil.isEmpty(fileRecord.getFileUrl())) {
+                log.info("BiddingFileRecord=>" + JSON.toJSONString(biddingFileRecords));
+                return null;
+            }
+
+            File file = FileUtil.getFileBySavePath(fileRecord.getFileUrl());
+            if (CheckUtil.isEmpty(file)) {
+                return null;
+            }
+
+            File document = new File(destDir + "\\document.docx");
+            //生成到打包文件夹
+            FileUtils.copyFile(file, document);
+
+            log.info("document.docx=>" + document.getAbsolutePath());
+
+
+            //生成文件名信息
+            String projectId = packageSteps.getRoundsSteps().getProjectName() + packageSteps.getPackageNumber() + "标段";
+            //生成打包工具
+            BidPackUtil packs = new BidPackUtil(destDir, projectId);
+
+            //todo: 获取目标文件中的文件不包含目录
+            List<File> files = FileUtil.findByDirectory(destDir);
+
+            //压缩文件
+            File zipFile = packs.bidPackZip(files);
+            log.info("zipFile=>" + zipFile.getAbsolutePath());
+
+            return packs.bidPack(zipFile);
+
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private BidInfoKey getBidInfoKey(PackageSteps packageSteps) {
+        System.out.println("packageSteps => " + packageSteps.toString());
+
+        BidInfoKey bidInfoKey = new BidInfoKey();
+        bidInfoKey.setProjectNumber(packageSteps.getRoundsSteps().getProjectNumber());
+        bidInfoKey.setProjectName(packageSteps.getRoundsSteps().getProjectName());
+        bidInfoKey.setRoundsId(packageSteps.getRoundsSteps().getRoundsId());
+        bidInfoKey.setPackageNumber(packageSteps.getPackageNumber());
+        bidInfoKey.setBudgetAmount(packageSteps.getBudgetAmount());
+        bidInfoKey.setStartTime(DateUtil.now());
+        //投标文件上传截至时间=开标时间
+        bidInfoKey.setEndTime(packageSteps.getRoundsSteps().getBidOpeningTime());
+        //打包时间
+        bidInfoKey.setPackTime(new Date());
+
+        bidInfoKey.setAppSn("V1.0");
+
+        //todo: 修改投标公告重新
+        bidInfoKey.setPackSn("");
+
+        System.out.println("bidInfoKey => " + bidInfoKey.toString());
+        return bidInfoKey;
+    }
+
+    @Override
+    @Transactional
+    public Result unDecryptBidPack(String supplierId, String roundsId, String packageNumber, String packPath, String keyPath, Integer test) {
+        File file = FileUtil.getFileBySavePath(packPath);
+        if (CheckUtil.isEmpty(file)) {
+            return Result.error("文件路径错误");
+        }
+
+        //获取上传的投标文件路径
+        String destDir = packPath.substring(0, packPath.indexOf(file.getName()));
+
+        //根据上传的key获取供应商信息
+        SupplierKeyUtil keyUtil = new SupplierKeyUtil();
+
+        //从key.exbs中获取BidSupplierKey信息
+        BidSupplierKey key1 = keyUtil.getSecretUserKey(keyPath);
+        if (CheckUtil.isEmpty(key1)) {
+            return Result.error("密钥文件有误");
+        }
+        //1.判断key1中的轮次id与分包信息
+        if (!key1.getSupplierId().equals(supplierId)) {
+            return Result.error("密钥信息有误");
+        }
+
+        if (!key1.getRoundsId().equals(roundsId)) {
+            return Result.error("密钥轮次信息有误");
+        }
+        if (!key1.getPackNumber().equals(packageNumber)) {
+            return Result.error("密钥轮次分包信息有误");
+        }
+
+        PackageSteps packageSteps = packageStepsServ.get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return Result.error("没有对应的分包信息");
+        }
+
+
+        try {
+            //2.获取key.exbs文件中的key
+            String key = FileUtil.readFile(keyPath);
+
+            BidPackUtil bidPackUtil = new BidPackUtil(destDir);
+            //3.对称加密解包
+            int r = bidPackUtil.bidUnPackByKey(file, key);
+            if (r == 1) {
+                return Result.error("供应商密钥解密失败");
+            }
+
+            String htmlPath = bidPackUtil.getUnPackDir() + "finish.html";
+            log.info("htmlPath =>" + htmlPath);
+            log.info("key1.supplierName=>" + key1.getSupplierName());
+            log.info("packageNumber=>" + packageNumber);
+
+            //4.解密结果
+            //校验投标报价表
+            ZFCGBidListPriceUtil util = new ZFCGBidListPriceUtil();
+            Result bidPrice = util.read(htmlPath, key1.getSupplierName(), packageSteps.getRoundsSteps().getProjectName(), packageNumber);
+            if (bidPrice.getCode().equals(400)) {
+                return bidPrice;
+            }
+
+            //判断报价是否超过预算金额
+            if (new BigDecimal(bidPrice.getData().toString()).compareTo(packageSteps.getBudgetAmount()) > 0) {
+                return Result.error("报价不能超过预算金额");
+            }
+
+            //正式解密
+            if (1 == test) {
+                //生成投标信息
+                return create(packageSteps, destDir);
+            }
+            return Result.success();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            log.info(e.getMessage());
+            rollback();
+            return Result.error("供应商密钥解密失败");
+        }
+    }
+
+
+    @Autowired
+    FileDownloadDao fileDownloadDao;
+
+    /**
+     * 根据分包id,供应商id,获取供应商获取招标文件时的key.txt
+     * <p>
+     * 供应商下载招标文件地址保存在 FileDownload.downloadPath 中
+     * <p>
+     * 截取到pack之前的路径，拼接key.txt
+     */
+    @Override
+    public File getKeyByPackageIdAndSupplierId(String packageId, String supplierId) {
+        List<FileDownload> files = fileDownloadDao.findByPackageIdAndSupplierId(packageId, supplierId);
+        if (CheckUtil.isEmpty(files)) {
+            return null;
+        }
+
+        String path = files.get(0).getDownloadPath();
+        if (CheckUtil.isEmpty(path)) {
+            return null;
+        }
+
+        path = path.substring(0, path.indexOf("pack")) + "key.txt";
+
+        return FileUtil.getFileBySavePath(path);
+    }
+
+/*    public static void main(String[] args) {
+        String path="D:\\File\\uploadfile\\2022\\1026\\71cc21d9d06e4c278273d0773d0779e8\\52819fa759db4ad39430ec7f0d4446b3\\ed5f2299e84640689d2bfd9455c8f7a0\\b6eccca72d93491496d99cde7dbda44d\\pack\\测试12+项目1标段.exbzD:\\File\\2022\\1026\\71cc21d9d06e4c278273d0773d0779e8\\52819fa759db4ad39430ec7f0d4446b3\\ed5f2299e84640689d2bfd9455c8f7a0\\b6eccca72d93491496d99cde7dbda44d\\pack\\测试12+项目1标段.exbz";
+        path = path.substring(0,path.indexOf("pack"))+"key.txt";
+        System.out.println(path);
+    }*/
+}

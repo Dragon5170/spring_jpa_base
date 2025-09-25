@@ -1,0 +1,222 @@
+package com.huazhou.asset.util;
+
+import com.huazhou.asset.entity.DepreciationSett;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DuplicateUtil;
+import com.huazhou.util.ExcelUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFFont;
+import org.apache.poi.xssf.usermodel.XSSFRichTextString;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 折旧设置导入工具类
+ */
+public class DepreciationSettUtil extends ExcelUtil {
+
+    Row headRow = null;
+    final List<String> titles = Arrays.asList("分类代码*","分类名称*","折旧方式*","折旧年限（月）*","折旧备注");
+
+    public Map read(String path) {
+        try (InputStream is = new FileInputStream(path)){
+            Workbook workbook = getWorkBook(is, new File(path));
+            //获取sheet
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                return ResultUtil.error("文件为空");
+            }
+
+            /**
+             * 读取excel中的标题
+             */
+            headRow = getTitleRow(sheet, "分类代码*");
+
+            //判断文件是否可用(标题行必须有序号)
+            if (null == headRow) {
+                return ResultUtil.error("导入失败，请检查导入文件！");
+            }
+
+            List<DepreciationSett> list = new ArrayList<>();
+            //如果当前行没有数据跳出循环,第二层循环sheet表中所有行
+            for (int rowIndex = headRow.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+                Row row = sheet.getRow(rowIndex);
+
+                System.out.println(row);
+                //根据文件头可以控制从哪一行读取,在下面if中进行控制
+                if (null == row
+                        || (CheckUtil.isEmpty(row.getCell(1)))
+                        && CheckUtil.isEmpty(row.getCell(2))
+                        && CheckUtil.isEmpty(row.getCell(3))
+                ){
+                    break;
+                }
+
+                System.out.println("xxx1"+row.getCell(1).toString());
+                System.out.println("xxx2"+CheckUtil.isEmpty(row.getCell(1).toString()));
+
+                DepreciationSett sett = getByRow(headRow, row);
+                //添加到集合
+                list.add(sett);
+            }
+
+
+            //单条数据不完整
+            if(list.stream().anyMatch(goods -> !check(goods))){
+                return ResultUtil.error("导入失败，请检查导入文件！");
+            }
+
+            //数据之间有重复
+            List<DepreciationSett> collect = list.stream().filter(DuplicateUtil.duplicate(DepreciationSett::getAssetCategoryNo)).collect(Collectors.toList());
+            if(collect.size()>0){
+                return ResultUtil.error("导入失败，【"+collect.get(0).getAssetCategoryNo()+"】分类编号重复！");
+            }
+
+            List<DepreciationSett> collect1 = list.stream().filter(DuplicateUtil.duplicate(DepreciationSett::getAssetCategory)).collect(Collectors.toList());
+            if(collect1.size()>0){
+                return ResultUtil.error("导入失败，【"+collect1.get(0).getAssetCategory()+"】分类名称重复！");
+            }
+
+            return ResultUtil.success(list);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResultUtil.error("导入失败，请检查导入文件！");
+        }
+    }
+
+    boolean check(DepreciationSett sett){
+        if(CheckUtil.isEmpty(sett.getAssetCategoryNo())
+                ||CheckUtil.isEmpty(sett.getAssetCategory())
+                ||CheckUtil.isEmpty(sett.getDepreciationType())
+                ||CheckUtil.isEmpty(sett.getDepreciationMonths())
+        ){
+            return false;
+        }else {
+            return true;
+        }
+    }
+
+    //逐行读取excel文件
+    DepreciationSett getByRow(Row hrow, Row row) {
+        DepreciationSett sett = new DepreciationSett();
+
+        //按excel中的列标题读取某一行的字段
+        int index = getIndexByTitle(hrow, titles.get(0));
+        String val = getCellValue(row.getCell(index));
+        sett.setAssetCategoryNo(CheckUtil.isEmpty(val)?"":val);
+
+        //分类名称
+        index = getIndexByTitle(hrow, titles.get(1));
+        val = getCellValue(row.getCell(index));
+        sett.setAssetCategory(CheckUtil.isEmpty(val)?"":val);
+
+        //折旧方式
+        index = getIndexByTitle(hrow, titles.get(2));
+        val = getCellValue(row.getCell(index));
+        sett.setDepreciationType(CheckUtil.isEmpty(val)?null:DepreciationSett.TypeEnum.valueOf(val).type);
+
+        //折旧年限（月）
+        index = getIndexByTitle(hrow, titles.get(3));
+        val = getCellValue(row.getCell(index));
+        sett.setDepreciationMonths(CheckUtil.isEmpty(val)?0:Integer.valueOf(val));
+
+        //折旧备注
+        index = getIndexByTitle(hrow, titles.get(4));
+        val = getCellValue(row.getCell(index));
+        sett.setRemarks(CheckUtil.isEmpty(val)?"":val);
+
+        return sett;
+    }
+
+
+    public Result write(String path, List<DepreciationSett> dtoList) {
+        try {
+            File excelFile = FileUtil.createFileOrFolder(path);
+
+            getWorkBook(excelFile);
+
+            //获取sheet
+            Sheet sheet = workbook.createSheet();
+            if (sheet == null) {
+                return Result.error("文件为空");
+            }
+
+            setTitle(sheet, 0);
+
+            dtoList.stream().forEach(e -> {
+                addToExcel(sheet, dtoList.indexOf(e), e);
+            });
+
+
+            outputExcel(workbook, path);
+
+            return Result.success("导出成功");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("导出失败");
+        }
+    }
+
+    void setTitle(Sheet sheet, Integer index) {
+        Row row = sheet.createRow(index);
+        Cell cell = row.createCell(0);
+        cell.setCellValue("序号");
+        titles.forEach(t->{
+            Cell cell0 = row.createCell(titles.indexOf(t)+1);
+            cell0.setCellValue(getRedStr(t));
+        });
+    }
+
+    void addToExcel(Sheet sheet, Integer index,DepreciationSett card) {
+        int cindex = 0;
+        Row row = sheet.createRow(index + 1);
+        Cell cell0 = row.createCell(cindex++);
+        cell0.setCellValue(getRichCotentStr("" + (index+1)));
+
+        Cell cell21 = row.createCell(cindex++);
+        cell21.setCellValue(getRichCotentStr(card.getAssetCategoryNo()));
+
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue(getRichCotentStr(card.getAssetCategory()));
+
+        Cell cell23 = row.createCell(cindex++);
+        cell23.setCellValue(DepreciationSett.TypeEnum.getTips(card.getDepreciationType()));
+
+        Cell cell22 = row.createCell(cindex++);
+        cell22.setCellValue(getRichCotentStr(card.getDepreciationMonths().toString()));
+
+        Cell cell2 = row.createCell(cindex++);
+        cell2.setCellValue(getRichCotentStr(card.getRemarks()));
+
+    }
+
+
+    public static void main(String[] args) {
+        String xlsx ="C:\\Users\\Lenovo\\Desktop\\折旧设置导入模板.xlsx";
+        String xlsx1 ="C:\\Users\\Lenovo\\Desktop\\折旧设置导入模板1.xlsx";
+
+        DepreciationSettUtil u = new DepreciationSettUtil();
+        Map map = u.read(xlsx);
+
+        if(map.get("code").equals(400)){
+            System.out.println(map.get("msg"));
+        }
+
+        List<DepreciationSett> list = (List<DepreciationSett>) map.get("data");
+        System.out.println(list);
+
+        u.write(xlsx1, list);
+
+    }
+}

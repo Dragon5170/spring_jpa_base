@@ -1,0 +1,373 @@
+package com.huazhou.equipment.controller;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStreamWriter;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.equipment.common.ChangeApplyStatus;
+import com.huazhou.project.xj.xmys.domain.Xmysjl;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import com.huazhou.equipment.entity.ChangeApply;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.equipment.service.ChangeApplyService;
+import com.huazhou.equipment.service.EquipmentCardService;
+import com.huazhou.equipment.service.EquipmentRegService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+
+import javax.net.ssl.HttpsURLConnection;
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+
+@Controller
+@RequestMapping("/system/bdsq")
+public class ChangeApplyController extends BaseController{
+
+    @Autowired
+    EquipmentRegService equipmentRegService;
+    
+    @Autowired
+    EquipmentCardService equipmentCardService;
+    
+    @Autowired
+    ChangeApplyService changeApplyService;
+	
+
+    //变动申请列表
+    @GetMapping("/bdsq")
+    public String bdsq(){
+        return "zcgl/bdsq/bdsqlist";
+    }
+
+    //变动查询列表
+    @GetMapping("/bdcx")
+    public String bdcx(){
+        return "zcgl/bdsq/bdcxlist";
+    }
+
+    //变动申请增加
+    @GetMapping("/bdsq_add/{id}")
+    public String bdsq_add(Model model,@PathVariable("id") String id){
+        return "zcgl/bdsq/bdsqAdd";
+    }
+    
+    
+    @ResponseBody
+    @RequestMapping("/save")
+    public Message save(ChangeApply changeApply){
+    	User user = getUser();
+    	changeApply.setCzr(user.getUserId());
+    	changeApply.setCzrmc(user.getUserName());
+    	changeApply.setCzsj(new Date());
+        changeApplyService.save(changeApply);
+        return Message.ok();
+    }
+    
+    //变动申请列表跳转设备列表
+    @GetMapping("/sblb")
+    public String sblb(){
+        return "zcgl/bdsq/bdsq";
+    }
+    
+    @RequestMapping("/findCardById/{id}")
+    public String findCardById(Model model, @PathVariable("id") String id){
+        EquipmentCard equipmentCard = equipmentCardService.findCardById(id);
+        if(CheckUtil.isEmpty(equipmentCard)){
+            return "error";
+        }
+        model.addAttribute("e",equipmentCard);
+        return "zcgl/bdsq/bdsqAdd";
+    }
+    
+    @RequestMapping("/findBdsqById/{id}")
+    public String findBdsqById(Model model, @PathVariable("id") String id){
+    	ChangeApply ca = changeApplyService.findById(id);
+        
+        if(CheckUtil.isEmpty(ca)){
+            return "error";
+        }
+        model.addAttribute("ca",ca);
+        System.out.println(ca);
+        return "zcgl/bdsq/fjckSq";
+    }
+
+    /**
+     * 提交申请
+     * @return
+     */
+    @ResponseBody
+    @PostMapping("/tjsq/{id}")
+    public Message tjsq(@PathVariable("id") String id){
+        ChangeApply ca = new ChangeApply();
+        ca.setId(id);
+        ca.setZt(ChangeApplyStatus.DSH);
+        changeApplyService.tjsq(ca);
+        return Message.ok();
+    }
+    /**
+     * 撤销申请
+     * @return
+     */
+    @ResponseBody
+    @PostMapping("/cxsq/{id}")
+    public Message cxsq(@PathVariable("id") String id){
+        ChangeApply ca = new ChangeApply();
+        ca.setId(id);
+        ca.setZt(ChangeApplyStatus.CX);
+        changeApplyService.updateZt(ca);
+        return Message.ok();
+    }
+
+
+
+
+
+//    /**
+//     * 打印
+//     * @return
+//     */
+//    @ResponseBody
+//    @PostMapping("/dy/{id}")
+//    public Message dy(@PathVariable("id") String id){
+////        ChangeApply ca = new ChangeApply();
+////        ca.setId(id);
+////        ca.setZt(ChangeApplyStatus.CX);
+////        changeApplyService.updateZt(ca);
+//        // 接口地址
+//        String sendMsgApi = "http://127.0.0.1:888/postek/print";
+//        //整体参数map
+//        Map<String, Object> paramMap = new HashMap<String, Object>();
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        dataMap.put("PTK_OpenUSBPort","255");
+//        dataMap.put("PTK_PrintConfiguration","");
+//        dataMap.put("PTK_CloseUSBPort","");
+//
+//
+//        System.out.println("打印内容："+dataMap);
+//        System.out.println(doGetPost(sendMsgApi,"POST",dataMap));
+//
+//
+//        return Message.ok();
+//    }
+
+    /**
+     * 调用接口 post
+     * @param apiPath
+     */
+    public static String doGetPost(String apiPath, String type, Map<String, Object> paramMap){
+        OutputStreamWriter out = null;
+        InputStream is = null;
+        String result = null;
+        try{
+            // 创建连接
+            URL url = new URL(apiPath);
+            HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+            connection.setDoOutput(true);
+            connection.setDoInput(true);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(true);
+            // 设置请求方式
+            connection.setRequestMethod(type) ;
+            // 设置接收数据的格式
+            connection.setRequestProperty("Accept", "application/json");
+            // 设置发送数据的格式
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.connect();
+            if(type.equals("POST")){
+                // utf-8编码
+                out = new OutputStreamWriter(connection.getOutputStream(), StandardCharsets.UTF_8);
+                out.append(JSON.toJSONString(paramMap));
+                System.out.println("JSON:"+JSON.toJSONString(paramMap));
+                out.flush();
+                out.close();
+            }
+
+            // 读取响应
+            is = connection.getInputStream();
+            // 获取长度
+            int length = connection.getContentLength();
+            if (length != -1) {
+                byte[] data = new byte[length];
+                byte[] temp = new byte[512];
+                int readLen = 0;
+                int destPos = 0;
+                while ((readLen = is.read(temp)) > 0) {
+                    System.arraycopy(temp, 0, data, destPos, readLen);
+                    destPos += readLen;
+                }
+                // utf-8编码
+                result = new String(data, StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        } finally {
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return  result;
+    }
+
+    /**
+     * 调用接口 post
+     * @param apiPath
+     */
+    public static String doGetPost1(String apiPath, String type, Map<String, Object> paramMap){
+        OutputStreamWriter out = null;
+        InputStream is = null;
+        String result = null;
+        try{
+            // 创建连接
+            URL url = new URL(apiPath);
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setDoOutput(true);
+            connection.setDoInput(true);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(true);
+            // 设置请求方式
+            connection.setRequestMethod(type) ;
+            // 设置接收数据的格式
+            connection.setRequestProperty("Accept", "application/json");
+            // 设置发送数据的格式
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.connect();
+            if(type.equals("POST")){
+                // utf-8编码
+                out = new OutputStreamWriter(connection.getOutputStream(), StandardCharsets.UTF_8);
+                out.append(JSON.toJSONString(paramMap));
+                System.out.println("JSON:"+JSON.toJSONString(paramMap));
+                out.flush();
+                out.close();
+            }
+
+            // 读取响应
+            is = connection.getInputStream();
+            // 获取长度
+            int length = connection.getContentLength();
+            if (length != -1) {
+                byte[] data = new byte[length];
+                byte[] temp = new byte[512];
+                int readLen = 0;
+                int destPos = 0;
+                while ((readLen = is.read(temp)) > 0) {
+                    System.arraycopy(temp, 0, data, destPos, readLen);
+                    destPos += readLen;
+                }
+                // utf-8编码
+                result = new String(data, StandardCharsets.UTF_8);
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        } finally {
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return  result;
+    }
+
+
+    public static void main(String[] args) {
+
+
+
+        //整体的json对象
+        JSONObject object=new JSONObject();
+
+        // 接口地址
+        String sendMsgApi = "http://127.0.0.1:888/postek/print";
+        //json数组
+        JSONArray array = new JSONArray();
+
+        JSONObject language1=new JSONObject();
+        //打开打印机 USB 端口
+        language1.put("PTK_OpenUSBPort","1");
+        array.add(language1);
+
+        JSONObject language2=new JSONObject();
+        //清除打印机中的缓冲内容
+        language2.put("PTK_ClearBuffer","");
+        array.add(language2);
+
+        JSONObject language3=new JSONObject();
+        //设置当前标签高度、定位间隙\黑标\穿孔的高度、定位偏移
+        //{"PTK_SetLabelHeight" : "height,gap,gapOffset,bFlag"}
+        //height:标签的高度，以点(dots)为单位。取值：0 - 65535 的正整数
+        //gap:标签间的定位间隙\黑标\穿孔的高度，以点(dots)为单位。
+        //取值：0 – 65535 的正整数。
+        //当 gap=0 时，设置标签为连续纸；当实际标签不是连续纸而 gap 设置为 0
+        //时会出现打印内容偏移的现象
+        //gapOffset:标签间隙\黑线\穿孔定位偏移值，以点(dots)为单位，参数类型为正整数
+        //bFlag:定位偏移值（gapOffset）是否有效；true - 有效，false - 无效
+        language3.put("PTK_SetLabelHeight","30,2,0,false");
+        array.add(language3);
+
+        JSONObject language4=new JSONObject();
+        //设置当前标签宽度
+        //{"PTK_SetLabelWidth" : "width"}
+        //width:标签的宽度，以点(dots)为单位。取值：0 – 65535 的正整数
+        language4.put("PTK_SetLabelWidth","50");
+        array.add(language4);
+
+        JSONObject language5=new JSONObject();
+        //设置当前标签打印速度
+        language5.put("PTK_SetPrintSpeed","4");
+        array.add(language5);
+
+        JSONObject language6=new JSONObject();
+        //设置当前标签打印方向
+        language6.put("PTK_SetDirection","B");
+        array.add(language6);
+
+        JSONObject language7=new JSONObject();
+        //设置当前标签打印黑度
+        //{"PTK_SetDarkness" : "dark"}
+        //dark:标签打印黑度。取值：0 – 20 的正整数，值越大打印黑度越深。
+        language7.put("PTK_SetDarkness","10");
+        array.add(language7);
+
+        JSONObject language8=new JSONObject();
+        //调用 Windows 字体库编辑一行文本
+        language8.put("PTK_DrawText_TrueType","24,24,24,0,宋体,1,400,0,0,0,成功吧!!");
+        array.add(language8);
+
+        JSONObject language9=new JSONObject();
+        //命令打印机开始打印标签内容
+        language9.put("PTK_PrintLabel","1,1");
+        array.add(language9);
+
+
+        JSONObject language10=new JSONObject();
+        //关闭已打开的打印机 USB 端口
+        language10.put("PTK_CloseUSBPort","");
+        array.add(language10);
+
+        object.put("reqParam","255");
+        object.put("printparams",array.toJSONString());
+
+        System.out.println("打印内容："+object);
+
+        System.out.println(doGetPost1(sendMsgApi,"POST",object));
+    }
+
+}

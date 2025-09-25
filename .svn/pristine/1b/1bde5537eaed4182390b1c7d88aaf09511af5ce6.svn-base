@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="renderer" content="webkit">
+<title></title>
+<meta name="keywords" content="">
+<meta name="description" content="">
+  <script src="../../js/commonCss.js"></script>
+  <script src="../../js/commonJs.js"></script>
+  <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+  <script src="../../js/changSkinAdd.js"></script>
+</head>
+<body>
+
+<div class="layui-card layui-border-title">
+  <div class="layui-card-header bg_jb bb_c81">
+    <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"> <i class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>解密情况</div>
+  </div>
+
+
+
+  <div class="layui-card-body">
+    <div class="layui-col-xs4">
+      <label class="huazhou_text-justify"><span>标段:&nbsp;&nbsp;&nbsp;</span></label>
+      <div class="input-box">
+        <select name="packageId"   id="select_package" class="form-contro2" >
+        </select>
+      </div>
+    </div>
+    <div class="layui-col-xs4">
+      <label class="huazhou_text-justify"><span>解密开始时间:&nbsp;&nbsp;&nbsp;</span></label>
+      <div class="input-box">
+        <span  class="form-control" id="decryStartTime"></span>
+      </div>
+    </div>
+    <div class="layui-col-xs4">
+      <label class="huazhou_text-justify"><span>解密结束时间:&nbsp;&nbsp;&nbsp;</span></label>
+      <div class="input-box">
+        <span  class="form-control" id="decryEndTime"></span>
+      </div>
+    </div>
+    <div class="table-form-width">
+        <table class="table table-bordered" id="supplier_table">
+          <thead>
+          <tr>
+            <th scope="col" style="text-align: center;width: 60px;">序号</th>
+            <th scope="col" style="text-align: center;">投标单位名称</th>
+            <th scope="col" style="text-align: center;">联系人</th>
+            <th scope="col" style="text-align: center;">联系电话</th>
+            <th scope="col" style="text-align: center;">投标报价</th>
+            <th scope="col" style="text-align: center;">投标人解密时间</th>
+            <th scope="col" style="text-align: center;">&nbsp;招标人解密时间</th>
+            <th scope="col" style="text-align: center;">&nbsp;状态</th>
+          </tr>
+          </thead>
+          <tbody style="text-align: center;">
+          </tbody>
+        </table>
+        <br class="clear">
+      </div>
+    </div>
+  </div>
+
+</div>
+
+</body>
+<script>
+
+    var  id =  getUrlPara("id");
+    var packageId = '';
+    var   orderByName = "createTime";
+    //启动加载数据
+    $(function () {
+      loadPackageInfo();
+
+
+    });
+
+
+    function loadPackageInfo(){
+      loadData('/open/getPackages/'+id,function (result){
+        addPackages(result.data)
+      })
+    }
+
+    function addPackages(data) {
+      $.each(data,function (index,item){
+        var  options = ' <option value="'+item.id+'">'+item.packageName+'</option>';
+        $("#select_package").append(options);
+      })
+      $("#select_package").val(data[0].id);
+      packageId = data[0].id
+      showPage()
+    }
+
+    $("#select_package").change(function (){
+      packageId = $(this).val();
+      showPage();
+    })
+
+
+    function showPage() {
+      var html = '';
+      loadData('/open/list_supplier/'+id+'/'+packageId+'/'+orderByName,function (result){
+       var decryStartTime =  result.data.packageInformation.decryStartTime != null ? result.data.packageInformation.decryStartTime:'--';
+        var decryEndTime =  result.data.packageInformation.decryEndTime != null ? result.data.packageInformation.decryEndTime:'--';
+        $("#decryStartTime").text(decryStartTime)
+        $("#decryEndTime").text(decryEndTime)
+        $.each(result.data.openingList,function (i,item){
+          var status = item.decryptStatus == 1 ? (result.data.organHallStatus ==1 ? "组织方已解密":'组织方待解密')  :'供应商待解密';
+          html += '<tr>\n' +
+                  '<td>'+ (++i) +'</td>\n' +
+                  '<td>'+item.supplierName+'</td>\n' +
+                  '<td>'+item.contacts+'</td>\n' +
+                  '<td>'+item.contactsTel+'</td>\n' +
+                  '<td>'+(item.amount != null ? item.amount : '--')+'</td>\n' +
+                  '<td>'+(item.supplierDecryptTime != null ? item.supplierDecryptTime : '--')+'</td>\n' +
+                  '<td>'+decryStartTime+'</td>\n' +
+                  '<td>'+status+'</td>\n' +
+                  '</tr>'
+        })
+       $("#supplier_table >tbody").html(html)
+      })
+    }
+
+
+    function exportPdf() {
+      $.get("/open/record_pdf/"+id+'/'+packageId,function(item){
+        window.open(item.msg)
+      });
+    }
+
+</script>
+
+
+</html>

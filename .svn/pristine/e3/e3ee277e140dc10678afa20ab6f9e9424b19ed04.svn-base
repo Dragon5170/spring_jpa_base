@@ -1,0 +1,123 @@
+package com.huazhou.demand.util;
+
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.util.DtoCheckUtil;
+
+import java.math.BigDecimal;
+
+public class DemandProjectCheck extends DtoCheckUtil<DemandProject> {
+    public DemandProjectCheck(DemandProject demandProject) {
+        super(demandProject);
+    }
+
+    @Override
+    protected void check() {
+
+        if (!isCorrect(t.getProjectName(), 2, 120)) {
+            setErrors("项目名称[projectName]长度必须大于2小于120");
+            return;
+        }
+
+        if (isEmpty(t.getProjectType()) || !"货物,工程,服务".contains(t.getProjectType())) {
+            setErrors("项目类型[projectType]不能为空");
+            return;
+        }
+
+        if (isEmpty(t.getAmount()) || t.getAmount().compareTo(BigDecimal.ZERO) < 1) {
+            setErrors("预算金额[amount]必须大于零");
+            return;
+        }
+
+        if(isEmpty(t.getContact())){
+            setErrors("联系人[contact]不能为空");
+            return;
+        }
+
+        if(isEmpty(t.getPhone())){
+            setErrors("联系人电话[phone]不能为空");
+            return;
+        }
+
+        if(isEmpty(t.getUnitName())){
+            setErrors("采购单位[unitName]不能为空");
+            return;
+        }
+
+        //验证需求清单
+        if(isEmpty(t.getPurchaseContentArray())){
+            setErrors("需求清单不能为空");
+            return;
+        }
+
+        boolean present = t.getPurchaseContentArray()
+                .stream()
+                .filter(t -> {
+                    return isEmpty(t.getAmount())
+                            || isEmpty(t.getPackageName())
+                            || isEmpty(t.getPackageNo())
+                            || isEmpty(t.getItemsArray())
+                            || t.getItemsArray().stream().filter(i -> isEmpty(i.getName()) || isEmpty(i.getAmount()) || isEmpty(i.getQuantity()) || isEmpty(i.getUnit())).findAny().isPresent();
+                })
+                .findAny()
+                .isPresent();
+
+        if(present){
+            setErrors("需求清单不完整");
+            return;
+        }
+
+/*        if(isEmpty(t.getAttachArray())){
+            setErrors("采购需求附件不能为空");
+            return;
+        }*/
+
+        //如果需要调查
+        if(t.getNeedSurvey().equals(1)){
+            if(isEmpty(t.getDemandSurvey())){
+                setErrors("需求调查不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getTypeSurvey())){
+                setErrors("调查类型不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getWaySurvey())){
+                setErrors("调查方式不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getSurveyObject())){
+                setErrors("调查对象不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getSurveyResult())){
+                setErrors("调查结果不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getWaySurvey())){
+                setErrors("调查方式不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getTechnologyNeeds())){
+                setErrors("技术要求不能为空");
+                return;
+            }
+
+            if(isEmpty(t.getDemandSurvey().getBusinessNeeds())){
+                setErrors("商务要求不能为空");
+                return;
+            }
+
+            /*if(isEmpty(t.getDemandSurvey().getAttachSurvey())){
+                setErrors("采购需求附件不能为空");
+                return;
+            }*/
+        }
+
+    }
+}

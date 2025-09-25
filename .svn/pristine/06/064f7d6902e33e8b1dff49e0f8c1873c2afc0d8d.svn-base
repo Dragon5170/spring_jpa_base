@@ -1,0 +1,638 @@
+package com.huazhou.bidding.aop;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseBean;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.bidding.service.*;
+import com.huazhou.message.util.WebSocketClient;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.wx.controller.WechatMsg;
+import com.huazhou.project.wx.domain.SendMessage;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.CodeUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.UrlUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.StringJoiner;
+import java.util.stream.Collectors;
+
+
+@Component
+@Aspect
+public class BiddingWechat extends BaseBean {
+
+    @Autowired
+    IUserService userService;
+    @Autowired
+    IJjGysbmService gysbmService;
+    @Autowired
+    JjProjectService projectService;
+    @Autowired
+    IJj_cgxmService cgxmService;
+    @Autowired
+    IJj_cgspService cgspService;
+    @Autowired
+    IJj_fpgzService fpgzService;
+    //监听成交结果
+    @Autowired
+    IJjCjjgService cjjgService;
+    /**
+     * 发送微信邀请
+     *
+     * @param inquiry
+     */
+    @Autowired
+    WechatMsg wechatMsg;
+
+    String getDomain() {
+        return UrlUtil.getHost()+":"+UrlUtil.getPort();
+    }
+
+
+    //发布竞价监听,如果有供应商则发送竞价邀请
+    @Around("execution(* com.huazhou.bidding.service.IJj_cgxmService.submitJj_cgxmByIds(..))")
+    public Object invite(ProceedingJoinPoint joinPoint) throws Throwable {
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        }
+        P("发布竞价id="+id);
+
+        //获取结果
+        Map result = (Map) joinPoint.proceed(args);
+
+        if (!CheckUtil.isEmpty(result)
+                && result.get("code").equals(0)
+                && !CheckUtil.isEmpty(id)) {
+
+            P("发布竞价成功");
+
+            //发送
+            sendInviteQuotation(id);
+        }
+        //返回result
+        return result;
+    }
+
+    //发送竞价邀请
+    void sendInviteQuotation(String id) {
+        JjGysbm gysbm = new JjGysbm();
+        gysbm.setXmbh(id);
+        //获取供应商信息
+        List<JjGysbm> suppliers = gysbmService.selectGysbjSelect(gysbm);
+        if (CheckUtil.isEmpty(suppliers)) {
+            return;
+        }
+
+        //获取竞价项目信息
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(id);
+        //判断是否时抽取的
+        if (CheckUtil.isEmpty(cgxm)
+                || cgxm.getBmType() != 1
+                || !cgxm.getSybz().equals("3")
+                || cgxm.getProcessStatus() != 2) {
+            return;
+        }
+
+
+        //获取反拍规则
+        Jj_fpgz fpgz = fpgzService.findFpgzForXmid(id);
+        if (CheckUtil.isEmpty(fpgz)) {
+            return;
+        }
+
+        List<Jj_cgsp> cgsps = cgspService.selectByXmbh(id);
+        if (CheckUtil.isEmpty(cgsps)) {
+            return;
+        }
+
+        String spmcs = cgsps.stream().map(Jj_cgsp::getSpmc).collect(Collectors.joining(","));
+
+        suppliers
+                .stream().filter(s -> s.getShzt() == 2)
+                .forEach(s -> {
+                    new Thread(() -> sendInvitation(cgxm, fpgz, spmcs, s)).start();
+                });
+
+    }
+
+    /**
+     * 发送竞价邀请
+     * 项目名称：空调采购项目
+     * 竞价单号：20220424429269
+     * 竞价商品：台式计算机、笔记本计算机、xxxxx
+     * 预算金额：60300元
+     * 竞价开始时间：2022-04-20 12:28:17
+     * 竞价结束时间：2022-04-20 17:28:17
+     */
+    private void sendInvitation(Jj_cgxm cgxm, Jj_fpgz fpgz, String spmcs, JjGysbm s) {
+        //邀请报价提醒
+        SendMessage msg = new SendMessage();
+        msg.setTitle("您有新的待办任务，请及时处理！");
+        msg.setHeadline("【邀请竞价通知】");
+        msg.setCategory("11");
+
+        msg.setManualDate(DateUtil.yearMonthDayTime());
+
+        //内容
+        StringJoiner joiner = new StringJoiner("\n");
+        joiner.add("项目名称：" + cgxm.getXmmc());
+        joiner.add("竞价单号：" + cgxm.getXmbh());
+        joiner.add("竞价商品：" + spmcs);
+        joiner.add("预算金额(元)：" + cgxm.getZje());
+        joiner.add("竞价开始时间：" + DateUtil.dateTime2Str(fpgz.getFpkssj()));
+        joiner.add("竞价截至时间：" + DateUtil.dateTime2Str(fpgz.getFpjssj()));
+//        joiner.add("采购单位：" + cgxm.getCgdwmc());
+//                    joiner.add("联系人：" + cgxm.getLxr());
+//                    joiner.add("联系电话: " + cgxm.getLxdh());
+
+
+        msg.setContent(joiner.toString());
+        msg.setRemark("感谢您对"+cgxm.getCgdwmc()+"采购工作的支持！");
+//                    msg.setCategory(s);
+
+
+        User user = userService.selectUserById(s.getGysbh());
+        msg.setLoginName(user.getLoginName());
+        msg.setDeptId(s.getSupplierId());
+
+        msg.setInquiryName(cgxm.getXmmc());
+        msg.setInquiryno(cgxm.getXmbh());
+        msg.setDeptName(cgxm.getCgdwmc());
+
+        msg.setSender("系统提醒");
+
+
+        //竞价邀请详情
+        msg.setUrl(getDomain() + "/html/jjbj/inviteAdvise.html?id=" + cgxm.getId() + "&supplierName=" + CodeUtil.urlEncode(s.getGysmc()));
+
+        P("发送站内通知");
+        WebSocketClient.send(user.getLoginName(), JSON.toJSONString(msg));
+
+        P("发送微信内容：" + JSON.toJSONString(msg));
+
+        String result = wechatMsg.sendApproval(msg);
+
+        P("发送微信结果 result=" + result);
+    }
+
+
+    //成交结果监听,如果有则给中标供应商发送中标结果
+    @Around("execution(* com.huazhou.bidding.service.IJjCjjgService.confirmStatus(..))")
+    public Object result(ProceedingJoinPoint joinPoint) throws Throwable {
+        JjCjjg cjjg = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            cjjg = (JjCjjg) args[0];
+        }
+
+        //获取结果
+        Integer result = (Integer) joinPoint.proceed(args);
+
+        if (result != null
+                && !CheckUtil.isEmpty(cjjg)
+                && !CheckUtil.isEmpty(cjjg.getXmxh())) {
+            P("监听成交结果=" + cjjg.getXmxh());
+            sendResultMsg(cjjg);
+
+        }
+        //返回result
+        return result;
+    }
+
+
+    /**
+     * 成交结果提醒
+     */
+    private void sendResultMsg(JjCjjg cj) {
+        //成交结果
+        List<JjCjjg> cjjgs = cjjgService.selectJjCjjgList(cj);
+        if (CheckUtil.isEmpty(cjjgs)) {
+            P("成交结果集合为空");
+            return;
+        }
+
+        JjCjjg cjjg = cjjgs.stream().filter(jg -> jg.getCjzt().equals("2")).findFirst().orElse(null);
+        if (CheckUtil.isEmpty(cjjg)) {
+            P("成交结果为空");
+            return;
+        }
+
+
+        //获取竞价项目信息
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(cjjg.getXmxh());
+        if (CheckUtil.isEmpty(cgxm)) {
+            P("竞价项目为空");
+            return;
+        }
+
+        P("竞价项目=" + cgxm.getXmbh());
+
+
+        //给报价的供应商发送终止
+        List<Jj_spbj> spbjs = spbjService.selectByXmbh(cgxm.getId());
+        if (CheckUtil.isEmpty(spbjs)) {
+            P("报价供应商数量为空");
+            return;
+        }
+
+        //取出供应商编号集合
+        List<String> collect = spbjs
+                .stream()
+                .collect(Collectors.groupingBy(Jj_spbj::getGysbh))
+                .values()
+                .stream()
+                .map(v -> v.get(0).getGysbh())                                         //排除相同的供应商
+                .collect(Collectors.toList());
+
+        P("报价供应商数量=" + collect.size());
+
+
+        //预算商品
+        List<Jj_cgsp> cgsps = cgspService.selectByXmbh(cjjg.getXmxh());
+        if (CheckUtil.isEmpty(cgsps)) {
+            return;
+        }
+        //只取商品名称
+        String spmcs = cgsps.stream().map(Jj_cgsp::getSpmc).collect(Collectors.joining(","));
+
+        //成交供应商
+
+        collect.stream()
+                .filter(gysbh -> gysbh.equals(cjjg.getCjgysbh()))
+                .forEach(gysbh -> {
+                    P("成交供应商=" + gysbh);
+                    //发送成交结果
+                    new Thread(() -> sendSuccess(cjjg, cgxm, spmcs, gysbh)).start();
+                });
+
+
+        //未成交供应商
+        collect.stream()
+                .filter(gysbh -> !gysbh.equals(cjjg.getCjgysbh()))
+                .forEach(gysbh -> {
+                    P("未成交供应商=" + gysbh);
+                    //发送未成交结果
+                    new Thread(() -> sendFail(cgxm, spmcs, gysbh)).start();
+                });
+
+    }
+
+    /**
+     * 发送成交结果
+     * 项目名称：空调采购
+     * 竞价单号：20220424429269S
+     * 竞价商品：台式计算机、笔记本计算机、xxxxx
+     * 成交金额：60300元
+     * 采购单位：河南省冶金研究所有限责任公司
+     * 联系人：王惠
+     * 联系电话：63558170
+     */
+    private void sendSuccess(JjCjjg cjjg, Jj_cgxm cgxm, String spmcs, String gysbh) {
+        //成交结果
+        SendMessage msg = new SendMessage();
+        msg.setTitle("恭喜，您参与的【" + cgxm.getXmmc() + "】项目竞价已成交！");
+        msg.setHeadline("【竞价结果通知】");
+        msg.setCategory("13");
+
+        msg.setManualDate(DateUtil.yearMonthDayTime());
+
+        StringJoiner joiner = new StringJoiner("\n");
+
+        joiner.add("项目名称：" + cgxm.getXmmc());
+        joiner.add("竞价单号：" + cgxm.getXmbh());
+        joiner.add("竞价商品：" + spmcs);
+        joiner.add("成交金额：" + cjjg.getCjzje());
+        joiner.add("采购单位：" + cgxm.getCgdwmc());
+        joiner.add("联系人：" + cgxm.getLxr());
+        joiner.add("联系电话: " + cgxm.getLxdh());
+
+        msg.setContent(joiner.toString());
+        msg.setRemark("感谢您对河南医学高等专科学校采购工作的支持！");
+
+
+        User user = userService.selectUserById(gysbh);
+        msg.setLoginName(user.getLoginName());
+        msg.setDeptId(user.getDeptId());
+        msg.setDeal("1");
+
+        msg.setInquiryName(cgxm.getXmmc());
+        msg.setInquiryno(cgxm.getXmbh());
+        msg.setDeptName(cgxm.getCgdwmc());
+
+
+        //todo: 成交结果详情页面
+        msg.setUrl(getDomain() + "/html/jjbj/resultAdvise.html?id=" + cgxm.getId() + "&gysbh=" + gysbh);
+
+        msg.setSender("系统提醒");
+
+        P("发送站内通知");
+        WebSocketClient.send(user.getLoginName(), JSON.toJSONString(msg));
+
+        P("发送微信内容：" + msg.toString());
+
+        wechatMsg.sendApproval(msg);
+    }
+
+
+    /**
+     * 发送未成交结果
+     * 项目名称：空调采购
+     * 竞价单号：20220424429269
+     * 竞价商品：台式计算机、笔记本计算机、xxxxx
+     */
+    private void sendFail(Jj_cgxm cgxm, String spmcs, String gysbh) {
+        //成交结果
+        SendMessage msg = new SendMessage();
+        msg.setTitle("您好，您参与的【" + cgxm.getXmmc() + "】项目竞价已结束，您的报价未成交！");
+        msg.setHeadline("【竞价结果通知】");
+        msg.setCategory("13");
+
+        msg.setManualDate(DateUtil.yearMonthDayTime());
+
+        StringJoiner joiner = new StringJoiner("\n");
+
+        joiner.add("项目名称：" + cgxm.getXmmc());
+        joiner.add("竞价单号：" + cgxm.getXmbh());
+        joiner.add("竞价商品：" + spmcs);
+
+        msg.setContent(joiner.toString());
+        msg.setRemark("感谢您对河南医学高等专科学校采购工作的支持！");
+
+        User user = userService.selectUserById(gysbh);
+        msg.setLoginName(user.getLoginName());
+        msg.setDeptId(user.getDeptId());
+        msg.setDeal("0");
+        msg.setInquiryName(cgxm.getXmmc());
+        msg.setInquiryno(cgxm.getXmbh());
+        msg.setDeptName(cgxm.getCgdwmc());
+
+        msg.setSender("系统提醒");
+
+        P("发送站内通知");
+        WebSocketClient.send(user.getLoginName(), JSON.toJSONString(msg));
+
+        P("发送微信内容：" + JSON.toJSONString(msg));
+
+        wechatMsg.sendApproval(msg);
+    }
+
+
+    //发送微信询价终止
+    @Around("execution(* com.huazhou.bidding.service.IJj_cgxmService.abnormal(..))")
+    public Object Abnormal(ProceedingJoinPoint joinPoint) throws Throwable {
+        AbnormalLog abnormal = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            abnormal = (AbnormalLog) args[0];
+        }
+
+        //获取结果
+        Integer result = (Integer) joinPoint.proceed(args);
+
+        if (result != null
+                && !CheckUtil.isEmpty(abnormal)
+                && !CheckUtil.isEmpty(abnormal.getProjectId())) {
+
+            P("异常终止=" + abnormal.getProjectId());
+            sendInterruptWeChat(abnormal.getProjectId(), abnormal.getInfo());
+
+        }
+        //返回result
+        return result;
+    }
+
+    void sendInterruptWeChat(String xmxh, String comment) {
+        //获取竞价项目信息
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(xmxh);
+
+        P("异常终止=" + cgxm.getXmmc());
+
+        //给报价的供应商发送终止
+        List<Jj_spbj> spbjs = spbjService.selectByXmbh(cgxm.getId());
+        if (CheckUtil.isEmpty(spbjs)) {
+            P("报价供应商数量为空");
+            return;
+        }
+
+        List<Jj_spbj> collect = spbjs
+                .stream()
+                .collect(Collectors.groupingBy(Jj_spbj::getGysbh))
+                .values()
+                .stream()
+                .map(v -> v.get(0))                                         //排除相同的供应商
+                .collect(Collectors.toList());
+
+        P("报价供应商数量=" + collect.size());
+
+
+        //预算商品
+        List<Jj_cgsp> cgsps = cgspService.selectByXmbh(xmxh);
+        if (CheckUtil.isEmpty(cgsps)) {
+            P("预算商品数量为空");
+            return;
+        }
+
+        P("异常终止预算商品数量=" + cgsps.size());
+
+        //只取商品名称
+        String spmcs = cgsps.stream().map(Jj_cgsp::getSpmc).collect(Collectors.joining(","));
+        collect
+                .forEach(s -> {
+                    new Thread(()->sendInterrupt(cgxm, s.getGysbh(), spmcs, comment)).start();
+                });
+    }
+
+    /**
+     * 项目名称：空调采购
+     * 竞价单号：20220424429269
+     * 终止竞价商品：台式计算机、笔记本计算机、xxxxx
+     * 终止原因：xxxxxxxx
+     */
+    private void sendInterrupt(Jj_cgxm cgxm, String gysbh, String spmcs, String comment) {
+        SendMessage msg = new SendMessage();
+        msg.setTitle("您好，您参与的【" + cgxm.getXmmc() + "】项目竞价已终止");
+        msg.setHeadline("【竞价终止通知】");
+        msg.setManualDate(DateUtil.yearMonthDayTime());
+
+
+        StringJoiner joiner = new StringJoiner("\n");
+        joiner.add("项目名称：" + cgxm.getXmmc());
+        joiner.add("竞价单号：" + cgxm.getXmbh());
+        joiner.add("终止竞价商品：" + spmcs);
+        joiner.add("终止原因: " + comment);
+        msg.setCategory("14");
+
+
+        msg.setContent(joiner.toString());
+        msg.setRemark("感谢您对河南医学高等专科学校采购工作的支持！！");
+
+        User user = userService.selectUserById(gysbh);
+        msg.setLoginName(user.getLoginName());
+        msg.setDeptId(user.getDeptId());
+
+        msg.setInquiryName(cgxm.getXmmc());
+        msg.setInquiryno(cgxm.getXmbh());
+        msg.setDeptName(cgxm.getCgdwmc());
+
+        msg.setSender("系统提醒");
+
+
+        P("发送站内通知");
+        WebSocketClient.send(user.getLoginName(), JSON.toJSONString(msg));
+
+        P("发送微信内容：" + JSON.toJSONString(msg));
+
+        wechatMsg.sendApproval(msg);
+    }
+
+
+    //todo: 频率
+/*
+    @Scheduled(fixedRate = 1000 * 60 * 15)
+    public void autoRunBy10Min() {
+        P("====竞价预警任务====");
+        sendWeChatAlert();
+    }
+*/
+
+    /**
+     * 提前半小时发送竞价提醒,每隔十分中提醒一次
+     * 1.只对未报价的供应商进行提醒
+     */
+    @Autowired
+    IJj_spbjService spbjService;
+
+    private void sendWeChatAlert() {
+        //1.寻找全部报价中的cgsp
+        Jj_cgxm jj_cgxm = new Jj_cgxm();
+        jj_cgxm.setSybz("3");
+        //查询竞价中的项目
+        List<Jj_cgxm> cgxms = cgxmService.selectByProIds(jj_cgxm);
+        if (CheckUtil.isEmpty(cgxms)) {
+            return;
+        }
+
+        cgxms.forEach(cgxm -> {
+            Jj_fpgz fpgz = fpgzService.findFpgzForXmid(cgxm.getId());
+            if (!CheckUtil.isEmpty(fpgz)) {
+                //倒计时还差多少分钟
+                long l = DateUtil.minutesBetween(fpgz.getFpjssj(), DateUtil.now());
+
+                //todo: 预警时间默认30分钟内发送预警信息，做一个系统控制变量
+                if ((l < 30 && l > 0)) {
+                    sendAlarmMsg(cgxm, fpgz);
+                }
+            }
+        });
+    }
+
+
+    /**
+     * 发送竞价逾期提醒
+     * 前提条件：
+     * 1.项目在竞价中
+     * 2.反拍结束时间之前
+     * <p>
+     * 发送条件
+     * 1.供应商已报名
+     * 2.供应商未报价
+     */
+    private void sendAlarmMsg(Jj_cgxm cgxm, Jj_fpgz fpgz) {
+
+        JjGysbm gysbm = new JjGysbm();
+        gysbm.setXmbh(cgxm.getId());
+        //获取该项目已报名供应商信息
+        List<JjGysbm> suppliers = gysbmService.selectGysbjSelect(gysbm);
+        if (CheckUtil.isEmpty(suppliers)) {
+            return;
+        }
+        //已报价集合
+        List<Jj_spbj> spbjs = spbjService.selectByXmbh(cgxm.getId());
+
+        List<Jj_cgsp> cgsps = cgspService.selectByXmbh(cgxm.getId());
+        if (CheckUtil.isEmpty(cgsps)) {
+            return;
+        }
+
+        String spmcs = cgsps.stream().map(Jj_cgsp::getSpmc).collect(Collectors.joining(","));
+
+        //发送微信预警信息
+        suppliers.forEach(supplier -> {
+            //仅给未报价的供应商发送预警信息
+            if (spbjs.stream().noneMatch(bj -> bj.getGysbh().equals(supplier.getGysbh()))) {
+                new Thread(()->sendAlarm(cgxm, fpgz, spmcs, supplier)).start();
+            }
+        });
+    }
+
+
+    /*
+     距离竞价结束时间2022-04-24 12:38:16已不足10分钟,请尽快报价！
+     项目名称：空调采购
+     竞价单号：20220424429269
+     预算金额：60300元
+     竞价商品：台式计算机、笔记本计算机、xxxxx
+     采购单位：xxxx学院
+     联系人：王惠
+     电 话：63558170
+     */
+    void sendAlarm(Jj_cgxm cgxm, Jj_fpgz fpgz, String spmcs, JjGysbm s) {
+        //邀请报价提醒
+        SendMessage msg = new SendMessage();
+        msg.setTitle("您好，您有待竞价项目即将截止竞价，请尽快报价！");
+        msg.setHeadline("【竞价预警通知】");
+        msg.setManualDate(DateUtil.yearMonthDayTime());
+        msg.setCategory("12");
+
+        //内容
+        StringJoiner joiner = new StringJoiner("\n");
+        joiner.add("距离竞价结束时间" + DateUtil.dateTime2Str(fpgz.getFpjssj()) + "已不足"
+                + DateUtil.minutesBetween(fpgz.getFpjssj(), DateUtil.now()) + "分钟,请尽快报价！");
+        joiner.add("项目名称：" + cgxm.getXmmc());
+        joiner.add("竞价单号：" + cgxm.getXmbh());
+        joiner.add("竞价商品：" + spmcs);
+        joiner.add("预算金额(元)：" + cgxm.getZje());
+//        joiner.add("采购单位：" + cgxm.getCgdwmc());
+//        joiner.add("联系人：" + cgxm.getLxr());
+//        joiner.add("联系电话: " + cgxm.getLxdh());
+
+
+        msg.setContent(joiner.toString());
+        msg.setRemark("感谢您对河南医学高等专科学校采购工作的支持！");
+
+
+        User user = userService.selectUserById(s.getGysbh());
+        msg.setLoginName(user.getLoginName());
+        msg.setDeptId(user.getDeptId());
+
+        msg.setInquiryName(cgxm.getXmmc());
+        msg.setInquiryno(cgxm.getXmbh());
+        msg.setDeptName(cgxm.getCgdwmc());
+
+        msg.setSender("系统提醒");
+
+
+
+
+        P("发送站内通知");
+        WebSocketClient.send(user.getLoginName(), JSON.toJSONString(msg));
+
+        P("发送微信内容：" + JSON.toJSONString(msg));
+
+        String result = wechatMsg.sendApproval(msg);
+
+        P("发送微信结果 result=" + result);
+    }
+
+
+}

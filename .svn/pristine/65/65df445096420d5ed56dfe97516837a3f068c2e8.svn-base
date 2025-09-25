@@ -1,0 +1,78 @@
+
+package com.huazhou.framework.web.service;
+
+import java.util.*;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.workflow.common.TaskFlowType;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.service.IUserService;
+
+@Component
+public class ServiceBean {
+    @Autowired
+    private IAgencyService agencyService;
+
+    @Autowired
+    private IDeptService deptService;
+
+    @Autowired
+    private IUserService userService;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    OrganService organService;
+
+    public List<Agency> selectAgencyList() {
+        return agencyService.selectList();
+    }
+
+    public Set findPurchaseTaskName() {
+        String parentId = ShiroUtils.getUser().getDept().getParentId();
+        Dept dept = deptService.selectDeptById(parentId);
+
+        String definitionKey = TaskFlowType.getKxyKey(dept.getDeptName());
+        if (definitionKey == null) {
+            definitionKey = "";
+        }
+
+        return wfTaskService.findTaskNameList(definitionKey);
+    }
+
+    public List<Dept> selectDwList() {
+        List<Dept> depts = new ArrayList<>();
+        //获取当前部门的单位信息
+        Dept organ = organService.getOrgan();
+        if ("admin".equals(ShiroUtils.getUser().getLoginName())
+                || "892b49a4c9a34292b8bbfa35f0eab527".equals(organ.getDeptId())) {
+            //return deptService.selectAdminDwList();
+            //return deptService.selectDwList(organ.getParentId());
+            return deptService.selectDwList("2700be13b2304eb0846b2fdfefe8f24f");
+        }
+
+
+        //判断当前部门是否为一级单位
+        if ("1".equals(organ.getDwlx())) {
+            //查询当前一级单位的所有的下属二级单位
+            depts = deptService.selectDwList(organ.getDeptId());
+            depts.add(organ);
+        } else {
+            depts.add(organ);
+        }
+
+
+        return depts;
+    }
+
+
+}

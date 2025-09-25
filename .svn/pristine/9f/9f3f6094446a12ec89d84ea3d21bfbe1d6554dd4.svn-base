@@ -1,0 +1,102 @@
+package com.huazhou.ccb.api;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.ccb.dto.EsWebBidItem;
+import com.huazhou.ccb.dto.util.WebBidPackageExcelUtil;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FuncUtil;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class ItemsInfoApi extends BaseController {
+
+    @RequestMapping("/web/bid/items/find")
+    public Map find(WebBidFinder finder) {
+        JSONObject result = EsSearchUtil.find(finder);
+        if(result == null){
+            ResultUtil.error();
+        }
+
+        //配合getStatistic统计，将jsonArray转为list
+        List<EsWebBidItem> infoList = JSON.parseArray(result.getJSONArray("data").toJSONString(), EsWebBidItem.class);
+
+        Map<String,List> statistic = new HashFMap<>();
+        statistic.put("货物",getStatistic(infoList, finder, "货物"));
+        statistic.put("工程",getStatistic(infoList, finder, "工程"));
+        statistic.put("服务",getStatistic(infoList, finder, "服务"));
+
+        return ResultUtil.success(result.getLong("total"),infoList).p("statistic",statistic);
+    }
+    List getStatistic(List<EsWebBidItem> list, WebBidFinder finder,String type) {
+
+        List<Map> collect = new ArrayList<>();
+        //按产品名称分组
+        list
+                .stream()
+                .filter(s -> type.equals(s.getType()))
+                .filter(s -> CheckUtil.isEmpty(finder.getName()) ? true : s.getName().contains(finder.getName()))
+                .filter(s -> CheckUtil.isEmpty(finder.getBrand()) ? true : s.getA().contains(finder.getBrand()))
+                .filter(s -> !CheckUtil.isEmpty(s.getName()) && !CheckUtil.isEmpty(s.getA()))
+                .collect(Collectors.groupingBy(map -> map.getName()))
+                .entrySet()
+                .stream()
+                .forEach(e -> {
+                    Map<String, List<EsWebBidItem>> brand = e.getValue().stream().collect(Collectors.groupingBy(EsWebBidItem::getA));
+
+                    FMap<String, Map<String, Object>> sm = new HashFMap<>();
+
+                    brand.entrySet().stream().forEach(e1 -> {
+                        BigDecimal min = e1.getValue().stream().map(m -> FuncUtil.getNumber(m.getD())).min(BigDecimal::compareTo).get();
+                        BigDecimal max = e1.getValue().stream().map(m -> FuncUtil.getNumber(m.getD())).max(BigDecimal::compareTo).get();
+                        Double avg = e1.getValue()
+                                .stream()
+                                .map(m -> FuncUtil.getNumber(m.getD()).doubleValue())
+                                .collect(Collectors.averagingDouble(Double::doubleValue));
+                        //按价格统计
+                        sm.p(e1.getKey(), new HashFMap<>().p("max", max).p("min", min).p("avg", FuncUtil.getDoubleScale(avg)));
+                    });
+
+                    Map map = new HashFMap<>().p(e.getKey(), sm);
+
+                    collect.add(map);
+                });
+
+
+        return collect;
+    }
+
+    @RequestMapping("/web/bid/export")
+    public void export(WebBidFinder finder) {
+        JSONObject jo = EsSearchUtil.find(finder);
+        if(jo == null){
+            ResultUtil.error();
+        }
+
+        //配合getStatistic统计，将jsonArray转为list
+        List<EsWebBidItem> esWebBidItems = JSON.parseArray(jo.getJSONArray("data").toJSONString(), EsWebBidItem.class);
+
+        WebBidPackageExcelUtil util = new WebBidPackageExcelUtil();
+
+        String path= HuazhouConfig.getProfile() + "/uploadExcel/" + "Q_"+ DateUtil.yearMonthDayTimeShort()+".xlsx";
+        FMap result = util.write(path, esWebBidItems);
+        if(result.get("code").equals(200)){
+            sendFile(new File(path));
+        }
+    }
+
+}

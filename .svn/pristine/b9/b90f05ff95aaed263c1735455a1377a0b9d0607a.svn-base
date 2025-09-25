@@ -1,0 +1,247 @@
+package com.huazhou.bid.opening.service.impl;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.opening.dao.IOpeningDao;
+import com.huazhou.bid.opening.entity.Opening;
+import com.huazhou.bid.opening.service.IOpeningService;
+import com.huazhou.bid.pdf.OpeningPdf;
+import com.huazhou.bid.project.domain.Charge;
+import com.huazhou.bid.project.domain.ChargeDetails;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IChargeDetailsService;
+import com.huazhou.bid.project.service.IChargeService;
+import com.huazhou.bid.project.service.IPackageInformationService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.entity.FileUpload;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.service.IFileUploadService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.*;
+
+/**
+ * @Description
+ **/
+@Service
+public class OpeningServiceImpl extends BaseServiceImpl<Opening,String> implements IOpeningService {
+
+     @Autowired
+     IOpeningDao openingDao;
+
+    @Autowired
+    private SupplierServ supplierService;
+
+    @Autowired
+    private IFileUploadService fileUploadService;
+
+    @Autowired
+    BidPackageServ bidPackageServ;
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Autowired
+    IChargeService chargeService;
+
+    @Autowired
+    IChargeDetailsService chargeDetailsService;
+
+    @Autowired
+    private IPackageInformationService packageInformationService;
+
+     /***签到 */
+    @Override
+    public AjaxResult signIn(String opening) {
+        Opening open = openingDao.getOne(opening);
+        if(CheckUtil.isNotEmpty(open.getSignInStatus()) && open.getSignInStatus() == 1){
+            return AjaxResult.error("已签到,请勿重复签到！ ");
+        }
+        open.setSignInStatus(1);
+        open.setSignInTime(new Date());
+        openingDao.save(open);
+        return AjaxResult.success();
+    }
+
+    @Override
+    public void save(Opening opening) {
+        openingDao.save(opening);
+    }
+
+    @Override
+    public void publish(String roundsId) {
+        openingDao.publish(new Date(),roundsId);
+    }
+
+    @Override
+    public List<Opening> findByRoundsIdAndPackageId(String roundsId, String packageId) {
+        return openingDao.findByRoundsIdAndPackageIdOrderBySignInTimeDesc(roundsId,packageId);
+    }
+
+    /**供应商解密*/
+    @Override
+    public AjaxResult supplierDecrypt(String roundsId, String pacakgeId) {
+        FileUpload upload = fileUploadService.getFileUpload(roundsId, pacakgeId);
+         if(CheckUtil.isEmpty(upload)){
+             return AjaxResult.error("文件错误！解密失败");
+         }
+         //校验秘钥
+        String  filePath  = HuazhouConfig.getProfile()+ org.apache.commons.lang3.StringUtils.substringAfter(upload.getFileUrl(),"profile");
+        String  keyPath  = HuazhouConfig.getProfile()+ org.apache.commons.lang3.StringUtils.substringAfter(upload.getDecryptFileUrl(),"profile");
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(upload.getPackageId());
+        if(new Date().after(packageInformation.getDecryEndTime())){
+            return AjaxResult.error("已超过解密时间,解密失败！");
+        }
+        Result result = bidPackageServ.unDecryptBidPack(upload.getSupplierId(), upload.getRoundsId(), packageInformation.getPackageNumber(), filePath, keyPath, 1);
+        if(result.getCode().intValue() != 200){
+             return AjaxResult.error(result.getMsg());
+         }
+        System.out.println("result======================="+result);
+        String amount = ((Map<String,Object>) result.getData()).get("amount").toString();
+        Opening opening = finByOpening(pacakgeId, roundsId, getSupplier().getId());
+        opening.setSupplierDecryptStatus(1);
+        opening.setDecryptStatus(1);
+        opening.setSupplierDecryptTime(new Date());
+        opening.setAmount(new BigDecimal(amount));
+        openingDao.save(opening);
+        return AjaxResult.success("解密成功");
+    }
+
+    @Override
+    public List<Opening> findByRoundsIdAndPackageIdAndSupplierNameLikeOrderBySignInTimeAsc(String roundsId, String packageId, String supplierName) {
+        return openingDao.findByRoundsIdAndPackageIdAndSupplierNameLikeOrderBySignInTimeAsc(roundsId,packageId,supplierName);
+    }
+
+    @Override
+    public List<Opening> findByRoundsIdAndPackageIdOrderBySignInTimeAsc(String roundsId, String packageId) {
+        return openingDao.findByRoundsIdAndPackageIdOrderBySignInTimeAsc(roundsId,packageId);
+    }
+
+    @Override
+    public  List<Opening>  bidList(Opening opening){
+        return  openingDao.findAll(seachValue(opening));
+    }
+
+    @Override
+    public List<Opening> findByRoundsId(String roundsId) {
+        return openingDao.findByRoundsId(roundsId);
+    }
+
+    @Override
+    public List<Opening> findByHallStatus() {
+        return openingDao.findByHallStatus("1");
+    }
+
+    @Override
+    public Opening findOne(String openingId) {
+        return openingDao.getOne(openingId);
+    }
+
+    @Override
+    public AjaxResult openingSummary(String roundsId, String packageId) {
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(packageId);
+        List<Opening> openingList = findByRoundsIdAndPackageId(roundsId,packageId);
+        Charge charge = chargeService.selectChargeByRoundsId(roundsId);
+        ChargeDetails details = new ChargeDetails();
+        details.setRoundsId(roundsId);
+        details.setPackageInformationId(packageId);
+        ChargeDetails chargeDetails = null;
+        List<ChargeDetails> chargeDetails1 = chargeDetailsService.selectChargeDetailsList(details);
+        if(CheckUtil.isNotEmpty(chargeDetails1)){
+            chargeDetails = chargeDetailsService.selectChargeDetailsList(details).stream().findFirst().get();
+
+        }
+        PdfUtil pdfUtil =   new OpeningPdf(rounds,openingList,packageInformation,charge,chargeDetails);
+
+        String path = "uploadPdf";
+        String fileName = "opening_" + rounds.getId() + ".pdf";
+
+        File file = pdfUtil.print(path, fileName);
+        if (null == file) {
+            return AjaxResult.error("合成pdf异常! ");
+        }
+        return AjaxResult.success(HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath()));
+    }
+
+    private Specification seachValue(Opening opening) {
+        Specification  query = new Specification<Opening>() {
+            @Override
+            public Predicate toPredicate(Root<Opening> root, CriteriaQuery<?> criteriaQuery, CriteriaBuilder criteriaBuilder) {
+                List<Predicate> predicates = new ArrayList<>();
+                if (CheckUtil.isNotEmpty(opening.getRoundsId())) {
+                    predicates.add(criteriaBuilder.equal(root.get("roundsId"),opening.getRoundsId()));
+                }
+                if (CheckUtil.isNotEmpty(opening.getPackageId())) {
+                    predicates.add(criteriaBuilder.equal(root.get("packageId"),(opening.getPackageId())));
+                }
+                if (CheckUtil.isNotEmpty(opening.getSupplierName())) {
+                    predicates.add(criteriaBuilder.like(root.get("supplierName"), "%" +opening.getSupplierName() + "%"));
+                }
+
+                criteriaQuery.where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[predicates.size()])));
+                if (opening.getOrderByColumn().equals("supplierDecryptTime")) {
+                  return  criteriaQuery.orderBy(criteriaBuilder.desc(root.get(opening.getOrderByColumn()))).getRestriction();
+                }
+                return    criteriaQuery.orderBy(criteriaBuilder.asc(root.get(opening.getOrderByColumn()))).getRestriction();
+            };
+        };
+
+        return query;
+    };
+
+
+    @Override
+    public void delete(Opening oldOpening) {
+        openingDao.delete(oldOpening.getId());
+    }
+
+
+    public    Opening  finByOpening(String packageId,String roundsId,String supplierId){
+        return  openingDao.findByCreateByAndPackageIdAndRoundsIdAndSupplierId(ShiroUtils.getUserId(),packageId,roundsId,supplierId);
+    }
+
+    @Override
+    public Opening findByRoundsIdAndPackageIdAndSupplier(String roundsId,String packageId) {
+            return openingDao.findByCreateByAndRoundsIdAndPackageId(ShiroUtils.getUserId(),roundsId,packageId);
+    }
+
+    @Override
+    public List<Opening> finByOpening(String roundsId){
+        return  openingDao.findByCreateByAndRoundsIdAndSupplierId(ShiroUtils.getUserId(),roundsId,getSupplier().getId());
+    }
+
+    @Override
+    public void updateSupplierHallStatus(String hallStatus, String roundsId) {
+        openingDao.updateSupplierHallStatus(hallStatus,roundsId,getSupplier().getId());
+    }
+
+
+    @Override
+    public void updateHallStatus(String hallStatus, String roundsId,String packageId) {
+        openingDao.updateHallStatus(hallStatus,roundsId,packageId);
+    }
+
+    private Supplier  getSupplier(){
+        return  supplierService.findByLoginName(ShiroUtils.getLoginName());
+    }
+
+}

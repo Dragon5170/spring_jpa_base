@@ -1,0 +1,308 @@
+package com.huazhou.bidding.controller;
+
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bidding.entity.JjBmshjl;
+import com.huazhou.bidding.entity.JjGysbm;
+import com.huazhou.bidding.service.IJjBmshjlService;
+import com.huazhou.bidding.service.IJjGysbmService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.project.zj.util.StringUtils;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.*;
+
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * gysbmController
+ * 
+ * @author shangshufeng
+ * @date 2020-08-12
+ */
+@Controller
+@RequestMapping("/gysbm/gysbm")
+public class JjGysbmController extends BaseController
+{
+    private String prefix = "bidding/gysbm";
+
+    @Autowired
+    private IJjGysbmService jjGysbmService;
+	@Autowired
+	private IJjBmshjlService jjBmshjlService;
+
+
+    @RequiresPermissions("gysbm:gysbm:view")
+    @GetMapping()
+    public String gysbm()
+    {
+        return prefix + "/gysbm";
+    }
+
+    /**
+     * 查询gysbm列表
+     */
+    @RequiresPermissions("gysbm:gysbm:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(JjGysbm jjGysbm)
+    {
+        startPage();
+        List<JjGysbm> list = jjGysbmService.selectJjGysbmList(jjGysbm);
+        try {
+			for (JjGysbm jjGysbm2 : list) {
+				if (null == jjGysbm2.getBmjzsj()) {
+					SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+					
+					Date fpkssj =  jjGysbm2.getFpkssj();//反拍开始时间
+					Date fpjssj =  jjGysbm2.getFpjssj();//反拍结束时间
+			    	String bmjzfs = jjGysbm2.getBmjzfs();//报名截止方式 1 选择报名截止方式   2 确定时间
+			    	String bmjzfz = jjGysbm2.getBmjzfz();//报名截止分钟
+			    	String zzsjfw = jjGysbm2.getGysbmzzsjfw();//报名截止方式 0 竞价开始之前 1 竞价开始之后 2 竞价结束之前 
+					if("1".equals(bmjzfs)){
+						if ("0".equals(zzsjfw)) {
+			    			Calendar nowTime = Calendar.getInstance();
+			    			nowTime.setTime(fpkssj); 
+			    			nowTime.add(Calendar.MINUTE, -Integer.parseInt(bmjzfz));
+			    			Date bmjzsj = nowTime.getTime(); 
+							System.out.println(sdf.format(bmjzsj));
+							jjGysbm2.setBmjzsj(bmjzsj);
+							     
+						}
+						if("1".equals(zzsjfw)){
+							Calendar nowTime = Calendar.getInstance();
+			    			nowTime.setTime(fpkssj); 
+			    			nowTime.add(Calendar.MINUTE, Integer.parseInt(bmjzfz));
+			    			Date bmjzsj = nowTime.getTime(); 
+							System.out.println(sdf.format(bmjzsj));
+							jjGysbm2.setBmjzsj(bmjzsj);
+						}
+						if("2".equals(zzsjfw)){
+							Calendar nowTime = Calendar.getInstance();
+			    			nowTime.setTime(fpjssj); 
+			    			nowTime.add(Calendar.MINUTE, -Integer.parseInt(bmjzfz));
+			    			Date bmjzsj = nowTime.getTime(); 
+							System.out.println(sdf.format(bmjzsj));
+							jjGysbm2.setBmjzsj(bmjzsj);
+						}
+					}
+					Date d = jjGysbm2.getBmjzsj(); //报名截止时间
+					Date currTime = new Date();	   //当前时间
+					try {
+						if (d.before(currTime)) {
+							//jjGysbm2.setBmzt("1");//表示d小于currTime
+							jjGysbm2.setShzt(5); //5为已过报名结束时间
+						}
+						/*else{ 					   
+							jjGysbm2.setBmzt("2");   //2为正常报名
+						} */
+					} catch (Exception e) {
+						// TODO: handle exception
+					}
+					
+				}else{
+					Date d = jjGysbm2.getBmjzsj(); //报名截止时间
+					Date currTime = new Date();	   //当前时间
+					if (d.before(currTime)){  
+						//jjGysbm2.setBmzt("1");//表示d小于currTime
+						jjGysbm2.setShzt(5);  //5为已过报名结束时间
+					}
+				}
+			}
+		} catch (NumberFormatException e) {
+			// TODO Auto-generated catch block
+			e.printStackTrace();
+		}
+        
+        
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出gysbm列表
+     */
+    @RequiresPermissions("gysbm:gysbm:export")
+    @Log(title = "gysbm", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(JjGysbm jjGysbm)
+    {
+        List<JjGysbm> list = jjGysbmService.selectJjGysbmList(jjGysbm);
+        ExcelUtil<JjGysbm> util = new ExcelUtil<JjGysbm>(JjGysbm.class);
+        return util.exportExcel(list, "gysbm");
+    }
+
+    /**
+     * 新增gysbm
+     */
+    @GetMapping("/add")
+    public String add()
+    {
+        return prefix + "/add";
+    }
+
+    /**
+     * 新增保存gysbm
+     */
+    @RequiresPermissions("gysbm:gysbm:add")
+    @Log(title = "gysbm", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(JjGysbm jjGysbm)
+    {
+        return toAjax(jjGysbmService.insertJjGysbm(jjGysbm));
+    }
+
+
+
+
+
+    /**
+     * 修改gysbm
+     */
+    @GetMapping("/edit/{cgxmid}")
+    public String edit(@PathVariable("cgxmid") String cgxmid, ModelMap mmap)
+    {
+        JjGysbm jjGysbm = jjGysbmService.selectJjGysbmById(cgxmid);
+        List<JjGysbm> jgList =  jjGysbmService.selectJjGysbmbsp(cgxmid);
+        List<JjGysbm> jgList2 =  jjGysbmService.selectJjGysbbm(cgxmid);
+        User principal = (User) SecurityUtils.getSubject().getPrincipal();
+        jjGysbm.setGyslxr(principal.getUserName().toString());
+        jjGysbm.setGyslxdh(StringUtils.isNotEmpty(principal.getPhonenumber())?principal.getPhonenumber().toString():"");
+        if (null == jjGysbm.getBmjzsj()) {
+    		SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    		
+			Date fpkssj =  jjGysbm.getFpkssj();//反拍开始时间
+			Date fpjssj =  jjGysbm.getFpjssj();//反拍结束时间
+        	String bmjzfs = jjGysbm.getBmjzfs();//报名截止方式0反拍开始之前1反拍开始之后2反拍结束之前
+        	String bmjzfz = jjGysbm.getBmjzfz();//报名截止分钟
+        	String zzsjfw = jjGysbm.getGysbmzzsjfw();//报名截止方式 0 竞价开始之前 1 竞价开始之后 2 竞价结束之前
+			if("1".equals(bmjzfs)){
+				if ("0".equals(zzsjfw)) {
+	    			Calendar nowTime = Calendar.getInstance();
+	    			nowTime.setTime(fpkssj); 
+	    			nowTime.add(Calendar.MINUTE, -Integer.parseInt(bmjzfz));
+	    			Date bmjzsj = nowTime.getTime(); 
+					System.out.println(sdf.format(bmjzsj));
+					jjGysbm.setBmjzsj(bmjzsj);
+					     
+				}
+				if("1".equals(zzsjfw)){
+					Calendar nowTime = Calendar.getInstance();
+	    			nowTime.setTime(fpkssj); 
+	    			nowTime.add(Calendar.MINUTE, Integer.parseInt(bmjzfz));
+	    			Date bmjzsj = nowTime.getTime(); 
+					System.out.println(sdf.format(bmjzsj));
+					jjGysbm.setBmjzsj(bmjzsj);
+				}
+				if("2".equals(zzsjfw)){
+					Calendar nowTime = Calendar.getInstance();
+	    			nowTime.setTime(fpjssj); 
+	    			nowTime.add(Calendar.MINUTE, -Integer.parseInt(bmjzfz));
+	    			Date bmjzsj = nowTime.getTime(); 
+					System.out.println(sdf.format(bmjzsj));
+					jjGysbm.setBmjzsj(bmjzsj);
+				}
+			}
+		}
+        
+        mmap.put("jjGysbm", jjGysbm);
+        mmap.put("jgList", jgList);
+        mmap.put("jgList2", jgList2);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 修改保存gysbm
+     */
+    @RequiresPermissions("gysbm:gysbm:edit")
+    @Log(title = "gysbm", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(JjGysbm jjGysbm)
+    {
+    	 List<JjGysbm> jjGysbm2 = jjGysbmService.selectJjGysbmById2(jjGysbm);
+    	// JjGysbm jjGys = new JjGysbm();
+    	 //判断报名截止时间是否早于当前时间
+    	 if (jjGysbm.getBmjzsj().before(new Date())){
+    		   //表示报名截止时间早于当前时间
+    		  return error("已过报名时间，不能报名！");
+    	 }
+    	 if (null != jjGysbm2 && jjGysbm2.size() !=0)
+         {
+    		 if (2 == jjGysbm2.get(0).getShzt() || 1 == jjGysbm2.get(0).getShzt()) {
+    			 
+    			 return error("项目已报名，不允许重复报名！");
+    			 
+			}else{
+				for (JjGysbm jjGysbm3 : jjGysbm2) {
+				//	jjGys.setId(jjGysbm3.getId());
+					jjGysbmService.deleteJjGysbmById(jjGysbm3.getId());
+				}
+			}
+    		 
+         }
+    	 
+    	 return toAjax(jjGysbmService.updateJjGysbm(jjGysbm));
+        
+    }
+
+    /**
+     * 删除gysbm
+     */
+    @RequiresPermissions("gysbm:gysbm:remove")
+    @Log(title = "gysbm", businessType = BusinessType.DELETE)
+    @PostMapping( "/remove")
+    @ResponseBody
+    public AjaxResult remove(String ids)
+    {
+    	JjGysbm jj = new JjGysbm();
+    	jj.setCgxmid(ids);
+    	List<JjGysbm> jjGysbm2 = jjGysbmService.selectJjGysbmById3(jj);
+   	 	if (jjGysbm2.isEmpty() || jjGysbm2.size() == 0)
+        {
+   	 		return error("项目未报名，不能撤销！");
+        }
+   	 	else {
+        	/*if("2".equals(jjGysbm2.getShzt()) || 2 == jjGysbm2.getShzt()){
+        		return error("项目已审核通过，不能撤销！");
+        	}*/
+   	 		for (JjGysbm jjGysbm : jjGysbm2) {
+   	 			jjGysbmService.deleteJjGysbmByIds(jjGysbm.getId());
+			}
+        }
+   	 	
+        return toAjax(1);
+    }
+
+
+	/**
+	 * 审核失败原因
+	 * */
+	@GetMapping("/viewFail/{id}")
+	public  String viewFail(@PathVariable(value = "id") String id,ModelMap mmap){
+		String userId = ShiroUtils.getUserId();
+		JjBmshjl jjBmshjl = jjBmshjlService.selectBmshCgxmIdAndSupplierId(id,userId);
+		JjBmshjl jj = new JjBmshjl();
+		jj.setCgxmid(jjBmshjl.getCgxmid());
+		jj.setGysbh(jjBmshjl.getGysbh());
+		List<JjBmshjl> jjBmshjl2 = jjBmshjlService.selectJjBmshjlById2(jj);
+		mmap.put("jjBmshjl", jjBmshjl);
+		mmap.put("jjBmshjl2", jjBmshjl2);
+		return prefix + "/shview";
+	}
+    
+
+}

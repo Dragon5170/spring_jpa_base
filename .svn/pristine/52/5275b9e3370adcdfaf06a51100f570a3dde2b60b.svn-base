@@ -1,0 +1,69 @@
+package com.huazhou.project.system.dept.service;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.project.system.dept.controller.DeptListDto;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.controller.UserListDto;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.Arrays;
+
+/**
+ * 单位信息同步到低值易耗商城
+ * 1.单位信息
+ */
+@Service
+public class DeptTransServ {
+    //低值易耗采购商城地址
+    @Value("${huazhou.zcsc-host}")
+    String uri;
+
+    //启动启用监听
+    public void postUser(User user) {
+        UserListDto userListDto = new UserListDto();
+        userListDto.setDtoList(Arrays.asList(user));
+        new Thread(() -> syncUser(userListDto)).start();
+    }
+
+    public void postDept(Dept dept){
+        //成功后执行
+        DeptListDto deptListDto = new DeptListDto();
+        deptListDto.setDtoList(Arrays.asList(dept));
+        new Thread(() -> syncDept(deptListDto)).start();
+    }
+
+
+    void syncUser(UserListDto userListDto) {
+        System.out.println("userListDto=>"+userListDto);
+        JSONObject post = post(uri + "/admin/system/user/sync", userListDto);
+        System.out.println("result=>"+post);
+    }
+
+    void syncDept(DeptListDto deptListDto) {
+
+        System.out.println("deptListDto=>"+deptListDto);
+        JSONObject post = post(uri + "/admin/system/dept/sync", deptListDto);
+        System.out.println("result=>"+post);
+    }
+
+    /**
+     * 发送 get请求
+     */
+    final JSONObject post(String url, Object data) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            JSONObject result = restTemplate.postForObject(url, data, JSONObject.class);
+            return result;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+}

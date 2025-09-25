@@ -1,0 +1,45 @@
+package com.huazhou.asset.aop;
+
+import com.huazhou.asset.dto.AssetCategory;
+import com.huazhou.asset.dto.AssetCompoundFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.InventoryAnnounce;
+import com.huazhou.asset.entity.InventoryResult;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.InventoryAnnounceSrv;
+import com.huazhou.asset.service.InventoryResultSrv;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.stereotype.Component;
+
+import java.util.stream.Collectors;
+
+/**
+ * 资产盘点公告发布后根据公告中相关的部门id集合生成盘点结果数据，每个单位一条
+ */
+
+@Component
+@Aspect
+public class GenInventoryResult {
+    @Autowired
+    InventoryAnnounceSrv inventoryAnnounceSrv;
+    @Autowired
+    InventoryResultSrv inventoryResultSrv;
+
+    @AfterReturning(pointcut = "execution(* com.huazhou.asset.service.InventoryAnnounceSrv.submit(..))",returning = "resultValue")
+    public void after(Object resultValue) {
+        InventoryAnnounce announce = (InventoryAnnounce) resultValue;
+
+        if (!CheckUtil.isEmpty(announce)) {
+            genInventoryResult(announce);
+        }
+    }
+
+    void genInventoryResult(InventoryAnnounce announce){
+        inventoryResultSrv.createByAnnounce(announce);
+    }
+
+}

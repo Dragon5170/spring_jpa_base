@@ -1,0 +1,140 @@
+package com.huazhou.consumption.controller;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.GoodsItemCheck;
+import com.huazhou.consumption.dto.LowConsumptionContractCheck;
+import com.huazhou.consumption.entity.GoodsItem;
+import com.huazhou.consumption.entity.LowConsumptionContract;
+import com.huazhou.consumption.service.GoodsItemService;
+import com.huazhou.consumption.service.LowConsumptionContractService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @Description 合同
+ **/
+@RestController
+@RequestMapping("/dh/contract/")
+public class LowConsumptionContractController extends BaseController {
+    @Autowired
+    LowConsumptionContractService lowConsumptionContractService;
+    @Autowired
+    private IDeptService deptService;
+    /**
+     * @Description :  归口部门
+     */
+    @PostMapping("getPutUnderDept")
+    public FMap getPutUnderDept(){
+        Dept dept = new Dept();
+        dept.setParentId(getUser().getParentId());
+        dept.setDirector("1");
+        List<Dept> depts = deptService.selectDirectorDeptAll(dept);
+        return ResultUtil.success(depts);
+    }
+
+
+    /**
+     * @Description :  合同列表
+     */
+    @GetMapping("list")
+    public FMap list(ConsumptionFinder find){
+        Page<LowConsumptionContract> page =   lowConsumptionContractService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+
+
+    /**
+     * @Description :  合同申請
+     */
+    @PostMapping("save")
+    public FMap save(@RequestBody LowConsumptionContract lowConsumptionContract){
+        DtoCheckUtil check = new LowConsumptionContractCheck(lowConsumptionContract);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        if(CheckUtil.isEmpty(lowConsumptionContract.getId())){
+            LowConsumptionContract lcc =   lowConsumptionContractService.findByNumberNo(lowConsumptionContract.getNumberNo());
+            if(CheckUtil.isNotEmpty(lcc)){
+                return ResultUtil.error("合同编号已存在");
+            }
+        }
+        if(CheckUtil.isNotEmpty(lowConsumptionContract.getId())){
+            LowConsumptionContract lcc =   lowConsumptionContractService.findByNumberNo(lowConsumptionContract.getNumberNo());
+             if(CheckUtil.isNotEmpty(lcc) && !lcc.getId().equals(lowConsumptionContract.getId())){
+                 return ResultUtil.error("合同编号不能重复");
+             }
+        }
+        User user = ShiroUtils.getUser();
+        lowConsumptionContract.setDeptId(user.getDeptId());
+        lowConsumptionContract.setDeptName(user.getDeptName());
+        lowConsumptionContractService.save(lowConsumptionContract);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  合同查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        return ResultUtil.success(lowConsumptionContractService.view(id));
+    }
+
+
+    /**
+     * @Description :  删除
+     */
+    @PostMapping("delete/{id}")
+    public FMap delete(@PathVariable("id") String id){
+        LowConsumptionContract lowConsumptionContract =  lowConsumptionContractService.findById(id);
+        if(CheckUtil.isEmpty(lowConsumptionContract)){
+            return ResultUtil.error();
+        }
+        lowConsumptionContractService.delete(lowConsumptionContract);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  启用
+     */
+    @PostMapping("enable/{id}")
+    public FMap enable(@PathVariable("id") String id){
+        LowConsumptionContract lowConsumptionContract =  lowConsumptionContractService.findById(id);
+        if(CheckUtil.isEmpty(lowConsumptionContract)){
+            return ResultUtil.error();
+        }
+        lowConsumptionContractService.enable(lowConsumptionContract);
+        return ResultUtil.success();
+    }
+
+    /**
+     * @Description :  停用
+     */
+    @PostMapping("stop/{id}")
+    public FMap stop(@PathVariable("id") String id){
+        LowConsumptionContract lowConsumptionContract =  lowConsumptionContractService.findById(id);
+        if(CheckUtil.isEmpty(lowConsumptionContract)){
+            return ResultUtil.error();
+        }
+        lowConsumptionContractService.stop(lowConsumptionContract);
+        return ResultUtil.success();
+    }
+
+
+}

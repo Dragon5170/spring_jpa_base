@@ -1,0 +1,554 @@
+package com.huazhou.util;
+
+import com.itextpdf.text.Document;
+import com.itextpdf.text.DocumentException;
+import com.itextpdf.text.PageSize;
+import com.itextpdf.text.RectangleReadOnly;
+import com.itextpdf.text.pdf.PdfContentByte;
+import com.itextpdf.text.pdf.PdfImportedPage;
+import com.itextpdf.text.pdf.PdfReader;
+import com.itextpdf.text.pdf.PdfWriter;
+import com.itextpdf.tool.xml.XMLWorkerFontProvider;
+import com.itextpdf.tool.xml.XMLWorkerHelper;
+import fr.opensagres.poi.xwpf.converter.pdf.PdfConverter;
+import fr.opensagres.poi.xwpf.converter.pdf.PdfOptions;
+import fr.opensagres.poi.xwpf.converter.xhtml.XHTMLConverter;
+import fr.opensagres.poi.xwpf.converter.xhtml.XHTMLOptions;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.rendering.ImageType;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.poi.hwpf.HWPFDocument;
+import org.apache.poi.hwpf.converter.WordToFoConverter;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.jsoup.Jsoup;
+
+import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+public class Docx2HtmlUtil {
+
+
+    public static void main(String[] args) throws Exception {
+        /*String pdf = "C:\\Users\\Lenovo\\Desktop\\2.pdf";
+        String img = "C:\\Users\\Lenovo\\Desktop\\22.png";
+        pdf2Image(pdf,img);*/
+
+        test2();
+    }
+
+
+    static void pf() throws IOException {
+        String pfdocx = "D:\\workspace\\enxi-bid-gys\\doc\\供应商评分表.docx";
+        String pfhtml = "D:\\workspace\\enxi-bid-gys\\doc\\供应商评分表.html";
+        String result = docx2XHtml(pfdocx, pfhtml);
+        write2Html(result, pfhtml);
+    }
+
+    private static void test1() throws IOException {
+        String docFile = "D:\\workspace\\ex_cggl\\doc\\询价管理\\pdf测试文档.doc";
+        String docxFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.docx";
+        String htmlFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.html";
+        String pdfFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.pdf";
+        String imgFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.png";
+
+        String ks = "D:\\enxi\\考试系统\\政府采购考试题目20220106.docx";
+        String kshtml = "D:\\enxi\\考试系统\\政府采购考试题目20220106.html";
+//        Convert2Image(pdfFile,imgFile);
+
+//        ConvertToPDF(docxFile,pdfFile);
+//
+        String result = docx2XHtml(docxFile, htmlFile);
+//        result = result.replaceAll("<br\\s*/?>", "");
+//        System.out.println("==>"+result);
+//
+        write2Html(result, htmlFile);
+    }
+    private static void test2() throws Exception {
+        String docxFile = "C:\\Users\\Lenovo\\Desktop\\测试招标文件.docx";
+        String htmlFile = "C:\\Users\\Lenovo\\Desktop\\测试招标文件.html";
+
+        doc2XHtml(docxFile, htmlFile);
+    }
+
+
+    /**
+     * word2007转html
+     *
+     * @param docFile
+     * @param picturesPath
+     * @return
+     * @throws IOException
+     */
+    public static String docx2XHtml(String docFile, String picturesPath) throws IOException {
+        File picturesDir = new File(picturesPath);
+        InputStream in = new FileInputStream(new File(docFile));
+        XWPFDocument document = new XWPFDocument(in);
+        //2)解析XHTML配置(这里设置IURIResolver来设置图片存放的目录)
+        XHTMLOptions options = XHTMLOptions.create();
+//        options.setExtractor(new FileImageExtractor(picturesDir));
+//        options.URIResolver(new BasicURIResolver(picturesPath));
+        //3)将XWPFDocument转换成XHTML
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        XHTMLConverter.getInstance().convert(document, baos, options);
+        baos.close();
+
+        return baos.toString();
+    }
+
+    /**
+     * doc转html
+     */
+    public static void doc2XHtml(String docFile, String htmlFile) throws Exception {
+        InputStream is = new FileInputStream(docFile);
+        HWPFDocument wordDocument = new HWPFDocument(is);
+        WordToFoConverter converter = new WordToFoConverter(DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument());
+        //对HWPFDocument进行转换
+        converter.processDocument(wordDocument);
+        Writer writer = new FileWriter(new File(htmlFile));
+        Transformer transformer = TransformerFactory.newInstance().newTransformer();
+        transformer.setOutputProperty(OutputKeys.ENCODING, "utf-8");
+        //是否添加空格
+        transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+//     transformer.setOutputProperty( OutputKeys.METHOD, "html" );
+        transformer.transform(
+                new DOMSource(converter.getDocument()),
+                new StreamResult(writer));
+    }
+
+    public static void write2Html(String content, String path) {
+        FileOutputStream fos = null;
+        BufferedWriter bw = null;
+        org.jsoup.nodes.Document doc = Jsoup.parse(content);
+        content = doc.html();
+        try {
+            File file = new File(path);
+            fos = new FileOutputStream(file);
+            bw = new BufferedWriter(new OutputStreamWriter(fos, StandardCharsets.UTF_8));
+            bw.write(content);
+        } catch (FileNotFoundException fnfe) {
+            fnfe.printStackTrace();
+        } catch (IOException ioe) {
+            ioe.printStackTrace();
+        } finally {
+            try {
+                if (bw != null)
+                    bw.close();
+                if (fos != null)
+                    fos.close();
+            } catch (IOException ie) {
+            }
+        }
+    }
+
+    public static void html2Pdf(String htmlFilePath, String outputPdfPath) throws IOException, DocumentException {
+        // step 1
+        Document document = new Document();
+        // step 2
+        PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(outputPdfPath));
+        // step 3
+        document.open();
+
+        // step 4
+        XMLWorkerHelper.getInstance().parseXHtml(writer, document, new FileInputStream(htmlFilePath), StandardCharsets.UTF_8);
+
+
+        // step 4
+//        XMLWorkerFontProvider fontImp = new XMLWorkerFontProvider(XMLWorkerFontProvider.DONTLOOKFORFONTS);
+//        fontImp.register(FONT);
+//        XMLWorkerHelper.getInstance().parseXHtml(writer, document,
+//                new FileInputStream(htmlFilePath), null, Charset.forName("UTF-8"), fontImp);
+        // step 5
+        document.close();
+    }
+
+
+    /**
+     * docx转pdf
+     *
+     * @param docPath
+     * @param pdfPath
+     */
+    public static void ConvertToPDF(String docPath, String pdfPath) {
+        try {
+            InputStream doc = new FileInputStream(new File(docPath));
+            XWPFDocument document = new XWPFDocument(doc);
+
+            PdfOptions options = PdfOptions.create();
+
+            OutputStream out = new FileOutputStream(new File(pdfPath));
+            PdfConverter.getInstance().convert(document, out, options);
+            System.out.print("Done");
+        } catch (IOException ex) {
+            System.out.print(ex.getMessage());
+        }
+    }
+
+    public static void pdfCopy(String pdfFilePath) {
+        try {
+            File file = new File(pdfFilePath);
+
+            PDDocument doc = PDDocument.load(file);
+            int pages = doc.getNumberOfPages();
+            for (int i = 0; i < pages; i++) {
+                PDPage page = doc.getPage(i);
+                PDRectangle mediaBox = page.getMediaBox();
+                if (mediaBox.getWidth() > mediaBox.getHeight()) {
+                    page.setRotation(90);
+                }
+
+
+                System.out.println("artBox width=" + page.getArtBox().getWidth());
+                System.out.println("bBox width=" + page.getBBox().getWidth());
+                System.out.println("corpBox width=" + page.getCropBox().getWidth());
+                System.out.println("mediaBox width=" + page.getMediaBox().getWidth());
+                System.out.println("trimBox width=" + page.getTrimBox().getWidth());
+            }
+            doc.save(pdfFilePath);
+            doc.close();
+
+
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+
+    /**
+     * 将两也合成一页，纵向转横向
+     *
+     * @param originalPdfFile
+     * @param newFilename
+     * @return
+     * @throws IOException
+     * @throws DocumentException
+     */
+    static String createTwoUp(String originalPdfFile, String newFilename) throws IOException, DocumentException {
+//        String newFilename = FilenameUtils.getBaseName(originalPdfFile) + "_2up." + FilenameUtils.getExtension(originalPdfFile);
+//        newFilename = FilenameUtils.concat(getPdfFileFolder(), newFilename);
+        PdfReader reader = new PdfReader(originalPdfFile);
+        Document doc = new Document(new RectangleReadOnly(842f, 595f), 0, 0, 0, 0);
+        PdfWriter writer = PdfWriter.getInstance(doc, new FileOutputStream(newFilename));
+        doc.open();
+        int totalPages = reader.getNumberOfPages();
+        for (int i = 1; i <= totalPages; i = i + 2) {
+            doc.newPage();
+            PdfContentByte cb = writer.getDirectContent();
+            PdfImportedPage page = writer.getImportedPage(reader, i); // page #1
+
+            float documentWidth = doc.getPageSize().getWidth() / 2;
+            float documentHeight = doc.getPageSize().getHeight();
+            if (i > 1) {
+                documentHeight = documentHeight - 65f;
+            }
+
+            float pageWidth = page.getWidth();
+            float pageHeight = page.getHeight();
+
+            float widthScale = documentWidth / pageWidth;
+            float heightScale = documentHeight / pageHeight;
+            float scale = Math.min(widthScale, heightScale);
+
+            //float offsetX = 50f;
+            float offsetX = (documentWidth - (pageWidth * scale)) / 2;
+            float offsetY = 0f;
+
+            cb.addTemplate(page, scale, 0, 0, scale, offsetX, offsetY);
+
+            if (i + 1 <= totalPages) {
+
+                PdfImportedPage page2 = writer.getImportedPage(reader, i + 1); // page #2
+
+                pageWidth = page.getWidth();
+                pageHeight = page.getHeight();
+
+                widthScale = documentWidth / pageWidth;
+                heightScale = documentHeight / pageHeight;
+                scale = Math.min(widthScale, heightScale);
+
+                offsetX = ((documentWidth - (pageWidth * scale)) / 2) + documentWidth;
+
+                cb.addTemplate(page2, scale, 0, 0, scale, offsetX, offsetY);
+            }
+        }
+
+        doc.close();
+        return "newFilename";
+    }
+
+
+    public static void pdfProcess(String htmlString, String pdfFileAimPath) throws Exception {
+        Document document = new Document(PageSize.A4);
+        PdfWriter pdfWriter = PdfWriter.getInstance(document, new FileOutputStream(pdfFileAimPath));
+        document.open();
+        document.addCreationDate();
+        XMLWorkerHelper helper = XMLWorkerHelper.getInstance();
+
+        XMLWorkerFontProvider fontProvider = new XMLWorkerFontProvider(XMLWorkerFontProvider.DONTLOOKFORFONTS);
+
+
+        helper.parseXHtml(pdfWriter, document, new ByteArrayInputStream(htmlString.getBytes(StandardCharsets.UTF_8)), null, StandardCharsets.UTF_8, fontProvider);
+        document.close();
+    }
+
+    public static void html2word(String html) {
+//        POIFSFileSystem poifs = null;
+//        FileOutputStream ostream = null;
+//        ByteArrayInputStream bais = null;
+//        String uuid = "测试.docx";
+//        File file = null;
+//
+//        try {
+//            //HTML内容必须被<html><body></body></html>包装
+//            fileParam.setcContent("<html><body>" + html + "</body></html>");
+//            byte[] b = fileParam.getcContent().getBytes();
+//            bais = new ByteArrayInputStream(b);
+//            poifs = new POIFSFileSystem();
+//            DirectoryEntry directory = poifs.getRoot();
+//            //WordDocument名称不允许修改
+//            directory.createDocument("WordDocument", bais);
+//            ostream = new FileOutputStream(uuid);
+//            poifs.writeFilesystem(ostream);//当前目录下就生成了一个测试.doc的文档
+//        } catch (Exception e) {
+//            logger.error("exception is {}", e);
+//        } finally {
+//            IOUtils.closeQuietly(poifs);
+//            IOUtils.closeQuietly(ostream);
+//            IOUtils.closeQuietly(bais);
+//        try {
+//            FileUtils.forceDelete(file);
+//        } catch (Exception e2) {
+//        }
+//        }
+
+    }
+
+    static void html(String path) throws Exception {
+        String htmlString = "<!DOCTYPE html>\n" +
+                "<html>\n" +
+                "  <head>\n" +
+                "    <meta charset=\"utf-8\"/>\n" +
+                "    <meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"/>\n" +
+                "    <title>vue-test</title>\n" +
+                "  </head>\n" +
+                "  <body>\n" +
+                "<table id=\"table\" class=\"table table-bordered\" style=\"margin: 0px;\">\n" +
+                "                <thead><tr>\n" +
+                "<th scope=\"col\" style=\"text-align: center;width: 60px;\">序号</th>\n" +
+                "<th scope=\"col\" style=\"text-align: center;width: 160px\">评分项</th>\n" +
+                "<th scope=\"col\" style=\"text-align: center;width: 160px\">评审因素</th>\n" +
+                "<th scope=\"col\" style=\"text-align: center;width: 260px\">评分标准</th>\n" +
+                "<th scope=\"col\" style=\"text-align: center;width: 160px\">测试供应商000888</th>\n" +
+                "<th scope=\"col\" style=\"text-align: center;width: 160px\">测试供应商-123</th>\n" +
+                "</tr></thead>\n" +
+                "                <tbody style=\"text-align: center;\"><tr>\n" +
+                "<td>1</td>\n" +
+                "<td>磋商报价（30分）</td>\n" +
+                "<td>磋商报价(30分)</td>\n" +
+                "<td>1. 阿三酱豆腐饭卡上四道口附近 2. 啊手动阀手动阀看来上的飞机啊</td>\n" +
+                "<td>28.96</td>\n" +
+                "<td>30</td>\n" +
+                "</tr><tr>\n" +
+                "<td>2</td>\n" +
+                "<td>商务部分 （25分）</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>8.5</td>\n" +
+                "<td>4.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>3</td>\n" +
+                "<td></td>\n" +
+                "<td>商务部分1（10分）</td>\n" +
+                "<td></td>\n" +
+                "<td>3</td>\n" +
+                "<td>2.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>4</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>供应商用真实系统进行演示录制，不接受PPT、DEMO形式，以下主要功能： 1、演示和阐述系统整体设计思路、UI规划。设计规划思路清晰得2分，设计规划思路较清晰1分，设计规划思路不清晰或操作复杂0分。</td>\n" +
+                "<td>0.5</td>\n" +
+                "<td>1</td>\n" +
+                "</tr><tr>\n" +
+                "<td>5</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 2、采购申请审批：采购申请审核、辅助经费审核演示。满足需求得3分，基本满足1分，演示不满足或未演示0分。</td>\n" +
+                "<td>0</td>\n" +
+                "<td>0.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>6</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 3、工作流平台图形化流程配置，满足需求得3分，基本满足1分，演示不满足或未演示0分。</td>\n" +
+                "<td>1</td>\n" +
+                "<td>0.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>7</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 4、政府采购意向公开：采购意向公开项目的审核、管理、发布等功能完整，能关联采购项目、发布公告自动提醒，满足需求得2分 ，基本满足1分，不满足或未演示0分。</td>\n" +
+                "<td>1.5</td>\n" +
+                "<td>0.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>8</td>\n" +
+                "<td></td>\n" +
+                "<td>商务部分2（15分）</td>\n" +
+                "<td></td>\n" +
+                "<td>5.5</td>\n" +
+                "<td>2</td>\n" +
+                "</tr><tr>\n" +
+                "<td>9</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>1、公告可以通过模版生成；安排开标评标场地和时间，对于有冲突的，系统给出警告提示。满足需求得3分、基本满足1分、不满足或未演示0分。</td>\n" +
+                "<td>2</td>\n" +
+                "<td>2</td>\n" +
+                "</tr><tr>\n" +
+                "<td>10</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 2、专家管理：专家注册、专家库管理、专家随机抽取管理，满足需求得3分，功能基本满足1分，未演示或不满足0分。</td>\n" +
+                "<td>0</td>\n" +
+                "<td>0</td>\n" +
+                "</tr><tr>\n" +
+                "<td>11</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 3、供应商管理：供应商注册、供应商报名（线上、线下）、招标文件下载、供应商管理。满足需求得3分，具备功能1分，不满足或未演示0分。</td>\n" +
+                "<td>0</td>\n" +
+                "<td>0</td>\n" +
+                "</tr><tr>\n" +
+                "<td>12</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 4、代理机构管理：代理机构能线上接受委托后组织开展公告发布、招标文件起草系统、结果维护等，满足需求得3分，功能基本满足1分，不满足或未演示0分。</td>\n" +
+                "<td>2</td>\n" +
+                "<td>0</td>\n" +
+                "</tr><tr>\n" +
+                "<td>13</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td> 5、报表统计：报表平台的报表制作，在线绘制二维表和图表统计功能，满足需求得3分，基本满足1分，不满足或未演示0分。</td>\n" +
+                "<td>1.5</td>\n" +
+                "<td>0</td>\n" +
+                "</tr><tr>\n" +
+                "<td>14</td>\n" +
+                "<td>技术部分(40分)</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>27.5</td>\n" +
+                "<td>21.83</td>\n" +
+                "</tr><tr>\n" +
+                "<td>15</td>\n" +
+                "<td></td>\n" +
+                "<td>技术要求符合性(25分)</td>\n" +
+                "<td></td>\n" +
+                "<td>18</td>\n" +
+                "<td>17.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>16</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>技术要求符合性(25分)</td>\n" +
+                "<td>18</td>\n" +
+                "<td>17.5</td>\n" +
+                "</tr><tr>\n" +
+                "<td>17</td>\n" +
+                "<td></td>\n" +
+                "<td>需求分析(5分)</td>\n" +
+                "<td></td>\n" +
+                "<td>2.5</td>\n" +
+                "<td>1</td>\n" +
+                "</tr><tr>\n" +
+                "<td>18</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>需求分析(5分)</td>\n" +
+                "<td>2.5</td>\n" +
+                "<td>1</td>\n" +
+                "</tr><tr>\n" +
+                "<td>19</td>\n" +
+                "<td></td>\n" +
+                "<td>项目实施方案(10分)</td>\n" +
+                "<td></td>\n" +
+                "<td>7</td>\n" +
+                "<td>3.33</td>\n" +
+                "</tr><tr>\n" +
+                "<td>20</td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>项目实施方案(10分)</td>\n" +
+                "<td>7</td>\n" +
+                "<td>3.33</td>\n" +
+                "</tr><tr>\n" +
+                "<td>21</td>\n" +
+                "<td> 总分 </td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>64.96</td>\n" +
+                "<td>56.33</td>\n" +
+                "</tr><tr>\n" +
+                "<td>22</td>\n" +
+                "<td> 名次 </td>\n" +
+                "<td></td>\n" +
+                "<td></td>\n" +
+                "<td>1</td>\n" +
+                "<td>2</td>\n" +
+                "</tr></tbody>\n" +
+                "            </table>" +
+                "  </body>\n" +
+                "</html>";
+        pdfProcess(htmlString, path);
+    }
+
+    public static void pdf2Image(String pdfPath, String imgPath) throws IOException {
+        List<byte[]> r = new ArrayList<>();
+        PDDocument document = PDDocument.load(new File(pdfPath));
+        PDFRenderer pdfRenderer = new PDFRenderer(document);
+        for (int i = 0; i < document.getNumberOfPages(); i++) {
+            BufferedImage bim = pdfRenderer.renderImageWithDPI(i, 90, ImageType.RGB);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            ImageIO.write(bim, "png", out);
+            r.add(out.toByteArray());
+        }
+        document.close();
+
+        FileOutputStream fos = null;
+        BufferedWriter bw = null;
+        try {
+            File file = new File(imgPath);
+            fos = new FileOutputStream(file);
+            for (byte[] b : r) {
+                fos.write(b);
+            }
+        } catch (FileNotFoundException fnfe) {
+            fnfe.printStackTrace();
+        } catch (IOException ioe) {
+            ioe.printStackTrace();
+        } finally {
+            try {
+                if (bw != null)
+                    bw.close();
+                if (fos != null)
+                    fos.close();
+            } catch (IOException ie) {
+            }
+        }
+
+    }
+
+}
+
+

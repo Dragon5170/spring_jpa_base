@@ -1,0 +1,436 @@
+/**
+ * 
+ */
+package com.huazhou.project.wx.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.project.wx.domain.SendMessage;
+import com.huazhou.project.wx.service.ISendWxmbService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
+
+/**
+ * @author ssf123
+ *
+ */
+@Service
+public class WechatMsg {
+
+    private static final Logger log = LoggerFactory.getLogger(WechatMsg.class);
+
+
+    @Autowired
+    private ISendWxmbService sendWxmbService;
+
+    @Autowired
+    RestTemplate restTemplate;
+
+    @Value("${wx.appId}")
+    private String  appId;
+    @Value("${wx.appSecret}")
+    private String  appSecret;
+//    @Value("${wx.auditSuccessTemplateId}")
+//    private String auditSuccessTemplateId;
+//    @Value("${wx.auditFailTemplateId}")
+//    private String auditFailTemplateId;
+//    @Value("${wx.paySuccessTemplateId}")
+//    private String paySuccessTemplateId;
+//    @Value("${wx.certificateTemplateId}")
+//    private String certificateTemplateId;
+//    @Value("${wx.trainTemplateId}")
+//    private String trainTemplateId;
+//    @Value("${wx.examScoresTemplateId}")
+//    private String examScoresTemplateId;
+//    @Value("${wx.noticeTemplateId}")
+//    private String noticeTemplateId;
+//    @Value("${wx.examinationTemplateId}")
+//    private String examinationTemplateId;
+//    @Value("${wx.refundSuccessTemplateId}")
+//    private String refundSuccessTemplateId;
+//    @Value("${wx.refundFailTemplateId}")
+//    private String refundFailTemplateId;
+
+    /**
+     * 审批提醒模板消息
+     * @return
+     */
+    public String sendApproval(SendMessage send){
+        String code ="";
+        try {
+            String token = getToken();
+            code = sendApproval(token,send);
+        }catch (Exception e){
+            code = "1";
+        }
+        return code;
+    }
+
+
+    /**
+     * 获取token
+     *
+     * @return token
+     */
+    public String getToken() {
+        // 授予形式
+        String grant_type = "client_credential";
+        // 接口地址拼接参数
+        String getTokenApi = "https://api.weixin.qq.com/cgi-bin/token?grant_type=" + grant_type + "&appid=" + appId
+                + "&secret=" + appSecret;
+        JSONObject tokenJson = restTemplate.getForObject(getTokenApi, JSONObject.class);
+        String token = tokenJson.get("access_token").toString();
+        System.out.println("获取到的TOKEN : " + token);
+        return token;
+    }
+
+
+
+    
+    /**
+     * 通过openid获取用户信息
+     * 
+     * @return 用户信息
+     */
+    public JSON getUser(String token, String openid) {
+       
+        // 接口地址拼接参数
+        String getTokenApi = "https://api.weixin.qq.com/cgi-bin/user/info?access_token=" + token + "&openid=" + openid
+                + "&lang=zh_CN";
+        JSONObject tokenJson = restTemplate.getForObject(getTokenApi, JSONObject.class);
+        System.out.println("获取到的用户信息 : " + tokenJson);
+        return tokenJson;
+    }
+    
+
+
+    /***
+     * 审批模板消息
+     * @param token
+     */
+    public String sendApproval(String token,SendMessage send) {
+        String code = "";
+        // 接口地址
+        String sendMsgApi = "https://api.weixin.qq.com/cgi-bin/message/template/send?access_token="+token;
+//        if(send != null){
+//
+//            //通过deptid查询openid
+//            Registration registration = registrationService.findByOpenId(send.getOpenId());
+//                //整体参数map
+//                Map<String, Object> paramMap = new HashMap<String, Object>();
+//                //消息主题显示相关map
+//                Map<String, Object> dataMap = dataMap(send);
+//
+//                paramMap.put("touser", send.getOpenId());
+//
+//            log.info("dataMap================{}",dataMap);
+//                if(send.getCategory().equals(SendMessage.CategoryEnum.报名审核通过.getStatus())){
+//                    paramMap.put("template_id", auditSuccessTemplateId);
+//                }else if(send.getCategory().equals(SendMessage.CategoryEnum.审核不通过.getStatus())){
+//                    paramMap.put("template_id", auditFailTemplateId);
+//                }else if(send.getCategory().equals(SendMessage.CategoryEnum.支付成功.getStatus())){
+//                    paramMap.put("template_id", paySuccessTemplateId);
+//                }else if(send.getCategory().equals(SendMessage.CategoryEnum.证书通知.getStatus())){
+//                    paramMap.put("template_id", certificateTemplateId);
+//                }else if(send.getCategory().equals(SendMessage.CategoryEnum.不及格通知.getStatus())){
+//                    paramMap.put("template_id", examScoresTemplateId);
+//                } else if(send.getCategory().equals(SendMessage.CategoryEnum.培训通知.getStatus())){
+//                    paramMap.put("template_id", trainTemplateId);
+//                } else if(send.getCategory().equals(SendMessage.CategoryEnum.考场通知.getStatus())){
+//                    paramMap.put("template_id", noticeTemplateId);
+//                } else if(send.getCategory().equals(SendMessage.CategoryEnum.考试提醒.getStatus())){
+//                    paramMap.put("template_id", examinationTemplateId);
+//                } else if(send.getCategory().equals(SendMessage.CategoryEnum.退款成功.getStatus())){
+//                    paramMap.put("template_id", refundSuccessTemplateId);
+//                }else if(send.getCategory().equals(SendMessage.CategoryEnum.退款审核失败.getStatus())){
+//                    paramMap.put("template_id", refundFailTemplateId);
+//                }
+//              log.info("templateId============{}",paramMap.get("template_id"));
+//            if(null !=send.getUrl()){
+//                    paramMap.put("url", send.getUrl());
+//                }
+//                paramMap.put("data", dataMap);
+//
+//                System.out.println("微信消息："+dataMap);
+//                String sendContent = JSON.toJSONString(dataMap);
+//                log.info("微信消息："+dataMap);
+//            JSONObject fsxxJson = restTemplate.postForObject(sendMsgApi, paramMap, JSONObject.class);
+//            log.info("fsxxJson=================={}"+fsxxJson.toJSONString());
+//                String errcode = fsxxJson.get("errcode").toString();
+//            log.info("errcode=================={}"+errcode);
+//                //0 为成功   否则是失败
+//                code = errcode;
+//                SendWxmb cg = new SendWxmb();
+//                 cg.setSendContent(sendContent);
+//                 cg.setReceiver(registration.getName());
+//                if("0".equals(errcode) || "0" == errcode){
+//                    cg.setSendStatus("1");
+//                    createSendWxmb(cg,send);
+//                }else{
+//                    cg.setSendStatus("2");
+//                    createSendWxmb(cg,send);
+//                }
+//            }
+        return code;
+    }
+
+//    private   Map<String, Object> dataMap(SendMessage send){
+//          if(send.getCategory().equals(SendMessage.CategoryEnum.报名审核通过.getStatus())){
+//              return  dataSuccessMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.审核不通过.getStatus())){
+//              return  dataFailMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.支付成功.getStatus())){
+//              return  dataPaySuccessMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.证书通知.getStatus())){
+//              return  dataCertificateMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.不及格通知.getStatus())){
+//              return  dataExamScoresMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.培训通知.getStatus())){
+//              return  dataTrainMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.考场通知.getStatus())){
+//              return  dataNoticeMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.考试提醒.getStatus())){
+//              return  dataExaminationMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.退款成功.getStatus())){
+//              return  dataRefundSuccessMap(send);
+//          }else  if(send.getCategory().equals(SendMessage.CategoryEnum.退款审核失败.getStatus())){
+//              return  dataRefundAuditFailMap(send);
+//          }
+//        return  null;
+//    }
+
+//    private Map<String, Object> dataTrainMap(SendMessage send) {
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("thing2",new DataEntity(send.getHeadline(),"#173177"));
+//        //详细内容 时间
+//        dataMap.put("thing4",new DataEntity(send.getContent(),"#173177"));
+//        //支付金额
+//        dataMap.put("time14",new DataEntity(send.getStartTime(),"#173177"));
+//        //内容
+//        dataMap.put("time15",new DataEntity(send.getEndTime(),"#19A4FF"));
+//
+//        dataMap.put("phrase6",new DataEntity(send.getReceiver(),"#19A4FF"));
+//
+//        return dataMap;
+//    }
+
+
+
+
+//    private Map<String, Object> dataRefundAuditFailMap(SendMessage send) {
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("thing2",new DataEntity(send.getHeadline(),"#173177"));
+//
+//        dataMap.put("thing1",new DataEntity(send.getReceiver(),"#173177"));
+//        //详细内容 时间
+//        dataMap.put("amount4",new DataEntity(send.getAmount(),"#173177"));
+//
+//        dataMap.put("const3",new DataEntity(send.getContent(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+
+//    private Map<String, Object> dataRefundSuccessMap(SendMessage send) {
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("thing16",new DataEntity(send.getHeadline(),"#173177"));
+//
+//        dataMap.put("amount2",new DataEntity(send.getAmount(),"#173177"));
+//        //详细内容 时间
+//        dataMap.put("thing3",new DataEntity(send.getContent(),"#173177"));
+//
+//        dataMap.put("time4",new DataEntity(send.getManualDate(),"#19A4FF"));
+//
+//        dataMap.put("thing10",new DataEntity(send.getReceiver(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+
+//    private Map<String, Object> dataNoticeMap(SendMessage send) {
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("thing2",new DataEntity(send.getHeadline(),"#173177"));
+//
+//        dataMap.put("time3",new DataEntity("2024-01-14","#173177"));
+//        //详细内容 时间
+//        dataMap.put("thing4",new DataEntity(send.getContent(),"#173177"));
+//
+//        dataMap.put("phrase6",new DataEntity(send.getReceiver(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+    /**
+     *
+     * @Description :  考试提醒  --临时-- 体香
+     * @DateTime : 2023/12/13 0012
+     */
+//    private   Map<String, Object> dataExaminationMap(SendMessage send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //考试名称
+//        dataMap.put("thing1",new DataEntity(send.getHeadline(),"#173177"));
+//        //考试时间
+//        dataMap.put("time2",new DataEntity(send.getStartTime(),"#173177"));
+//        //考试时间
+//        dataMap.put("time3",new DataEntity(send.getEndTime(),"#173177"));
+//        //考试地点
+//        dataMap.put("thing5",new DataEntity(send.getContent(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+    /**
+     *
+     * @Description :  报名审核通过
+     * @DateTime : 2023/12/12 0012
+    */
+//    private   Map<String, Object> dataSuccessMap(SendMessage send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("thing1",new DataEntity(send.getReceiver(),"#173177"));
+//        //详细内容 标题
+//        dataMap.put("thing2",new DataEntity(send.getHeadline(),"#173177"));
+//        //支付金额
+//        dataMap.put("amount4",new DataEntity(send.getAmount(),"#173177"));
+//        //内容
+//        dataMap.put("time7",new DataEntity(send.getManualDate(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+
+
+    /**
+     *
+     * @Description :  报名审核不通过
+     * @DateTime : 2023/12/12 0012
+     */
+//    private   Map<String, Object> dataFailMap(SendMessage send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("thing1",new DataEntity(send.getHeadline(),"#173177"));
+//        //详细内容 标题
+//        dataMap.put("time2",new DataEntity(send.getManualDate(),"#173177"));
+//        //日期
+//       // dataMap.put("const3",new DataEntity(send.getContent(),"#173177"));
+//        //内容
+//        //dataMap.put("const4",new DataEntity(send.getRemark(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+
+
+    /**
+     *
+     * @Description :  支付成功
+     * @DateTime : 2023/12/12 0012
+     */
+//    private   Map<String, Object> dataPaySuccessMap(SendMessage send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //实付金额
+//        dataMap.put("amount9",new DataEntity(send.getAmount(),"#173177"));
+//        //支付时间
+//        dataMap.put("time6",new DataEntity(send.getManualDate(),"#173177"));
+//        //支付方式
+//        dataMap.put("phrase5",new DataEntity(send.getPayTpye(),"#173177"));
+//        //姓名
+//        dataMap.put("thing8",new DataEntity(send.getReceiver(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+
+    /**
+     *
+     * @Description :  证书通知
+     * @DateTime : 2024/1/14 0012
+     */
+//    private Map<String, Object> dataCertificateMap(SendMessage send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //证书名称
+//        dataMap.put("thing7",new DataEntity(send.getCertificate(),"#173177"));
+//        //证书编号
+//        dataMap.put("character_string5",new DataEntity(send.getCertificateNo(),"#173177"));
+//        //姓名
+//        dataMap.put("thing4",new DataEntity(send.getReceiver(),"#19A4FF"));
+//        //生成时间
+//        dataMap.put("time3",new DataEntity(send.getManualDate(),"#173177"));
+//        return dataMap;
+//    }
+
+    /**
+     *
+     * @Description :  考试成绩通知
+     * @DateTime : 2024/1/14 0012
+     */
+//    private Map<String, Object> dataExamScoresMap(SendMessage send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //考试名称
+//        dataMap.put("thing1",new DataEntity(send.getHeadline(),"#173177"));
+//        //考试时间
+//        dataMap.put("time5",new DataEntity(send.getManualDate(),"#173177"));
+//        //考试结果
+//        dataMap.put("thing4",new DataEntity(send.getContent(),"#173177"));
+//        //考试姓名
+//        dataMap.put("thing11",new DataEntity(send.getReceiver(),"#19A4FF"));
+//        return dataMap;
+//    }
+
+
+//    private   Map<String, Object> dataMap(SendWxMsg send){
+//        //消息主题显示相关map
+//        Map<String, Object> dataMap = new HashMap<String, Object>();
+//        //根据自己的模板定义内容和颜色
+//        //标题
+//        dataMap.put("first",new DataEntity(send.getTitle(),"#173177"));
+//        //详细内容 标题
+//        dataMap.put("keyword1",new DataEntity(send.getHeadline(),"#173177"));
+//        //日期
+//        dataMap.put("keyword2",new DataEntity(send.getManualDate(),"#173177"));
+//        //内容
+//        dataMap.put("keyword3",new DataEntity(send.getContent(),"#19A4FF"));
+//        //备注
+//        dataMap.put("remark",new DataEntity(send.getRemark(),"#173177"));
+//        return dataMap;
+//    }
+
+//    public  void  createSendWxmb(SendWxmb cg, SendMessage send){
+//        cg.setType(send.getCategory());
+//        cg.setOpenId(send.getOpenId());
+//        cg.setSender(send.getSender());
+//        cg.setHeadline(send.getHeadline());
+//        cg.setContent(send.getContent());
+//        cg.setManualDate(send.getManualDate());
+//        cg.setRemark(send.getRemark());
+//        cg.setTitle(send.getTitle());
+//        cg.setSendTime(new Date());
+//        if(null !=send.getUrl()){
+//            cg.setUrl(send.getUrl());
+//        }
+//        //redisUtil.lSet("sendMsg",cg);
+//
+//        sendWxmbService.saveSendWxmb(cg);
+//    }
+}

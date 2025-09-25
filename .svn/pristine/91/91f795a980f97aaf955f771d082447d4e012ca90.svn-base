@@ -1,0 +1,117 @@
+package com.huazhou.project.system.post.controller;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 单位岗位信息操作处理
+ *
+ * @author huazhou
+ */
+@Controller
+public class PostOrganController extends BaseController {
+    @Autowired
+    private IPostService postService;
+
+    @GetMapping("/system/post/organ")
+    public String operlog() {
+        return "system/post/postOrgan";
+    }
+
+    /**
+     * 获取当前单位岗位
+     * @return
+     */
+    @GetMapping("/system/post/organ_list")
+    @ResponseBody
+    public TableDataInfo currentOrganPostlist() {
+        Dept dept = getUser().getDept();
+        if (null == dept) {
+            return null;
+        }
+
+        return getDataTable(postService.selectCurrentOrganPostsByUser());
+    }
+
+    /**
+     * 获取当前用户绑定单位岗位
+     * @return
+     */
+    @GetMapping("/system/post/user/organ_list")
+    @ResponseBody
+    public TableDataInfo list() {
+        Dept dept = getUser().getDept();
+        if (null == dept) {
+            return null;
+        }
+
+        return getDataTable(postService.selectOrganPostsByUser(getUser()));
+    }
+
+    /**
+     * 删除
+     */
+    @RequestMapping("/system/post/organ_remove/{postId}")
+    @ResponseBody
+    public Message remove(@PathVariable("postId") String postId) {
+        Post post = postService.selectPostById(postId);
+        if (post == null) {
+            return Message.error("岗位不存在");
+        }
+        if (postService.deletePostById(postId) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    /**
+     * 新增岗位
+     */
+    @GetMapping("/system/post/organ_add")
+    public String add(Model model) {
+        return "system/post/addOrgan";
+    }
+
+    /**
+     * 修改岗位
+     */
+    @GetMapping("/system/post/organ_edit/{postId}")
+    public String edit(@PathVariable("postId") String postId, Model model) {
+        Post post = postService.selectPostById(postId);
+        model.addAttribute("post", post);
+        return "system/post/editOrgan";
+    }
+
+    /**
+     * 保存岗位
+     */
+    @PostMapping("/system/post/organ_save")
+    @ResponseBody
+    public Message save(Post post) {
+        Dept dept = getUser().getDept();
+        //如果当前用户有单位(单位系统管理员)
+        if (!CheckUtil.isEmpty(dept)
+                && CheckUtil.isEmpty(post.getOrganId())) {
+            post.setOrganId(getOrgan().getDeptId());
+        }
+
+        if (postService.savePost(post) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+}

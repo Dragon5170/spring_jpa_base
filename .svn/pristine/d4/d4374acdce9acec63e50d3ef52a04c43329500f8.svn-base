@@ -1,0 +1,105 @@
+package com.huazhou.asset.util;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Result;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.ExcelUtil;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 获取excel中对应的部门信息
+ * 未对应,系统部门
+ */
+public class RepairDpUtil extends ExcelUtil {
+
+    public Result read(String path, List<Map> list) {
+        try {
+            //创建excel文件对象
+            File excelFile = new File(path);
+            //创建输入流对象
+            InputStream is = new FileInputStream(excelFile);
+
+            Workbook workbook = getWorkBook(is, excelFile);
+
+            //获取sheet
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                return Result.error("文件为空");
+            }
+
+            //获取标题行
+            Row hrow = getTitleRow(sheet, "未对应");
+
+            //判断文件是否可用(标题行必须有序号)
+            if (null == hrow) {
+                return Result.error("文件不合法");
+            }
+
+            //如果当前行没有数据跳出循环,第二层循环sheet表中所有行
+            for (int rowIndex = hrow.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+                Row row = sheet.getRow(rowIndex);
+//                根据文件头可以控制从哪一行读取,在下面if中进行控制
+                if (null == row
+                        || null == row.getCell(1)
+                        || CheckUtil.isEmpty(row.getCell(1).toString())) {
+                    continue;
+                }
+
+                FMap map = getData(hrow, row);
+                if(map != null){
+                    list.add(map);
+                }
+
+            }
+
+            is.close();
+
+            return Result.success("导入成功: 共计[" + list.size() + "] 条记录数");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("exception is=" + e.toString());
+        }
+    }
+
+    FMap getData(Row hrow, Row row) {
+        String value1=null;
+        String value2=null;
+
+        int index = getIndexByTitle(hrow, "未对应");
+        if (index > -1) {
+            value1 = getCellValue(row.getCell(index));
+        }
+
+        index = getIndexByTitle(hrow, "系统部门");
+        if (index > -1) {
+            value2 = getCellValue(row.getCell(index));
+        }
+
+        if(value1 == null || value2 == null){
+            return null;
+        }
+
+        return new HashFMap().p("未对应",value1).p("系统部门",value2);
+    }
+
+    public static void main(String[] args) {
+        String xlsx = "C:\\Users\\Lenovo\\Desktop\\20210108医专部门修复.xlsx";
+        List<Map> list = new ArrayList<>();
+
+        RepairDpUtil util = new RepairDpUtil();
+        Result read = util.read(xlsx, list);
+
+        System.out.println(read);
+    }
+
+}

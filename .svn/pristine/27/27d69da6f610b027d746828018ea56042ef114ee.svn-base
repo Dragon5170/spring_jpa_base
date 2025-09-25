@@ -1,0 +1,244 @@
+package com.huazhou.inquiry.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.inquiry.dto.InquiryCheck;
+import com.huazhou.inquiry.dto.InquiryDelay;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.inquiry.service.BidServ;
+import com.huazhou.inquiry.service.BidServImpl;
+import com.huazhou.inquiry.service.InquiryServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 询价接口
+ */
+@RestController
+public class InquiryApi extends BaseController {
+    @Autowired
+    InquiryServ inquiryServ;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    BidServ bidServ;
+
+
+    /**
+     * 保存询价信息
+     * @param inquiry
+     * @return
+     */
+    @RequestMapping("/inquiry/save")
+    public Map save(@RequestBody Inquiry inquiry) {
+        InquiryCheck inquiryCheck = new InquiryCheck(inquiry);
+        if (inquiryCheck.hasErrors()) {
+            return ResultUtil.error(inquiryCheck.getMsg());
+        }
+
+        int r = inquiryServ.save(inquiry);
+
+        if (r == 0) {
+            return ResultUtil.success();
+        }
+        return ResultUtil.error();
+    }
+
+    /**
+     * 提交审核
+     * @param id
+     * @return
+     */
+    @RequestMapping("/inquiry/submit")
+    public Map submitApprove(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = inquiryServ.submit(id);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    /**
+     * 询价审批
+     * @param approve
+     * @return
+     */
+    @RequestMapping("/inquiry/approve")
+    public Map approve(@RequestBody Approve approve) {
+        ApproveCheck approveCheck = new ApproveCheck(approve);
+        if (approveCheck.hasErrors()) {
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        int r = inquiryServ.approve(approve);
+        if (r == 0)
+            return ResultUtil.success();
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/inquiry/delete")
+    public Map delete(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error();
+        }
+
+        int r = inquiryServ.delete(Arrays.asList(ids.split(",")).stream().collect(Collectors.toSet()));
+
+        if (r == 0) {
+            return ResultUtil.success();
+        }
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/inquiry/get")
+    public Map get(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Inquiry inquiry = inquiryServ.findById(id);
+        if (CheckUtil.isEmpty(inquiry))
+            return ResultUtil.error();
+
+        Map map = inquiry.toMap();
+
+        //添加审批记录
+        List<Approve> list = approveServ.findByTaskId(inquiry.getId());
+        if (!CheckUtil.isEmpty(list))
+            map.put("approve", list.stream().map(Approve::toMap).collect(Collectors.toList()));
+
+        return ResultUtil.success(map);
+    }
+
+    @RequestMapping("/inquiry/creator/find")
+    public Map creatorFind(InquiryFinder finder) {
+        finder.setCreateBy(getUser().getUserId());
+        Page<Inquiry> page = inquiryServ.findByCreator(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(Inquiry::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/inquiry/wait/find")
+    public Map waitFind(InquiryFinder finder) {
+        //默认查看待审核
+        if (CheckUtil.isEmpty(finder.getStatus()))
+            finder.setStatus(1);
+        finder.setCreateBy(getUser().getUserId());
+        Page<Inquiry> page = inquiryServ.findByAuditor(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(Inquiry::toMap).collect(Collectors.toList()));
+    }
+
+    /**
+     * 询价单位查询 报名审核的询价信息
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/inquiry/wait/reg/find")
+    public Map waitRegFind(InquiryFinder finder) {
+        //默认状态是查询审核通过的(可以报名的)
+        if (CheckUtil.isEmpty(finder.getStatus())) {
+            finder.setStatus(Inquiry.StatusEnum.WAIT_SIGN_UP.status);
+        }
+        finder.setCreateBy(getUser().getUserId());
+        Page<Inquiry> page = inquiryServ.findByAuditor(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(Inquiry::toMap).collect(Collectors.toList()));
+    }
+
+    /**
+     * 待解密分页查询
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/inquiry/wait/decrypt/find")
+    public Map waitDecryptFind(InquiryFinder finder) {
+        if (CheckUtil.isEmpty(finder.getStatus()))
+            finder.setStatus(Inquiry.StatusEnum.WAIT_DECRYPT.status);
+        finder.setCreateBy(getUser().getUserId());
+        Page<Inquiry> page = inquiryServ.findByAuditor(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(Inquiry::toMap).collect(Collectors.toList()));
+    }
+
+    /**
+     * 采购人解密报价
+     * @param id
+     * @return
+     */
+    @RequestMapping("/inquiry/decrypt/confirm")
+    public Map decrypt(String id) {
+        if (CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+
+        int r = inquiryServ.decryptInquiry(id);
+        if(r==1){
+            return ResultUtil.error("");
+        }
+
+        //2.修改报名报价状态
+        bidServ.inquiryDecrypt(id);
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 确认中分页查询
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/inquiry/quot/find")
+    public Map quotFind(InquiryFinder finder) {
+        if (CheckUtil.isEmpty(finder.getStatus()))
+            finder.setStatus(Inquiry.StatusEnum.WAIT_CONFIRM.status);
+        finder.setCreateBy(getUser().getUserId());
+        Page<Inquiry> page = inquiryServ.findByAuditor(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(Inquiry::toMap).collect(Collectors.toList()));
+    }
+
+
+    /**
+     * 推迟结束时间
+     */
+    @RequestMapping("/inquiry/delay/endtime")
+    public Map delayEndtime(@RequestBody InquiryDelay inquiryDelay) {
+        if (CheckUtil.isEmpty(inquiryDelay.getInquiryId())
+                || CheckUtil.isEmpty(inquiryDelay.getEndTime())
+                || CheckUtil.isEmpty(inquiryDelay.getRemarks())) {
+            return ResultUtil.error();
+        }
+
+        int r = inquiryServ.delayEndTime(inquiryDelay);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+
+    /**
+     * 获取全部状态
+     * @return
+     */
+    @RequestMapping("/inquiry/status/all")
+    public Map findStatusAll(){
+        return ResultUtil.success(inquiryServ.findStatusAll());
+    }
+
+}

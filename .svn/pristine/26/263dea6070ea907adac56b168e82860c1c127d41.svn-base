@@ -1,0 +1,280 @@
+package com.huazhou.acceptance.util;
+
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.base.Goods;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.CUtility;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DocxUtil;
+import com.huazhou.util.word.Docx2HtmlUtil;
+import org.apache.poi.xwpf.usermodel.*;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class AcceptanceUtil extends DocxUtil {
+    //二维码图片文件
+    File qrCodeFile = null;
+
+    Acceptance acceptance = null;
+    //商品明细集合
+    List<Goods> goodsList = null;
+
+    @Override
+    protected void init(XWPFDocument doc) {
+        XWPFTable table = getTable(doc, "设备名称");
+        if (null != table) {
+                /*
+                int size = table.getRows().size();
+                IntStream.range(0,size).forEach(i -> table.removeRow(i));
+                */
+
+            addGoodsInfo(table);
+        }
+    }
+
+    /**
+     * 需要替换字符串的正则匹配规则
+     * 替换word文档中{{替换值}}
+     *
+     * @param str
+     * @return
+     */
+    public Matcher matcher(String str) {
+        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+//        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(str);
+        return matcher;
+    }
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param para   要替换的段落
+     * @param params 参数
+     */
+    public void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params) {
+        if (!matcher(para.getParagraphText()).find()) {
+            return;
+        }
+
+        List<XWPFRun> runs = para.getRuns();
+
+        //获取段落字号
+        int fsize = runs.get(0).getFontSize();
+        //获取字体样式
+        String fontFamily = runs.get(0).getFontFamily();
+
+        //获取段落内容
+        String text = "";
+        for (int i = runs.size(); i > 0; i--) {
+            XWPFRun run = runs.get(0);
+            text += run.text();
+            para.removeRun(0);
+        }
+
+        System.out.println("text=" + text);
+
+        Matcher matcher = matcher(text);
+
+        while (matcher.find()) {
+            String group = matcher.group(1);
+            System.out.println("group=" + group);
+
+            //添加二维码
+            if ("QR_CODE".equals(group)) {
+                text = matcher.replaceFirst("");
+                addErCode(para);
+            }
+
+            Object o = params.get(group);
+            if (o == null) {
+                break;
+            } else {
+                text = matcher.replaceFirst(o.toString());
+            }
+
+            matcher = matcher(text);
+        }
+
+
+        XWPFRun nrun = para.insertNewRun(0);
+        nrun.setText(text);
+        if (fsize > 0) {
+            nrun.setFontSize(fsize);
+        }
+        if (fontFamily != "") {
+            nrun.setFontFamily(fontFamily);
+        }
+
+    }
+
+    //添加二维码图片
+    private void addErCode(XWPFParagraph para) {
+        if (null != qrCodeFile) {
+            insertPic(para, qrCodeFile, 50, 50);
+        }
+    }
+
+    public void addGoodsInfo(XWPFTable table) {
+        if (goodsList.isEmpty()) {
+            return;
+        }
+
+        goodsList.forEach(goods -> {
+            int i = goodsList.indexOf(goods);
+
+            insertTableRow(table, 0, (i + 1));
+            XWPFTableRow row_1 = table.getRow(i + 1);
+            row_1.getCell(0).setText(goods.getName());
+            row_1.getCell(1).setText(goods.getSpecification());
+            row_1.getCell(2).setText(goods.getModel());
+            row_1.getCell(3).setText(goods.getQuantity() + "");
+            row_1.getCell(4).setText(goods.getPrice() + "");
+            row_1.getCell(5).setText(goods.getAmount() + "");
+            row_1.getCell(6).setText(" ");
+            row_1.getCell(7).setText(" ");
+        });
+    }
+
+    public AcceptanceUtil(Acceptance acceptance, File qrCodeFile) {
+        this.acceptance = acceptance;
+        this.goodsList = acceptance.getGoodsList();
+        this.qrCodeFile = qrCodeFile;
+    }
+
+    public Map getMap(){
+        //计算总金额
+        String total = goodsList.stream().map(Goods::getAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO).toString();
+
+        return new HashFMap<>()
+                .p("DEPT_NAME", null == acceptance.getDeptName()?"":acceptance.getDeptName())
+                .p("DATE_TIME", DateUtil.date2Str(acceptance.getUpdateTime()))
+                .p("CREATE_NAME", " ")
+                .p("ACCEPTANCE_NO", acceptance.getAcceptanceNo())
+                .p("GOODS_AMOUNT", CUtility.getCnNumber(total) + "整" + "          ￥" + total + "元")
+                .p("REMARKS", "")
+                .p("DEPT_LEADER", " ");
+    }
+
+    static void test() {
+
+        String docx = "D:\\workspace\\ex_hnyz\\doc\\河南医专\\验收单.docx";
+        String docx2 = "C:\\Users\\Lenovo\\Desktop\\验收单1.docx";
+        String qrcode = "C:\\Users\\Lenovo\\Desktop\\二维码.jpg";
+        File file = new File(qrcode);
+
+        List<Goods> list = new ArrayList();
+        Goods goods1 = new Goods();
+        goods1.setName("路由器");
+        goods1.setBrand("华为");
+        goods1.setModel("W12-SDF_1222");
+        goods1.setSpecification("啊手动阀手动阀爱的发声");
+        goods1.setQuantity(new BigDecimal("2"));
+        goods1.setPrice(new BigDecimal("15021"));
+        goods1.setAmount(goods1.getQuantity().multiply(goods1.getPrice()));
+
+        Goods goods2 = new Goods();
+        goods2.setName("叫号机");
+        goods2.setBrand("小米");
+        goods2.setModel("X12-HH_1222");
+        goods2.setSpecification("啊撒打发士大夫");
+        goods2.setQuantity(new BigDecimal("3"));
+        goods2.setPrice(new BigDecimal("50013"));
+        goods2.setAmount(goods2.getQuantity().multiply(goods2.getPrice()));
+
+        Goods goods3 = new Goods();
+        goods3.setName("叫号机");
+        goods3.setBrand("小米");
+        goods3.setModel("X12-HH_1222");
+        goods3.setSpecification("啊撒打发士大夫");
+        goods3.setQuantity(new BigDecimal("3"));
+        goods3.setPrice(new BigDecimal("50013"));
+        goods3.setAmount(goods3.getQuantity().multiply(goods3.getPrice()));
+
+        list.add(goods1);
+        list.add(goods2);
+        list.add(goods3);
+
+
+        String total = list.stream().map(Goods::getAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO).toString();
+
+        HashFMap p = new HashFMap<>()
+                .p("DEPT_NAME", "河南医专采购部")
+                .p("DATE_TIME", DateUtil.yearMonthDay())
+                .p("CREATE_NAME", "农大农学院")
+                .p("ACCEPTANCE_NO", DateUtil.yyyymmdd() + (new Random().nextInt(999999 - 100001) + 100000))
+                .p("GOODS_AMOUNT", CUtility.getCnNumber(total) + "整" + "       ￥" + total + "元")
+                .p("REMARKS", "")
+                .p("DEPT_LEADER", "朱悟能");
+
+
+//        AcceptanceUtil u = new AcceptanceUtil(list, null);
+//        u.replaceAndSave(docx, docx2, p);
+
+        System.out.println("文档生成成功");
+    }
+    static void test1() throws IOException {
+
+        String docx = "C:\\Users\\Lenovo\\Desktop\\证书模板--改1.docx";
+        String pdf = "C:\\Users\\Lenovo\\Desktop\\证书模板--改1.pdf";
+        String img = "C:\\Users\\Lenovo\\Desktop\\证书模板--改1.png";
+//        AsposeUtil.wordToPdf(docx,pdf);
+
+        Docx2HtmlUtil.pdf2Image(pdf,img);
+
+        System.out.println("文档生成成功");
+    }
+
+    void test2() throws Exception {
+        String docx = "C:\\Users\\Lenovo\\Desktop\\证书模板.docx";
+        FileInputStream fis = new FileInputStream(docx);
+        XWPFDocument document = new XWPFDocument(fis);
+
+        // 遍历所有段落和表格以查找包含文本框的运行（Run）
+        for (IBodyElement bodyElement : document.getBodyElements()) {
+            if (bodyElement instanceof XWPFParagraph) {
+                XWPFParagraph paragraph = (XWPFParagraph) bodyElement;
+                for (XWPFRun run : paragraph.getRuns()) {
+                    // 对于Word 2007及以后版本，文本框可能通过Drawing Runs嵌入
+                    if (run.getEmbeddedPictures() != null) {
+                        for (XWPFPicture picture : run.getEmbeddedPictures()) {
+                            // 如果图片实际上是文本框，可以尝试提取其内容，但这通常不直接适用
+                            // 文本框内容通常不会通过这种方式访问。
+                        }
+                    }
+                }
+            } else if (bodyElement instanceof XWPFSDT) {
+                XWPFSDT sdt = (XWPFSDT) bodyElement;
+                // SDT（Structured Document Tag）可以用来表示可重复使用的文档部件，包括文本框
+                // 检查SDT的内容
+                String sdtContent = sdt.getContent().getText();
+
+                /*if (!matcher(sdtContent).find()) {
+                    return;
+                }*/
+                System.out.println("Text from SDT: " + sdtContent);
+            }
+        }
+
+        // 对于更复杂的布局，可能需要遍历文档的所有相关部分
+        // 特别是对于真正的文本框，它们通常是单独的文档部件，并非直接内置于段落中
+        // 需要查询XWPFDocument对象的getAllEmbedds()或getRelationById()等方法找到相关部件
+
+        document.close();
+        fis.close();
+    }
+
+    public static void main(String[] args) throws Exception {
+        test();
+    }
+
+}

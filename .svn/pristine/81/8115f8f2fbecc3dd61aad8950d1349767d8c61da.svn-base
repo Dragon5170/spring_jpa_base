@@ -1,0 +1,183 @@
+$("#form-cgyx-edit").validate({
+	rules:{
+		ysje:{
+			required:true,
+			maxlength:100
+		},
+		startDate:{
+			required:true,
+			maxlength:100
+		},
+		endDate:{
+			required:true,
+			maxlength:100
+		},
+		
+	},
+	submitHandler:function(form){
+
+		var cgdwmc = $("#cgdwmc").val();
+		var xmmc = $("#xmmc").val()+"项目";
+
+		/*if(xmmc.indexOf(cgdwmc) >= 0 ) {*/
+			if($("#_files").find("li").length>0){
+				/*var a=$("#trs").children("tr");
+				if(a.length>=2){*/
+				var a = $("#caigouneirong tr:visible").length - 1;
+				if(a>0){
+					edit();
+				}else{
+					layer.msg("至少添加一条意向明细",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+				
+			}else{
+				layer.msg("采购意向附件必须上传文件",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+					$.parentReload();
+				});
+			}
+		/*}*/
+		/*else{
+			layer.alert("项目名称将自动合成为:  \""+cgdwmc+"+"+xmmc+"\"",{icon:1,shade: [0.1,'#fff']},function(){
+				if($("#_files").find("li").length>0){
+					$("#xmmc").val(cgdwmc+xmmc);
+					edit();
+				}else{
+					layer.msg("采购意向附件必须上传文件",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+			});
+		}*/
+
+	}
+});
+
+function edit() {
+	var number = $("#yjcgsj").val();
+	if(number<100){
+		layer.msg("项目预算小于100万无法录入",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+ 			$.parentReload();
+ 		}); 
+	}else{
+		_ajax_save(ctx + "ndasset/cgyx/update", $('#form-cgyx-edit').serialize(),layer_close);
+	}
+    
+}
+
+
+//预算金额 更改 修改项目总预算
+function updateCount(){	
+	var countprice = 0;
+	$(".countprice").each(function(){
+		//筛选非隐藏的数据
+		if(!$(this).is(":hidden")){
+			var price = $(this).val();
+			price = parseFloat(price);
+			countprice = countprice + price;
+		}
+	});
+	$("#ysje").val(countprice.toFixed(4));
+	
+	
+}
+
+
+var num =$("#cgyxMxsSize").val();
+function addRow() {
+
+	var tr = $('.add_row');
+
+	var html = "<tr>" +
+//	           "<td  align='center' class='first' ><input id='cgyxMxs[" +num+ "].id' name='cgyxMxs[" +num+ "].id' class='form-control required' ><i class='fa fa-sort-down'></i><input  name='cgyxMxs[" +num+ "].id' type='hidden'></td>"+
+	           "<td  align='center' ><input id='cgyxMxs[" +num+ "].cgdwMc' name='cgyxMxs[" +num+ "].cgdwMc' class='form-control required'  ></td>"+
+			   "<td  align='center' ><input id='cgyxMxs[" +num+ "].cgxmMc' name='cgyxMxs[" +num+ "].cgxmMc' class='form-control required'  ></td>"+
+			   "<td  align='center' ><textarea name='cgyxMxs[" +num+ "].cgxqGk' id='cgyxMxs[" +num+ "].cgxqGk' style='resize: none;height:34px' rows='' cols='' class='form-control required' ></textarea></td>"+
+			   "<td  align='center' ><input type='text' id='cgyxMxs[" +num+ "].mxysJe' name='cgyxMxs[" +num+ "].mxysJe' min='1' class='form-control required countprice' onBlur='updateCount(this)' ></td>"+
+			   "<td  align='center' ><input id='cgyxMxs[" +num+ "].yjcgy' name='cgyxMxs[" +num+ "].yjcgy' class='form-control required'  ></td>"+
+			   "<td  align='center' ><input id='cgyxMxs[" +num+ "].mxBz' name='cgyxMxs[" +num+ "].mxBz' class='form-control required' ></td>"+
+
+			   "<td  align='center' ><input id='cgyxMxs[" +num+ "].delFlag' name='cgyxMxs[" +num+ "].delFlag' value=1  type='hidden'><button class='layui-btn  layui-btn-sm layui-bg-red delend' onclick='deleRow(this)' type='button'><i class='layui-icon layui-icon-delete' ></i>删除</button></td>"+
+			   "</tr>" ;
+	
+		tr.before(html);	
+		
+		num++;
+}
+
+
+
+function delFile(obj) {
+	$(obj).parent("li").remove();
+}
+var _files_num =  $("#_files_num").val();
+$(function() {
+	$('.f0')
+			.fileupload(
+					{
+						url : ctx + "system/upload/uploadfile",
+						dataType : 'json',
+						add : function(e, data) {
+							data.submit();
+						},
+						done : function(e, data) {
+							if (data.result.state == "SUCCESS") {
+
+								var v_li = '<li>                                                                                   '
+										+ '					<input    type="hidden" name="fileList['+_files_num+'].fileName"  value="'+data.result.title+'" />              '
+										+ '                 <input    type="hidden" name="fileList['+_files_num+'].type"  value="0" />'
+										+ '					<input    type="hidden" name="fileList['+_files_num+'].filePath"  value="'+data.result.url+'" />              '
+										+ '					<a href="'+ctx+data.result.url+'">'
+										+ data.result.title
+										+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+										+ '</li>                                                                                  ';
+
+								$("#_files").append(v_li);
+
+								_files_num++;
+							} else if (data.result.state == "FAILED") {
+								$.modalAlert(data.result.msg, "error");
+							}
+						}
+					});
+	//num = $('.add_row').parent().children("tr").length - 2;
+});
+
+
+
+
+
+
+
+
+function deleRow(obj) {
+	$(obj).prev().prev().attr("value","0");
+	$(obj).parent().parent().hide();
+	updateCount();
+}
+function deleRowFile(obj) {
+
+    $(obj).prev().attr("value", "1");
+    $(obj).parent().hide();
+
+}
+var v_curent_obj ;
+
+
+function setCategoryValue(id,name) {
+	$(v_curent_obj).val(name); 
+	$(v_curent_obj).next().val(id);
+}
+
+
+
+ 
+
+
+
+
+
+
+
+

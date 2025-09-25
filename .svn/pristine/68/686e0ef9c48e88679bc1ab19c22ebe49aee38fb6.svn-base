@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产盘点复查</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+        let deptList = []
+        $(function () {
+            loadAnnounce(id)
+            loadAnnounceResult()
+        })
+
+        function loadAnnounce(id) {
+            loadData('/inventory/announce/view?id=' + id, function (item) {
+                $('#form').toForm(item.data)
+
+                if (item.data.attach){
+                    item.data.attach.forEach((data) => {
+                        addAttach(data)
+                    })
+                }
+
+                deptList = item.data.deptList
+                $('[name="deptNames"]').val(deptList.map(dept => dept.deptName))
+            })
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="attach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="attach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '</li>                                                                                     ';
+            $("#attach_files").append(v_li);
+        }
+
+        function loadAnnounceResult() {
+            $('#dept_table').bootstrapTable({
+                method: 'GET',
+                url: '/inventory/result/list',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                sidePagination: "client", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        parentId: id,
+                        deptName: $('[name="deptName_s"]').val(),
+                        status: $('[name="status_s"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                onLoadSuccess: function (item) {
+                    let total = 0
+                    item.data.forEach(d=>{
+                        if(d.quantity){
+                            total+=d.quantity
+                        }
+                    })
+                    $('[name="quantity"]').val(total);
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'deptName',
+                        align: 'center',
+                        title: '清查单位'
+                    }, {
+                        field: 'quantity',
+                        align: 'center',
+                        title: '资产数量'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '完成状态'
+                    }, {
+                        field: 'finishRatio',
+                        align: 'center',
+                        title: '完成进度',
+                        formatter(val,row, index){
+                            return val * 100 + '%';
+                        }
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '提交时间',
+                        formatter(value, row, index) {
+                            if (row.status == 1) {
+                                return row.updateTime
+                            } else {
+                                return ''
+                            }
+                        }
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '提交人员',
+                        formatter(value, row, index) {
+                            if (row.status == 1) {
+                                return row.updateName
+                            } else {
+                                return ''
+                            }
+                        }
+                    }, {
+                        field: 'abnormalCount',
+                        align: 'center',
+                        title: '异常数量'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.id + '\')" style="color: #2469fa;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="exportAll(\'' + row.id + '\')" style="color: #026af1;"><i class="fa fa-eye" aria-hidden="true"></i>导出</button>\n');
+                            if (row.status == 1) {
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="check(\'' + row.id + '\')" style="color: #02770c;"><i class="fa fa-eye" aria-hidden="true"></i>复查</button>\n');
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="sendBack(\'' + row.id + '\')" style="color: #fc0812;"><i class="fa fa-eye" aria-hidden="true"></i>退回</button>\n');
+                            }
+
+                            return actions.join('')
+
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#dept_table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status_s"]').val('').trigger('change')
+            $('[name="deptName_s"]').val('')
+
+            //重置页码
+            $('#dept_table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#dept_table').bootstrapTable('refresh');
+        }
+
+        function view(id) {
+            showLayerTopWin('查看详情', '/html/asset/announceResultView.html?id=' + id, 0, 0, 1)
+        }
+
+        function sendBack(id) {
+            showLayerTopWin('清查退回', '/html/asset/announceSendBack.html?id=' + id, 0, 0, 1,1)
+        }
+        function check(id) {
+            showLayerTopWin('复查', '/html/asset/announceCheck.html?id=' + id, 0, 0, 1)
+        }
+
+        function confirm() {
+            loadData('/inventory/announce/confirm?id=' + id, function () {
+                closeWin()
+            })
+        }
+
+        function getDeptData() {
+            return deptList
+        }
+
+        function showDept() {
+            showLayerWin('清查单位', '/html/asset/announceDeptSelectView.html', 880, 580)
+        }
+
+        //导出待清查资产
+        function exportAll(id) {
+            let url = '/inventory/result/cards/export?id='+id
+            window.open(url)
+        }
+
+        //导出清查异常资产清单
+        function exportAbnormal() {
+            let url = '/inventory/result/cards/export/abnormal?announceId='+id
+            loadData(url,function (item){
+                url = '/system/download/file?fileName='+item.fileName+'&filePath='+item.url
+                window.open(url)
+            })
+        }
+
+    </script>
+</head>
+<body>
+
+<form id="form" class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="layui-card-body">
+            <div class="table-form-width">
+                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;清查计划信息</div>
+                <div class=" layui-row toggle-content">
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>发起单位:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="deptName" required="" class="form-control noreadonly"
+                                   placeholder=""
+                                   readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>发起人:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="initiator" required="" class="form-control noreadonly"
+                                   placeholder=""
+                                   readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="phone" required="" class="form-control noreadonly"
+                                   placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>计划名称:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="name" required="" class="form-control noreadonly"
+                                   placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>计划完成时间:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="endTime" required="" class="form-control noreadonly"
+                                   placeholder=""
+                                   readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>清查资产数量:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="quantity" class="form-control noreadonly"
+                                   style="width: 76%;float: left;" aria-required="true" readonly="">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs12">
+                        <label class="huazhou_text-justify"
+                               style="line-height: 3.5;"><span>清查计划说明:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div style="float: left;width:91%;">
+                            <textarea type="text" name="remarks" readonly class="form-control" style="resize: none"
+                                      aria-required="true"></textarea>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs12">
+                        <label class="huazhou_text-justify"><span>相关附件:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div style="float: left;width:91%;" id="announceAttach">
+
+                        </div>
+                    </div>
+                    <br class="clear">
+                </div>
+            </div>
+            <div class="table-form-width">
+                <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;部门清查进度及结果
+                    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button" onclick="exportAbnormal()" style="float: right;height: 30px;width:100px;font-size: 13px;background:#de0f00;">异常清单导出</button>
+                    <br class="clear">
+                </div>
+                <div class="layui-row toggle-content">
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>部门:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="deptName_s" class="form-control">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>状态:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box2">
+                            <select name="status_s" class="form-control">
+                                <option value="" >全部</option>
+                                <option value="1" >已提交</option>
+                                <option value="0" >待提交</option>
+                                <option value="-1" >已退回</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4 layui-text-right" style="float: right;text-align: right;">
+                        <button id="search" class="layui-btn layui-btn-sm layui-btn-radius" type="button" onclick="javascript:form_search_refresh()" style="height: 32px;"><i class="layui-icon layui-icon-search"></i> 搜索 </button>
+                        <button onclick="reset_form()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button" onclick="javascript:reset_form()" style="height: 32px;"><i class="layui-icon layui-icon-refresh-3 "></i> 重置 </button>
+                    </div>
+                    <br class="clear">
+                </div>
+                <div class="layui-row toggle-content">
+                    <table id="dept_table" class="table table-bordered">
+                        <!--<thead>
+                        <tr>
+                            <th style="text-align: center;width: 50px;">序号</th>
+                            <th style="text-align: center;">部门</th>
+                            <th style="text-align: center;">资产数量</th>
+                            <th style="text-align: center;">完成状态</th>
+                            <th style="text-align: center;">完成进度</th>
+                            <th style="text-align: center;">提交时间</th>
+                            <th style="text-align: center;">提交人员</th>
+                            <th style="text-align: center;">资产异常数量</th>
+                            <th style="text-align: center;">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody style="text-align: center;">
+                        <tr>
+                            <td><input type="checkbox" class="form-check-input"></td>
+                            <td>1</td>
+                            <td>基础医学部</td>
+                            <td>446</td>
+                            <td>未完成</td>
+                            <td>30%</td>
+                            <td>-&#45;&#45;</td>
+                            <td>-&#45;&#45;</td>
+                            <td>-&#45;&#45;</td>
+                            <td><a href="zcfcZcxq.html">
+                                <button class="layui-btn layui-btn-primary layui-btn-xs view" type="button" style="background: none !important;border: none !important;"><i class="fa fa-eye"></i>详情</button>
+                            </a> <a href="zcfcFc.html">
+                                <button class="layui-btn layui-btn-primary layui-btn-xs eind" type="button" style="background: none !important;border: none !important;"><i class="layui-icon layui-icon-edit"></i>复查</button>
+                            </a></td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" class="form-check-input"></td>
+                            <td>2</td>
+                            <td>公共基础部</td>
+                            <td>446</td>
+                            <td>未提交</td>
+                            <td>100%</td>
+                            <td>-&#45;&#45;</td>
+                            <td>-&#45;&#45;</td>
+                            <td>-&#45;&#45;</td>
+                            <td><button class="layui-btn layui-btn-primary layui-btn-xs view" type="button" style="background: none !important;border: none !important;"><i class="fa fa-eye"></i>详情</button>
+                                <button class="layui-btn layui-btn-primary layui-btn-xs eind" type="button" style="background: none !important;border: none !important;"><i class="layui-icon layui-icon-edit"></i>复查</button></td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" class="form-check-input"></td>
+                            <td>3</td>
+                            <td>临床医学院</td>
+                            <td>446</td>
+                            <td>已完成</td>
+                            <td>100%</td>
+                            <td>2023-04-18 09:11:47</td>
+                            <td>李四</td>
+                            <td>12</td>
+                            <td><button class="layui-btn layui-btn-primary layui-btn-xs view" type="button" style="background: none !important;border: none !important;"><i class="fa fa-eye"></i>详情</button>
+                                <button class="layui-btn layui-btn-primary layui-btn-xs eind" type="button" style="background: none !important;border: none !important;"><i class="layui-icon layui-icon-edit"></i>复查</button>
+                                <button class="layui-btn layui-btn-primary layui-btn-xs delend" type="button" style="background: none !important;border: none !important;"><i class="fa fa-times"></i>退回</button></td>
+                        </tr>
+                        <tr>
+                            <td><input type="checkbox" class="form-check-input"></td>
+                            <td>4</td>
+                            <td>资产管理部</td>
+                            <td>446</td>
+                            <td>已退回</td>
+                            <td>100%</td>
+                            <td>2023-04-18 09:11:47</td>
+                            <td>李四</td>
+                            <td>12</td>
+                            <td><button class="layui-btn layui-btn-primary layui-btn-xs view" type="button" style="background: none !important;border: none !important;"><i class="fa fa-eye"></i>详情</button></td>
+                        </tr>
+                        </tbody>-->
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="confirm()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin-right:20px;background:#19a4ff;" type="button">确认
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+
+</html>

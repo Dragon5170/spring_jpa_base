@@ -1,0 +1,195 @@
+package com.huazhou.bid.judge.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 轮次评审进度
+ * 1.采购项目公告后自动创建轮次进度表
+ * 2.作为评审系统的根节点，后续步骤规划评委、规划评委任务等依次展开
+ */
+@Data
+@Table(name = "TB_BID_ROUNDS_STEPS")
+@Entity
+public class RoundsSteps extends BaseEntity {
+
+    //项目轮次标识
+     String roundsId;
+    //项目轮次名称
+     String roundsName;
+    //项目轮次编号
+     String roundsNumber;
+
+    //项目轮次分包编号集合,逗号分割,仅作显示项目信息用
+     String packageNumbers;
+
+    //招标项目编号=BiddingProject.numberRule
+     String projectNumber;
+    //招标项目名称=BiddingProject.projectName
+     String projectName;
+
+
+    //货物、工程、服务
+    String projectType;
+
+    //采购单位名称
+    String organName;
+
+    //组织单位 代理机构
+    String agencyName;
+
+    //采购方式【公开招标，竞争性磋商，竞争性谈判】
+    String purchaseWay;
+
+    //评审方法：1、综合评分法 2、最低评标价法(Roundsd.reviewMethod)
+    String reviewMethod;
+
+    //预算金额
+    BigDecimal budgetAmount;
+
+    //开标时间
+    @JsonFormat(pattern="yyyy-MM-dd HH:mm:ss",timezone="GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date bidOpeningTime;
+
+
+    //操作人名称
+    String updateName;
+
+    String createName;
+
+    //轮次评审进度(默认状态等待开标)
+    Integer status = StatusEnum.WAIT.status;
+
+    //轮次评审规划状态(默认状态等待评委规划)
+    Integer planStatus = PlanStatusEnum.WAIT_JUDGE_PLAN.status;
+
+
+    //进度记录
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String stepArray;
+
+    public void addStep(RoundsSteps roundsSteps) {
+        JSONArray old = getStep();
+        if (null == old) {
+            old = new JSONArray();
+        }
+        JSONObject jo = new JSONObject();
+        jo.put("userName", roundsSteps.getUpdateName());
+        jo.put("date", roundsSteps.getUpdateTime());
+        jo.put("status", roundsSteps.getStatus());
+        jo.put("statusTips", StatusEnum.getTips(roundsSteps.getStatus()));
+
+        old.add(jo);
+
+        this.stepArray = JSON.toJSONString(old);
+    }
+
+    public JSONArray getStep() {
+        return JSON.parseArray(stepArray);
+    }
+
+    String getStepArray() {
+        return stepArray;
+    }
+
+    /**
+     * 轮次状态转换规则
+     * 1.轮次信息生成后=>直接生成轮次进度信息=>状态默认为等待评委规划
+     * 2.轮次统一发起后轮次为开标状态=>组织方完成第一个分包解密=>轮次进度状态为评审中
+     * 3.分包评审全结束=>轮次进度状态为评审结束
+     */
+    public enum StatusEnum {
+        ABORTION(-1, "异常终止了"),
+        WAIT(0, "待开标"),
+        JUDGING(1, "评审中"),
+        FINISHED(2, "评审结束");
+
+        public Integer status;
+        public String name;
+
+        StatusEnum(Integer status, String name) {
+            this.status = status;
+            this.name = name;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays
+                    .stream(values())
+                    .filter(t -> t.status.equals(status))
+                    .findFirst()
+                    .map(t->t.name)
+                    .orElse("未知");
+        }
+
+        public static List<Integer> getStatusList() {
+            return Arrays.stream(values()).map(t -> t.status).collect(Collectors.toList());
+        }
+    }
+
+    public enum PlanStatusEnum {
+        WAIT_JUDGE_PLAN(0, "评委待规划"),
+        JUDGE_HAVE_PLANED(1, "评委已规划"),
+        TASK_HAVE_PLANED(2, "任务已规划");
+
+        public Integer status;
+        public String name;
+
+        PlanStatusEnum(Integer status, String name) {
+            this.status = status;
+            this.name = name;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays
+                    .stream(values())
+                    .filter(t -> t.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name)
+                    .orElse("未知");
+        }
+
+        public static List<Integer> getStatusList() {
+            return Arrays.stream(values()).map(t -> t.status).collect(Collectors.toList());
+        }
+    }
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("roundsId", roundsId)
+                .append("roundsNumber", roundsNumber)
+                .append("projectNumber", projectNumber)
+                .append("projectName", projectName)
+                .append("projectType", projectType)
+                .append("packageNumbers", packageNumbers)
+                .append("organName", organName)
+                .append("agencyName", agencyName)
+                .append("purchaseWay", purchaseWay)
+                .append("reviewMethod", reviewMethod)
+                .append("budgetAmount", budgetAmount)
+                .append("bidOpeningTime", DateUtil.dateTime2Str(bidOpeningTime))
+                .append("updateTime", DateUtil.dateTime2Str(updateTime))
+                .append("updateBy", updateBy)
+                .append("updateName", updateName)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("planStatus", planStatus)
+                .append("planStatusTips", PlanStatusEnum.getTips(planStatus));
+    }
+}

@@ -1,0 +1,99 @@
+package com.huazhou.project.asset.assetForm.statisticsController;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.http.HttpServletRequest;
+
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+
+@Controller
+@RequestMapping("/asset/statistics")
+public class statisticsController extends BaseController{
+	private String prefix = "asset/assetForm";
+	
+	@Autowired
+	private IAssetFormService assetFormService;
+	@Autowired
+	private IDeptService  deptService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:statistics:view")
+    public String assetForm(AssetForm assetForm,Model model)
+	{
+		//查询所有已完成项目的总金额
+		Double sum = assetFormService.selectSum(assetForm);
+		model.addAttribute("sum",sum);
+	    return prefix + "/statistics";
+	}
+	
+	/**
+	 * 查询项目
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:statistics:view")
+	@ResponseBody
+	public TableDataInfo list(HttpServletRequest request,Model model)
+	{	
+		Map<String, Object> map = new HashMap<String, Object>();
+		String  purchaseMethod = request.getParameter("purchaseMethod");
+		String  sysDeptId = request.getParameter("sysDeptId");
+		String  moneyScope = request.getParameter("moneyScope");//申请时间
+		if(purchaseMethod!=null && !"".equals(purchaseMethod)) {
+			map.put("purchaseMethod", "%"+purchaseMethod+"%");
+		}
+		if(sysDeptId!=null && !"".equals(sysDeptId)) {
+			map.put("sysDeptId", "%"+sysDeptId+"%");
+		}
+		if(moneyScope!=null && !"".equals(moneyScope)) {
+			map.put("moneyScope", moneyScope);
+		}
+		//根据条件查询的项目集合		
+		List<Map<String,Object>> list = assetFormService.selectByMap(map);
+		for (Map<String, Object> m : list) {
+			//获取部门ID
+			 String deptId =(String) m.get("SYS_DEPT_ID");		 			 
+			 //查询部门名称
+			 Dept dept = deptService.selectDeptById(deptId);
+			 if(dept!=null) {	
+				 //获取部门名称
+				 String deptName = dept.getDeptName();
+				 m.put("deptName", deptName);
+				 }
+	        }
+		return  getDataTable(list);
+										 			
+	}
+	
+	/**
+	 * 根据条件查询项目总金额
+	 */
+	@GetMapping("/sum/{assetForm}")
+	@RequiresPermissions("asset:statistics:view")
+	@ResponseBody
+	public Double sum(AssetForm assetForm,Model model)
+	{			
+        //计算项目总金额
+        Double sum = assetFormService.selectSum(assetForm);
+        if(sum != null) {
+        	model.addAttribute("sum",sum);
+        }else {
+        	model.addAttribute("sum","8888888.00");
+        }
+        return sum;
+	}
+}

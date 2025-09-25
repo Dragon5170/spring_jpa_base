@@ -1,0 +1,57 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.dao.ApproveDao;
+import com.huazhou.workflow.entity.Approve;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class ApproveServImpl extends BaseServiceImpl implements ApproveServ{
+    @Autowired
+    ApproveDao approveDao;
+
+    @Override
+    @Transactional
+    public void save(Approve approve) {
+        approve.setId(getAutoId());
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        approveDao.save(approve);
+    }
+
+    @Override
+    public List<Approve> findByTaskId(String id){
+        return approveDao.findByTaskId(id).stream().sorted(Comparator.comparing(Approve::getCompareDateTime)).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Approve> findByInstanceId(String id){
+        return approveDao.findByInstanceId(id).stream().sorted(Comparator.comparing(Approve::getCompareDateTime)).collect(Collectors.toList());
+    }
+
+
+
+    @Override
+    public void createSubmit(String taskId, String title, String approveLink) {
+        Approve approve = new Approve();
+        approve.setId(getAutoId());
+        approve.setApproveLink(approveLink);
+        approve.setTaskId(taskId);
+        approve.setTaskName(title);
+        approve.setAgree(Approve.AgreeStatus.SUBMIT.status);
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        approveDao.save(approve);
+    }
+}

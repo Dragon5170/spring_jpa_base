@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+
+    <script>
+
+        let id = getUrlPara('id')
+        let demandProjectId
+        let judgeList = []
+        let type
+        let reviewType
+
+        $(function () {
+            showSurveyType()
+            showAgency()
+            procurementForm()
+            organizationWay()
+            procurementWay()
+            bidEvaluationWay()
+
+            let index = setTimeout(function (){
+                view(id)
+                clearTimeout(index)
+            },200)
+        })
+
+        function view(id) {
+            loadData('/demand/project/reviewPlan/view?id=' + id, function (item) {
+                let reviewPlan = item.data
+
+                demandProjectId = reviewPlan.demandProjectId
+
+                //当前审查计划的审查类型
+                type = reviewPlan.type
+
+                ppp('reviewPlan.demandProject',reviewPlan.demandProject)
+
+                //需求项目要求的审查类型
+                // reviewType = reviewPlan.demandProject.reviewType
+
+                if (reviewPlan.implementPlanMap) {
+
+                    $('[name="implementPlanMap.procurementForm"]').val(reviewPlan.implementPlanMap.procurementForm)
+                    $('[name="implementPlanMap.organizationForm"]').val(reviewPlan.implementPlanMap.organizationForm)
+                    $('[name="implementPlanMap.agency"]').val(reviewPlan.implementPlanMap.agency)
+                    $('[name="implementPlanMap.procurementWay"]').val(reviewPlan.implementPlanMap.procurementWay)
+                    $('[name="implementPlanMap.bidEvaluationWay"]').val(reviewPlan.implementPlanMap.bidEvaluationWay)
+                }
+
+                $('#form').toForm(reviewPlan.demandProject)
+                $('#form').toForm(reviewPlan,1)
+
+                $('[name="typeSurvey"]').trigger('change')
+
+                $('[name="typeSurvey"]').attr('disabled','true')
+
+
+                if (reviewPlan.scheduleArray) {
+                    reviewPlan.scheduleArray.forEach((item)=>{
+                        addRow(item)
+                    })
+                }
+
+                loadJudgeList(id)
+            })
+        }
+
+        function loadJudgeList(id) {
+            loadData('/demand/project/reviewJudge/list?reviewPlanId=' + id, function (item) {
+                judgeList = item.data
+                showExpert()
+            })
+        }
+
+        //专家抽取
+        function extract() {
+            // var url = '/html/xqsczz/xqsczzGhcqzj.html';
+            var url = '/system/user/selectMany';
+            layer.open({
+                type: 2,
+                area: [1200 + 'px', 680 + 'px'],
+                fix: false,
+                //不固定
+                maxmin: true,
+                shade: 0.4,
+                title: "<i class='fa fa-align-left'></i>&nbsp;专家选择",
+                content: url,
+
+                btnAlign: 'c',
+                btn: ['确定', '关闭'],
+                yes: function (index, layero) {
+                    let result = layero.find('iframe')[0].contentWindow.result();
+                    ppp(result)
+                    if (result.length < 1) {
+                        return
+                    }
+                    judgeList = result
+                    showExpert()
+
+                    layer.close(index);
+                },
+                no: function () {
+                    layer.close(index);
+                }
+            });
+        }
+
+        function showExpert() {
+            let html = ''
+            judgeList.forEach(function (item, index) {
+                html += '<tr>' +
+                    '<td>' + (index + 1) + '</td>\n' +
+                    '<td>' + item.loginName + '</td>\n' +
+                    '<td>' + item.userName + '</td>\n' +
+                    '<td>' + item.unitName + '</td>\n' +
+                    '<td> ' + (item.judgeType == 0 ? '审查人员' : '汇总人员') + ' </td>\n' +
+                    '</tr>'
+            })
+
+
+            $('#table tbody').html(html)
+        }
+
+        //预定会议室
+        function booking() {
+            showLayerTopWin('会议室预定', '/html/hys/ydhys.html', 0, 0, 1, function () {
+                let result = JSON.parse(sessionStorage.getItem('room-booking'))
+                sessionStorage.removeItem('room-booking')
+                if (result) {
+                    $('[name="reviewTime"]').val(result.startTime + ':00')
+                    $('[name="meetingRoom"]').val(result.name)
+                }
+            })
+        }
+
+        function save() {
+            //获取页面的项目审查设置
+            let review_type = $('[name="reviewType"]:checked').val()
+
+            if (!review_type) {
+                showAlert('请设置采购需求审查类型！')
+                return
+            }
+
+            //如果手动设置项目审查类型不一样
+            if (reviewType != Number(review_type)) {
+                //重设
+                saveProjectReviewType(demandProjectId, review_type, saveReviewPlan)
+            } else {
+                saveReviewPlan()
+            }
+        }
+
+        function saveProjectReviewType(demandProjectId, reviewType, callback) {
+            loadData('/demand/project/setReviewType?demandProjectId=' + demandProjectId + '&reviewType=' + reviewType, function () {
+                callback()
+            })
+        }
+
+        function saveReviewPlan() {
+            let data = $('#form').toJson(1);
+            delete data.unitName
+            delete data.projectName
+            delete data.contact
+            delete data.phone
+
+            //校验采购方式等
+            /*{
+                "procurementForm": "",
+                "organizationForm": "",
+                "agency": "",
+                "procurementWay": "",
+                "bidEvaluationWay": ""
+            }*/
+            if(!data.implementPlanMap.procurementForm){
+                showMsg('采购形式不能为空！',5000,8)
+                return
+            }
+            if(!data.implementPlanMap.organizationForm){
+                showMsg('组织形式不能为空！',5000,8)
+                return
+            }
+            if(data.implementPlanMap.organizationForm.indexOf('代理机构')>-1){
+                if(!data.implementPlanMap.agency){
+                    showMsg('代理机构不能为空！',5000,8)
+                    return
+                }
+            }
+            if(!data.implementPlanMap.procurementWay){
+                showMsg('采购方式不能为空！',5000,8)
+                return
+            }
+            if(!data.implementPlanMap.bidEvaluationWay){
+                showMsg('审查办法不能为空！',5000,8)
+                return
+            }
+
+            if(!data.typeSurvey){
+                showMsg('调查类型不能为空！',5000,8)
+                return
+            }
+
+            data.demandProjectId = demandProjectId
+
+            ppp('data', data);
+
+            if (judgeList.length > 0) {
+                judgeList.forEach(function (item) {
+                    item.reviewPlanId = id
+                })
+            }
+
+            data.type = type
+
+            data.judgeList = judgeList
+            postFormData("/demand/project/reviewPlan/save", JSON.stringify(data), function (r, item) {
+                showAlert('保存成功！', 1)
+            });
+        }
+
+
+        function submitPlan() {
+            loadData("/demand/project/reviewPlan/submit?id=" + id, function (item) {
+                closeWin('提交成功！')
+            });
+        }
+
+        function setLeader(index) {
+            judgeList.forEach(function (item, idx) {
+                if (index == idx) {
+                    item.judgeType = 1
+                } else {
+                    item.judgeType = 0
+                }
+            })
+            showExpert()
+            save()
+        }
+
+        function removeJudge(index) {
+            judgeList.forEach(function (item, idx) {
+                if (index == idx) {
+                    judgeList.splice(item, 1)
+                }
+            })
+            showExpert()
+            save()
+        }
+
+        function getJudgeList() {
+            return judgeList
+        }
+
+        function addRow(data) {
+            let index = $('#schedule_table > tbody > tr').length
+            let html = '<tr><td>' + (index + 1) + '</td>\n' +
+                '<td><input type="text" name="scheduleArray[' + index + '].title" value="' + (data ? data.title : '') + '" class="form-control noreadonly"></td>\n' +
+                '<td><input type="text" name="scheduleArray[' + index + '].timeline" value="' + (data ? data.timeline : '') + '" class="form-control noreadonly"></td>\n' +
+                '</tr>'
+
+            $('#schedule_table > tbody').append(html)
+        }
+
+        function delScheduleRow(obj) {
+            $(obj).parent().parent().remove();
+
+            let data = $('#form').toJson(1);
+            if (data.scheduleArray) {
+                $('#schedule_table > tbody').html('')
+                data.scheduleArray.forEach((item) => {
+                    addRow(item)
+                })
+            }
+        }
+
+        //调查类型
+        function showSurveyType() {
+            loadData('/demand/project/type/list', function (item) {
+                let types = item.data
+                let html = '<option value="">请选择</option>'
+                for (let k in types) {
+                    html += '<option value="' + k + '">' + types[k] + '</option>'
+                }
+                $('[name="typeSurvey"]').html(html)
+            })
+        }
+        //代理机构选择
+        function showAgency() {
+            let url ='/asset/agency/find1'
+            loadData(url, function (item) {
+                let html = '<option value=""> </option>'
+                item.data.forEach((item)=>{
+                    html += '<option value="' + item.name + '">' + item.name + item.categoryTips + '</option>'
+                })
+
+                $('[name="implementPlanMap.agency"]').html(html)
+            })
+        }
+
+        //采购形式
+        function procurementForm() {
+            let data = {'dictType':'oa_purchasing_form'}
+            postFormData('/system/dict/data/getDictData',JSON.stringify(data),function (i,result){
+                let  optionHtml = '<option value="">请选择</option>';
+                $.each(result.data,function (index,item){
+                    optionHtml += '<option value="'+item.dictLabel+'">'+item.dictLabel+'</option>'
+                })
+                $('[name="implementPlanMap.procurementForm"]').html(optionHtml)
+            })
+        }
+        //组织形式:
+        function organizationWay() {
+            let data = {'dictType':'oa_organizational_form'}
+            postFormData('/system/dict/data/getDictData',JSON.stringify(data),function (i,result){
+                let  optionHtml = '<option value="">请选择</option>';
+                $.each(result.data,function (index,item){
+                    optionHtml += '<option value="'+item.dictLabel+'">'+item.dictLabel+'</option>'
+                })
+                $('[name="implementPlanMap.organizationForm"]').html(optionHtml)
+            })
+        }
+        //采购方式
+        function procurementWay() {
+            let data = {'dictType':'oa_buying_method'}
+            postFormData('/system/dict/data/getDictData',JSON.stringify(data),function (i,result){
+                let  optionHtml = '<option value="">请选择</option>';
+                $.each(result.data,function (index,item){
+                    optionHtml += '<option value="'+item.dictLabel+'">'+item.dictLabel+'</option>'
+                })
+                $('[name="implementPlanMap.procurementWay"]').html(optionHtml)
+            })
+        }
+        //审查办法:
+        function bidEvaluationWay() {
+            let data = {'dictType':'bid_evaluation_way'}
+            postFormData('/system/dict/data/getDictData',JSON.stringify(data),function (i,result){
+                ppp('result.data',result.data)
+                let  optionHtml = '<option value="">请选择</option>';
+                $.each(result.data,function (index,item){
+                    optionHtml += '<option value="'+item.dictLabel+'">'+item.dictLabel+'</option>'
+                })
+                $('[name="implementPlanMap.bidEvaluationWay"]').html(optionHtml)
+            })
+        }
+
+    </script>
+</head>
+<body>
+
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目信息</div>
+            <div class="layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="projectName" required="" class="form-control noreadonly"
+                               value="演示项目002" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="projectType" value="" class="form-control noreadonly" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目预算(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="amount" value="" class="form-control noreadonly" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="unitName" value="" class="form-control noreadonly" placeholder=""
+                               readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>联系人:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="contact" value="" class="form-control noreadonly" placeholder=""
+                               readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="phone" value="" class="form-control noreadonly" placeholder="xxx"
+                               readonly>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;计划安排
+            </div>
+
+            <table class="table table-bordered" id="schedule_table">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">工作程序</th>
+                    <th scope="col" style="text-align: center;">法定时限要求</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+                </tbody>
+            </table>
+        </div>
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;组织形式</div>
+            <div class="layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购形式:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="implementPlanMap.procurementForm" value="" class="form-control noreadonly" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>组织形式:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="implementPlanMap.organizationForm" value="" class="form-control noreadonly" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>代理机构:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="implementPlanMap.agency" value="" class="form-control noreadonly" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购方式:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="implementPlanMap.procurementWay" value="" class="form-control noreadonly" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>审查办法:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="implementPlanMap.bidEvaluationWay" value="" class="form-control noreadonly" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>审查类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2">
+                        <input class="form-check-input" type="radio" name="reviewType" value="1">
+                        一般审查
+                        <input class="form-check-input" type="radio" name="reviewType" value="2">
+                        重点审查
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>调查类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <select class="form-control" name="typeSurvey">
+                        </select>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查人员信息
+               
+            </div>
+            <div class="layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>审查人员选择:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                    </div>
+                </div>
+                <table class="table table-bordered" id="table">
+                    <thead>
+                    <tr>
+                        <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                        <th scope="col" style="text-align: center;">登录账号</th>
+                        <th scope="col" style="text-align: center;">专家姓名</th>
+                        <th scope="col" style="text-align: center;">审查人员单位</th>
+                        <!--                        <th scope="col" style="text-align: center;">职务/职称</th>-->
+                        <!--                        <th scope="col" style="text-align: center;">联系电话</th>-->
+                        <th scope="col" style="text-align: center;">类型</th>
+                    </tr>
+                    </thead>
+                    <tbody style="text-align: center;">
+                    </tbody>
+                </table>
+                <br class="clear">
+            </div>
+
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

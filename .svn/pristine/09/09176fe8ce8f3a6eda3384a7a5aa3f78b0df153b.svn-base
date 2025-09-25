@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;"><strong> <i class="fa fa-server c_ea3c14"
+                                                                               style="color: #ed5565;"></i> </strong>
+                <span id="packageInfo"></span>
+            </div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button type="button" onclick="closeWin()" class="layui-btn layui-btn-primary">关闭</button>
+            </div>
+            <br class="clear">
+        </div>
+    </div>
+</form>
+<form id="form_add" class="form-horizontal" onsubmit="return false;">
+    <div class="layui-elem-quote" id="judge_show">
+        <p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;"></span></p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;二次报价发起</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>报价时限:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 66%">
+                        <select class="form-contro2" id="selectMinutes"
+                                style="width: 60px;text-align: center;border: 1.5px #0085ff solid;border-radius: 4px;background: #ffffff;">
+                            <option value="0">请选择</option>
+                            <option value="15">15</option>
+                            <option value="20">20</option>
+                            <option value="25">25</option>
+                            <option value="30">30</option>
+                            <option value="35">35</option>
+                            <option value="40">40</option>
+                            <option value="45">45</option>
+                            <option value="50">50</option>
+                            <option value="55">55</option>
+                            <option value="60">60</option>
+                        </select>
+                        <span>分钟</span></div>
+                </div>
+                <div class="layui-col-xs4">
+                    <input type="hidden" id="roundsId" name="roundsId" readonly/>
+                    <input type="hidden" id="packageNumber" name="packageNumber" readonly/>
+                    <label class="huazhou_text-justify"><span>报价截止时间:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 66%">
+                        <input type="text" id="endTime" name="endTime" readonly
+                               class="layui-input huazhou_input huazhou_input_date"
+                               style="width:100% !important;border:1.5px #285471 solid !important;border-radius: 6px !important;font-size: 14px;height: 34px;">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"
+                           style="line-height: 3.5;"><span>报价要求:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="notice" id="notice" required="" class="form-control  noreadonly"
+                                  style="resize: none"></textarea>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width">
+            <div class="table-form-title">
+                <div class="layui-col-xs6 text-left"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;供应商信息
+                </div>
+                <br class="clear">
+            </div>
+            <table id="supplier_list" class="table table-bordered" style="margin: 0px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">供应商名称</th>
+                    <th scope="col" style="text-align: center;width:160px">联系人</th>
+                    <th scope="col" style="text-align: center;">联系电话</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background: #f8ac59;" type="button">保存
+            </button>
+        </div>
+    </div>
+</form>
+
+<script>
+    var roundsId = getUrlPara('roundsId')
+    var packageNumber = getUrlPara('packageNumber')
+    var packageId = getUrlPara('packageId')
+
+
+    function showJudge(roundsId) {
+        loadData('/judge/rounds/findByRoundsId?roundsId=' + roundsId, function (item) {
+            var html = ''
+            var leaderName = ''
+            item.data.forEach(function (data) {
+                if (data.judgeType == 1) {
+                    leaderName = data.userName
+                }
+            })
+            html += '<p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">' + leaderName + '</span></p>'
+            $('#judge_show').html(html)
+        })
+    }
+
+    function showPackage(roundsId, packageNumber) {
+        loadData('/packageSteps/view?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+            var html = '投标文件【' +
+                item.data.roundsSteps.purchaseWay + '】' +
+                item.data.roundsSteps.projectName +
+                '--' +
+                item.data.packageName + '【' +
+                item.data.packageNumber + '】'
+
+            $('#packageInfo').html(html)
+
+            $('#roundsId').val(roundsId)
+            $('#packageNumber').val(packageNumber)
+        })
+    }
+
+    function loadPassedFirstReviewSupplier(roundsId, packageNumber) {
+        loadData('/bidPackage/passedFirstReview/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+            var html = ''
+            item.data.forEach(function (data, index) {
+                console.log('data.registration=', data.registration)
+                html += '<tr>\n' +
+                    '<td>' + (++index) + '</td>\n' +
+                    '<td>' + data.registration.supplierName + '</td>\n' +
+                    '<td>' + data.registration.contacts + '</td>\n' +
+                    '<td>' + data.registration.contactsTel + '</td>\n' +
+                    '</tr>'
+            })
+            $('#supplier_list > tbody').html(html)
+        })
+    }
+
+    function save() {
+        var data = $("#form_add").toJson();
+        console.log('form data', data)
+        postFormData("/packageSteps/secondQuote/save", data, function (r, item) {
+            closeWin(item.msg);
+        });
+    }
+
+    $(function () {
+        showJudge(roundsId)
+        showPackage(roundsId, packageNumber)
+        loadPassedFirstReviewSupplier(roundsId, packageNumber)
+        $('#roundsId').val(roundsId)
+        $('#packageNumber').val(packageNumber)
+        $('#selectMinutes').on('change', function () {
+            var minutes = $('#selectMinutes').val()
+            if (minutes < 1) {
+                return
+            }
+            var endTime = addMinutes(Date.now(), Number(minutes))
+            $('#endTime').val(endTime)
+        })
+    })
+</script>
+
+</body>
+</html>

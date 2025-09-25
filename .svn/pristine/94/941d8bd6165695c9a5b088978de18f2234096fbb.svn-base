@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org" xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+<script src="/js/jquery.min.js" th:src="@{/js/jquery.min.js}"></script>
+<script src="/ajax/libs/layui/layui.all.js" th:src="@{/ajax/libs/layui/layui.all.js}"></script>
+<script src="/ajax/libs/layui/layui.js" th:src="@{/ajax/libs/layui/layui.js}"></script>
+<script src="../static/js/EZView.js" th:src="@{/js/EZView.js}"></script>
+<script>
+    $(function(){
+        $('.online_view').EZView()
+    })
+</script>
+<script>
+
+    $(document).ready(function () {
+        $(".list-table").on("click", function () {
+            $(this).toggleClass("layui-icon-triangle-r");
+            $(this).toggleClass("layui-icon-triangle-d");
+            $(this).parent().parent().next(".se-level").toggle("400")
+        });
+    });
+
+
+    function showMx(id, s) {
+        if ($("#tbrxx" + s + ":has(tr)").length == 0) {
+            $.ajax({
+                url: ctx + "asset/fBXXB/view1",
+                type: 'post',
+                data: {tbid: id},
+                success: function (data) {
+                    var html = "";
+                    $.each(data, function (n, value) {
+                        if (data[n].bz == '4') {
+                            data[n].bz = '';
+                        }
+                        if (data[n].zbjg == '4') {
+                            data[n].zbjg = '';
+                        }
+                        if (data[n].zbfs == '4') {
+                            data[n].zbfs = '';
+                        }
+                        if (data[n].sfzb == '1') {
+                            data[n].sfzb = '是';
+                        } else {
+                            data[n].sfzb = '否';
+                        }
+
+                        var dw = '';
+
+                        if (data[n].zbfs == '0') {
+                            data[n].zbfs = '总价中标';
+                            dw = '元';
+                        } else if (data[n].zbfs == '1') {
+                            data[n].zbfs = '优惠率中标';
+                            dw = '%';
+                        } else if (data[n].zbfs == '2') {
+                            data[n].zbfs = '单价中标';
+                            dw = '元';
+                        } else if (data[n].zbfs == '3') {
+                            data[n].zbfs = '折扣率中标';
+                            dw = '%';
+                        } else {
+                            data[n].zbfs = '';
+                            dw = '';
+                        }
+                        html += "<tr><td>" + data[n].dwmc + "</td><td>"
+                            + data[n].lxr + "</td><td>" + data[n].lxfs + "</td><td>"
+                            + data[n].sfzb + "</td><td>" + data[n].zbfs + " </td><td>"
+                            + data[n].zbjg + dw + "</td> <td>"
+                            + data[n].bz + "</td>"
+                        /*<td><button class='layui-btn layui-bg-red  layui-btn-sm delend' type='button' onclick=remove('"+data[n].id+"')><i class='layui-icon layui-icon-delete'></i> 删除</button>  */
+                        "</tr>";
+
+                    });
+                    $("#tbrxx" + s).html(html);
+                }
+            });
+        }
+
+    };
+
+</script>
+<style>
+    .layui-tab-title .layui-this{
+        background: #19a4ff!important;
+        color: #fff;
+    }
+</style>
+<body>
+
+
+<div class="layui-tab layui-tab-card" style="height:auto;">
+    <ul class="layui-tab-title">
+        <li class="layui-this">项目信息</li>
+        <li >分包信息</li>
+    </ul>
+    <div class="layui-tab-content">
+
+        <div class="layui-tab-item layui-show">
+            <form id="form-cgr-add">
+                <input type="hidden" name="id" th:value="${projectBid.id}"/>
+                <div class="table-form-width">
+                    <div class='table-form-title'>
+                        <img src="/img/title_pic.png" th:src="@{/img/title_pic.png}"/>项目基本信息
+                    </div>
+                    <table class="table-form">
+                        <colgroup>
+                            <col width="7%">
+                            <col width="18%">
+                            <col width="7%">
+                            <col width="18%">
+                            <col width="7%">
+                            <col width="18%">
+                            <col width="7%">
+                            <col width="18%">
+                        </colgroup>
+                        <tbody>
+                        <tr>
+
+                            <td class="tit ">采购单位</td>
+                            <td align="center" th:text="${projectBid.cgdw}"></td>
+                            <td class="tit ">项目名称</td>
+                            <td align="center" th:text="${projectBid.projectName}"></td>
+                            <td class="tit ">负责人</td>
+                            <td align="center" th:text="${projectBid.xmfzr}"></td>
+                            <td class="tit ">项目编号</td>
+                            <td align="center" th:text="${projectBid.xmbh}"></td>
+                        </tr>
+                        <tr>
+
+                            <td class="tit ">项目预算(元)</td>
+                            <td align="center" th:text="${#numbers.formatDecimal(projectBid.account,0,'COMMA',2,'POINT')}"></td>
+                            <!--<td class="tit ">经费类别</td>
+                            <td align="center" th:text='${@dictDataService.getDictLableByTypeAndValue("oa_buying_lb",assetForm.fundsLb).dictLabel}'></td>-->
+                            <td class="tit ">采购方式</td>
+                            <td align="center" th:text='${@dictDataService.getDictLableByTypeAndValue("oa_buying_method",projectBid.cgfs).dictLabel}'></td>
+                            <td class="tit ">是否有进口产品</td>
+                            <td align="center" th:text='${@dictDataService.getDictLableByTypeAndValue("isproduct",projectBid.sfjk).dictLabel}' id="cp"></td>
+                            <td class="tit ">是否分包</td>
+                            <td align="center" >
+                                <input type="radio" name="fbzt"  class="sffb" th:field="*{projectBid.fbzt}" value="1" />是
+                                <input type="radio" name="fbzt" class="sffb"  value="0"  th:field="*{projectBid.fbzt}" checked="checked"/>否
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="tit ">机构内部编码</td>
+                            <td><input name="jgnbbh" class="form-control" th:value="${projectBid.jgnbbh}" type="text"/></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="form-group">
+                    <div class=" " style="text-align: center">
+                        <button type="button" onclick="editbid()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-3D">保存</button>
+                        <button th:onclick="'javascript:layer_close()'"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" type="button">关闭</button>
+                    </div>
+                </div>
+            </form>
+            <div class="bootstrap-table">
+                <div class="fixed-table-container" style="padding-bottom: 0px;">
+                    <div class="table-form-width">
+                        <div class='table-form-title'>
+                            <img src="/img/title_pic.png" th:src="@{/img/title_pic.png}"/>备案明细
+                        </div>
+                        <table class="table-form bootstrap-table table table-hover "
+                               data-mobile-responsive="true">
+                            <thead>
+                            <tr>
+                                <td class="tit" tabindex="0" style="width:9%;">
+                                    <div class="th-inner " align="center">序号</div>
+                                    <div class="fht-cell"></div>
+                                </td>
+                                <td class="tit" tabindex="0"><div class="th-inner " align="center">项目内容</div>
+                                    <div class="fht-cell"></div></td>
+                                <td class="tit" tabindex="0"><div class="th-inner " align="center">规格/参数</div>
+                                    <div class="fht-cell"></div></td>
+                                <td class="tit" tabindex="0"><div class="th-inner " align="center">数量</div>
+                                    <div class="fht-cell"></div></td>
+                                <td  class="tit" tabindex="0"><div class="th-inner " align="center">计量单位</div>
+                                    <div class="fht-cell"></div></td>
+                                <td class="tit" tabindex="0"><div class="th-inner " align="center">单价（元）</div>
+                                    <div class="fht-cell"></div></td>
+                                <td class="tit" tabindex="0"><div class="th-inner " align="center">总价（元）</div>
+                                    <div class="fht-cell"></div></td>
+                                <td class="tit" tabindex="0"><div class="th-inner " align="center">操作</div>
+                                    <div class="fht-cell"></div></td>
+                            </tr>
+                            </thead>
+                            <input id="itemsSize" th:value="${projectBid.htmxList.size()}" type="hidden"/>
+                            <tbody id="caigouneirong">
+
+                            <tr th:each="htmx ,index : ${projectBid.htmxList}">
+                                <td align="center" th:text="${index.index +1}"></td>
+                                <td>
+                                    <input
+                                            th:id="'htmx['+${index.index}+'].itemName'"
+                                            th:name="'htmx['+${index.index}+'].itemName'"
+                                            th:value="${htmx.itemName}" class="form-control " readonly="readonly"
+                                    >
+                                </td>
+                                <td align="center">
+                                    <input
+                                            th:id="'htmx['+${index.index}+'].pARAM'"
+                                            th:name="'htmx['+${index.index}+'].pARAM'"
+                                            th:value="${htmx.pARAM}" class="form-control" maxlength="20" >
+                                </td>
+                                <td align="center">
+                                    <input type="number"
+                                           th:id="'htmx['+${index.index}+'].purchaseNum'"
+                                           th:name="'htmx['+${index.index}+'].purchaseNum'"
+                                           th:value="${htmx.purchaseNum}" class="form-control required"
+                                           onBlur='updateNum(this)'>
+                                </td>
+
+                                <td align="center"><input
+                                        th:id="'htmx['+${index.index}+'].mEASUREMENT'"
+                                        th:name="'htmx['+${index.index}+'].mEASUREMENT'"
+                                        th:value="${htmx.mEASUREMENT}" class="form-control required" maxlength="10"
+                                ></td>
+
+                                <td align="center">
+                                    <input type="number"
+                                           th:id="'htmx['+${index.index}+'].pRICE'"
+                                           th:name="'htmx['+${index.index}+'].pRICE'"
+                                           th:value="${htmx.pRICE}" min='1' class="form-control required"
+                                           onBlur='updatePrice(this)'>
+                                </td>
+                                <td align="center">
+                                    <input
+                                            th:id="'htmx['+${index.index}+'].tOTAL'"
+                                            th:name="'htmx['+${index.index}+'].tOTAL'"
+                                            th:value="${htmx.tOTAL}"
+                                            class="form-control required countprice" readonly="readonly">
+                                </td>
+                                <td align="center">
+                                    <input
+                                            th:id="'htmx['+${index.index}+'].iD'"
+                                            th:name="'htmx['+${index.index}+'].iD'"
+                                            th:value="${htmx.iD}" type="hidden">
+                                    <input
+                                            id="index"
+                                            name="index"
+                                            th:value="${index.index}" type="hidden">
+                                    <button class="btn btn-primary btn-sm add"
+                                            onclick="updatebid()" type="button">
+                                        <i class="layui-icon layui-icon-add-circle"></i>保存
+                                    </button></td>
+                            </tr>
+
+                            </tbody>
+                            <!-- <div class="add_row"  style="position:absolute;top:12px;right: 15px">
+                                 <div colspan="7" align="center" style="border: none">
+                                     <div>
+                                         <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+                                                 type="button" onclick="addRow()" style="color: #fff !important; background: #4eade6 !important;">
+                                             <i class="layui-icon layui-icon-add-1" ></i>
+                                         </button>
+                                     </div>
+
+                                 </div>
+                             </div>-->
+
+                            <tr>
+                                <td colspan="8" class="row" style="background: rgba(25,164,255,.3);color: #333;font-size: 15px">
+                                    <div><span class="glyphicon glyphicon-triangle-right" style="margin-right: 10px;color: yellow;margin-left: 26px;"></span>附件</div>
+                                </td>
+                            </tr>
+                            <tr th:if="${projectBid.cgfs ne '4' }">
+                                <td class="tit ">设备清单</td>
+                                <td colspan="8" class="row">
+                                    <ul class="access adjunct">
+                                        <li th:each="gw,gwstate:${projectBid.fileList}" th:if="${gw.type=='3'}">
+                                            <a class="online_view" id="uploadFileShow3" th:href="@{'/download/file/'+${gw.id}}"
+                                               target="_blank"
+                                               th:text="${gw.fileName}"></a>
+                                        </li>
+                                    </ul>
+                                </td>
+                            </tr>
+                            <tr th:if="${projectBid.cgfs ne '4' }">
+                                <td class="tit ">设备参数</td>
+                                <td colspan="8" class="row">
+                                    <ul class="access adjunct">
+                                        <li th:each="gw,gwstate:${projectBid.fileList}" th:if="${gw.type=='4'}">
+                                            <a class="online_view" id="uploadFileShow4" th:href="@{'/download/file/'+${gw.id}}"
+                                               target="_blank"
+                                               th:text="${gw.fileName}"></a>
+                                        </li>
+                                    </ul>
+                                </td>
+                            </tr>
+
+                            <tr th:if="${projectBid.cgfs eq '4' }">
+                                <td class="tit ">零星采购报价单</td>
+                                <td colspan="8" class="row">
+                                    <ul class="access adjunct">
+                                        <li th:each="gw,gwstate:${projectBid.fileList}" th:if="${gw.type=='5'}">
+                                            <a class="online_view" id="uploadFileShow2" th:href="@{'/download/file/'+${gw.id}}"
+                                               target="_blank"
+                                               th:text="${gw.fileName}"></a>
+                                        </li>
+                                    </ul>
+                                </td>
+                            </tr>
+                            <tr id="cs" th:if="${projectBid.cgfs eq '4' }" >
+                                <td class="tit ">进口产品参数附件</td>
+                                <td colspan="8" class="row">
+                                    <ul class="access adjunct">
+                                        <li th:each="gw,gwstate:${projectBid.fileList}" th:if="${gw.type=='2'}">
+                                            <a class="online_view" id="uploadFileShow1" th:href="@{'/download/file/'+${gw.id}}"
+                                               target="_blank"
+                                               th:text="${gw.fileName}"></a>
+                                        </li>
+                                    </ul>
+                                </td>
+                            </tr>
+                            <tr >
+                                <td class="tit ">采购项目相关附件</td>
+                                <td colspan="8" class="row">
+                                    <ul class="access adjunct">
+                                        <li th:each="gw,gwstate:${projectBid.fileList}" th:if="${gw.type=='0'}">
+                                            <a class="online_view" id="uploadFileShow" th:href="@{'/download/file/'+${gw.id}}"
+                                               target="_blank"
+                                               th:text="${gw.fileName}"></a>
+                                        </li>
+                                    </ul>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+
+
+        <!-- 分包信息 -->
+        <div class="layui-tab-item " style="height:100%;">
+
+            <div class="table-form-width ">
+                <div class='table-form-title'>
+                    <img src="/img/title_pic.png" th:src="@{/img/title_pic.png}"/>项目分包(项目分包数量:<span
+                        th:text="${size}"></span>)
+                    <div class="search" style="float:right;">
+                        <button class="layui-btn  layui-btn-warm   layui-btn-sm layui-btn-radius " type="button"
+                                onclick="add();"><i class="layui-icon layui-icon-add-circle"></i> 添加
+                        </button>
+                    </div>
+                </div>
+
+                <div class="layui-tab-item layui-show">
+
+
+                    <table class="table-form">
+
+                        <thead>
+                        <tr>
+                            <td colspan="6" class="tit" style="text-align: left;">包内容</td>
+                        </tr>
+                        <tr>
+                            <td class="tit" style="text-align: center">序号</td>
+                            <td class="tit" style="text-align: center">包编号</td>
+                            <td class="tit" style="text-align: center">包名称</td>
+                            <td class="tit" style="text-align: center">开标时间</td>
+                            <td class="tit" style="text-align: center">是否异常终止</td>
+                            <td class="tit" style="text-align: center">操作</td>
+                        </tr>
+                        </thead>
+
+                        <!--遍历内容-->
+                        <tbody style="text-align:center;" th:each="fb ,index: ${fBXXB}">
+
+                        <tr>
+                            <td>
+                                <a th:onclick="'javascript:showMx(\''+${fb.tbid}+'\',\''+${index.index}+'\');'"
+                                   class="list-table  layui-icon layui-icon-triangle-r"> <span
+                                        th:text="${index.index +1}"> </span></a>
+                            </td>
+                            <td style='letter-spacing:0' th:text="${fb.fbbh}"></td>
+                            <td style='letter-spacing:0' th:text="${fb.fbmc}"></td>
+                            <td style='letter-spacing:0' th:text="${fb.kbsj}"></td>
+                            <td style='letter-spacing:0'
+                                th:text='${@dictDataService.getDictLableByTypeAndValue("isorno",fb.yczz).dictLabel}'></td>
+                            <td style='letter-spacing:0'>
+                                <button class="btn btn-primary btn-sm eind" type="button"
+                                        th:onclick="'javascript:edit(\''+${fb.id}+'\');'"><i class="fa fa-edit"></i>修改
+                                </button>
+                                <button class="btn btn-primary btn-sm delend" type="button"
+                                        th:onclick="'javascript:remove_fb(\''+${fb.id}+'\');'"><i
+                                        class="fa fa-edit"></i>删除
+                                </button>
+                            </td>
+                        </tr>
+
+                        <tr class="se-level" style="display:none;">
+                            <td colspan="10">
+                                <table class="bootstrap-table table-striped table table-hover">
+                                    <thead>
+                                    <tr style="border-top :1px solid #000">
+                                        <td class="tit" style="width:15%;text-align: center;">单位名称</td>
+                                        <td class="tit" style="width:10%;text-align: center;">联系人</td>
+                                        <td class="tit" style="width:15%;text-align: center;">联系方式</td>
+                                        <td class="tit" style="width:10%;text-align: center;">是否中标</td>
+                                        <td class="tit" style="width:10%;text-align: center;">中标方式</td>
+                                        <td class="tit" style="width:10%;text-align: center;">中标结果</td>
+                                        <td class="tit" style="width:30%;text-align: center;">备注</td>
+                                        <!-- <th>操作</th> -->
+                                    </tr>
+                                    </thead>
+                                    <tbody th:id="tbrxx+(${index.index})">
+
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+
+            </div>
+
+        </div>
+
+
+    </div>
+</div>
+
+
+<div th:include="include :: footer"></div>
+<script th:inline="javascript">
+    //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+    layui.use('element', function () {
+        var element = layui.element;
+
+        //…
+    });
+
+    $(document).ready(function () {
+        if($("#cp").text()=="否"){
+
+            var tr1 = document.getElementById("cs");
+            tr1.style.display = 'none';
+        }
+    });
+    //v采购内容 数量更改 修改总价
+    function updateNum(obj){
+        var number = $(obj).val();
+        if (!(/(^[1-9]\d*$)/.test(number))) {
+            layer.msg("必须输入正整数",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+                $.parentReload();
+            });
+            $(obj).val("");
+            return false;
+        }
+        var onePrice = $(obj).parent().next().next().children().val();
+        var countPrice = number*onePrice;
+        if(number == null || number=='NaN'){
+            countPrice = 0;
+        }
+
+        $(obj).parent().next().next().next().children().val(countPrice);
+        updateCount();
+    }
+    //采购内容 单价更改 修改总价
+    function updatePrice(obj){
+        var number = $(obj).parent().prev().prev().children().val();
+        var onePrice = $(obj).val();
+        var countPrice = number*onePrice;
+        if(onePrice == null || number=='NaN'){
+            countPrice = 0;
+        }
+        $(obj).parent().next().children().val(countPrice);
+        updateCount();
+    }
+    function layer_show1(title, url, w, h, isfull, project_id) {
+        var window_index;
+        if (title == null || title == '') {
+            title = false;
+        }
+        ;
+        if (url == null || url == '') {
+            url = "404.html";
+        }
+        ;
+        if (w == null || w == '') {
+            w = 800;
+        }
+        ;
+        if (h == null || h == '') {
+            h = ($(window).height() - 50);
+        }
+        ;
+        top.layui.use('layer', function () {
+            var layer = top.layui.layer;
+            window_index = layer.open({
+                type: 2,
+                area: [w + 'px', h + 'px'],
+                fix: false,
+                //不固定
+                maxmin: true,
+                shade: 0.4,
+                title: title,
+                content: url,
+                end: function () {
+                    location.reload();
+                }
+            });
+
+            if (isfull) {
+                layer.full(window_index);
+            }
+
+        });
+
+        return window_index;
+    }
+
+
+    /* 采购项目中标-添加 */
+    prefix = ctx + "asset/fBXXB";
+
+    function add() {
+        var id = [[${projectBid.id}]];
+        var dljgid = [[${projectBid.agency}]];
+        project_id =id+","+dljgid
+        var url = prefix + '/cgradd/?id=' + project_id;
+        layer_show1("添加分包及中标信息", url, 1000, 1000, true, project_id);
+    }
+
+    /*删除投标单位信息*/
+    function remove(id) {
+        var prefix = ctx + "asset/fBXXB";
+        $.modalConfirm("确定要删除投标人信息吗？", function () {
+            _ajax1(prefix + "/remove1/" + id, "", "post");
+        });
+
+    };
+    /*删除投标单位信息*/
+    function updatebid(obj) {
+
+        var index = $("input[name='index']").val();
+        var mEASUREMENT = $("input[name='htmx["+index+"].mEASUREMENT']").val();
+        var iD = $("input[name='htmx["+index+"].iD']").val();
+        var pARAM = $("input[name='htmx["+index+"].pARAM']").val();
+        var pRICE = $("input[name='htmx["+index+"].pRICE']").val();
+        var tOTAL = $("input[name='htmx["+index+"].tOTAL']").val();
+        var purchaseNum = $("input[name='htmx["+index+"].purchaseNum']").val();
+
+        $.ajax({
+            cache : true,
+            type : "POST",
+            url :  "/asset/hTBAMX/save",
+            data :{
+                'iD':iD,
+                'mEASUREMENT':mEASUREMENT,
+                'pARAM':pARAM,
+                'pRICE':pRICE,
+                'tOTAL':tOTAL,
+                'purchaseNum':purchaseNum
+            },
+            async : false,
+            error : function(request) {
+                $.modalAlert("系统错误", "error");
+            },
+            success : function(data) {
+                if (data.code == 0) {
+                    parent.layer.msg("修改成功,正在刷新数据请稍后……",{icon:1,time: 500,shade: [0.1,'#fff']},function(){
+                        $.parentReload();
+
+                    });
+                } else {
+                    $.modalAlert(data.msg, "error");
+                }
+
+            }
+        });
+
+    };
+    /*删除分包信息*/
+    function remove_fb(id) {
+        var prefix = ctx + "asset/fBXXB";
+        $.modalConfirm("确定要删除分包信息吗？", function () {
+            _ajax1(prefix + "/remove/" + id, "", "post");
+        });
+
+    };
+
+    function edit(id) {
+        /* var url = prefix + '/edit1/'+id;
+        layer_show1("修改投标信息", url, "800", "500"); */
+        var url = prefix + '/edit1/' + id;
+        //layer_showAuto("修改包信息", url,1000,1000,true);
+        layer_show1("修改包信息", url, '', '', true);
+    }
+    function editbid() {
+        var fbzt =$("input[name='fbzt']:checked").val()
+        var jgnbbh = $("input[name='jgnbbh']").val();
+        var id = $("input[name='id']").val();
+        $.ajax({
+            cache : true,
+            type : "POST",
+            url : "/asset/projectBid/save",
+            data :{
+                'jgnbbh':jgnbbh,
+                'fbzt':fbzt,
+                'id':id
+            },
+            async : false,
+            error : function(request) {
+                $.modalAlert("系统错误", "error");
+            },
+            success : function(data) {
+                if (data.code == 0) {
+                    parent.layer.msg("修改成功,正在刷新数据请稍后……",{icon:1,time: 500,shade: [0.1,'#fff']},function(){
+                        $.parentReload();
+                        top.layer.closeAll();
+                    });
+                } else {
+                    $.modalAlert(data.msg, "error");
+                }
+
+            }
+        });
+    }
+
+    //对jquery的ajax方法再次封装
+    _ajax1 = function (url, data, type) {
+        var config = {
+            url: url,
+            type: type,
+            dataType: "json",
+            data: data,
+            success: function (result) {
+                location.reload();
+                simpleSuccess(result);
+            },
+            error: function (jqXHR, textStatus, errorThrown) {
+                hideMask();
+            }
+        };
+        $.ajax(config)
+    };
+
+
+</script>
+
+
+</body>
+</html>

@@ -1,0 +1,708 @@
+package com.huazhou.asset.api;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.acceptance.service.AcceptanceSrv;
+import com.huazhou.asset.dto.AssetDept;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.dto.AssetRegCheck;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetCardExcel;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.asset.util.AssetRegUtil;
+import com.huazhou.asset.util.JQAssetExportUtil;
+import com.huazhou.base.*;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.LockUtil;
+import com.huazhou.util.word.AsposeUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.apache.commons.lang3.math.NumberUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetRegApi extends BaseController {
+    @Autowired
+    AssetRegSrv assetRegSrv;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    ApproveServ approveServ;
+
+    @Autowired
+    AcceptanceSrv acceptanceSrv;
+
+    @Autowired
+    private ICategoryService categoryService;
+
+
+    /**
+     * 生成资产入库登记
+     */
+    @RequestMapping("/asset/reg/save")
+    public Map save(@RequestBody AssetReg assetReg) {
+        AssetRegCheck check = new AssetRegCheck(assetReg);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //资产编号排序锁
+        if (!LockUtil.lock("asset_save")) {
+            return ResultUtil.error("资产入库登记,请稍后再试！");
+        }
+
+
+        try {
+
+            //保存完整资产分类名称
+            String category3 = assetReg.getAssetCategory();
+            Map<String, String> map = categoryService.getParentCategory(assetReg.getAssetCategoryNo());
+            String category0 = map.get("category0");
+            String category1 = map.get("category1");
+            String category2 = map.get("category2");
+            assetReg.setAssetCategoryFull((category0 != null ? category0 + ">" : "") + (category1 != null ? category1 + ">" : "") + (category2 != null ? category2 + ">" : "") + category3);
+            //设置资产顶级分类名称
+            assetReg.setAssetCategoryTop(category0 == null ? category1 : category0);
+
+
+            User user = getUser();
+            //todo:资产登记一级单位信息
+            Dept organ = getOrgan(user.getDeptId());
+            if (!CheckUtil.isEmpty(organ)) {
+                assetReg.setUnitName(organ.getDeptName());
+            }
+
+
+            //修复资产折旧设置
+            if (!CheckUtil.isEmpty(assetReg.getAstParamAttach())) {
+
+                JSONObject json = assetReg.getAstParamAttach();
+
+                //校验输入是否包含汉字
+                if (!CheckUtil.isEmpty(json.get("depreciationYears"))
+                        && !(NumberUtils.isCreatable("" + json.get("depreciationYears")))) {
+                    return ResultUtil.error("折旧年限只能是数字！");
+                }
+                if (!CheckUtil.isEmpty(json.get("depreciationMonths"))
+                        && !(NumberUtils.isCreatable("" + json.get("depreciationMonths")))) {
+                    return ResultUtil.error("折旧月份只能是数字！");
+                }
+
+
+                //如果折旧年限不为空且折旧月份为空
+                if (!CheckUtil.isEmpty(json.get("depreciationYears"))
+                        && CheckUtil.isEmpty(json.get("depreciationMonths"))) {
+                    Integer years = json.getInteger("depreciationYears");
+                    //折旧月份 = 折旧年限 X 12
+                    json.put("depreciationMonths", years * 12);
+                } else if (!CheckUtil.isEmpty(json.get("depreciationMonths"))
+                        && CheckUtil.isEmpty(json.get("depreciationYears"))) {
+                    //如果折旧月份不为空且折旧年限为空
+                    Integer months = json.getInteger("depreciationMonths");
+                    //折旧年份 = 折旧月份 / 12
+                    json.put("depreciationYears", months / 12);
+                }
+
+                assetReg.setAstParamAttach(json);
+            }
+
+
+            AssetReg reg = assetRegSrv.save(assetReg);
+            if (CheckUtil.isEmpty(reg)) {
+                return ResultUtil.error();
+            }
+
+            return ResultUtil.success();
+        } finally {
+            LockUtil.unlock("asset_save");
+        }
+    }
+
+    /**
+     * 修补导入的资产信息
+     * 管理单位、管理人员、状态三个字段为必填项。
+     */
+    @RequestMapping("/asset/reg/save1")
+    public Map save1(@RequestBody AssetReg assetReg) {
+        if (CheckUtil.isEmpty(assetReg.getDeptId())
+                || CheckUtil.isEmpty(assetReg.getDeptName())) {
+            return ResultUtil.error("请选择管理单位");
+        }
+        if (CheckUtil.isEmpty(assetReg.getManager())) {
+            return ResultUtil.error("请选择管理人员");
+        }
+        if (CheckUtil.isEmpty(assetReg.getCardStatus())) {
+            return ResultUtil.error("请选择资产状态");
+        }
+
+        AssetReg reg = assetRegSrv.save1(assetReg);
+        if (CheckUtil.isEmpty(reg)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 设置记账凭证号
+     */
+    @RequestMapping("/asset/reg/setVoucherNo")
+    public Map setVoucherNo(String id, String voucherNo) {
+        if (CheckUtil.isEmpty(voucherNo) || CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetRegSrv.setVoucherNo(id, voucherNo);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/reg/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetRegSrv.delete(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/reg/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetReg assetReg = assetRegSrv.get(id);
+        if (CheckUtil.isEmpty(assetReg)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(assetReg);
+    }
+
+    @RequestMapping("/asset/reg/find")
+    public Map findByCreate(AssetFinder finder) {
+        finder.setDeptId(getUser().getDeptId());
+
+        finder.setStartTime("2024-03-01");
+        finder.setEndTime(DateUtil.yearMonthDay());
+
+        Page<AssetReg> page = assetRegSrv.find(finder);
+
+
+        /*
+        List<AssetReg> collect = page.getContent().stream().map(c -> {
+            //如果是待审核
+            if(AssetReg.StatusEnum.待审核.status.equals(c.getStatus())){
+                WfTask task = wfTaskService.findByInstanceIdAndDefinitionKey(c.getId(), WorkFlowUtil.ASSET_REG_REVIEW_DEFKEY);
+                if(!CheckUtil.isEmpty(task)){
+                    c.setTaskName(task.getTaskName());
+                }
+            }
+            return c;
+        }).collect(Collectors.toList());
+        */
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    /**
+     * 查询
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/reg/search")
+    public Map search(AssetFinder finder) {
+        //经办人
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("yjzcyly")
+                && !hasRole("xjzcyly")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        finder.setStatusList(AssetReg.StatusEnum.getLabelStatus());
+
+        Page page = assetRegSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 资产标签打印查询
+     */
+    @RequestMapping("/asset/reg/print/search")
+    public Map searchPrintPage(AssetFinder finder) {
+        //经办人
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("yjzcyly")
+                && !hasRole("xjzcyly")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        finder.setInType(AssetReg.InTypeEnum.单个.type + "");
+        finder.setStatusList(AssetReg.StatusEnum.getLabelStatus());
+
+        Page page = assetRegSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/reg/review/find")
+    public Map findReview(AssetFinder finder) {
+
+        finder.setStatusList(AssetReg.StatusEnum.getReviewStatus());
+
+        Page page = assetRegSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/reg/passed/find")
+    public Map findPassed(AssetFinder finder) {
+
+        finder.setStatus(AssetReg.StatusEnum.审核通过.status);
+        finder.setSort("updateTime");
+
+        Page page = assetRegSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/reg/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        assetRegSrv.approve(approve);
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 资产盘点时按条件查询各单位的资产数量信息
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/reg/deptList")
+    public Map findDeptAsset(AssetFinder finder) {
+        List<AssetDept> assetDepts = assetRegSrv.assetDeptList(finder);
+
+        return ResultUtil.success(assetDepts);
+    }
+
+
+    @RequestMapping("/asset/reg/workflow/submit")
+    public Map workflowSubmit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //提交时需要校验资产是否都已经领用
+        List<AssetCard> list = assetCardSrv.list(id);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.error("没有找到资产明细！");
+        }
+
+        //资产明细必须全领用才能提交
+//        if(list.stream().anyMatch(c-> null == c.getReceiverId())){
+//            return ResultUtil.error("提交前资产明细必须全部领用！");
+//        }
+
+//        if(list.stream().anyMatch(c-> null == c.getReceiverId() && (c.getAssetReg().getInType().intValue() == 0))){
+//            return ResultUtil.error("提交前资产明细必须全部领用！");
+//        }
+
+        AssetReg reg = assetRegSrv.get(id);
+        if (CheckUtil.isEmpty(reg)) {
+            return ResultUtil.error("没有找到资产登记信息！");
+        }
+
+
+        //资产编号排序锁
+        if (!LockUtil.lock("asseet_reg_save")) {
+            return ResultUtil.error("资产编号排序,请稍后再试！");
+        }
+
+        try {
+
+            //20240416 资产登记提交时生成资产编号
+            assetCardSrv.setDeviceNum(reg);
+
+            String definitionKey = WorkFlowUtil.ASSET_REG_REVIEW_DEFKEY;
+
+            if (reg.getInType().intValue() == AssetReg.InTypeEnum.批量.type.intValue()) {
+                definitionKey = WorkFlowUtil.ASSET_REG_BATCH_REVIEW_DEFKEY;
+            }
+
+            //启动流程
+            WfTask t = new WfTask();
+            t.setInstanceId(reg.getId());
+            t.setInstanceLink("/html/asset/review.html?id=" + reg.getId());
+            t.setSponsorLink("/html/asset/regView.html?id=" + reg.getId());
+            t.setTitle(reg.getName() + "入库审批");
+            //转换成真实的key
+//        t.setDefinitionKey(WorkFlowUtil.ASSET_REG_REVIEW_DEFKEY);
+//        //设置任务类型
+//        t.setTaskType(WorkFlowUtil.ASSET_REG_REVIEW_DEFKEY);
+
+            t.setDefinitionKey(definitionKey);
+            t.setDefinitionName(WorkFlowUtil.TaskType.getTips(definitionKey));
+            //设置任务类型
+            t.setTaskType(definitionKey);
+
+
+            //启动工作流审批流程
+            return wfTaskService.startTask1(t);
+
+        } finally {
+            LockUtil.unlock("asseet_reg_save");
+        }
+    }
+
+    @RequestMapping("/asset/reg/workflow/wait/find")
+    public Map findByWorkFlow(AssetFinder f) {
+
+        List<String> defKeys = Arrays.asList(WorkFlowUtil.ASSET_REG_REVIEW_DEFKEY,
+                WorkFlowUtil.ASSET_REG_BATCH_REVIEW_DEFKEY);
+        List<WfTask> waitList = wfTaskService.findWaitListByDefKeys(defKeys, getUser().getUserId());
+
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        List<AssetReg> regs = assetRegSrv.findByIds(ids);
+
+        List<AssetReg> collect = regs
+                .stream()
+                .filter(reg -> null == f.getSn() ? true : reg.getSn().contains(f.getSn()))
+                .filter(reg -> null == f.getName() ? true : reg.getName().contains(f.getName()))
+                .filter(reg -> null == f.getAssetCategoryNo() ? true : reg.getAssetCategoryNo().contains(f.getAssetCategoryNo()))
+                .map(reg -> {
+                    WfTask wt = waitList.stream().filter(w -> w.getInstanceId().equals(reg.getId())).findFirst().orElse(null);
+                    reg.setTaskId(wt.getTaskId());
+                    reg.setTaskName(wt.getTaskName());
+                    return reg;
+                })
+                .sorted(Comparator.comparing(AssetReg::getUpdateTime).reversed())
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect.size(), collect);
+    }
+
+    @RequestMapping("/asset/reg/label/submit")
+    public Map labelSubmit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetRegSrv.labelSubmit(id);
+        if (r == 2) {
+            return ResultUtil.error("标签图片不能为空！");
+        }
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 标签审核查询
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/reg/label/review/find")
+    public Map findByLabelReview(AssetFinder finder) {
+
+        finder.setStatus(AssetReg.StatusEnum.标签待审核.status);
+
+        Page page = assetRegSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 标签审核
+     *
+     * @param approve
+     * @return
+     */
+    @RequestMapping("/asset/reg/label/review")
+    public Map labelReview(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        int r = assetRegSrv.labelReview(approve);
+        if (r > 1) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 入账申请单
+     */
+    @RequestMapping("/asset/reg/pdf/view")
+    public Map printPdf(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetReg reg = assetRegSrv.get(id);
+        if (CheckUtil.isEmpty(reg)) {
+            return ResultUtil.error();
+        }
+
+
+        String pdf = HuazhouConfig.getProfile() + "/upload/asset/" + reg.getSn() + ".pdf";
+        File file = new File(pdf);
+       /*
+       if (file.isFile()) {
+            download(file);
+            return ResultUtil.success();
+        }*/
+
+
+        //获取 入账申请单模板
+        String docx = getClass().getResource("/").getPath() + "河南医学高等专科学校入账申请单模板.docx";
+
+        //生成入账申请单word文件路径
+        String docx2 = HuazhouConfig.getProfile() + "/upload/asset/" + reg.getSn() + ".docx";
+
+
+        //获取一级分类
+        String category1 = "";
+
+        //获取二级分类
+        String category2 = "";
+
+        Map<String, String> map = categoryService.getParentCategory(reg.getAssetCategoryNo());
+        if (null != map.get("category1")) {
+            category1 = map.get("category1");
+        }
+        if (null != map.get("category2")) {
+            category2 = map.get("category2");
+        }
+
+        //获取审批记录
+        List<Approve> list = approveServ.findByInstanceId(reg.getId());
+
+        reg.setStatus(AssetReg.StatusEnum.审核通过.status);
+
+        List<AssetCard> cardList = assetCardSrv.findByAssetRegId(reg.getId());
+        //资产编号
+        String assetNum = "";
+        if (cardList.size() > 1) {
+//            String collect = cardList.stream().map(AssetCard::getNum).collect(Collectors.joining(","));
+            assetNum = cardList.get(0).getNum() + "等";
+        } else if (cardList.size() > -1) {
+            assetNum = cardList.get(0).getNum();
+        }
+
+        AssetRegUtil u = new AssetRegUtil(reg, list);
+
+        //生成docx格式
+        u.replaceAndSave(docx, docx2, u.getMap(assetNum, category1, category2));
+
+        //转换pdf格式
+        AsposeUtil.wordToPdf(docx2, pdf);
+
+        return ResultUtil.success().p("url", pdf.replace(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+    }
+
+    /**
+     * @return :
+     * @Description : 获取闲置资产
+     */
+    @RequestMapping("/asset/leave/unused")
+    public Map leaveUnused() {
+        AssetFinder finder = new AssetFinder();
+        finder.setStatus(AssetCard.StatusEnum.闲置.status);
+        List<AssetCard> assetCardList = assetCardSrv.findLeaveUnused(finder);
+        List<JSONObject> result = new ArrayList<>();
+        if (CheckUtil.isNotEmpty(assetCardList)) {
+            Map<String, List<AssetCard>> list = assetCardList.stream().filter(item -> CheckUtil.isNotEmpty(item.getCategory())).collect(Collectors.groupingBy(AssetCard::getCategory));
+            for (String key : list.keySet()) {
+                JSONObject obj = new JSONObject(2);
+                obj.put("category", key);
+                obj.put("items", list.get(key));
+                result.add(obj);
+            }
+        }
+        return ResultUtil.success(result);
+    }
+
+    @RequestMapping("/asset/regCard/getLabel")
+    public Map regCardGeLabel(String id) {
+        List<AssetCard> cardList = assetCardSrv.findByAssetRegId(id);
+        JSONObject result = new JSONObject();
+        result.put("reg", cardList.get(0).getAssetReg());
+        result.put("cardsAttach", cardList);
+        return ResultUtil.success(result);
+    }
+
+    @RequestMapping("/asset/claim/regImages/submit")
+    public Map regImagesSubmit(@RequestBody AssetReg assetReg) {
+        //保存领用信息
+        return assetRegSrv.regImagesSubmit(assetReg);
+    }
+
+
+    @RequestMapping("/asset/reg/passed/find1")
+    public Map findPassed1(AssetFinder finder) {
+
+        finder.setStatus(AssetReg.StatusEnum.审核通过.status);
+        finder.setSort("updateTime");
+
+        com.huazhou.base.Page page = assetRegSrv.find1(finder);
+        return ResultUtil.success(page.getTotalCount(), page.getItems());
+    }
+
+    @RequestMapping("/asset/reg/findByProject")
+    public Map findByProject(String projectId) {
+        if (CheckUtil.isEmpty(projectId)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        List<Acceptance> list = acceptanceSrv.findByProject(projectId);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        com.huazhou.base.Page page = assetRegSrv.findByProject(list.get(0).getProjectNumber());
+        return ResultUtil.success(page.getTotalCount(), page.getItems());
+    }
+
+    @RequestMapping("/asset/reg/usageDirection/list")
+    public Map usageDirectionList() {
+        return ResultUtil.success(AssetReg.UsageEnum.getNames());
+    }
+
+
+    @RequestMapping("/asset/reg/export/jq/check")
+    public Map exportJqTotal(AssetFinder finder) {
+        //1.A01030100_境外土地、A01039900_其他土地、A08040101_土地使用权 导出在【土地】sheet页；
+        finder.setCategoryNos(Arrays.asList("A01030100", "A01039900", "A08040101"));
+        Long t1 = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        //2、A0101导出在【房屋】sheet页；
+        finder.setCategoryNos(Arrays.asList("A0101"));
+        Long t2 = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        //3、A0203导出在【车辆】sheet页；
+        finder.setCategoryNos(Arrays.asList("A0203"));
+        Long t3 = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        //4、A02（除A0203）和A05导出在【设备及家具】sheet页；
+        finder.setCategoryNos(Arrays.asList("A02", "A05"));
+        finder.setExCategoryNos(Arrays.asList("A0203"));
+        com.huazhou.base.Page<AssetCardExcel> page3 = assetCardSrv.findAssetCardExcel(finder);
+        Long t4 = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        //5、A0102、A03、A04、A06导出在【其他固定资产】sheet页；
+        finder.setCategoryNos(Arrays.asList("A0102", "A03", "A04", "A06"));
+        Long t5 = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        //6、A08导出在【专利及信息数据等无形资产】sheet页。
+        finder.setCategoryNos(Arrays.asList("A08"));
+        Long t6 = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        return ResultUtil.success(t1 + t2 + t3 + t4 + t5 + t6);
+    }
+
+    /**
+     * 1、A01030100_境外土地、A01039900_其他土地、A08040101_土地使用权 导出在【土地】sheet页；
+     * 2、A0101导出在【房屋】sheet页；
+     * 3、A0203导出在【车辆】sheet页；
+     * 4、A02（除A0203）和A05导出在【设备及家具】sheet页；
+     * 5、A0102、A03、A04、A06导出在【其他固定资产】sheet页；
+     * 6、A08导出在【专利及信息数据等无形资产】sheet页。
+     */
+    @RequestMapping("/asset/reg/export/jq")
+    public Map exportJq(AssetFinder finder) {
+
+//        finder.setPageSize(50000);
+
+        String fileName = "IC_" + DateUtil.yyyymmdd() + "_" + getUser().getLoginName() + "_" + finder.getPageNo() + ".xlsx";
+        String path = HuazhouConfig.getProfile() + "/uploadExcel/" + fileName;
+
+        //map中的key对应九其页签【土地，房屋，车辆，设备及家具，其他固定资产,专利及信息数据等无形资产】
+        FMap map = new HashFMap();
+
+        //1.A01030100_境外土地、A01039900_其他土地、A08040101_土地使用权 导出在【土地】sheet页；
+        finder.setCategoryNos(Arrays.asList("A01030100", "A01039900", "A08040101"));
+        com.huazhou.base.Page page = assetCardSrv.findAssetCardExcel(finder);
+        map.p("土地", page.getItems());
+
+        //2、A0101导出在【房屋】sheet页；
+        finder.setCategoryNos(Arrays.asList("A0101"));
+        com.huazhou.base.Page page1 = assetCardSrv.findAssetCardExcel(finder);
+        map.p("房屋", page1.getItems());
+
+        //3、A0203导出在【车辆】sheet页；
+        finder.setCategoryNos(Arrays.asList("A0203"));
+        com.huazhou.base.Page page2 = assetCardSrv.findAssetCardExcel(finder);
+        map.p("车辆", page2.getItems());
+
+        //4、A02（除A0203）和A05导出在【设备及家具】sheet页；
+        finder.setCategoryNos(Arrays.asList("A02", "A05"));
+        finder.setExCategoryNos(Arrays.asList("A0203"));
+        com.huazhou.base.Page<AssetCardExcel> page3 = assetCardSrv.findAssetCardExcel(finder);
+        map.p("设备及家具", page3.getItems());
+
+        //5、A0102、A03、A04、A06导出在【其他固定资产】sheet页；
+        finder.setCategoryNos(Arrays.asList("A0102", "A03", "A04", "A06"));
+        com.huazhou.base.Page page4 = assetCardSrv.findAssetCardExcel(finder);
+        map.p("其他固定资产", page4.getItems());
+
+        //6、A08导出在【专利及信息数据等无形资产】sheet页。
+        finder.setCategoryNos(Arrays.asList("A08"));
+        com.huazhou.base.Page page5 = assetCardSrv.findAssetCardExcel(finder);
+        map.p("专利及信息数据等无形资产", page5.getItems());
+
+
+        JQAssetExportUtil util = new JQAssetExportUtil(path, map);
+        Result result = util.write();
+
+        if (result.getCode().equals(200)) {
+            return ResultUtil.success().p("url", path.replaceAll(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess())).p("fileName", fileName);
+        }
+
+        return ResultUtil.success(result.getMsg());
+    }
+
+
+}

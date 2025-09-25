@@ -1,0 +1,121 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.Entity;
+import javax.persistence.Lob;
+import javax.persistence.Table;
+import javax.persistence.Transient;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 资产调拨
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_ALLOT")
+public class AssetAllot extends BaseEntity {
+    //调拨编号
+    String num;
+
+    String unitName;
+
+    //调出单位Id
+    String sourceDeptId;
+    //调出单位:
+    String source;
+
+    //调入单位Id:
+    String targetId;
+    //调入单位
+    String target;
+
+
+    //接收人员名称
+    String recipient;
+
+    //申请人员:
+    String applicant;
+
+    //申请人员对应用户Id:
+    String applicantUserId;
+
+    //联系电话:
+    String phone;
+
+    //调拨类型:校内调拨 校外调拨
+    String type;
+
+    //内部调拨，需要填写存放地:
+    String location;
+
+    //申请说明:
+    String remarks;
+
+    //申请附件:
+    @Lob
+    String attach;
+
+    @Transient
+    String taskId;
+
+    public List<UploadFile> getAttach() {
+        return JSON.parseArray(attach, UploadFile.class);
+    }
+
+    public void setAttach(List<UploadFile> list) {
+        this.attach = JSON.toJSONString(list);
+    }
+
+    //调拨资产
+    @Lob
+    String cardsAttach;
+    public List<AssetCard> getCardsAttach() {
+        return JSON.parseArray(cardsAttach, AssetCard.class);
+    }
+
+    public void setCardsAttach(List<AssetCard> list) {
+        this.cardsAttach = JSON.toJSONString(list);
+    }
+
+    //调拨状态
+    Integer status = StatusEnum.待提交.status;
+
+    public String getStatusTips(){
+        return StatusEnum.getTips(status);
+    }
+
+    public enum StatusEnum{
+        审核不通过(-1),待提交(0),待审核(1),审核通过(2);
+
+        public Integer status;
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+        public static List<Integer> getReviewStatus() {
+            return Arrays.stream(values())
+                    .filter(v->v.status!=待提交.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    public enum TypeEnum{
+        校内调拨,校外调拨
+    }
+}

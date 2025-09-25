@@ -1,0 +1,102 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.bid.judge.dao.SecondQuoteAskDao;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.SecondQuoteAsk;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class SecondQuoteAskServImpl extends BaseServiceImpl implements SecondQuoteAskServ {
+    @Autowired
+    SecondQuoteAskDao secondQuoteAskDao;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Override
+    @Transactional
+    public int startSecondQuote(SecondQuoteAsk secondQuoteAsk,PackageSteps packageSteps) {
+        packageSteps.setSecondQuoteStatus(PackageSteps.SecondQuoteStatusEnum.WAIT.status);
+        packageStepsServ.save(packageSteps);
+
+        secondQuoteAsk.setPackageSteps(packageSteps);
+        save(secondQuoteAsk);
+        return 0;
+    }
+
+    @Override
+    public SecondQuoteAsk save(SecondQuoteAsk s) {
+        User user = getUser();
+        SecondQuoteAsk old = secondQuoteAskDao.findByRoundsIdAndPackageNumber(s.getRoundsId(), s.getPackageNumber());
+        if(CheckUtil.isNotEmpty(old)){
+            s.setId(old.getId());
+            s.setCreateBy(old.getCreateBy());
+            s.setCreateName(old.getCreateName());
+            s.setCreateTime(old.getCreateTime());
+        }else{
+            s.setId(getAutoId());
+            s.setCreateBy(user.getUserId());
+            s.setCreateName(user.getUserName());
+            s.setCreateTime(DateUtil.now());
+        }
+
+        s.setUpdateBy(user.getUserId());
+        s.setUpdateName(user.getUserName());
+        s.setUpdateTime(DateUtil.now());
+        secondQuoteAskDao.save(s);
+        return s;
+    }
+
+    @Override
+    public SecondQuoteAsk getByPackageSteps(PackageSteps p) {
+        return secondQuoteAskDao.findByRoundsIdAndPackageNumber(p.getRoundsSteps().getRoundsId(),p.getPackageNumber());
+    }
+
+    @Override
+    public SecondQuoteAsk findById(String id) {
+        return secondQuoteAskDao.findOne(id);
+    }
+
+    @Override
+    public Page<SecondQuoteAsk> find(BidFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("endTime"), DateUtil.now()));
+
+            //predicates.add(criteriaBuilder.between(root.get("endTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2Date(finder.getEndTime())));
+
+
+            if (!CheckUtil.isEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("packageSteps").get("roundsSteps").get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getPackageNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("packageSteps").get("packageNumber"), "%" + finder.getPackageNumber() + "%"));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return secondQuoteAskDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+
+    }
+}

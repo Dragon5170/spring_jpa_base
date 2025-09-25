@@ -1,0 +1,32 @@
+package com.huazhou.base;
+
+import org.springframework.stereotype.Component;
+
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
+import java.util.List;
+
+@Component
+public class BaseDao<T> {
+
+    @PersistenceContext
+    protected EntityManager em;
+
+    /**
+     *  hql分页功能，支持hibernate limit 分页功能
+     */
+    public Page<T> findPageByHql(Finder f){
+        try{
+            List<T> results = em.createQuery(f.getHql()).setFirstResult(f.getStartIndex()).setMaxResults(f.getPageSize()).getResultList();
+
+            //select count(*) 时候不能fetch抓取
+            String query = "select COUNT(*) "+f.getHql().substring(f.getHql().indexOf("from")).replace("fetch","");
+            List<Long> rl=(List<Long>)em.createQuery(query).getResultList();
+            //总数量
+            long totalCount=rl.stream().reduce(0l,Long::sum).longValue();
+            return new Page(results,totalCount, f.getPageSize(), f.getStartIndex());
+        }catch(IllegalArgumentException e) {
+        }
+        return null;
+    }
+}

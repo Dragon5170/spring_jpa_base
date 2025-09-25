@@ -1,0 +1,81 @@
+package com.huazhou.util;
+
+import java.text.ParseException;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+
+import org.apache.commons.lang.time.DateFormatUtils;
+import org.apache.commons.lang3.time.DateUtils;
+
+/**
+ * 工作日计算工具类
+ */
+public class DateWeekdaysUtil {
+
+    /**
+     * 周六、日需要工作的日期,如："2022-04-06"
+     */
+    static List<String> SPECIAL_WORK_DAYS = new ArrayList<>();
+
+    /**
+     * 星期一到五休息中的某一休息日,如："2022-04-06","2022-04-07"
+     */
+    static List<String> SPECIAL_REST_DAYS = new ArrayList<>();
+
+
+    public static Date getDate(Date currentDate, int days) {
+        if (days == 0) {
+            return currentDate;
+        }
+
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(currentDate);
+
+        int step = days < 0 ? -1 : 1;
+        int i = 0;
+        int daysAbs = Math.abs(days);
+        while (i < daysAbs) {
+            calendar.add(Calendar.DATE, step);
+            i++;
+            if (calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY
+                    || calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY) {
+
+                // 周六日如果上班就算1个工作日
+                if (!SPECIAL_WORK_DAYS.contains(DateFormatUtils.format(calendar.getTime(), "yyyy-MM-dd"))) {
+                    i--;
+                }
+            } else {
+                // 周1到周五休息就算1个休息日
+                if (SPECIAL_REST_DAYS.contains(DateFormatUtils.format(calendar.getTime(), "yyyy-MM-dd"))) {
+                    i--;
+                }
+            }
+        }
+
+        return calendar.getTime();
+    }
+
+    /**
+     * 设置特殊工作日
+     * @param specialWorkDays
+     */
+    public static void setSpecialWorkDays(List<String> specialWorkDays) {
+        SPECIAL_WORK_DAYS = specialWorkDays;
+    }
+
+    public static void setSpecialRestDays(List<String> specialRestDays) {
+        SPECIAL_REST_DAYS = specialRestDays;
+    }
+
+    public static void main(String[] args) throws ParseException {
+        Date date = getDate(DateUtils.parseDate("2022-04-06 15:25:00", "yyyy-MM-dd HH:mm:ss"), 3);
+        System.out.println(DateFormatUtils.format(date, "yyyy-MM-dd HH:mm:ss"));
+
+        System.out.println("小时取余="+48%24);
+        System.out.println("小时取余="+36%24);
+        System.out.println("小时="+48/24);
+        System.out.println("小时="+12/24);
+    }
+}

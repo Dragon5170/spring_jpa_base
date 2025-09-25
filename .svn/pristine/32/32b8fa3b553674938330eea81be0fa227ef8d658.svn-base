@@ -1,0 +1,157 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.huazhou.bidding.dao.Jj_gysxxMapper;
+import com.huazhou.bidding.entity.Jj_gysxx;
+import com.huazhou.bidding.service.IJj_gysxxService;
+import com.huazhou.common.text.Convert;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.project.system.dept.dao.IDeptDao;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.dao.IUserRoleDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.domain.UserRole;
+import com.huazhou.project.zj.util.StringUtils;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.crypto.SecureRandomNumberGenerator;
+import org.apache.shiro.crypto.hash.Md5Hash;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * gysxxService业务层处理
+ * 
+ * @author 小蒜苗
+ * @date 2020-08-12
+ */
+@Service
+public class Jj_gysxxServiceImpl implements IJj_gysxxService
+{
+    @Autowired
+    private Jj_gysxxMapper jj_gysxxMapper;
+
+    @Autowired
+    private IDeptDao sysDeptMapper;
+
+    @Autowired
+    private IUserRoleDao sysUserRoleMapper;
+
+    @Autowired
+    private IUserDao sysUserMapper;
+
+
+
+    /**
+     * 查询gysxx
+     * 
+     * @param id gysxxID
+     * @return gysxx
+     */
+    @Override
+    public Jj_gysxx selectJj_gysxxById(String id)
+    {
+        return jj_gysxxMapper.selectJj_gysxxById(id);
+    }
+
+    /**
+     * 查询gysxx列表
+     * 
+     * @param jj_gysxx gysxx
+     * @return gysxx
+     */
+    @Override
+    public List<Jj_gysxx> selectJj_gysxxList(Jj_gysxx jj_gysxx)
+    {
+        return jj_gysxxMapper.selectJj_gysxxList(jj_gysxx);
+    }
+
+    /**
+     * 新增gysxx
+     * 
+     * @param jj_gysxx gysxx
+     * @return 结果
+     */
+    @Override
+    public int insertJj_gysxx(Jj_gysxx jj_gysxx)
+    {
+        User user = (User) SecurityUtils.getSubject().getPrincipal();
+        Dept sysDept = new Dept();
+        sysDept.setParentId("100");
+        //sysDept.setAncestors("0,100");
+        sysDept.setDeptName(jj_gysxx.getProvidername());
+        sysDept.setLeader(jj_gysxx.getLxr());
+        sysDept.setPhone(jj_gysxx.getLxdh());
+        sysDept.setStatus(0);
+        //sysDept.setDelFlag("0");
+        sysDept.setCreateBy(user.getLoginName());
+        sysDept.setCreateTime(new Date());
+        sysDept.setDeptId(StringUtils.genUUID());
+        sysDeptMapper.insertDept(sysDept);
+        jj_gysxx.setId(StringUtils.genUUID());
+
+        //创建用户
+        User sysUser = new User();
+        sysUser.setLoginName(jj_gysxx.getLxdh());
+        // 一个Byte占两个字节，此处生成的3字节，字符串长度为6
+        SecureRandomNumberGenerator secureRandom = new SecureRandomNumberGenerator();
+        String hex = secureRandom.nextBytes(3).toHex();
+        sysUser.setSalt(hex);
+        sysUser.setUserName(jj_gysxx.getLxr());
+        sysUser.setDeptId(sysDept.getDeptId());
+        sysUser.setStatus(0);
+        sysUser.setDelFlag("0");
+        sysUser.setPassword("123456");
+        sysUser.setPassword(new Md5Hash( sysUser.getLoginName()+ sysUser.getPassword() + sysUser.getSalt()).toHex().toString());
+        sysUser.setUserId(StringUtils.genUUID());
+        sysUserMapper.insertUser(sysUser);
+        //关联权限
+        ArrayList<UserRole> sysUserRoles = new ArrayList<>();
+        UserRole sysUserRole = new UserRole();
+        sysUserRole.setUserId(sysUser.getUserId());
+        sysUserRole.setRoleId("100");
+        sysUserRoles.add(sysUserRole);
+        sysUserRoleMapper.batchUserRole(sysUserRoles);
+        return jj_gysxxMapper.insertJj_gysxx(jj_gysxx);
+    }
+
+    /**
+     * 修改gysxx
+     * 
+     * @param jj_gysxx gysxx
+     * @return 结果
+     */
+    @Override
+    public int updateJj_gysxx(Jj_gysxx jj_gysxx)
+    {
+        jj_gysxx.setUpdateTime(DateUtils.getNowDate());
+        return jj_gysxxMapper.updateJj_gysxx(jj_gysxx);
+    }
+
+    /**
+     * 删除gysxx对象
+     * 
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_gysxxByIds(String ids)
+    {
+        return jj_gysxxMapper.deleteJj_gysxxByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除gysxx信息
+     * 
+     * @param id gysxxID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_gysxxById(String id)
+    {
+        return jj_gysxxMapper.deleteJj_gysxxById(id);
+    }
+}

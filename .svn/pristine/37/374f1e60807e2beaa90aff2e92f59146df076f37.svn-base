@@ -1,0 +1,198 @@
+package com.huazhou.bid.project.controller;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.judge.service.RoundsJudgeServ;
+import com.huazhou.bid.pdf.BidEvaluationReportPdf;
+import com.huazhou.bid.project.domain.*;
+import com.huazhou.bid.project.service.*;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 评标报告信息
+ *
+ * @author ssf
+ * @date 2022-10-24
+ */
+@Controller
+@RequestMapping("/project/report")
+public class BidEvaluationReportController extends BaseController {
+
+    private String prefix = "project/report";
+
+    @Autowired
+    private IBidEvaluationReportService bidEvaluationReportService;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Autowired
+    private IPackageInformationService packageInformationService;
+
+    @Autowired
+    private BidPackageServ bidPackageServ;
+
+    @Autowired
+    private RoundsJudgeServ roundsJudgeServ;
+
+    @Autowired
+    private IChargeService chargeService;
+
+    @Autowired
+    private IChargeDetailsService chargeDetailsService;
+
+    @GetMapping("/list")
+    public String report()
+    {
+
+        return prefix + "/pbbg";
+    }
+
+    /**
+     * 查询评标报告列表
+     */
+    @GetMapping("/reportList")
+    @ResponseBody
+    public TableDataInfo noticeList(BidEvaluationReport bidEvaluationReport)
+    {
+
+        if(!getUserId().equals("1")){
+            bidEvaluationReport.setCreator(getUserId());
+        }
+        setPageInfo(bidEvaluationReport);
+        /*List<BidEvaluationReport> list = bidEvaluationReportService.selectBidEvaluationReportList(bidEvaluationReport);
+        if(list.size() != 0){
+            for (BidEvaluationReport be:list) {
+                if(be.getRoundsNumber() == null || be.getPackageNumber() == null){
+                    Rounds r = roundsService.selectRoundsById(be.getRoundsId());
+                    PackageInformation p = packageInformationService.selectPackageInformationById(be.getPackageInformationId());
+                    BidEvaluationReport b = new BidEvaluationReport();
+                    b.setId(be.getId());
+                    b.setRoundsNumber(r.getRoundsNumber());
+                    b.setEntryName(r.getEntryName());
+                    b.setPurchaseWayName(r.getPurchaseWayName());
+                    b.setBuyingUnit(r.getBuyingUnit());
+                    b.setPackageNumber(p.getPackageNumber());
+                    b.setPackageName(p.getPackageName());
+                    b.setAmount(p.getAmount());
+                    bidEvaluationReportService.updateBidEvaluationReport(b);
+                }
+            }
+        }*/
+
+        List<BidEvaluationReport> beList = bidEvaluationReportService.selectBidEvaluationReportList(bidEvaluationReport);
+
+        return getDataTable(beList);
+    }
+
+    /**
+     * 评标报告查看
+     * @param id
+     * @return
+     */
+    @RequestMapping("/view")
+    @ResponseBody
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        BidEvaluationReport bidEvaluationReport = bidEvaluationReportService.selectBidEvaluationReportById(id);
+        Rounds rounds = roundsService.selectRoundsById(bidEvaluationReport.getRoundsId());
+        if("1".equals(rounds.getBsChargeOrNot())){
+            if("1".equals(rounds.getBsCollectMode())){
+                Charge charge =  chargeService.selectChargeByRoundsId(rounds.getId());
+                BidEvaluationReport b = new BidEvaluationReport();
+                b.setId(bidEvaluationReport.getId());
+                b.setBsChargeAmount(charge.getBsChargeAmount());
+                bidEvaluationReportService.updateBidEvaluationReport(b);
+            }else {
+                ChargeDetails chargeDetails = new ChargeDetails();
+                chargeDetails.setRoundsId(rounds.getId());
+                List<ChargeDetails> chargeDetailsList = chargeDetailsService.selectChargeDetailsList(chargeDetails);
+                for (ChargeDetails c:chargeDetailsList) {
+                    if(bidEvaluationReport.getPackageInformationId().equals(c.getPackageInformationId())){
+                        /** 收费项类别：1、标书费  2、图纸费  3、投标保证金  4、中标服务费 */
+                        if("3".equals(c.getDiscriminate())){
+                            BidEvaluationReport b = new BidEvaluationReport();
+                            b.setId(bidEvaluationReport.getId());
+                            b.setBsChargeAmount(c.getChargeAmount());
+                            bidEvaluationReportService.updateBidEvaluationReport(b);
+                        }
+                    }
+                }
+            }
+        }
+        //返回所有投标人的分包投标信息(只包含解密成功的)
+        List<BidPackage> bidPackagesTbr = bidPackageServ.findDecryptByRoundsIdAndPackageNumber(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageNumber());
+        //返回未通过初审状态的的分包投标信息
+        List<BidPackage> bidPackagesWtg = bidPackageServ.findFailedPreviewByRoundsIdAndPackageNumber(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageNumber());
+        //返回已评分的分包投标信息(按评分排序，ranking排序值，finalScore评分结果值)
+        List<BidPackage> bidPackagesYpf = bidPackageServ.findScoredByRoundsIdAndPackageNumber(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageNumber());
+        //获取轮次评委信息
+        //List<RoundsJudge> findByRoundsId(String roundsId);
+        List<RoundsJudge> roundsJudges = roundsJudgeServ.findByRoundsId(bidEvaluationReport.getRoundsId());
+        PdfUtil pdfUtil =  new BidEvaluationReportPdf(rounds,bidEvaluationReport,bidPackagesTbr,bidPackagesWtg,bidPackagesYpf,roundsJudges);
+
+        //String path = "uploadPdf";
+        Date d = bidEvaluationReport.getCreateDate();
+        String dateTime = DateUtils.getBidTime(d);
+        String path = getUpladPath(dateTime);
+        String fileName = "pb_" + bidEvaluationReport.getId() + ".pdf";
+
+        File file = pdfUtil.print(path, fileName);
+        if (null == file) {
+            return ResultUtil.error("合成pdf异常! ");
+        }
+
+        return ResultUtil.success().p("data",HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath()));
+    }
+
+
+
+    /**提交评标报告**/
+    @PostMapping("/reportSubmit")
+    @ResponseBody
+    public AjaxResult reportSubmit(String id){
+
+        BidEvaluationReport bidEvaluationReport = new BidEvaluationReport();
+        bidEvaluationReport.setId(id);
+        //状态：1、待提交  2、已提交
+        bidEvaluationReport.setState("2");
+        bidEvaluationReport.setSubmitter(getUserId());
+        bidEvaluationReport.setSubmitterName(getUser().getUserName());
+        bidEvaluationReport.setSubmitTime(new Date());
+        int i = bidEvaluationReportService.updateBidEvaluationReport(bidEvaluationReport);
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+    }
+
+
+
+
+    public static String getUpladPath(String dateTime){
+        return "uploadPdf"+File.separator+ dateTime;
+    }
+
+
+}

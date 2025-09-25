@@ -1,0 +1,194 @@
+package com.huazhou.project.asset.projectBid.controller;
+
+import java.util.List;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.projectBid.service.IProjectBidService;
+import com.huazhou.project.asset.projectBidItem.domain.ProjectBidItem;
+import com.huazhou.project.asset.projectBidItem.service.IProjectBidItemService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 采购项目中标 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-11-07
+ */
+@Controller
+@RequestMapping("/asset/projectBid")
+public class ProjectBidController extends BaseController
+{
+    private String prefix = "asset/projectBid";
+	
+	@Autowired
+	private IProjectBidService projectBidService;
+	@Autowired
+	private IAssetItemsService iAssetItemsService;
+	@Autowired
+	private IProjectBidItemService iProjectBidItemService;
+	
+	@Autowired
+	private IFileService ifileService;
+	@GetMapping()
+
+	String projectBid()
+	{
+	    return prefix + "/projectBid";
+	}
+	
+	/**
+	 * 查询采购项目中标列表
+	 */
+	@GetMapping("/list")
+
+	@ResponseBody
+	public TableDataInfo list(ProjectBid projectBid)
+	{
+		setPageInfo(projectBid);
+       /* List<ProjectBid> list = projectBidService.selectProjectBidList(projectBid);*/
+        List<AssetForm> list = projectBidService.selectZbList();
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增采购项目中标
+	 */
+	@GetMapping("/add")
+
+	public String add()
+	{
+	    return prefix + "/projectBidAdd";
+	}
+
+	/**
+	 * 修改采购项目中标
+	 */
+	@GetMapping("/edit/{id}")
+
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		AssetForm assetForm = projectBidService.selectProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectAssetItemsZb(assetForm.getId()));
+		
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+		model.addAttribute("assetForm", assetForm);
+		//放置ProjectBid对象以及子表对象items
+		ProjectBid  projectBids=projectBidService.selectProjectBidByIdThis(assetForm.getId());
+		projectBids.setItems(iProjectBidItemService.selectProjectBidItemByIds(assetForm.getId()));
+		model.addAttribute("projectBids",projectBids);
+	
+	    return prefix + "/projectBidEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看采购项目中标
+	 */
+	@GetMapping("/view/{id}")
+
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		AssetForm assetForm = projectBidService.selectProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+		
+		model.addAttribute("assetForm", assetForm);
+		
+		//放置ProjectBid对象以及子表对象items
+				ProjectBid  projectBids=projectBidService.selectProjectBidByIdThis(assetForm.getId());
+				projectBids.setItems(iProjectBidItemService.selectProjectBidItemByIds(assetForm.getId()));
+				model.addAttribute("projectBids",projectBids);
+	    return prefix + "/projectBidView";
+	}
+	
+	/**
+	 * 查看采购项目中标
+	 */
+	@GetMapping("/guoZview/{id}")
+
+	public String guoZview(@PathVariable("id") String id, Model model)
+	{
+		AssetForm assetForm = projectBidService.selectProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+		
+		model.addAttribute("assetForm", assetForm);
+		
+		//放置ProjectBid对象以及子表对象items
+				ProjectBid  projectBids=projectBidService.selectProjectBidByIdThis(assetForm.getId());
+				projectBids.setItems(iProjectBidItemService.selectProjectBidItemByIds(assetForm.getId()));
+				model.addAttribute("projectBids",projectBids);
+	    return prefix + "/guoZprojectBidView";
+	}
+	
+	/**
+	 * 保存采购项目中标
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+
+	public Message save(@RequestBody ProjectBid projectBid)
+	{
+		if (projectBidService.saveProjectBid(projectBid) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除采购项目中标
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (projectBidService.deleteProjectBidById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除采购项目中标
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = projectBidService.batchDeleteProjectBid(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	/**
+	 * 保存中标项目状态
+	 */
+	@ResponseBody
+	@PostMapping("/saveZt")
+
+	public Message saveZt(ProjectBid projectBid)
+	{
+		if (projectBidService.saveZt(projectBid)> 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+}

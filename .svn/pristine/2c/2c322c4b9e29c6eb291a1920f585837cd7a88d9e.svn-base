@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+
+    <script src="../../js/commonCss.js"></script>
+
+    <script src="../../js/commonJs.js"></script>
+    <script type="text/javascript" charset="utf-8" src="./ueditor/ueditor.config.js?v=6"></script>
+    <script type="text/javascript" charset="utf-8" src="./ueditor/editor_api.js?v=5"> </script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+
+</head>
+<body>
+<div style="display: none;">
+    <form id="wordimportform" enctype="multipart/form-data">
+        <input type="file" name="worduploadfile" id="worduploadfile" onchange="javascript:asyncUploadFile()" />
+    </form>
+</div>
+<div class="modal fade" id="loadingModal">
+    <div style="width: 200px;height:20px; z-index: 20000; position: absolute; text-align: center; left: 50%; top: 50%;margin-left:-100px;margin-top:-10px">
+        <div class="progress progress-striped active" style="margin-bottom: 0;">
+            <div class="progress-bar" style="width: 100%;"></div>
+        </div>
+        <h5 style="color: #5BC0DE;">正在加载...</h5>
+    </div>
+</div>
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;发布公告
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>公告类别:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <select type="text" name="type"  id="noticeType" required=""  class="form-control" value=""
+                                placeholder=""></select>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>选择项目:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input type="hidden" id="projectId" name="projectId" class="form-control"  >
+                        <input type="hidden" id="projectNumber" name="projectNumber" class="form-control"  >
+                        <input type="text" name="projectName"  id="projectName" required="" class="form-control" onclick="glxm()"
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify">
+                         <span>
+                            <span style="color: #FF0004;width: 5px;">*</span>采购方式:&nbsp;&nbsp;&nbsp;
+                         </span>
+                    </label>
+                    <div class="input-box3">
+                        <input type="text"   id="purchaseMethod"  name="purchaseMethod" readonly class="form-control"
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>项目类别:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input class="form-control" id="projectType" name="projectType" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify">
+                         <span>
+                            <span style="color: #FF0004;width: 5px;">*</span>公告名称:&nbsp;&nbsp;&nbsp;
+                         </span>
+                    </label>
+                    <div class="input-box3">
+                        <input class="form-control" id="title" name="title"  >
+                    </div>
+                </div>
+<!--                <div class="layui-col-xs4" style="display: flex">-->
+<!--                    <label class="huazhou_text-justify"><span><span-->
+<!--                            style="color: #FF0004;width: 5px;">*</span>模板名称：</span></label>-->
+<!--                    <div class="input-box4" >-->
+<!--                        <input type="text"  class="form-control">-->
+<!--                    </div>-->
+<!--                    <laber style="margin-left: 10px">-->
+<!--                        <button  style="width: 100px;height: 32px;    margin-left: 38px;border-radius: 8px;background: #ed5565;color: #fff;border: none;">选择模板</button>-->
+<!--                    </laber>-->
+
+<!--                </div>-->
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>公告内容：</span></label>
+                    <div  style="float: left;width: 88%;">
+                        <div id="editor" name="content" type="text/plain" style="width: 100%;height:380px;"></div>
+                    </div>
+                    </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="form-group">
+            <div class=" " style="text-align: center">
+                <button onclick="save()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px;background:#19a4ff;" type="button">保存
+                </button>
+                <button onclick="layer_close()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+</body>
+<script>
+
+    var ue ;
+    $(function() {
+        getNoticeType();
+        ue =   UE.getEditor('editor');
+    });
+
+    function save(){
+       var  data =  $("#form-add").toJson(1);
+       if(!data.type){
+           showAlert("公告类别不能为空");
+           return;
+       }
+        if(!data.title){
+            showAlert("公告名称不能为空");
+            return;
+        }
+        if(!data.content){
+            showAlert("公告内容不能为空");
+            return;
+        }
+        postFormData("/bulletin/save",JSON.stringify(data),function (r,item) {
+                    closeWin(item.msg);
+         })
+    }
+
+    function getNoticeType(){
+        loadData('/bulletin/getType',function (item){
+            var optionHtml = '';
+            $.each(item.data,function (index,itemData){
+                optionHtml += '<option value="'+itemData.dictValue+'">'+itemData.dictLabel+'</option>'
+            })
+            $("#noticeType").html(optionHtml)
+        })
+    }
+
+
+    function wordupload(key){
+        $("#worduploadfile").click();
+    }
+
+    function asyncUploadFile() {
+        $("#loadingModal").modal({backdrop: 'static', keyboard: false});
+        var formData = new FormData($('#wordimportform')[0]);
+        $("#worduploadfile").val('');
+
+        $.ajax({
+            url:'/wordimport4editor',
+            type:'POST',
+            data:formData,
+            dataType:'text',
+            cache: false,
+            processData: false,
+            contentType: false,
+            success:function (result) {
+                ue.execCommand('insertHtml', result);
+                $("#loadingModal").modal('hide');
+            },
+            error:function (error) {
+                console.log(error);
+                $("#loadingModal").modal('hide');
+            }
+
+        });
+    }
+
+
+    function glxm() {
+        var url = '/html/cggg/glxm.html'
+        layer.open({
+            type: 2,
+            area: [980 + 'px', 580 + 'px'],
+            fix: false,
+            //不固定
+            maxmin: true,
+            shade: 0.4,
+            title: "<i class='fa fa-align-left'></i>&nbsp;关联项目",
+            content: url,
+            btnAlign:'c',
+            btn: ['保存', '关闭'],
+            yes: function(index, layero){
+                var data = layero.find('iframe')[0].contentWindow.getResult()
+                $('#projectId').val(data.id);
+                $('#projectName').val(data.name);
+                $('#projectNumber').val(data.number);
+                $('#purchaseMethod').val(data.purchaseWay);
+                $('#projectType').val(data.projectType);
+
+                $('#title').val(data.name);
+
+
+                layer.close(index); //如果设定了yes回调，需进行手工关闭
+            },
+            success:function (layero, index) {
+
+            }
+        });
+
+    }
+</script>
+</html>

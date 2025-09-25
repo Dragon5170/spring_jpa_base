@@ -1,0 +1,867 @@
+package com.huazhou.acceptance.api;
+
+import com.github.pagehelper.PageInfo;
+import com.huazhou.acceptance.dto.AcceptanceFinder;
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.acceptance.service.AcceptanceSrv;
+import com.huazhou.acceptance.util.AcceptanceUtil;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Goods;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.contract.dto.ContractFinder;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.service.ContractServ;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.assetItems.domain.NdAssetItems;
+import com.huazhou.project.asset.assetItems.service.INdAssetItemsService;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.util.*;
+import com.huazhou.util.word.AsposeUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class AcceptanceApi extends BaseController {
+    @Autowired
+    ContractServ contractServ;
+    @Autowired
+    AcceptanceSrv acceptanceSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    INdAssetFormService assetFormService;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    //验收接口
+    @RequestMapping("/acceptance/save")
+    public Map save(@RequestBody Acceptance acceptance) {
+        AcceptanceCheck check = new AcceptanceCheck(acceptance);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //如果合同不为空
+        if (!CheckUtil.isEmpty(acceptance.getContractId())) {
+            Contract contract = contractServ.get(acceptance.getContractId());
+            if (!CheckUtil.isEmpty(contract)) {
+                acceptance.setContract(contract);
+            }
+        }
+
+        //如果项目不为空
+        if (!CheckUtil.isEmpty(acceptance.getProjectId())) {
+            NdAssetForm assetForm = assetFormService.selectNdAssetFormById(acceptance.getProjectId());
+            if (!CheckUtil.isEmpty(assetForm)) {
+                acceptance.setAssetForm(assetForm);
+            }
+        }
+
+        int r = acceptanceSrv.save(acceptance);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/acceptance/task/add")
+    public Map addAcceptTask(@RequestBody Acceptance acceptance) {
+        DtoCheckUtil check = new AcceptanceCheck1(acceptance);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        int r = acceptanceSrv.addAcceptTask(acceptance);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/acceptance/level/set")
+    public Map setLevel(String id, String levelName) {
+        if (CheckUtil.isEmpty(id)
+                && CheckUtil.isEmpty(levelName)) {
+            return ResultUtil.error();
+        }
+
+        Acceptance acceptance = acceptanceSrv.getById(id);
+        if (CheckUtil.isEmpty(acceptance)) {
+            return ResultUtil.error();
+        }
+
+        acceptance.setLevelName(levelName);
+
+        int r = acceptanceSrv.update(acceptance);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    //验收提交审核接口
+    @RequestMapping("/acceptance/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Acceptance acceptance = acceptanceSrv.getById(id);
+        if (CheckUtil.isEmpty(acceptance)) {
+            return ResultUtil.error();
+        }
+
+        if (!CheckUtil.isEmpty(acceptance.getContractId())) {
+            Contract contract = contractServ.get(acceptance.getContractId());
+            acceptance.setContract(contract);
+        }
+
+        return ResultUtil.success(acceptance);
+    }
+
+    @RequestMapping("/acceptance/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Acceptance acceptance = acceptanceSrv.getById(id);
+        if (CheckUtil.isEmpty(acceptance)) {
+            return ResultUtil.error();
+        }
+
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(acceptance.getId());
+        t.setInstanceLink("/html/acceptance/approve.html?id=" + acceptance.getId());
+        t.setSponsorLink("/html/acceptance/view.html?id=" + acceptance.getId());
+
+        if ("第三方验收".equals(acceptance.getLevelName())) {
+            //审核标题
+            t.setTitle(acceptance.getProjectName() + "验收审批");
+            t.setDefinitionName(WorkFlowUtil.TaskType.HNYZ_ACCEPTANCE_REVIEW_3RD.name);
+            t.setDefinitionKey(WorkFlowUtil.HNYZ_ACCEPTANCE_REVIEW_3RD);
+            //设置任务类型
+            t.setTaskType(WorkFlowUtil.HNYZ_ACCEPTANCE_REVIEW_3RD);
+        } else {
+            //审核标题
+            t.setTitle(acceptance.getProjectName() + "验收审批");
+            t.setDefinitionName(WorkFlowUtil.TaskType.HNYZ_ACCEPTANCE_REVIEW.name);
+            t.setDefinitionKey(WorkFlowUtil.HNYZ_ACCEPTANCE_REVIEW);
+            //设置任务类型
+            t.setTaskType(WorkFlowUtil.HNYZ_ACCEPTANCE_REVIEW);
+        }
+
+        //启动工作流审批流程
+        return wfTaskService.startTask1(t);
+    }
+
+    //验收审核接口
+    @RequestMapping("/acceptance/review")
+    public Map approve(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        //执行审批
+        return wfTaskService.complete(approve);
+
+    }
+
+    @RequestMapping("/acceptance/create/find")
+    public Map findFirst(AcceptanceFinder finder) {
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待提交.status,
+                Acceptance.Status.待审核.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        //只能看自己添加的
+        finder.setCreateBy(getUser().getUserId());
+        //只能看本部门的
+//        finder.setDeptId(getUser().getDeptId());
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/acceptance/workflow/wait/find")
+    public Map findWorkflowWait(AcceptanceFinder finder) {
+        List<Acceptance> workFlowWait = acceptanceSrv.findWorkFlowWait(finder);
+        if (CheckUtil.isEmpty(workFlowWait)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+        return ResultUtil.success(workFlowWait.size(), workFlowWait);
+    }
+
+    /**
+     * 分页查询
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/acceptance/search/find")
+    public Map search(AcceptanceFinder finder) {
+        finder.setStatusList(Acceptance.Status.getSubmitStatus());
+
+        //归口部门
+        if (hasPost("projectHandledbyLeader")
+                || hasPost("projectLeader")) {
+            finder.setDirector(getUser().getDeptId());
+        } else if (hasRole("1")
+                || hasRole("yjcgy")
+                || hasRole("yjzcyly")
+                || hasRole("stateAuditNd")) {
+        } else {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/acceptance/search/all")
+    public Map searchAll(AcceptanceFinder finder) {
+
+        //归口部门
+        if (hasPost("projectHandledbyLeader")
+                || hasPost("projectLeader")) {
+            finder.setDirector(getUser().getDeptId());
+        } else if (hasRole("1")
+                || hasRole("yjcgy")
+                || hasRole("yjzcyly")
+                || hasRole("stateAuditNd")) {
+        } else {
+//           finder.setDeptId(getUser().getDeptId());
+        }
+
+        finder.setStatusList(Acceptance.Status.getSubmitStatus());
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    @RequestMapping("/acceptance/pdf/view")
+    public Map pdfView(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //获取验收信息
+        Acceptance one = acceptanceSrv.getById(id);
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error();
+        }
+
+        //验收没有通过
+        if (!Acceptance.Status.验收通过.status.equals(one.getStatus())) {
+            return ResultUtil.error("请等待验收通过！");
+        }
+
+        //获取合同信息
+        if (!CheckUtil.isEmpty(one.getContractId())) {
+            Contract contract = contractServ.get(one.getContractId());
+            if (!CheckUtil.isEmpty(contract)) {
+                //验收添加合同信息
+                one.setContract(contract);
+            }
+        }
+
+
+        String pdf = HuazhouConfig.getProfile() + "/upload/acceptance/" + one.getAcceptanceNo() + ".pdf";
+        File file = new File(pdf);
+        if (file.isFile()) {
+//            download(file);
+//            return ResultUtil.success();
+        }
+
+        //todo: 正式环节重新设置二维码图片文件
+//        String contents = "https://www.baidu.com";
+        String contents = UrlUtil.getHost() + "/html/asset/printPage.html?id=" + id;
+
+        String filePath = HuazhouConfig.getProfile() + "/upload/acceptance/" + one.getAcceptanceNo() + ".jpg";
+        File qrCodeFile = new File(filePath);
+
+        QrCodeUtil.createQrCode(contents, "jpg", qrCodeFile, 200, 200);
+
+        //获取验收单模板文件
+        String docx = getClass().getResource("/").getPath() + "验收单模板.docx";
+
+        //生成验收单word文件路径
+        String docx2 = HuazhouConfig.getProfile() + "/upload/acceptance/" + one.getAcceptanceNo() + ".docx";
+
+        //根据模板生成验收单
+        AcceptanceUtil u = new AcceptanceUtil(one, qrCodeFile);
+        u.replaceAndSave(docx, docx2, u.getMap());
+
+
+        //验收单文件转换成pdf格式文件
+        AsposeUtil.wordToPdf(docx2, pdf);
+
+        return ResultUtil.success().p("url", pdf.replace(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+    }
+
+
+    @RequestMapping("/acceptance/query/find")
+    public Map query(AcceptanceFinder finder) {
+
+        List<Integer> status = Arrays.asList(Acceptance.Status.验收通过.status);
+
+        finder.setStatusList(status);
+        finder.setSort("updateTime");
+
+        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+        if (page.getTotalElements() < 1) {
+            return ResultUtil.success(page.getTotalElements(), page.getContent());
+        }
+
+        /*
+        List<Acceptance> content = page.getContent();
+        //过滤已经验收登记过的商品信息
+        List<Acceptance> collect1 = content.stream().map(ac -> {
+            //部分验收成功的
+            List<AssetCard> cards = assetCardSrv.findByAcceptanceNo(ac.getAcceptanceNo());
+
+            //如果已经登记入库的资产则排除
+            List<Goods> collect = ac.getGoodsList().stream().filter(g -> {
+                boolean b = cards.stream().noneMatch(c -> c.getName().equals(g.getName()) && c.getQuantity().equals(g.getQuantity()));
+                return b;
+            }).collect(Collectors.toList());
+            //重置验收商品清单
+            ac.setGoodsList(collect);
+            //返回过滤后的验收单
+            return ac;
+        }).collect(Collectors.toList());
+*/
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    @RequestMapping("/acceptance/remove")
+    public Map remove(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = acceptanceSrv.remove(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 验收时选择合同列表
+     * 1.所有用户只能选择本单位的合同
+     * 2.排除第三方验收的合同
+     */
+    @RequestMapping("/acceptance/contract/find")
+    public Map findContract(ContractFinder finder) {
+//        finder.setStatus(Contract.Status.已备案.status);
+        finder.setStatus(Contract.Status.已通过.status);
+
+        //验收只能选择本单位的合同
+        finder.setDeptId(getUser().getDeptId());
+
+/*
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("yjzcyly")
+                && !hasRole("xjzcyly")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+*/
+
+        //获取已验收过的合同编号
+        //2024-06-12 由于有些合同没有合同编号所以不在屏蔽已验收过的合同
+//        List<String> list = acceptanceSrv.allPassedContractNo();
+//        finder.setContractNoList(list);
+
+        //如果不传
+        if (CheckUtil.isEmpty(finder.getLegacy())) {
+            //默认正常
+            finder.setLegacy(0);
+        }
+
+        //排除第三方验收类型
+        finder.setExAcceptanceLevel("4");
+        Page<Contract> contracts = contractServ.find(finder);
+        //如果合同为空直接返回
+        if (CheckUtil.isEmpty(contracts)) {
+            return ResultUtil.success(0, Arrays.asList());
+        }
+
+        //根据项目id集合获取项目集合
+        List<NdAssetForm> assetForms = null;
+
+        //获取合同中项目id集合
+        List<String> projectIds = contracts.getContent().stream().filter(c -> !CheckUtil.isEmpty(c.getProjectId())).map(Contract::getProjectId).collect(Collectors.toList());
+        if (!CheckUtil.isEmpty(projectIds)) {
+            NdAssetForm assetForm = new NdAssetForm();
+            assetForm.setIds(projectIds);
+            assetForm.setSysDeptId(getUser().getDeptId());
+            //根据项目id集合获取项目集合,排除第三方验收项目
+            assetForms = assetFormService.selectNdAssetFlowList3(assetForm);
+        }
+
+        //查找验收项目
+        if (!CheckUtil.isEmpty(assetForms)) {
+            //合同关联项目
+            List<NdAssetForm> finalAssetForms = assetForms;
+            contracts.getContent().forEach(contract -> {
+                NdAssetForm form = finalAssetForms.stream().filter(n -> n.getId().equals(contract.getProjectId())).findFirst().orElse(null);
+                contract.setProject(form);
+            });
+        }
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 验收时选择第三方验收类型的合同列表
+     * 1.能选择所有单位的第三方验收类的合同
+     */
+    @RequestMapping("/acceptance/contract/find3rd")
+    public Map findContract3rd(ContractFinder finder) {
+        //1.查询所有第三方项目
+        NdAssetForm assetForm = new NdAssetForm();
+        //2.只查询第三方验收的项目
+        assetForm.setAcceptanceLevel("4");
+        //3.根据项目id集合和第三方验收条件，获取项目集合
+        List<NdAssetForm> assetFormList = assetFormService.selectNdAssetFormList(assetForm);
+        //4.获取第三方验收项目id
+//        List<String> formIds = assetFormList.stream().map(NdAssetForm::getId).collect(Collectors.toList());
+//        //5.设置项目id集合
+//        finder.setProjectIds(formIds);
+        //4.指定第三方验收项目(20240423改为从合同中查询，不关联项目id)
+        finder.setAcceptanceLevel("4");
+
+        //6.合同状态必须是已备案的
+//        finder.setStatus(Contract.Status.已备案.status);
+        //todo: 正式环境需要放开
+        finder.setStatus(Contract.Status.已通过.status);
+
+        //7.获取已验收过的合同编号
+        List<String> list = acceptanceSrv.allPassedContractNo();
+        finder.setContractNoList(list);
+
+        //查询全校的合同，排除已验收的合同编号
+        Page<Contract> contracts = contractServ.find(finder);
+
+        /*
+      //获取合同中项目id集合
+        List<String> projectNumbers = contracts.getContent().stream()
+                .filter(c -> !CheckUtil.isEmpty(c.getProjectNumber()))
+                .map(Contract::getProjectNumber)
+                .collect(Collectors.toList());
+
+        //如果为空
+        if(CheckUtil.isEmpty(projectNumbers)){
+           return ResultUtil.success(0,Arrays.asList());
+        }*/
+
+        //合同关联项目
+        contracts.getContent().forEach(contract -> {
+            //如果合同有项目id
+            if (CheckUtil.isNotEmpty(contract.getProjectId())) {
+                NdAssetForm form = assetFormList.stream().filter(n -> n.getId().equals(contract.getProjectId())).findFirst().orElse(null);
+                contract.setProject(form);
+            }
+        });
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    @RequestMapping("/acceptance/create/find3rd")
+    public Map findFirst3d(AcceptanceFinder finder) {
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待提交.status,
+                Acceptance.Status.待审核.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        //只能看自己添加的
+        finder.setCreateBy(getUser().getUserId());
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    /**
+     * 验收时选择项目列表
+     * 1.所有用户只能选择本单位的项目
+     * 2.只能选择10000元以下的项目
+     */
+    @Autowired
+    INdAssetItemsService iAssetItemsService;
+
+    @RequestMapping("/acceptance/project/find")
+    public Map passedList(NdAssetForm assetForm) {
+
+        //G_选择计划审批通过的项目
+        assetForm.setZt(PurchaseStatus.PASSED.status);
+        assetForm.setSysDeptId(getUser().getDeptId());
+
+        //获取已完成的项目
+        List<String> ids = acceptanceSrv.allPassedProjectId();
+        if (!CheckUtil.isEmpty(ids)) {
+            //设置排除项目id
+            assetForm.setExIds(ids);
+        }
+
+        setPageInfo(assetForm);
+        List<NdAssetForm> list = assetFormService.selectNdAssetFormList(assetForm);
+        //添加采购单位名称
+        list.forEach(assetForm1 -> {
+            assetForm1.setDeptName(assetForm1.getSysDeptId() == null ? "" : getDeptById(assetForm1.getSysDeptId()).getDeptName());
+            assetForm1.setPurchaseMethodTips(getPurchaseMethodTips(assetForm1.getPurchaseMethod()));
+            List<NdAssetItems> ndAssetItems = iAssetItemsService.selectNdAssetItemsZb(assetForm1.getId());
+            assetForm1.setItems(ndAssetItems);
+        });
+
+        return ResultUtil.success(new PageInfo(list).getTotal(), list);
+    }
+
+
+    String getPurchaseMethodTips(String key) {
+        if (CheckUtil.isEmpty(key))
+            return "";
+
+        String result = getByDict("oa_buying_method", key);
+        return result;
+    }
+
+    //获取当前环节可以选择的回退环节
+    @RequestMapping("/acceptance/tasks/backSteps")
+    public Map findContract(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        Acceptance acceptance = acceptanceSrv.getById(id);
+        if (CheckUtil.isEmpty(acceptance)) {
+            return ResultUtil.error();
+        }
+
+        NdAssetForm assetForm = null;
+        if (!CheckUtil.isEmpty(acceptance.getProjectId())) {
+            assetForm = assetFormService.selectNdAssetFormById(acceptance.getProjectId());
+        }
+
+        //获取当前待办任务
+        WfTask wt = wfTaskService.findByInstanceId(id);
+        if (CheckUtil.isEmpty(wt)) {
+            return ResultUtil.success();
+        }
+
+
+        List<Map> backTasks = new ArrayList<>();
+        //归口部门负责人审核 可以退回到二级采管员和三级采管员
+        if (wt.getTaskName().equals("归口部门负责人审核")) {
+            backTasks.add(new HashFMap<>().p("name", "三级采管员"));
+            backTasks.add(new HashFMap<>().p("name", "二级采管员").p("key", "second_step"));
+        } else if (wt.getTaskName().equals("一级资产管理员审核")) {
+            backTasks.add(new HashFMap<>().p("name", "三级采管员"));
+            //如果项目存在且需要归口管理员审核 可以退回到二级采管员
+            if (!CheckUtil.isEmpty(assetForm)
+                    && !CheckUtil.isEmpty(assetForm.getDirector())
+                    && !"1".equals(assetForm.getDirector())) {
+                backTasks.add(new HashFMap<>().p("name", "二级采管员").p("key", "second_step"));
+            } else if (!CheckUtil.isEmpty(acceptance.getDirector())) {
+                backTasks.add(new HashFMap<>().p("name", "二级采管员").p("key", "second_step"));
+            }
+        } else if (wt.getTaskName().equals("资产处负责人审核")) {
+            backTasks.add(new HashFMap<>().p("name", "三级采管员"));
+            //如果项目存在且需要归口管理员审核 可以退回到二级采管员
+            if (!CheckUtil.isEmpty(assetForm)
+                    && !CheckUtil.isEmpty(assetForm.getDirector())
+                    && !"1".equals(assetForm.getDirector())) {
+                backTasks.add(new HashFMap<>().p("name", "二级采管员").p("key", "second_step"));
+            } else if (!CheckUtil.isEmpty(acceptance.getDirector())) {
+                backTasks.add(new HashFMap<>().p("name", "二级采管员").p("key", "second_step"));
+            }
+            backTasks.add(new HashFMap<>().p("name", "一级资产管理员").p("key", "first_step"));
+        }
+
+        return ResultUtil.success(backTasks);
+    }
+
+    @RequestMapping("/asset/acceptance/findByProject")
+    public Map findByProject(String projectId) {
+        if (CheckUtil.isEmpty(projectId)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        List<Acceptance> list = acceptanceSrv.findByProject(projectId);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        return ResultUtil.success(list.size(), list);
+    }
+
+
+/**
+ * 初验查询
+ *
+ * @param finder
+ * @return
+ */
+/*
+
+    @RequestMapping("/acceptance/first/find")
+    public Map findFirst(AcceptanceFinder finder) {
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待初验.status,
+                Acceptance.Status.待初验审核.status,
+                Acceptance.Status.初验审核不通过.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        //只能看自己添加的
+        finder.setCreateBy(getUser().getUserId());
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    */
+/**
+ * 初验审核查询
+ *
+ * @param finder
+ * @return
+ */
+/*
+
+    @RequestMapping("/acceptance/firstReview/find")
+    public Map findFirstReview(AcceptanceFinder finder) {
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待初验审核.status,
+                Acceptance.Status.初验审核不通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+
+        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    */
+/**
+ * 复验查询
+ *
+ * @param finder
+ * @return
+ */
+/*
+
+    @RequestMapping("/acceptance/second/find")
+    public Map findSecond(AcceptanceFinder finder) {
+        //不通过(-1),待提交(0),待验收(1),已通过(2);
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待复验.status,
+                Acceptance.Status.待复验审核.status,
+                Acceptance.Status.复验审核不通过.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        //只查询10万以上的项目
+        finder.setAmount(new BigDecimal(100000));
+
+
+     */
+/*
+        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+*//*
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    */
+/**
+ * 复验审核查询
+ *
+ * @param finder
+ * @return
+ */
+/*
+
+    @RequestMapping("/acceptance/secondReview/find")
+    public Map findSecondReview(AcceptanceFinder finder) {
+        //不通过(-1),待提交(0),待验收(1),已通过(2);
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待复验.status,
+                Acceptance.Status.待复验审核.status,
+                Acceptance.Status.复验审核不通过.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        //只查询10万以上的项目
+        finder.setAmount(new BigDecimal(100000));
+
+
+*/
+/*        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }*//*
+
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    */
+/**
+ * 终验查询
+ *
+ * @param finder
+ * @return
+ */
+/*
+
+    @RequestMapping("/acceptance/last/find")
+    public Map findLast(AcceptanceFinder finder) {
+        //不通过(-1),待提交(0),待验收(1),已通过(2);
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待终验.status,
+                Acceptance.Status.待终验审核.status,
+                Acceptance.Status.终验审核不通过.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        finder.setAmount(new BigDecimal(1000000));
+
+*/
+/*        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }*//*
+
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    */
+/**
+ * 终验审核查询
+ *
+ * @param finder
+ * @return
+ */
+/*
+
+    @RequestMapping("/acceptance/lastReview/find")
+    public Map findLastReview(AcceptanceFinder finder) {
+        //不通过(-1),待提交(0),待验收(1),已通过(2);
+        List<Integer> status = Arrays.asList(
+                Acceptance.Status.待终验.status,
+                Acceptance.Status.待终验审核.status,
+                Acceptance.Status.终验审核不通过.status,
+                Acceptance.Status.验收通过.status,
+                Acceptance.Status.验收不通过.status
+        );
+
+        finder.setStatusList(status);
+
+        finder.setAmount(new BigDecimal(1000000));
+
+*/
+/*
+        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+*//*
+
+
+        Page<Acceptance> page = acceptanceSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+*/
+
+}

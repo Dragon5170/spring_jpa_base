@@ -1,0 +1,387 @@
+package com.huazhou.project.system.dept.service;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.common.constant.UserConstants;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dept.dao.IDeptDao;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+
+import javax.transaction.Transactional;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 部门管理 服务实现
+ *
+ * @author huazhou
+ */
+@Repository("deptService")
+public class DeptServiceImpl implements IDeptService {
+    @Autowired
+    private IDeptDao deptDao;
+
+    @Autowired
+    OrganService organService;
+
+
+    //根据名称查部门
+    @Override
+    public List<Dept> selectDeptByName(String deptName){
+        return deptDao.selectDeptByName(deptName);
+    }
+
+
+    /**
+     * 查询部门管理集合
+     *
+     * @return 所有部门信息
+     */
+    @Override
+    public List<Dept> selectDeptAll() {
+        return deptDao.selectDeptAll();
+    }
+
+    @Override
+    public List<Dept> selectOrganAll() {
+        return deptDao.selectDeptAll()
+                .stream()
+                .filter(dept ->"1".equals(dept.getDwlx()) || "2".equals(dept.getDwlx()) || "99".equals(dept.getDwlx()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 查询部门管理树
+     *
+     * @return 所有部门信息
+     */
+    @Override
+    public List<Map<String, Object>> selectDeptTree() {
+        List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+
+        //G_ 添加排序
+        List<Dept> deptList = deptDao.selectDeptAll()
+                .stream()
+                .sorted(Comparator.comparing(Dept::getSort))
+                .collect(Collectors.toList());
+
+        for (Dept dept : deptList) {
+            Map<String, Object> deptMap = new HashMap<String, Object>();
+            deptMap.put("id", dept.getDeptId());
+            deptMap.put("pId", dept.getParentId());
+            deptMap.put("name", dept.getDeptName());
+            trees.add(deptMap);
+        }
+
+        return trees;
+    }
+
+    @Override
+    public List<Map<String, Object>> selectOrganDeptTree() {
+        List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+
+        //获取全部单位信息
+        Dept organ = organService.getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return trees;
+        }
+
+        //获取全部部门集合
+        List<Dept> deptList = deptDao.selectDeptAll();
+
+        //添加单位信息
+        trees.add(new HashFMap<>().p("id", organ.getDeptId()).p("name", organ.getDeptName()).p("pId", null));
+
+        //添加当前单位的下级部门
+        addSubDept(trees, organ, deptList);
+
+        //添加下级单位的部门
+        deptList.stream()
+                .filter(dept -> organ.getDeptId().equals(dept.getParentId()) && "2".equals(dept.getDwlx()))
+                .sorted(Comparator.comparing(Dept::getSort))
+                .forEach(dept -> {
+                    addSubDept(trees, dept, deptList);
+                });
+
+        return trees;
+    }
+
+    private void addSubDept(List<Map<String, Object>> trees, Dept organ, List<Dept> deptList) {
+        //G_ 过滤同一个单位，并且添加排序
+        deptList = deptList
+                .stream()
+                .filter(dept -> organ.getDeptId().equals(dept.getParentId()))
+                .sorted(Comparator.comparing(Dept::getSort))
+                .collect(Collectors.toList());
+
+        for (Dept dept : deptList) {
+            Map<String, Object> deptMap = new HashMap<String, Object>();
+            deptMap.put("id", dept.getDeptId());
+            deptMap.put("pId", dept.getParentId());
+            deptMap.put("name", dept.getDeptName());
+            trees.add(deptMap);
+        }
+    }
+
+    @Override
+    public List<Dept> selectOrganAndSubOrgan() {
+        //获取全部单位信息
+        Dept organ = organService.getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return null;
+        }
+        //获取全部部门集合
+        List<Dept> deptList = deptDao.selectDeptAll();
+
+        List<Dept> depts = new ArrayList<>();
+
+        //G_ 过滤同一个单位，并且添加排序
+        //添加下级单位的部门
+        deptList.stream()
+                .filter(dept -> organ.getDeptId().equals(dept.getDeptId())
+                        || (organ.getDeptId().equals(dept.getParentId()) && organService.isOrgan(dept)))
+                .sorted(Comparator.comparing(Dept::getSort))
+                .forEach(dept -> {
+                    addOrganDept(dept, deptList, depts);
+                });
+
+        return depts;
+    }
+
+    void addOrganDept(Dept organ, List<Dept> deptList, List<Dept> depts) {
+        //G_ 过滤同一个单位，并且添加排序
+        deptList = deptList
+                .stream()
+                .filter(dept -> organ.getDeptId().equals(dept.getParentId()))
+                .sorted(Comparator.comparing(Dept::getSort))
+                .collect(Collectors.toList());
+        depts.addAll(deptList);
+    }
+
+    /**
+     * 查询部门管理树
+     *
+     * @return 所有部门信息
+     */
+    @Override
+    public List<Map<String, Object>> selectAgentDeptTree() {
+        List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+        List<Dept> deptList = deptDao.selectAgentDeptAll();
+
+        for (Dept dept : deptList) {
+            Map<String, Object> deptMap = new HashMap<String, Object>();
+            deptMap.put("id", dept.getDeptId());
+            deptMap.put("pId", dept.getParentId());
+            deptMap.put("name", dept.getDeptName());
+            trees.add(deptMap);
+        }
+        return trees;
+    }
+
+    /**
+     * 查询部门人数
+     *
+     * @param parentId 部门ID
+     * @return 结果
+     */
+    @Override
+    public int selectDeptCount(String parentId) {
+        Dept dept = new Dept();
+        dept.setParentId(parentId);
+        return deptDao.selectDeptCount(dept);
+    }
+
+    /**
+     * 查询部门是否存在用户
+     *
+     * @param deptId 部门ID
+     * @return 结果 true 存在 false 不存在
+     */
+    @Override
+    public boolean checkDeptExistUser(String deptId) {
+        int result = deptDao.checkDeptExistUser(deptId);
+        return result > 0;
+    }
+
+    /**
+     * 删除部门管理信息
+     *
+     * @param deptId 部门ID
+     * @return 结果
+     */
+    @Override
+    public int deleteDeptById(String deptId) {
+        return deptDao.deleteDeptById(deptId);
+    }
+
+    /**
+     * 保存部门信息
+     *
+     * @param dept 部门信息
+     * @return 结果
+     */
+    @Override
+    public int saveDept(Dept dept) {
+        if (StringUtils.isNotNull(dept.getDeptId())) {
+            dept.setUpdateBy(ShiroUtils.getLoginName());
+            return deptDao.updateDept(dept);
+        } else {
+            dept.setDeptId(StringUtils.uuid());
+            dept.setCreateBy(ShiroUtils.getLoginName());
+            return deptDao.insertDept(dept);
+        }
+    }
+
+    @Override
+    @Transactional
+    public int saveDeptAuto(Dept dept) {
+        return deptDao.insertDept(dept);
+    }
+
+    /**
+     * 根据部门ID查询信息
+     *
+     * @param deptId 部门ID
+     * @return 部门信息
+     */
+    @Override
+    public Dept selectDeptById(String deptId) {
+        return deptDao.selectDeptById(deptId);
+    }
+
+    /**
+     * 校验部门名称是否唯一
+     *
+     * @param dept 部门信息
+     * @return 结果
+     */
+    @Override
+    public String checkDeptNameUnique(Dept dept) {
+        String deptId = dept.getDeptId();
+        Dept info = deptDao.checkDeptNameUnique(dept.getDeptName());
+        if (StringUtils.isNotNull(info) && StringUtils.isNotNull(info.getDeptId())
+                && !info.getDeptId().equals(deptId)) {
+            return UserConstants.DEPT_NAME_NOT_UNIQUE;
+        }
+        return UserConstants.DEPT_NAME_UNIQUE;
+    }
+
+    @Override
+    public List<Dept> selectDeptByCategory(String category) {
+
+        return deptDao.selectDeptByCategory(category)
+                //G_添加当前单位部门
+                .stream()
+                .filter(d -> {
+                    return organService.isSameOrgan(d.getDeptId());
+                })
+                .collect(Collectors.toList());
+    }
+
+
+    public Dept selectDeptOnlyById(String deptId) {
+
+        Dept dept = deptDao.selectDeptById(deptId);
+
+        if (dept == null) {
+            return new Dept();
+        }
+
+        return dept;
+    }
+
+    @Override
+    public Dept selectAgentDeptById(String deptId) {
+        return deptDao.selectAgentDeptById(deptId);
+    }
+
+    @Override
+    public Dept selectAgentDept() {
+
+        Dept dept = ShiroUtils.getUser().getDept();
+        Dept depts = deptDao.selectAgentDeptById(dept.getParentId());
+        return depts;
+    }
+
+    /**
+     * 查询所有单位
+     *
+     * @return
+     */
+    @Override
+    public List<Dept> selectDwList(String parentId) {
+        return deptDao.selectDwList(parentId);
+    }
+
+    /**
+     * admin查询所有单位
+     *
+     * @return
+     */
+    @Override
+    public List<Dept> selectAdminDwList() {
+        return deptDao.selectAdminDwList();
+    }
+
+
+    /**
+     * G_20210521
+     * 根据单位id获取绑定的代理机构
+     *
+     * @param agencyId
+     * @return
+     */
+    @Override
+    public List<Dept> findByAgencyId(String agencyId) {
+        return deptDao.selectAgencyByOrganId(agencyId);
+    }
+
+    @Override
+    public Dept selectOrgan() {
+        return organService.getOrgan();
+    }
+
+    /**
+     * 查询 部门资产配置 集合
+     *
+     * @return 未添加部门资产配置的 部门
+     */
+    @Override
+    public List<Dept> selectDeptList() {
+        return deptDao.selectDeptList();
+    }
+
+    @Override
+    public List<Dept> selectSupplierDeptAll() {
+        return deptDao.selectSupplierDeptAll();
+    }
+
+    /**
+     * 根据部门名称查询信息
+     *
+     * @param deptName 部门ID
+     * @return 部门信息
+     */
+    @Override
+    public Dept selectDeptByName2(String deptName,String parentId) {
+        return deptDao.selectDeptByName2(deptName,parentId);
+    }
+
+    /**
+     * 查询 项目管理部门
+     *
+     * @return 未项目管理部门
+     */
+    @Override
+    public List<Dept> selectDirectorDeptAll(Dept dept) {
+        return deptDao.selectDirectorDeptAll(dept);
+    }
+    @Override
+    public List<Dept> selectByIds(List<String> deptIdList){
+        return deptDao.selectByIds(deptIdList);
+    }
+}

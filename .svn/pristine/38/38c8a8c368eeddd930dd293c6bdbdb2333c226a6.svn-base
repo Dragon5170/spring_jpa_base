@@ -1,0 +1,3375 @@
+var url = "http://127.0.0.1:888/postek/print";
+$(document).ready(function () {
+
+    $("#year").html(new Date().getFullYear());
+
+    window.onscroll=function(){
+        var top = document.getElementsByTagName("body")[0].scrollTop;
+        if(top>window.innerHeight){
+
+            $("#fengei").hide();
+        }else{
+
+            $("#fengei").fadeIn();
+        }
+
+    }
+
+
+
+
+
+    //打印一行文字
+    $("#printBtn").on("click",function () {
+        /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+               $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+               $("#tip").fadeIn();
+               $("#tip").delay(3000).hide(0);
+               return;
+           }
+
+           if ( $("#printname").val()==null) {
+               alert("未发现POSTEK打印机！");
+               return;
+           }
+
+           $("#printBtn").text("正在打印中。。。");
+           $("#printBtn").attr("disabled", "disabled");*/
+        //var usbInfo=$("#printname").val().split(",");
+        //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+        //var usbPort=usbInfo[0];
+        //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=400;
+        var labelHeight=240;
+        var gap= 16;
+
+        var data = {};
+        data.reqParam = "1";
+
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+        //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称：Dell笔记本"});
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号：20210713"});
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,微软雅黑,1,400,0,0,0,单位：地理研究所办公室"});
+        //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+        //打印一维条码
+        printparamsJsonArray.push({"PTK_DrawBarcode" : "24,116,0,E30,3,3,80,B,202107121620"});
+        //执行打印  必须有PTK_PrintLabel 否则不执行打印
+        printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+        console.log('^_^:'+JSON.stringify(data));
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg
+            success:function(result){
+
+                console.log('-_-result:'+JSON.stringify(result))
+                if (result.retval == '0') {
+                    $("#tip").html("发送成功").css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printBtn").text("打印文字");
+                    $("#printBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printBtn").text("打印文字");
+                    $("#printBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+            error:function(request, status, err) {
+                console.log('request:'+JSON.stringify(request));
+                console.log('status:'+JSON.stringify(status));
+                console.log('err:'+JSON.stringify(err));
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+
+
+    });
+
+    //打印编辑好的一个模板
+    $("#printTplBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+
+        if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+
+            alert("请检查标签的宽高等信息是否完整！");
+            return;
+        }
+
+        var usbInfo=$("#printname").val().split(",");
+        var usbID=usbInfo[1];  ////若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+        var usbPort=usbInfo[0];
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+        var data = {};
+        data.reqParam = "1";
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //打印一个矩形
+        printparamsJsonArray.push({"PTK_DrawRectangle" : "58,15,3,558,280"});
+        //打印一个条形码
+        printparamsJsonArray.push({"PTK_DrawBarcode" : "300,28,0,1,2,2,50,B,E963852741"});
+        //画横线
+        printparamsJsonArray.push({"PTK_DrawLineOr" : "58,111,500,3"});
+        //打印一个PDF417码  相似的有PTK_DrawBar2D_Pdf417Ex
+        printparamsJsonArray.push({"PTK_DrawBar2D_Pdf417" : "80,180,400,300,0,0,3,7,10,2,0,0,123456789"});//PDF417\
+        //打印一个QR码（二维码）
+        printparamsJsonArray.push({"PTK_DrawBar2D_QR" : "80,28,180,180,0,3,2,0,0,Postek,pp"});
+        //打印一个QR码（二维码） 可根据版本号来固定二维码大小（注意：数据量超过版本所能容纳的量则打印失败） 版本号为0则根据内容自动生成二维码（大小固定）
+        printparamsJsonArray.push({"PTK_DrawBar2D_QREx" : "600,10,0,5,1,0,8,ss,博思得科技发展有限公司"});
+        //打印一行文字
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "80,280,19,0,微软雅黑,1,700,0,0,0,博思得科技发展有限公司"});
+        //打印图形 支持本地和网络路径  目前支持的格 式： bmp, jpg, p ng, tif, ico, pcx
+        printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "320,90,logo,http://www.postek.com.cn/cn/skins/images/logo.jpg,0,224,70,0"});
+        //执行打印  必须有PrintLabel 否则不执行打印（）
+        printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+        // jQuery.support.cors = true;
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            async:false,
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg
+            success:function(result){
+                //var retdata = JSON.parse (result);
+
+                if (result.retval == '0') {
+                    $("#tip").html("发送成功").css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printTplBtn").text("打印模板");
+                    $("#printTplBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printTplBtn").text("打印模板");
+                    $("#printTplBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+            error:function() {
+                $("#tip").html("请求失败，请重试"+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printTplBtn").text("打印模板");
+                $("#printTplBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+
+
+        });
+    });
+
+
+    //打印一行多列的标签
+    $("#printMulColBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+
+        if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+            $("#tip").html("请检查标签的宽高等信息！").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#tip").delay(3000).hide(0);
+            alert()
+            return;
+        }
+        $("#printMulColBtn").text("正在打印中。。。");
+        $("#printMulColBtn").attr("disabled", "disabled");
+        var usbInfo=$("#printname").val().split(",");
+        var usbID=usbInfo[1];  ////若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+        var usbPort=usbInfo[0];
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+        //标签有多少列
+        var column=5;
+        var printNum=8;
+        var data = {};
+        data.reqParam = "1";
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+
+        var width=180;//单列标签的宽度
+        for (var i = 1; i < printNum+1; i++) {
+            var row=parseInt(i/column);
+            var col1=i%column;
+            var row1=col1==0?row:row+1;
+            var col2=col1==0?column:col1;
+
+            //打印一个QR码（二维码） 可根据版本号来固定二维码大小（注意：数据量超过版本所能容纳的量则打印失败） 版本号为0则根据内容自动生成二维码（大小固定）
+            printparamsJsonArray.push({"PTK_DrawBar2D_QREx" : ((col2-1)*width+10)+",10,0,5,1,0,8,ss,博思得科技发展有限公司"});
+
+            console.log("-------打印第"+row1+"行，第"+col2+"列");
+            if (col1==0||i==printNum) {
+                printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+            }
+
+        }
+
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+        // jQuery.support.cors = true;
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg
+            success:function(result){
+                //var retdata = JSON.parse (result);
+                console.log(result.msg);
+                if (result.retval == '0') {
+                    $("#tip").html("发送成功").css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printMulColBtn").text("打印一行多列的标签");
+                    $("#printMulColBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printMulColBtn").text("打印一行多列的标签");
+                    $("#printMulColBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+            error:function() {
+                $("#tip").html("请求失败，请重试"+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printMulColBtn").text("打印一行多列的标签");
+                $("#printMulColBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+
+
+        });
+    });
+    //获取打印机状态
+    $("#getPrinterStatusBtn").on("click",function () {
+        var state=getStatus();
+        /*   if(!state.exec("失败")){
+              $("#tip").html(state).css("color", "#D20B2C");
+          }else{
+              $("#tip").html(state).css("color", "green");
+          } */
+        alert(state);
+
+    });
+
+    function getStatus() {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        $("#getPrinterStatusBtn").text("获取中。。。");
+        $("#getPrinterStatusBtn").attr("disabled", "disabled");
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        var statusCode="statusCode:";
+        var status="";
+        var data = {};
+        data.reqParam = "1";
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        printparamsJsonArray.push({"PTK_ErrorReport_USBInterrupt":statusCode});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            async:false,
+            success:function(result){
+
+                if (result.retval == '0') {
+                    status=Status(result.ReceiveData.replace(statusCode,""));
+
+                    $("#tip").fadeIn();
+                    $("#getPrinterStatusBtn").text("获取打印机状态");
+                    $("#getPrinterStatusBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+
+                } else {
+                    status="获取失败，错误码："+result.retval+ "   错误信息："+result.msg;
+                    //$("#tip").html("获取失败，错误码："+result.retval+ "   错误信息："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#getPrinterStatusBtn").text("获取打印机状态");
+                    $("#getPrinterStatusBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+
+                }
+            },
+            error:function() {
+                status="请求失败，请重试";
+                //$("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#getPrinterStatusBtn").text("获取打印机状态");
+                $("#getPrinterStatusBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+
+            }
+
+
+        });
+
+        return status;
+    }
+
+
+    function Status(statusCode){
+
+        var status="";
+        switch (statusCode) {
+            case "0":
+                status="就绪";
+                break;
+            case "1":
+                status="语法错误";
+                break;
+            case "4":
+                status="正在打印机中";
+                break;
+            case "82":
+                status="碳带探测出错";
+                break;
+            case "83":
+                status="标签探测出错";
+                break;
+            case "86":
+                status="切刀探测出错";
+                break;
+            case "87":
+                status="打印头未关闭";
+                break;
+            case "88":
+                status="暂停打印";
+                break;
+            case "109":
+                status="RFID写入数据失败";
+                break;
+            case "110":
+                status="RFID写入数据失败，打印机将重试写入直到达到最大重试次数";
+                break;
+            case "111":
+                status="RFID标签校准失败";
+                break;
+
+            case "116":
+                status="读取RFID标签数据失败";
+                break;
+            default:
+                status="未知打印机状态";
+        }
+        return status;
+    }
+    //获取form表单名称列表
+    function getFormList () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        $("#getFormListBtn").text("获取Form表单中。。。");
+        $("#getFormListBtn").attr("disabled", "disabled");
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        var Name="formList:";
+        var data = {};
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        printparamsJsonArray.push({"PTK_GetStorageList":Name+",1024,0"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            success:function(result){
+
+                if (result.retval == '0') {
+
+                    $("#tip").html("获取成功，内容："+result.ReceiveData.replace(Name,"")).css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#getFormListBtn").text("获取Form表单");
+                    $("#getFormListBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("获取失败，错误码："+result.retval+ "   错误信息："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#getFormListBtn").text("获取Form表单");
+                    $("#getFormListBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#getFormListBtn").text("获取Form表单");
+                $("#getFormListBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+
+    }
+
+    //读写超高频RFID 必须是要有RFID的POSTEK打印机才能用次功能 ---执行次功能前请确保打印机已进行RFID探测校准
+    // 打印机RFID探测校准的方法：TX MR系列的RFID打印机按测纸键测纸 测纸过程中如果有哒哒哒慢走标签的动作 等待打印机就绪即可 若无哒哒哒慢走的动作则按设置键进入液晶屏菜单选择RFID探测校准进行校准
+    //G系列的RFID打印机 长按进纸键测纸 测纸过程中如果有哒哒哒慢走标签的动作 等待打印机就绪即可 若无哒哒哒慢走的动作则按暂停键再长按进纸键进入液晶屏菜单选择RFID探测校准进行校准
+    //若RFID校准失败 不会校准请联系客服电话/QQ：4006002368
+    $("#getRfidBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        $("#getRfidBtn").text("正在读取中。。。");
+        $("#getRfidBtn").attr("disabled", "disabled");
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        //自定义RFID信息名称
+        var RFIDDateName="TID:";
+
+        var data = {};
+
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //读取UHF RFID信息
+        printparamsJsonArray.push({"PTK_ReadRFIDLabelData":"0,0,1,"+RFIDDateName+",256"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            //timeout:5000, // in milliseconds
+            async:false,
+            success:function(result){
+                //var retdata = JSON.parse (result);
+                if (result.retval == '0') {
+
+                    $("#tip").html("获取UHF RFID标签信息成功："+result.ReceiveData.replace(RFIDDateName,"")).css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#getRfidBtn").text("读取超高频RFID");
+                    $("#getRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("获取UHF RFID标签信息失败："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#getRfidBtn").text("读取超高频RFID");
+                    $("#getRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#getRfidBtn").text("读取超高频RFID");
+                $("#getRfidBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+    });
+    function getUHFTID() {
+        var tid="获取TID失败";
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        //自定义RFID信息名称
+        var RFIDDateName="TID:";
+
+        var data = {};
+
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //读取UHF RFID信息
+        printparamsJsonArray.push({"PTK_ReadRFIDLabelData":"0,0,0,"+RFIDDateName+",256"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            //timeout:5000, // in milliseconds
+            async:false,
+            success:function(result){
+                //var retdata = JSON.parse (result);
+                if (result.retval == '0') {
+                    tid=result.ReceiveData.replace(RFIDDateName,"");
+
+                } else {
+                    tid="获取UHF RFID标签信息失败："+result.msg;
+
+                }
+            },
+            error:function() {
+                tid="请求失败，请重试";
+
+            }
+        });
+        return tid;
+    }
+
+    //读写超高频RFID 必须是要有RFID的POSTEK打印机才能用次功能 ---执行次功能前请确保打印机已进行RFID探测校准
+    // 打印机RFID探测校准的方法：TX MR系列的RFID打印机按测纸键测纸 测纸过程中如果有哒哒哒慢走标签的动作 等待打印机就绪即可 若无哒哒哒慢走的动作则按设置键进入液晶屏菜单选择RFID探测校准进行校准
+    //G系列的RFID打印机 长按进纸键测纸 测纸过程中如果有哒哒哒慢走标签的动作 等待打印机就绪即可 若无哒哒哒慢走的动作则按暂停键再长按进纸键进入液晶屏菜单选择RFID探测校准进行校准
+    //若RFID校准失败 不会校准请联系客服电话/QQ：4006002368
+    function printRFID() {
+
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        $("#printRfidBtn").text("正在打印中。。。");
+        $("#printRfidBtn").attr("disabled", "disabled");
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        var data = {};
+        data.reqParam = "1";
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏和RFID读写失败
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //UHF RFID打印设置
+        printparamsJsonArray.push({"PTK_SetRFID":"0,0,0,0,0"});
+        //打印一行文字
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "80,80,19,0,微软雅黑,1,700,0,0,0,"+$("#printlabel").val()});
+        //写RFID数据 具体参数请查看文档
+        printparamsJsonArray.push({"PTK_RWRFIDLabel":"1,0,2,4,1,4006002368"});
+        //执行打印RFID标签 并返回RFID数据  第一个参数：数据区域 ; 0: TID , 1:EPC , 2:TID+EPC 3：USER 第二个参数：“TID:” 自定义数据名称
+        //如果无需返回RFID数据请使用：
+        printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //若此函数错误返回为获取数据超时关机重启后执行还是一样的结果则是打印机不支持此功能，请直接利用PTK_PrintLabel打印，
+        //若当前打印机不支持此功能又需要此功能，可咨询售后是否能升级打印机，若无法升级请购买新版本的打印机。
+        //printparamsJsonArray.push({"PTK_RFIDEndPrintLabel":"0,TID:,256"});
+        //须打印机固件版本在7.61以上
+        //printparamsJsonArray.push({"PTK_RFIDEndPrintLabelFeedBack":"0,TID:,512,   state:,16"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            async:false,
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg ReceiveData为接收到的UHF RFID信息
+            success:function(result){
+                if (result.retval == '0') {
+                    console.log(result.ReceiveData)
+                    $("#tip").html("发送成功"+result.ReceiveData).css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printRfidBtn").text("打印超高频RFID");
+                    $("#printRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+
+
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printRfidBtn").text("打印超高频RFID");
+                    $("#printRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printRfidBtn").text("打印超高频RFID");
+                $("#printRfidBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+        //}
+    }
+
+
+    function printAndFeedBackStatus() {
+        var sts="";
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+
+        if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+            alert("请检查标签的宽高等信息是否完整!");
+            return;
+        }
+
+        var usbInfo=$("#printname").val().split(",");
+        var usbID=usbInfo[1];  ////若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+        var usbPort=usbInfo[0];
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+        var data = {};
+        data.reqParam = "1";
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //打印一个矩形
+        printparamsJsonArray.push({"PTK_DrawRectangle" : "58,15,3,558,280"});
+        //打印一个条形码
+        printparamsJsonArray.push({"PTK_DrawBarcode" : "300,28,0,1,2,2,50,B,E963852741"});
+        //画横线
+        printparamsJsonArray.push({"PTK_DrawLineOr" : "58,111,500,3"});
+        //打印一个PDF417码  相似的有PTK_DrawBar2D_Pdf417Ex
+        printparamsJsonArray.push({"PTK_DrawBar2D_Pdf417" : "80,180,400,300,0,0,3,7,10,2,0,0,123456789"});//PDF417\
+        //打印一个QR码（二维码）
+        printparamsJsonArray.push({"PTK_DrawBar2D_QR" : "80,28,180,180,0,3,2,0,0,Postek,pp"});
+        //打印一个QR码（二维码） 可根据版本号来固定二维码大小（注意：数据量超过版本所能容纳的量则打印失败） 版本号为0则根据内容自动生成二维码（大小固定）
+        printparamsJsonArray.push({"PTK_DrawBar2D_QREx" : "600,10,0,5,1,0,8,ss,博思得科技发展有限公司"});
+        //打印一行文字
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "80,280,19,0,微软雅黑,1,700,0,0,0,博思得科技发展有限公司"});
+        //打印图形 支持本地和网络路径  目前支持的格 式： bmp, jpg, p ng, tif, ico, pcx
+        printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "320,90,logo,http://www.postek.com.cn/cn/skins/images/logo.jpg,0,224,70,0"});
+        //执行打印  必须有PrintLabel 否则不执行打印（）
+        // printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        printparamsJsonArray.push({"PTK_PrintLabelFeedback" : "状态码：,24"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+        // jQuery.support.cors = true;
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            async:false,
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg
+            success:function(result){
+                //var retdata = JSON.parse (result);
+
+                if (result.retval == '0') {
+                    sts=result.ReceiveData.replace("状态码：W100","");
+
+                    //sts="0";
+                } else {
+                    sts="发送失败，返回结果："+result.msg;
+
+                }
+            },
+            //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+            error:function(result) {
+                sts="请求失败，请重试"+result.msg;
+            }
+
+
+        });
+        return sts;
+    }
+    $("#printRfidBtn").on("click",function () {
+        printRFID();
+    });
+    //printAfterGetStutas//	printAfterGetTID
+    $("#printAfterGetStutas").on("click",function () {
+        //printRFID();
+        var printNumber=$("#printNum").val()
+        if ( printNumber==null) {
+            alert("请输入打印份数！");
+            return;
+        }
+        var state=getStatus();
+        if(state.indexOf("失败")==-1){
+            for (var i = 0; i < printNumber; i++) {
+                var s=printAndFeedBackStatus();
+
+                if (!s.indexOf("00")==-1) {
+                    alert(Status(s));
+                    break;
+                }
+                //alert(s);
+            }
+
+        }else{
+            // $("#tip").html(state).css("color", "green");
+            alert(state);
+            return;
+        }
+
+
+
+    });
+    $("#printAfterGetTID").on("click",function () {
+        //printRFID();
+        var printNumber=$("#printNum").val()
+        if ( printNumber==null) {
+            alert("请输入打印份数！");
+            return;
+        }
+        var state=getStatus();
+        if(state.indexOf("失败")==-1){
+            for (var i = 0; i < printNumber; i++) {
+                var s=getUHFTID();
+
+                if (!s.indexOf("失败")==-1) {
+                    alert(s);
+                    break;
+                }
+                var re= printRFID2();
+                if(re.indexOf("失败")){
+                    alert(re);
+                    break;
+                }
+                //alert(s);
+            }
+
+        }else{
+            // $("#tip").html(state).css("color", "green");
+            alert(state);
+            return;
+        }
+
+    });
+
+
+    function printRFID2() {
+        var message;
+
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        var data = {};
+        data.reqParam = "1";
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏和RFID读写失败
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //UHF RFID打印设置
+        printparamsJsonArray.push({"PTK_SetRFID":"0,0,0,0,0"});
+        //打印一行文字
+        printparamsJsonArray.push({"PTK_DrawText_TrueType" : "80,80,19,0,微软雅黑,1,700,0,0,0,"+$("#printlabel").val()});
+        //写RFID数据 具体参数请查看文档
+        // printparamsJsonArray.push({"PTK_RWRFIDLabel":"1,0,2,4,1,4006002368"});
+        //执行打印RFID标签 并返回RFID数据  第一个参数：数据区域 ; 0: TID , 1:EPC , 2:TID+EPC 3：USER 第二个参数：“TID:” 自定义数据名称
+        //如果无需返回RFID数据请使用：
+        // printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //若此函数错误返回为获取数据超时关机重启后执行还是一样的结果则是打印机不支持此功能，请直接利用PTK_PrintLabel打印，
+        //若当前打印机不支持此功能又需要此功能，可咨询售后是否能升级打印机，若无法升级请购买新版本的打印机。
+        //printparamsJsonArray.push({"PTK_RFIDEndPrintLabel":"0,TID:,256"});
+        //须打印机固件版本在7.61以上
+        printparamsJsonArray.push({"PTK_RFIDEndPrintLabelFeedBack":"0,TID:,512,   state:,16"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            async:false,
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg ReceiveData为接收到的UHF RFID信息
+            success:function(result){
+                if (result.retval == '0') {
+                    console.log(result.ReceiveData)
+                    message=result.ReceiveData;
+
+                } else {
+                    message="发送失败，返回结果："+result.msg;
+
+                }
+            },
+
+            error:function() {
+                message="请求失败，请重试";
+
+            }
+        });
+        return message;
+    }
+    //高频RFID
+    //读写高频RFID 必须是要有RFID的POSTEK打印机才能用次功能 ---执行次功能前请确保打印机已进行RFID探测校准
+    // 打印机RFID探测校准的方法：TX 系列的RFID打印机按测纸键测纸 测纸过程中如果有哒哒哒慢走标签的动作 等待打印机就绪即可 若无哒哒哒慢走的动作则按设置键进入液晶屏菜单选择RFID探测校准进行校准
+    //G系列的RFID打印机 长按进纸键测纸 测纸过程中如果有哒哒哒慢走标签的动作 等待打印机就绪即可 若无哒哒哒慢走的动作则按暂停键再长按进纸键进入液晶屏菜单选择RFID探测校准进行校准
+    //若RFID校准失败 不会校准请联系客服电话/QQ：4006002368
+    $("#getHFRfidBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        $("#getHFRfidBtn").text("正在读取中。。。");
+        $("#getHFRfidBtn").attr("disabled", "disabled");
+
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        //自定义RFID信息名称
+        var HFRFIDDateName="DATA:";
+
+        var data = {};
+
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //读取UHF RFID信息 ="255,5,1,N,$acceptMsg$";
+        printparamsJsonArray.push({"PTK_ReadHFLabelData":"5,1,Y,"+HFRFIDDateName+",256"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            // timeout:5000, // in milliseconds
+            success:function(result){
+                if (result.retval == '0') {
+                    $("#tip").html("获取成功，HF RFID 数据信息："+result.ReceiveData.replace(HFRFIDDateName,"")).css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#getHFRfidBtn").text("读取高频RFID");
+                    $("#getHFRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("获取失败，失败信息："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#getHFRfidBtn").text("读取高频RFID");
+                    $("#getHFRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#getHFRfidBtn").text("读取高频RFID");
+                $("#getHFRfidBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+    });
+
+
+    $("#printHFRfidBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+
+        if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+            $("#tip").html("请检查标签的宽高等信息！").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#tip").delay(3000).hide(0);
+            alert()
+            return;
+        }
+        $("#printHFRfidBtn").text("正在打印中。。。");
+        $("#printHFRfidBtn").attr("disabled", "disabled");
+        var usbInfo=$("#printname").val().split(",");
+        var usbID=usbInfo[1];  ////若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+        var usbPort=usbInfo[0];
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+        var data = {};
+        data.reqParam = "1";
+
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //设置高频RFID
+        printparamsJsonArray.push({"PTK_SetHFRFID":"H,1,3"});
+        //写高频RFID数据
+        printparamsJsonArray.push({"PTK_RWHFLabel":"W,5,1,11111111,0"});
+        //打印一行文字
+        //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "80,280,19,0,微软雅黑,1,700,0,0,0,博思得科技发展有限公司"});
+        //执行打印  必须有PrintLabel 否则不执行打印（）
+        printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+        // jQuery.support.cors = true;
+
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            success:function(result){
+                if (result.retval == '0') {
+                    $("#tip").html("发送成功").css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printHFRfidBtn").text("打印高频RFID");
+                    $("#printHFRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+
+
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printHFRfidBtn").text("打印高频RFID");
+                    $("#printHFRfidBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printHFRfidBtn").text("打印高频RFID");
+                $("#printHFRfidBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+    });
+
+    //获取高频RFID标签的UID
+    $("#getHFUIDBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+
+        $("#getHFUIDRBtn").text("正在读取中。。。");
+        $("#getHFUIDBtn").attr("disabled", "disabled");
+
+        var usbInfo=$("#printname").val().split(",");
+        var usbPort=usbInfo[0];
+        //自定义RFID信息名称
+        var HFRFIDDateName="UID:";
+        var data = {};
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //读取UHF RFID信息
+        printparamsJsonArray.push({"PTK_ReadHFLabeUID":"Y,"+HFRFIDDateName+",256"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            success:function(result){
+                if (result.retval == '0') {
+                    $("#tip").html("获取成功，HF RFID UID信息："+result.ReceiveData.replace(HFRFIDDateName,"")).css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#getHFUIDBtn").text("读取高频标签UID");
+                    $("#getHFUIDBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+
+                    $("#tip").html("获取失败，错误信息："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#getHFUIDBtn").text("读取高频标签UID");
+                    $("#getHFUIDBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#getHFUIDBtn").text("读取高频标签UID");
+                $("#getHFUIDBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+    });
+
+
+
+
+
+    //printGraphicsBtn
+    $("#printGraphicsBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        if($("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+            $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#tip").delay(3000).hide(0);
+            return;
+        }
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+        var usbInfo=$("#printname").val().split(",");
+        var usbID=usbInfo[1];
+        var usbPort=usbInfo[0];
+
+        $("#printGraphicsBtn").text("打印图片中。。。");
+        $("#printGraphicsBtn").attr("disabled", "disabled");
+
+        var data = {};
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏和RFID读写失败
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //打印图形 支持本地和网络路径  目前支持的格 式： bmp, jpg, p ng, tif, ico, pcx
+        printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "10,10,logo,http://www.postek.com.cn/cn/skins/images/logo.jpg,0,224,70,0"});
+        //执行打印  必须有PrintLabel 否则不执行打印
+        printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg
+            success:function(result){
+                if (result.retval == '0') {
+                    $("#tip").html("发送成功").css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printGraphicsBtn").text("打印图片");
+                    $("#printGraphicsBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printGraphicsBtn").text("打印图片");
+                    $("#printGraphicsBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printGraphicsBtn").text("打印图片");
+                $("#printGraphicsBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+    });
+
+
+    //  printMultextBtn
+
+    $("#printMultextBtn").on("click",function () {
+        if ( $("#printname").val()==null) {
+            alert("未发现POSTEK打印机！");
+            return;
+        }
+        if($("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+            $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#tip").delay(3000).hide(0);
+            return;
+        }
+
+        $("#printMultextBtn").text("打印中。。。");
+        $("#printMultextBtn").attr("disabled", "disabled");
+
+        var usbInfo=$("#printname").val().split(",");
+        var usbID=usbInfo[1];  ////若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+        var usbPort=usbInfo[0];
+        var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+        var labelWidth=$("#printWidth").val()*coefficient;
+        var labelHeight=$("#printHeight").val()*coefficient;
+        var gap= $("#printGap").val()*coefficient;
+        var data = {};
+        data.reqParam = "1";
+        var printparamsJsonArray  = [];
+        //打开打印机的USB端口
+        //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+        printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+        //清空缓存
+        printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+        //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+        printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+        //设置打印速度  最高速度由打印机的型号决定
+        printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+        //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+        printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+        //必须正确设置标签的宽高--防止内容打偏
+        //宽高可用尺子量取也可以查看标签的规格
+        //一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+        printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,false"});
+        printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+        //打印自动换行文本 具体参数请参考文档
+        printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "100,100,48,0,黑体,5,400,0,0,0,0,0,0,0,POSTEK博思得"});
+        //执行打印  必须有PrintLabel 否则不执行打印（）
+        printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+        //执行打印完关闭打印机USB端口
+        printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+
+        data.printparams = JSON.stringify( printparamsJsonArray);
+
+        $.ajax({
+            type: "POST",
+            url: url,
+            data:data,
+            dataType:"json",
+            timeout:5000, // in milliseconds
+            //retval==0为成功 否则为失败 失败的原因请查看msg
+            success:function(result){
+                if (result.retval == '0') {
+                    $("#tip").html("发送成功").css("color", "green");
+                    $("#tip").fadeIn();
+                    $("#printMultextBtn").text("打印自动换行文字");
+                    $("#printMultextBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                } else {
+                    $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                    $("#tip").fadeIn();
+                    $("#printMultextBtn").text("打印自动换行文字");
+                    $("#printMultextBtn").removeAttr("disabled");
+                    $("#tip").delay(3000).hide(0);
+                }
+            },
+            //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+            error:function() {
+                $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printMultextBtn").text("打印自动换行文字");
+                $("#printMultextBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        });
+    });
+
+
+
+    $("#username").focus();
+    getPrinterList();
+
+});
+//获取打印机分辨率
+function getPrinterDpi(){
+    if ($("#printname").val()==null) {
+        alert("未发现POSTEK打印机！");
+        return;
+    }
+    $("#printerDpi").val("获取中....");
+    var usbInfo=$("#printname").val().split(",");
+    var usbPort=usbInfo[0];
+    var data = {};
+    data.reqParam = "1";
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : usbPort});
+    printparamsJsonArray.push({"PTK_GetPrinterDPI" : "dpi:"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        //timeout:5000, // in milliseconds
+        success:function(result){
+
+            if (result.retval == '0') {
+                $("#printerDpi").val(result.ReceiveData.replace("dpi:","")+"dpi");
+
+            } else {
+                $("#tip").html("获取失败，错误信息："+result.msg).css("color", "#D20B2C");
+                $("#printerDpi").val("");
+                $("#tip").fadeIn();
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        error:function() {
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printerDpi").val("");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+}
+
+//毫米和dot的换算
+function  millimeterToDot(){
+    var dpi=$("#printerDpi").val().replace("dpi","");
+    var mm=Math.round(dpi/25.4);
+    if(mm==0){
+        //设置默认值为8 203dpi的打印机
+        mm=8;
+    }
+    return mm;
+
+
+}
+
+function dpiTitle(){
+    var mm=millimeterToDot();
+    var information="";
+    if (mm==0) {
+        information="未获取到POSTEK打印机的分辨率";
+    }else{
+        information="1mm="+mm+"dot";
+    }
+    $("#printerDpi").attr("title",information);
+}
+
+//当有多台POSTEK打印机是获取打印机清单
+//如若一台电脑有且仅有一台POSTEK打印机 则无需获取  USB端口用255
+function getPrinterList(){
+    var data = {};
+    data.reqParam = "printerList";
+
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        success:function(result){
+
+            if(result.retval == '0'){
+
+                $("#printname").empty();
+                for(var i in result.printerList){
+                    $("#printname").append("<option value='"+result.printerList[i].printerUsbPort+","+result.printerList[i].printerUsbID+"'>"+result.printerList[i].printerName+"</option>");
+                }
+                $("#tip").hide();
+
+                //getPrinterDpi();
+
+            }else{
+                $("#tip").html("获取打印机失败:"+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#tip").delay(3000).hide(0);
+            }
+
+        },
+        error:function(result) {
+
+            $("#tip").html("获取打印机失败，请刷新页面重试"+result.msg).css("color", "#D20B2C");
+            $("#tip").fadeIn();
+
+        }
+    });
+}
+
+//打印一行文字
+//50*30标签纸
+function dybq(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=400;
+    var labelHeight=240;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "10"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "81,5,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "10,50,30,0,微软雅黑,1,400,0,0,0,0,0,0,0,名称:"+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "10,89,30,0,微软雅黑,1,400,0,0,0,18,0,0,0,编号:S2024039999"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "10,128,30,0,微软雅黑,1,400,0,0,0,18,0,0,0,日期:"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "10,167,30,0,微软雅黑,1,400,0,0,0,26,0,0,0,部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "255,40,e,"+nr.qrcode+",0,130,130,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+//打印一行文字
+//60*40标签纸
+function dybq2(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=400;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "5,5,45,0,微软雅黑,1,700,0,0,0,0,0,0,0,固定资产标签"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "5,100,420,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "5,125,30,0,微软雅黑,1,400,0,0,0,0,0,0,0,名称:"+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "5,164,30,0,微软雅黑,1,400,0,0,0,18,0,0,0,编号:S2024039999"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "5,203,30,0,微软雅黑,1,400,0,0,0,18,0,0,0,日期:"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "5,242,30,0,微软雅黑,1,400,0,0,0,26,0,0,0,部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "245,100,e,"+nr.qrcode+",0,200,200,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+//打印一行文字
+//60*40标签纸
+function dybq3(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "60,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,700,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+
+//打印一行文字
+//60*40标签纸
+function dybq4(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "60,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,100,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,139,28,0,微软雅黑,1,700,0,0,0,资产编号:S2024039999"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,178,28,0,微软雅黑,1,700,0,0,0,领用日期:"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,217,28,0,微软雅黑,1,700,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+//打印一行文字
+//60*40标签纸
+function dybq5(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "20,8,1,http://192.168.31.91/img/yzlogo.jpg,0,50,50,0"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "80,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,100,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,139,28,0,微软雅黑,1,700,0,0,0,资产编号:S2024039999"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,178,28,0,微软雅黑,1,700,0,0,0,领用日期:"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,217,28,0,微软雅黑,1,700,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+
+
+//打印一行文字
+//60*40标签纸
+function dybq6(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "20,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "80,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,80,20,0,微软雅黑,1,600,0,0,0,资产名称："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,110,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.name+""});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "285,80,20,0,微软雅黑,1,600,0,0,0,管理部门："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "285,110,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,100,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,150,20,0,微软雅黑,1,600,0,0,0,资产编号："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,180,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "285,150,20,0,微软雅黑,1,600,0,0,0,购置日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "285,180,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,220,20,0,微软雅黑,1,600,0,0,0,资产单价："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,250,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.amount+"元"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "285,220,20,0,微软雅黑,1,600,0,0,0,领用日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "285,250,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,250,20,0,微软雅黑,1,700,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "155,150,e,"+nr.qrcode+",0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "155,150,e,http://192.168.31.7/img/e.png,0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+
+//打印一行文字
+//60*40标签纸
+function dybq7(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "20,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "80,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,80,20,0,微软雅黑,1,600,0,0,0,资产名称："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,110,20,0,微软雅黑,1,700,0,0,0,18,0,0,0,"+nr.name+""});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "250,80,20,0,微软雅黑,1,600,0,0,0,管理部门："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "250,110,20,0,微软雅黑,1,700,0,0,0,18,0,0,0,"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,100,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,150,20,0,微软雅黑,1,600,0,0,0,资产编号："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,180,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "320,150,20,0,微软雅黑,1,600,0,0,0,购置日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "320,180,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,220,20,0,微软雅黑,1,600,0,0,0,资产单价："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,250,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.amount+"元"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "320,220,20,0,微软雅黑,1,600,0,0,0,领用日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "320,250,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,250,20,0,微软雅黑,1,700,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "180,150,e,"+nr.qrcode+",0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "180,150,e,http://192.168.31.7/img/e.png,0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+//打印一行文字
+//60*40标签纸
+function dybq8(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "20,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "80,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,80,23,0,微软雅黑,1,600,0,0,0,资产名称："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,110,23,0,微软雅黑,1,700,0,0,0,18,0,0,0,"+nr.name+""});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "240,80,23,0,微软雅黑,1,600,0,0,0,管理部门："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "240,110,23,0,微软雅黑,1,700,0,0,0,18,0,0,0,"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,100,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,150,23,0,微软雅黑,1,600,0,0,0,资产编号："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,180,23,0,微软雅黑,1,700,0,0,0,16,0,0,0,S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "320,150,23,0,微软雅黑,1,600,0,0,0,购置日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "320,180,23,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,220,23,0,微软雅黑,1,600,0,0,0,资产单价："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,250,23,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.amount+"元"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "320,220,23,0,微软雅黑,1,600,0,0,0,领用日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "320,250,23,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,250,20,0,微软雅黑,1,700,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "180,150,e,"+nr.qrcode+",0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "180,150,e,http://192.168.31.7/img/e.png,0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+
+//打印一行文字
+//60*40标签纸
+function dybq9(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "20,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "80,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "30,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,73,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,108,28,0,微软雅黑,1,700,0,0,0,管理单位："+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,143,28,0,微软雅黑,1,700,0,0,0,资产编号：S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,178,28,0,微软雅黑,1,700,0,0,0,资产单价："+nr.amount+"元"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,213,28,0,微软雅黑,1,700,0,0,0,购置日期："+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,248,28,0,微软雅黑,1,700,0,0,0,领用日期："+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,"+nr.qrcode+",0,150,150,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,http://192.168.31.7/img/e.png,0,135,135,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+
+//打印一行文字
+//60*40标签纸
+function dybq10(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=300;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "10,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "10,8,1,http://192.168.31.11/img/yzlogo.jpg,0,50,50,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "70,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "10,70,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,90,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,137,28,0,微软雅黑,1,700,0,0,0,资产编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,143,28,0,微软雅黑,1,700,0,0,0,资产单价："+nr.amount+"元"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,184,28,0,微软雅黑,1,700,0,0,0,购置日期："+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,213,28,0,微软雅黑,1,700,0,0,0,领用日期："+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "280,105,e,"+nr.qrcode+",0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,90,e,http://192.168.31.29/img/dylogo.png,0,170,170,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,231,28,0,微软雅黑,1,700,0,0,0,管理单位："+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,http://192.168.31.7/img/e.png,0,135,135,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+//打印一行文字
+//70*50标签纸
+function dybq11(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=525;
+    var labelHeight=375;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "30,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "30,8,1,http://192.168.31.29/img/yzlogo.jpg,0,50,50,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "90,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "20,70,480,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "20,85,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "20,155,28,0,微软雅黑,1,700,0,0,0,资产编号：S2024039999"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,143,28,0,微软雅黑,1,700,0,0,0,资产单价："+nr.amount+"元"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,225,28,0,微软雅黑,1,700,0,0,0,购置日期："+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,213,28,0,微软雅黑,1,700,0,0,0,领用日期："+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,100,e,"+nr.qrcode+",0,200,200,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,90,e,http://192.168.31.29/img/dylogo.png,0,170,170,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,295,28,0,微软雅黑,1,700,0,0,0,管理单位："+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,http://192.168.31.7/img/e.png,0,135,135,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+//打印一行文字
+//70*50标签纸
+function dybq12(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=525;
+    var labelHeight=375;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "30,8,1,http://192.168.31.29/img/yzlogo.jpg,0,50,50,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "30,8,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,50,50,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "90,10,36,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    printparamsJsonArray.push({"PTK_DrawLineXor" : "20,70,480,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "20,90,28,0,微软雅黑,1,600,0,0,0,资产名称："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "20,125,28,0,微软雅黑,1,700,0,0,0,10,0,0,0,"+nr.name+""});
+
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "350,90,28,0,微软雅黑,1,600,0,0,0,管理部门："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "350,125,28,0,微软雅黑,1,700,0,0,0,10,0,0,0,"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,100,28,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "20,250,28,0,微软雅黑,1,600,0,0,0,资产编号："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "20,285,28,0,微软雅黑,1,700,0,0,0,16,0,0,0,S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "350,250,28,0,微软雅黑,1,600,0,0,0,购置日期："});
+    printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "350,285,28,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,220,20,0,微软雅黑,1,600,0,0,0,资产单价："});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,250,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.amount+"元"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "285,220,20,0,微软雅黑,1,600,0,0,0,领用日期："});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "285,250,20,0,微软雅黑,1,700,0,0,0,16,0,0,0,"+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,250,20,0,微软雅黑,1,700,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "155,100,e,"+nr.qrcode+",0,190,190,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "155,150,e,http://192.168.31.7/img/e.png,0,120,120,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+
+//打印一行文字
+//60*30标签纸
+function dybq13(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=240;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "45,5,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,45,45,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "10,8,1,http://192.168.31.11/img/yzlogo.jpg,0,50,50,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "105,8,32,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    //printparamsJsonArray.push({"PTK_DrawLineXor" : "25,52,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,25,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,23,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,22,0,微软雅黑,1,700,0,0,0,资产名称：笔记本电脑笔记本电脑笔记本电脑笔记本"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,101,23,0,微软雅黑,1,700,0,0,0,资产编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,143,28,0,微软雅黑,1,700,0,0,0,资产单价："+nr.amount+"元"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,142,23,0,微软雅黑,1,700,0,0,0,购置日期："+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,213,28,0,微软雅黑,1,700,0,0,0,领用日期："+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "285,80,e,"+nr.qrcode+",0,115,115,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,90,e,http://192.168.31.29/img/dylogo.png,0,170,170,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,183,23,0,微软雅黑,1,700,0,0,0,管理单位："+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,http://192.168.31.7/img/e.png,0,135,135,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+//打印一行文字
+//60*30标签纸
+function dybq14(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=240;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "1"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "45,5,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,45,45,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "10,8,1,http://192.168.31.11/img/yzlogo.jpg,0,50,50,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "105,8,32,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    //printparamsJsonArray.push({"PTK_DrawLineXor" : "25,52,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,25,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,23,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,22,0,微软雅黑,1,700,0,0,0,资产名称：笔记本电脑笔记本电脑笔记本电脑笔记本"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,101,23,0,微软雅黑,1,700,0,0,0,资产编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,143,28,0,微软雅黑,1,700,0,0,0,资产单价："+nr.amount+"元"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,142,23,0,微软雅黑,1,700,0,0,0,购置日期："+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,213,28,0,微软雅黑,1,700,0,0,0,领用日期："+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "300,80,e,"+nr.qrcode+",0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,90,e,http://192.168.31.29/img/dylogo.png,0,170,170,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,183,23,0,微软雅黑,1,700,0,0,0,管理单位："+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,http://192.168.31.7/img/e.png,0,135,135,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};
+
+
+//打印一行文字
+//60*30标签纸 （医专打印机）
+function dybq15(nr) {
+    /*   if($("#printlabel").val().length == 0 || $("#printWidth").val().length == 0 || $("#printHeight").val().length == 0 || $("#printGap").val().length == 0){
+           $("#tip").html("请输入完整信息").css("color", "#D20B2C");
+           $("#tip").fadeIn();
+           $("#tip").delay(3000).hide(0);
+           return;
+       }
+
+       if ( $("#printname").val()==null) {
+           alert("未发现POSTEK打印机！");
+           return;
+       }
+
+       $("#printBtn").text("正在打印中。。。");
+       $("#printBtn").attr("disabled", "disabled");*/
+    //var usbInfo=$("#printname").val().split(",");
+    //var usbID=usbInfo[1];//若有多个同型号的打印机 请用此值区分打印机 可用此值自定义打印机名称
+    //var usbPort=usbInfo[0];
+    //var coefficient=millimeterToDot();//如果打印机的型号固定 此值可设置为定值
+    var labelWidth=450;
+    var labelHeight=240;
+    var gap= 16;
+
+    var data = {};
+    data.reqParam = "1";
+
+
+    var printparamsJsonArray  = [];
+    //打开打印机的USB端口
+    //若有且仅有一台POSTEK打印机 不用去获取USB端口号 usbPort=255即可
+    printparamsJsonArray.push({"PTK_OpenUSBPort" : "255"});
+    //清空缓存
+    printparamsJsonArray.push({"PTK_ClearBuffer" : ""});
+    //设置打印方向 B为从底部开始打印 T为从顶部开始打印
+    printparamsJsonArray.push({"PTK_SetDirection" : 'B'});
+    //设置打印速度  最高速度由打印机的型号决定
+    printparamsJsonArray.push({"PTK_SetPrintSpeed" : "4"});
+    //设置打印黑度 最大打印黑度20 树脂碳带一般设置15左右
+    printparamsJsonArray.push({"PTK_SetDarkness" : "20"});
+    //必须正确设置标签的宽高--防止内容打偏     宽高可用尺子量取也可以查看标签的规格   一般桌面型打印机的最大打印宽度为110毫米 实际有效打印宽度根据打印机的参数决定
+    printparamsJsonArray.push({"PTK_SetLabelHeight" :labelHeight+","+gap+",0,true"});
+    printparamsJsonArray.push({"PTK_SetLabelWidth" : labelWidth});
+    //打印一行微软雅黑的文字 具体的参数函数请参考开发文档
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "45,5,1,http://117.160.150.159:28081/img/yzlogo.jpg,0,45,45,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "10,8,1,http://192.168.31.11/img/yzlogo.jpg,0,50,50,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "105,8,32,0,微软雅黑,1,700,0,0,0,0,0,0,0,河南医学高等专科学校"});
+
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "5,50,30,0,微软雅黑,1,400,0,0,0,河南医学高等专科学校"});
+    //printparamsJsonArray.push({"PTK_DrawLineXor" : "25,52,410,4"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "0,0,32,0,微软雅黑,1,400,0,0,0,测试打印内容4444!"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,20,32,0,微软雅黑,1,400,0,0,0,名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,100,25,0,微软雅黑,1,500,0,0,0,0,0,0,0,资产名称:"+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,65,25,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "40,70,23,0,微软雅黑,1,700,0,0,0,资产名称："+nr.name+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "40,70,23,0,微软雅黑,1,700,0,0,0,资产名称：笔记本电脑笔记本电脑笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,10,30,0,微软雅黑,1,400,0,0,0,名称:笔记本电脑笔记本电脑"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,52,32,0,微软雅黑,1,400,0,0,0,编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,139,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,资产编号:S2024039999"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "40,111,23,0,微软雅黑,1,700,0,0,0,资产编号："+nr.deviceNum+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,143,28,0,微软雅黑,1,700,0,0,0,资产单价："+nr.amount+"元"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,62,30,0,微软雅黑,1,400,0,0,0,编号:ZC10086"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,84,32,0,宋体,1,400,0,0,0,单位："+nr.receivingOrganName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,178,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,领用日期:"+nr.arrivalDate+""});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "40,152,23,0,微软雅黑,1,700,0,0,0,购置日期："+nr.arrivalDate+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,114,30,0,微软雅黑,1,400,0,0,0,时间:2024-01-31"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "30,217,25,0,微软雅黑,1,700,0,0,0,25,0,0,0,管理部门:"+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "30,213,28,0,微软雅黑,1,700,0,0,0,领用日期："+nr.receiveTime+""});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "10,166,30,0,微软雅黑,1,400,0,0,0,单位:资产处办公室资产处办公室"});
+    //打印图片
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "270,70,e,"+nr.qrcode+",0,200,200,0"});
+    printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "305,83,e,"+nr.qrcode+",0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,90,e,http://192.168.31.29/img/dylogo.png,0,170,170,0"});
+    printparamsJsonArray.push({"PTK_DrawText_TrueType" : "40,193,23,0,微软雅黑,1,700,0,0,0,管理单位："+nr.deptName+""});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "290,140,e,http://192.168.31.7/img/e.png,0,135,135,0"});
+    //printparamsJsonArray.push({"PTK_AnyGraphicsPrint" : "240,35,e,https://pam.hamc.edu.cn/img/e.png,0,140,140,0"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueTypeEx" : "180,280,120,0,新宋体,1,400,0,0,0,0,0,0,0,成功吧！！！！！"});
+    //printparamsJsonArray.push({"PTK_DrawText_TrueType" : "24,148,32,0,微软雅黑,1,400,0,0,0,条码："});
+    //打印一维条码
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //printparamsJsonArray.push({"PTK_DrawBarcode" : "104,132,0,9,1,2,80,B,"+nr.barCode+""});
+    //执行打印  必须有PTK_PrintLabel 否则不执行打印
+    printparamsJsonArray.push({"PTK_PrintLabel" : "1,1"});
+    //执行打印完关闭打印机USB端口
+    printparamsJsonArray.push({"PTK_CloseUSBPort" : ""});
+
+    data.printparams = JSON.stringify( printparamsJsonArray);
+    console.log('^_^:'+JSON.stringify(data));
+    $.ajax({
+        type: "POST",
+        url: url,
+        data:data,
+        dataType:"json",
+        timeout:5000, // in milliseconds
+        //retval==0为成功 否则为失败 失败的原因请查看msg
+        success:function(result){
+
+            console.log('-_-result:'+JSON.stringify(result))
+            if (result.retval == '0') {
+                $("#tip").html("发送成功").css("color", "green");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            } else {
+                $("#tip").html("发送失败，返回结果："+result.msg).css("color", "#D20B2C");
+                $("#tip").fadeIn();
+                $("#printBtn").text("打印文字");
+                $("#printBtn").removeAttr("disabled");
+                $("#tip").delay(3000).hide(0);
+            }
+        },
+        //如果程序进入error 1、请查看打印服务是否启动 2、请查看json字段中是否有空格  3、请检查参数是否有多余或者缺少 4、timeout设置太短，未有数据返回
+        error:function(request, status, err) {
+            console.log('request:'+JSON.stringify(request));
+            console.log('status:'+JSON.stringify(status));
+            console.log('err:'+JSON.stringify(err));
+            $("#tip").html("请求失败，请重试").css("color", "#D20B2C");
+            $("#tip").fadeIn();
+            $("#printBtn").text("打印文字");
+            $("#printBtn").removeAttr("disabled");
+            $("#tip").delay(3000).hide(0);
+        }
+    });
+
+
+};

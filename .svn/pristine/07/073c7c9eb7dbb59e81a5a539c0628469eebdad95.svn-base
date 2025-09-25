@@ -1,0 +1,109 @@
+package com.huazhou.consumption.controller;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.DisposalCheck;
+import com.huazhou.consumption.dto.GoodsItemCheck;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.consumption.service.DisposalService;
+import com.huazhou.consumption.service.GoodsItemService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.asset.cgyx.domain.Cgyx;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 處置
+ **/
+@RestController
+@RequestMapping("/dh/goodsItem/")
+public class GoodsItemController  extends BaseController {
+    @Autowired
+    GoodsItemService goodsItemService;
+
+    /**
+     * @Description :  處置列表
+     */
+    @PostMapping("dictData")
+    public FMap dictData(){
+        return ResultUtil.success(getByDict("dh_category"));
+    }
+
+
+    /**
+     * @Description :  處置列表
+     */
+    @GetMapping("list")
+    public FMap list(ConsumptionFinder find){
+        Page<GoodsItem> page =   goodsItemService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+
+
+    /**
+     * @Description :  處置申請
+     */
+    @PostMapping("save")
+    public FMap save(@RequestBody GoodsItem goodsItem){
+        DtoCheckUtil check = new GoodsItemCheck(goodsItem);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        goodsItem.setCategoryName(getByDict("dh_category",goodsItem.getCategory()));
+        goodsItemService.save(goodsItem);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  處置查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        return ResultUtil.success(goodsItemService.view(id));
+    }
+
+
+    /**
+     * @Description :  删除
+     */
+    @PostMapping("delete/{id}")
+    public FMap delete(@PathVariable("id") String id){
+        GoodsItem goodsItem =  goodsItemService.findById(id);
+        if(CheckUtil.isEmpty(goodsItem)){
+            return ResultUtil.error();
+        }
+        goodsItemService.delete(goodsItem);
+        return ResultUtil.success();
+    }
+
+
+    @GetMapping("findTreeAll")
+    public List<Map<String, Object>> findAll(){
+        return   goodsItemService.findAll();
+    }
+
+
+}

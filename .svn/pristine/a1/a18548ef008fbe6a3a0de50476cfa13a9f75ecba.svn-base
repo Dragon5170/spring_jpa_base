@@ -1,0 +1,44 @@
+package com.huazhou.project.asset.entrust.task;
+
+import com.huazhou.project.asset.entrust.entity.ProjectFile;
+import com.huazhou.project.asset.entrust.service.ProjectFileService;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 审批流程结束后的监听器
+ */
+@Service
+public class FileFlowEnd implements ExecutionListener {
+
+    @Autowired
+    ProjectFileService projectFileService;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        ProjectFile projectFile = projectFileService.findById(delegateExecution.getProcessBusinessKey());
+
+        //如果审批流程通过
+        if(delegateExecution.getVariable("agree").equals("1")){
+            projectFileService.passedReview(projectFile);
+        }else{
+            projectFileService.failedReview(projectFile);
+        }
+
+        //完成任务修改状态
+        wfTaskService.endTask(delegateExecution.getProcessInstanceId());
+
+    }
+}

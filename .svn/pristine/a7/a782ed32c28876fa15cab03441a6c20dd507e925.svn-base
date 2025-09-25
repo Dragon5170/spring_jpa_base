@@ -1,0 +1,170 @@
+//package com.huazhou.bid.judge.util.score;
+//
+//import com.huazhou.base.FMap;
+//import com.huazhou.base.HashFMap;
+//import com.huazhou.base.ResultUtil;
+//import com.huazhou.bid.judge.dto.Score;
+//import com.huazhou.bid.judge.dto.ScoreItem;
+//import com.huazhou.bid.judge.util.BidDocUtil;
+//import com.huazhou.util.CheckUtil;
+//import org.jsoup.Jsoup;
+//import org.jsoup.nodes.Document;
+//import org.jsoup.nodes.Element;
+//import org.jsoup.select.Elements;
+//
+//import java.io.IOException;
+//import java.math.BigDecimal;
+//import java.util.ArrayList;
+//import java.util.Arrays;
+//import java.util.List;
+//import java.util.Map;
+//
+///**
+// * 政府采购招标文件文本（新）.docx 作为评审标准模板
+// */
+//public class ZFCGBidScoreUtil extends BidDocUtil implements BidScoreUtil {
+//    //保存关键列索引
+//    FMap<String, Integer> head;
+//
+//    enum ScoreEnum {
+//        TITLE1("商务评分标准"),
+//        TITLE2("技术评分标准"),
+//        TITLE3("资格性检查表"),
+//        TITLE4("符合性检查表"),
+//        SN("序号"),
+//        REVIEW_FACTORS("评分因素"),
+//        REVIEW_TERMS("评分内容及标准"),
+//        REVIEW_QUOTE("条款分值");
+//
+//        String value;
+//
+//        ScoreEnum(String value) {
+//            this.value = value;
+//        }
+//    }
+//
+//    public Map read(String htmlFile) {
+//        String html = readHtml(htmlFile);
+//        Document doc = Jsoup.parse(html);
+//
+//        Score score1 = readSore1(doc, ScoreEnum.TITLE1.value);
+//        if(CheckUtil.isEmpty(score1)){
+//            return ResultUtil.error("没有找到对应表格！");
+//        }
+//        Score score2 = readSore1(doc, ScoreEnum.TITLE2.value);
+//        if(CheckUtil.isEmpty(score2)){
+//            return ResultUtil.error("没有找到对应表格！");
+//        }
+//
+//        //todo: 资格审查，符合性审查
+//
+//
+//        return ResultUtil.success(Arrays.asList(score1,score2));
+//    }
+//
+//    Score readSore1(Document doc,String title){
+//        //获取标题行后的第一个表格
+//        Element table = getTableAfterTitle(doc, title);
+//
+//        if (table == null) {
+//            return null;
+//        }
+//
+//        System.out.println(table.text());
+//
+//        head = readHead1(table);
+//        if (null == head) {
+//            return null;
+//        }
+//
+//
+//        Score score = new Score();
+//        score.setMainItem(title);
+//        score.setScore(new BigDecimal(0.3));
+//        score.setScoreItems(readContent1(table));
+//
+//        return score;
+//    }
+//
+//    FMap readHead1(Element table) {
+//        FMap map = new HashFMap();
+//        table
+//                .select("tr")
+//                .forEach(tr -> {
+//                    System.out.println(tr.text());
+//                    Elements tds = tr.select("td");
+//                    for (int i = 0; i < tds.size(); i++) {
+//                        if (tds.get(i).text().contains(ScoreEnum.SN.value)) {
+//                            map.p(ScoreEnum.SN.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_FACTORS.value)) {
+//                            map.p(ScoreEnum.REVIEW_FACTORS.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_TERMS.value)) {
+//                            map.p(ScoreEnum.REVIEW_TERMS.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(ScoreEnum.REVIEW_QUOTE.value)) {
+//                            map.p(ScoreEnum.REVIEW_QUOTE.value, i);
+//                        }
+//                    }
+//                });
+//        return map;
+//    }
+//
+//    List<ScoreItem> readContent1(Element table) {
+//        Elements trs = table.select("tr");
+//
+//        //获取起始行
+//        int start = -1;
+//        for (int i = 0; i < trs.size(); i++) {
+//            System.out.println(trs.get(i).text());
+//            if (trs.get(i).text().contains(ScoreEnum.SN.value) && trs.get(i).text().contains(ScoreEnum.REVIEW_FACTORS.value)) {
+//                start = i + 1;
+//                break;
+//            }
+//        }
+//        if (start == -1) {
+//            return null;
+//        }
+//
+//        List<ScoreItem> scoreItems = new ArrayList<>();
+//
+//        //遍历序号以下的明细内容
+//        for (int i = start; i < trs.size(); i++) {
+//            System.out.println(trs.get(i).text());
+//
+//            Elements tds = trs.get(i).select("td");
+//
+//            //获取序号
+//            String sn = null == tds.get(head.get(ScoreEnum.SN.value)) ? "" : tds.get(head.get(ScoreEnum.SN.value)).text();
+//            //获取评审因素
+//            String rf = null == tds.get(head.get(ScoreEnum.REVIEW_FACTORS.value)) ? "" : tds.get(head.get(ScoreEnum.REVIEW_FACTORS.value)).text();
+//            String rt = null == tds.get(head.get(ScoreEnum.REVIEW_TERMS.value)) ? "" : tds.get(head.get(ScoreEnum.REVIEW_TERMS.value)).text();
+//            String qt = null == tds.get(head.get(ScoreEnum.REVIEW_QUOTE.value)) ? "" : tds.get(head.get(ScoreEnum.REVIEW_QUOTE.value)).text();
+//
+//            ScoreItem scoreItem = new ScoreItem();
+//            scoreItem.setSn(sn);
+//            scoreItem.setSubItem(rf);
+//            scoreItem.setTerms(rt);
+//            try{
+//                scoreItem.setScore(new BigDecimal(qt));
+//            }catch (Exception e){
+//            }
+//            scoreItems.add(scoreItem);
+//        }
+//
+//        return scoreItems;
+//    }
+//
+//
+//
+//    public static void main(String[] args) throws IOException {
+//        String docx = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.docx";
+//        String html = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.html";
+//
+//        BidScoreUtil docUtil = new ZFCGBidScoreUtil();
+//        Map read = docUtil.read(html);
+//        System.out.println(read);
+////
+//    }
+//}

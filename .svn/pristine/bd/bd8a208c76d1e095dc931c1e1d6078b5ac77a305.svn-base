@@ -1,0 +1,272 @@
+package com.huazhou.bid.project.controller;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bid.project.domain.BiddingProject;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Question;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IBiddingProjectService;
+import com.huazhou.bid.project.service.IQuestionService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import javax.validation.Valid;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * 项目质疑信息
+ *
+ * @author ssf
+ * @date 2023-04-25
+ */
+@Controller
+@RequestMapping("/project/question")
+public class QuestionController extends BaseController {
+
+    private String prefix = "project/question";
+
+    @Autowired
+    private IQuestionService questionService;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Autowired
+    private IBiddingProjectService biddingProjectService;
+
+    @Autowired
+    private IFileService ifileService;
+
+    @GetMapping()
+    public String rounds(Model model)
+    {
+
+        return prefix + "/xmzy";
+    }
+
+    /**
+     * 质疑回复列表
+     */
+    @GetMapping("/reply")
+    public String reply(Model model)
+    {
+
+        return prefix + "/zyhf";
+    }
+
+    /**
+     * 查询项目质疑列表
+     */
+    @GetMapping("/questionList")
+    @ResponseBody
+    public TableDataInfo questionList(Question question)
+    {
+
+        if(!getUserId().equals("1")){
+            question.setGysId(getUser().getDeptId());
+        }
+        setPageInfo(question);
+        List<Question> list = questionService.selectQuestionList(question);
+
+        return getDataTable(list);
+    }
+
+    /**
+     * 选择项目
+     */
+    @GetMapping("/selectProject")
+    public String selectProject(Model model)
+    {
+
+        return prefix + "/xmxz";
+    }
+
+    /**
+     * 选择项目列表
+     */
+    @GetMapping("/selectProjectList")
+    @ResponseBody
+    public TableDataInfo selectProjectList(Rounds rounds)
+    {
+
+        if(!getUserId().equals("1")){
+            rounds.setCreator(getUser().getDeptId());
+        }
+        setPageInfo(rounds);
+        List<Rounds> list = roundsService.selectProjectList(rounds);
+
+        return getDataTable(list);
+    }
+
+    /**
+     * 选择轮次
+     */
+    @GetMapping("/round/{roundId}")
+    public String round(@PathVariable("roundId") String roundId, Model model)
+    {
+
+        Rounds rs = roundsService.selectRoundsById(roundId);
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(roundId);
+        User user = getUser();
+
+        model.addAttribute("rs", rs);
+        model.addAttribute("user", user);
+        model.addAttribute("pi", pi);
+        return prefix + "/xmzyAdd";
+    }
+
+
+    /**
+     * 项目质疑新增
+     */
+    @ResponseBody
+    @PostMapping("/questionSave")
+    public AjaxResult questionSave(@RequestBody @Valid Question question) {
+        Rounds rs = roundsService.selectRoundsById(question.getRoundsId());
+        BiddingProject bp = biddingProjectService.selectBiddingProjectById(rs.getBiddingProjectId());
+        question.setId(StringUtils.uuid());
+        question.setBiddingProjectId(rs.getBiddingProjectId());
+        question.setProjectName(rs.getEntryName());
+        question.setNumberRule(rs.getNumberRule());
+        question.setBuyingUnit(rs.getBuyingUnit());
+        question.setDeptId(bp.getDeptId());
+        question.setOrganId(bp.getOrganId());
+        question.setCreator(rs.getCreator());
+        question.setCreatorName(rs.getCreatorName());
+        question.setRoundsName(rs.getRoundsName());
+        question.setRoundsNumber(rs.getRoundsNumber());
+        question.setRoundsMoney(rs.getRoundsMoney());
+        question.setPurchaseWayName(rs.getPurchaseWayName());
+        question.setRoundProgress(rs.getRoundProgress());
+        question.setStartTime(rs.getStartTime());
+        question.setOrganizationalUnits(rs.getOrganizationalUnits());
+        question.setUnitId(rs.getUnitId());
+        question.setQuestionState("1");
+        question.setCreateDate(new Date());
+        questionService.insertQuestion(question);
+        return AjaxResult.success();
+    }
+
+
+    /**
+     * 查看项目质疑信息
+     */
+    @GetMapping("/view/{id}")
+    public String view(@PathVariable("id") String id, Model model){
+
+        Question question = questionService.selectQuestionById(id);
+        question.setFileList(ifileService.selectFILEByBusId(question.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(question.getRoundsId());
+        model.addAttribute("p", pi);
+        model.addAttribute("q", question);
+        return prefix + "/xmzyCheck";
+    }
+
+
+    /**
+     * 修改项目质疑信息
+     */
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, Model model){
+
+        Question question = questionService.selectQuestionById(id);
+        question.setFileList(ifileService.selectFILEByBusId(question.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(question.getRoundsId());
+        model.addAttribute("p", pi);
+        model.addAttribute("q", question);
+        return prefix + "/xmzyEdit";
+    }
+
+
+    /**
+     * 编辑项目质疑信息
+     */
+    @ResponseBody
+    @PostMapping("/questionUpdate")
+    public AjaxResult questionUpdate(@RequestBody @Valid Question question) {
+
+        questionService.updateQuestion(question);
+        return AjaxResult.success();
+    }
+
+
+    /**提交质疑**/
+    @PostMapping("/submit")
+    @ResponseBody
+    public AjaxResult submit(String id){
+        //质疑状态：1、待提交 2、待回复 3、已回复
+        Question question = new Question();
+        question.setId(id);
+        question.setQuestionState("2");
+        question.setSubmitTime(new Date());
+        questionService.updateQuestion(question);
+        return AjaxResult.success();
+    }
+
+    /**
+     * 查询项目质疑回复列表
+     */
+    @GetMapping("/replyList")
+    @ResponseBody
+    public TableDataInfo replyList(Question question)
+    {
+
+        if(!getUserId().equals("1")){
+            question.setCreator(getUserId());
+        }
+        setPageInfo(question);
+        List<Question> list = questionService.selectQuestionReplyList(question);
+
+        return getDataTable(list);
+    }
+
+
+    /**
+     * 查看项目质疑信息
+     */
+    @GetMapping("/replyView/{id}")
+    public String replyView(@PathVariable("id") String id, Model model){
+
+        Question question = questionService.selectQuestionById(id);
+        question.setFileList(ifileService.selectFILEByBusId(question.getId()));
+        model.addAttribute("q", question);
+        return prefix + "/hfzyCheck";
+    }
+
+    /**
+     * 回复质疑
+     */
+    @GetMapping("/replyEdit/{id}")
+    public String replyEdit(@PathVariable("id") String id, Model model){
+
+        Question question = questionService.selectQuestionById(id);
+        question.setFileList(ifileService.selectFILEByBusId(question.getId()));
+        model.addAttribute("q", question);
+        return prefix + "/hfzy";
+    }
+
+    /**
+     * 项目质疑回复
+     */
+    @ResponseBody
+    @PostMapping("/replyUpdate")
+    public AjaxResult replyUpdate(@RequestBody @Valid Question question) {
+
+        //质疑状态：1、待提交 2、待回复 3、已回复
+        question.setQuestionState("3");
+        question.setReplyDate(new Date());
+        question.setRespondentId(getUserId());
+        questionService.replyUpdate(question);
+        return AjaxResult.success();
+    }
+
+}

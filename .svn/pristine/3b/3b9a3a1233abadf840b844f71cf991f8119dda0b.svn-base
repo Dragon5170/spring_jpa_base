@@ -1,0 +1,434 @@
+$("#form-assetForm-add").validate({
+	rules:{
+		programName:{
+			required:true,
+			maxlength:100
+		},
+		programBudget:{
+			required:true,
+			number:true
+		},
+		fundsCode:{
+			required:true,
+			maxlength:100
+		},
+		fundsLb:{
+			required:true,
+		},
+		responPerson:{
+			required:true,
+			maxlength:100
+		},
+		responTel:{
+			required:true,
+			maxlength:50
+		},
+		responEmail:{
+			
+			maxlength:50
+		},
+		
+		protocolPerson:{
+			required:true,
+			maxlength:100
+		},
+		protocolTel:{
+			required:true,
+			maxlength:50
+		},
+		protocolEmail:{
+			
+			maxlength:50
+		},
+		operatorName:{
+			required:true,
+			maxlength:100
+		},
+		operatorTel:{
+			required:true,
+			maxlength:50
+		},
+		operatorEmail:{
+			
+			maxlength:50
+		},
+		directorSchoolAudit:{
+			required:true,
+			maxlength:50
+		},
+		directorAudit:{
+			required:true,
+			maxlength:50
+		},
+	},
+	submitHandler:function(form){
+
+
+		//部门资产预警
+		$.ajax({
+			url: '/ndasset/assetForm/checkDepartmentalAssets',
+			type: "post",
+			dataType: "json",
+			async: true,
+			data:$('#form-assetForm-edit').serialize(),
+			success: function (result) {
+				if (result.code == 500) {
+					showAlert(result.msg);
+					return false;
+				}else {
+					departmentalAssets();
+				}
+			}
+		});
+
+	}
+});
+
+function add() {
+	var cgyx = $("#cgyxId").val();
+	var number = $("#programBudget").val();
+	if(number<10000 && $('input:radio[name="iszcsc"]:checked').val() != "1"){
+		layer.msg("项目预算小于1W无法录入",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+ 			$.parentReload();
+ 		}); 
+	}else{
+		if(number>=1000000){
+			if(cgyx !== null && cgyx !== undefined && cgyx != ""){
+				_ajax_save(ctx + "ndasset/assetForm/save", $('#form-assetForm-add').serialize(),layer_close);
+			}else{
+				layer.msg("项目预算大于等于100W请关联采购意向",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+		 			$.parentReload();
+		 		}); 
+			}
+			
+		}else{
+			_ajax_save(ctx + "ndasset/assetForm/save", $('#form-assetForm-add').serialize(),layer_close);
+		}
+		
+	}
+    
+}
+
+function departmentalAssets() {
+	var deptname = $("#deptname").text();
+	var pn = $("#programName").val();
+	var programName;
+	if(pn.substr(pn.length-2) == "项目"){
+		programName = $("#programName").val();
+	}else{
+		programName = $("#programName").val()+"项目";
+	}
+
+
+	if(programName.indexOf(deptname) >= 0 ) {
+		if ($(".jk :radio:checked").val()=="1") {
+			/*if($(".adjunct").find("li").length>3){*/
+			if($("#_files2").find("li").length>0&&$("#_files3").find("li").length>0&&
+				$("#_files4").find("li").length>0){
+				var a=$("#trs").children("tr")
+				if(a.length>=2){
+					add();
+				}else{
+					layer.msg("至少添加一条采购内容",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+			}else{
+				layer.msg("设备清单和设备参数附件，进口产品相关附件必须上传文件",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+					$.parentReload();
+				});
+			}
+		}else{
+			var a=$("#trs").children("tr")
+			if($("#_files3").find("li").length>0&&$("#_files4").find("li").length>0){
+
+
+				if(a.length>=2){
+					add();
+				}else{
+					layer.msg("至少添加一条采购内容",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+			}else if($("#_files3").find("li").length>0 && parseInt($("#programBudget").val()) <200000){
+				if(a.length>=2){
+					add();
+				}else{
+					layer.msg("至少添加一条采购内容",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+			}
+			else if($("#_files3").find("li").length>0 && parseInt($("#programBudget").val()) >=200000){
+				layer.msg("设备清单和设备参数附件必须上传",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+					$.parentReload();
+				});
+			}else{
+				layer.msg("设备清单必须上传",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+					$.parentReload();
+				});
+			}
+			/*if(a.length>=2){
+                add();
+            }else{
+                layer.msg("至少添加一条采购内容",{icon:1,time: 1500,shade: [0.1,'#fff']},function(){
+                     $.parentReload();
+                 });
+            }*/
+		}
+	}else{
+		layer.alert("项目名称将自动合成为:  \""+deptname+"+"+programName+"\"",{icon:1,shade: [0.1,'#fff']},function(){
+			if ($(".jk :radio:checked").val()=="1") {
+				/*if($(".adjunct").find("li").length>3){*/
+				if($("#_files2").find("li").length>0&&$("#_files3").find("li").length>0&&
+					$("#_files4").find("li").length>0){
+					var a=$("#trs").children("tr")
+					if(a.length>=2){
+						$("#programName").val(deptname+programName);
+						add();
+					}else{
+						layer.msg("至少添加一条采购内容",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+							$.parentReload();
+						});
+					}
+				}else{
+					layer.msg("设备清单和设备参数附件，进口产品相关附件必须上传文件",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+			}else{
+				var a=$("#trs").children("tr")
+				if($("#_files3").find("li").length>0&&$("#_files4").find("li").length>0){
+
+
+					if(a.length>=2){
+						$("#programName").val(deptname+programName);
+						add();
+					}else{
+						layer.msg("至少添加一条采购内容",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+							$.parentReload();
+						});
+					}
+				}else if($("#_files3").find("li").length>0 && parseInt($("#programBudget").val()) <200000){
+					if(a.length>=2){
+						$("#programName").val(deptname+programName);
+						add();
+					}else{
+						layer.msg("至少添加一条采购内容",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+							$.parentReload();
+						});
+					}
+				}
+				else if($("#_files3").find("li").length>0 && parseInt($("#programBudget").val()) >=200000){
+					layer.msg("设备清单和设备参数附件必须上传",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}else{
+					layer.msg("设备清单必须上传",{icon:2,time: 2000,shade: [0.1,'#fff']},function(){
+						$.parentReload();
+					});
+				}
+				/*if(a.length>=2){
+                    add();
+                }else{
+                    layer.msg("至少添加一条采购内容",{icon:1,time: 1500,shade: [0.1,'#fff']},function(){
+                         $.parentReload();
+                     });
+                }*/
+			}
+		});
+	}
+}
+
+
+
+function cgyxglNew() {
+    var url = ctx + 'ndasset/cgyx/cgyxGl';
+    //layer_showAuto("新增项目页面", url, '1100', '700', true);
+ 
+    layer.open({
+        type: 2,
+        area: ['80%', '80%'],
+        fix: false,
+        //不固定
+        maxmin: true,
+        shade: 0.4,
+        title: '采购意向页面',
+        content: url,
+     
+        cancel:function(index,layero){
+        	var obj=layero.find("iframe")[0].contentWindow.json
+        	if(JSON.stringify(obj)=="{}"){
+        		
+        	}else{
+        		var gl = obj.startDate +"至"+ obj.endDate+"采购意向";
+        		$("#cgyxgl").val(gl);
+            	$("#cgyxId").val(obj.id);	
+        	}
+        	
+        }
+    });
+    
+    
+}
+
+
+var num = 1 ;
+function addRow() {
+
+	var tr = $('.add_row');
+
+	var html = "<tr>" +
+	           "<td  align='center' class='first' ><input id='items[" +num+ "].itemName' name='items[" +num+ "].itemName' class='form-control required' onclick='selectCategoryTree(this)'><i class='fa fa-sort-down'></i><input  name='items[" +num+ "].purchaseItem' type='hidden'></td>"+
+			   "<td  align='center' ><input id='items[" +num+ "].param' name='items[" +num+ "].param' class='form-control'  ></td>"+
+			   
+			   "<td  align='center' ><input type='number' id='items[" +num+ "].purchaseNum' name='items[" +num+ "].purchaseNum' class='form-control required' onBlur='updateNum(this)' ></td>"+
+			   "<td  align='center' ><input id='items[" +num+ "].measurement' name='items[" +num+ "].measurement' class='form-control required'  ></td>"+
+			   "<td  align='center' ><input type='number' id='items[" +num+ "].price' name='items[" +num+ "].price' min='1' class='form-control required' onBlur='updatePrice(this)' ></td>"+
+			   "<td  align='center' ><input id='items[" +num+ "].total' name='items[" +num+ "].total' class='form-control countprice' readonly='readonly' ></td>"+
+			   "<td  align='center' ><button class='layui-btn  layui-btn-sm layui-bg-red delend' onclick='deleRow(this)' type='button'  style='background: none !important;'><i class='layui-icon layui-icon-delete' ></i>删除</button></td>"+
+			   "</tr>" ;
+	
+		tr.before(html);	
+		
+		num++;
+}
+
+//采购内容 数量更改 修改总价
+function updateNum(obj){
+	var number = $(obj).val();
+	if (!(/(^[1-9]\d*$)/.test(number))) { 
+	　　　layer.msg("必须输入正整数",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+			$.parentReload();
+		}); 
+			$(obj).val("");
+	　　　　　　return false; 
+	　}
+	var onePrice = $(obj).parent().next().next().children().val();
+	var countPrice = number*onePrice;
+	if(number == null || number=='NaN'){
+		countPrice = 0;
+	}
+	
+	$(obj).parent().next().next().next().children().val(countPrice);
+	updateCount();
+}
+//采购内容 单价更改 修改总价
+function updatePrice(obj){
+	var number = $(obj).parent().prev().prev().children().val();
+	var onePrice = $(obj).val();
+	var countPrice = number*onePrice;
+	if(onePrice == null || number=='NaN'){
+		countPrice = 0;
+	}
+	$(obj).parent().next().children().val(countPrice);
+	updateCount();
+}
+//采购内容 总价更改 修改项目预算
+function updateCount(){	
+	var countprice = 0;
+	$(".countprice").each(function(){
+		var price = $(this).val();
+		price = parseFloat(price);
+		countprice = countprice + price;
+	});
+	$("#programBudget").val(countprice);
+	
+	var ys = $("#programBudget").val();
+	if(ys >= 1000000){
+		$("#gl_cgyx").show();
+	}else{
+		$("#gl_cgyx").hide();
+	}
+}
+
+function deleRow(obj) {
+	$(obj).parent().parent().remove();
+	updateCount();
+}
+
+var v_curent_obj ;
+/*采购目录树*/
+function selectCategoryTree(obj) {
+	v_curent_obj = obj;
+	var id =   "A"  ;
+	var url = ctx + "ndasset/cATEGORY/selectCategoryTree/" + id;
+    tree_layer_show("选择采购目录", url, '380', '380');
+}
+
+function setCategoryValue(id,name) {
+	$(v_curent_obj).val(name); 
+	$(v_curent_obj).next().val(id);
+}
+
+
+
+ 
+function show(code){
+		var category = $("input[name=fundsLb]:checked").val();
+		$("#tit10 ul").hide();
+		$("#tit10 select").attr("disabled",true);
+		 
+		
+		
+		$("#tit"+category).show();
+		$("#tit"+category+" select").removeAttr("disabled");
+	 
+		if(category = $("input[name=fundsLb]:checked").val()==4)			
+		{
+			$("#tit7").html("业务主管校领导审批人:");
+		}else{
+			$("#tit7").html("业务主管部门:");
+		}
+		
+		
+};
+
+/*
+* 监听项目类别控制网上商城采购的选择*/
+$('input:radio[name="projectType"]').click(function(){
+
+	var checkValue = $('input:radio[name="projectType"]:checked').val();
+
+	if(checkValue != 1 ){
+		/*$("input:radio[name='iszcsc']").attr("checked",false);*/
+		$("input:radio[name='iszcsc']").attr("disabled",false)
+
+		$("input[name='iszcsc'][value='0']").prop("checked", "checked");
+		$("input:radio[name='iszcsc']").attr("disabled",true)
+		$('.idsPro').attr("disabled",false)
+	}else{
+		$("input:radio[name='iszcsc']").attr("disabled",false)
+		$('.idsPro').attr("disabled",true)
+	}
+});
+
+function change(code){
+	var directorAudit = $(code).val();
+	
+	$.post(ctx + "ndasset/assetForm/selectUser","directorAudit="+directorAudit,function(data){
+	 	$('#directorAudit').html("");
+			$(data).each(function(){
+				$('#directorAudit').append("<option value='"+this.deptId+this.userId+"' >"+this.userName+"</option>");
+			});
+			change1($('#directorAudit'));
+		},"json");
+};
+
+function change1(code){	
+	var directorAudit1 = $(code).val();
+	if(directorAudit1 != null){
+		var directorAudit =directorAudit1.substr(0,32);
+		$.post(ctx + "ndasset/assetForm/selectSchoolUser","directorAudit="+directorAudit,function(data){
+		 	$('#directorSchoolAudit').html("");
+				$(data).each(function(){
+					$('#directorSchoolAudit').append("<option value='"+this.deptId+this.userId+"' >"+this.userName+"</option>");
+				});
+			},"json");
+	}else{
+		$('#directorSchoolAudit').html("");
+	}
+	
+};
+
+

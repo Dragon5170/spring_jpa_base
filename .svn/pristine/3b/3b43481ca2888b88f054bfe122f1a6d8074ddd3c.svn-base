@@ -1,0 +1,81 @@
+package com.huazhou.project.system.user.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.aspectj.lang.annotation.Log;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.dept.controller.DeptListDto;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.project.system.role.domain.Role;
+import com.huazhou.project.system.role.service.IRoleService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.PasswordCheck;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.apache.shiro.crypto.hash.Md5Hash;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 用户信息同步到低值易耗采购商城
+ */
+@RestController
+public class UserApi extends BaseController {
+
+    @Autowired
+    private IUserService userService;
+
+    //低值易耗采购商城地址
+    @Value("${huazhou.zcsc-host}")
+    String uri;
+
+
+    @GetMapping("/system/user/sync")
+    @ResponseBody
+    public Map<String, Object> syncDept(){
+        //获取采购单位用户信息
+        List<User> users = userService.selectUserList(new User());
+
+        UserListDto userListDto = new UserListDto();
+
+        userListDto.setDtoList(users);
+
+        JSONObject post = post(uri + "/admin/system/user/sync", userListDto);
+
+        System.out.println("result=>"+post);
+
+        return post;
+    }
+
+    /**
+     * 发送 get请求
+     */
+    final JSONObject post(String url, Object data) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            JSONObject result = restTemplate.postForObject(url, data, JSONObject.class);
+            return result;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+}

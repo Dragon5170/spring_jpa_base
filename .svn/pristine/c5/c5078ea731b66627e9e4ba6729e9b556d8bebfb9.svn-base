@@ -1,0 +1,175 @@
+package com.huazhou.bid.supplier.service.impl;
+
+
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.supplier.dao.RegistrationPackageDao;
+import com.huazhou.bid.supplier.entity.FileDownload;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.service.IFileDownloadService;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.data.domain.*;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Iterator;
+import java.util.List;
+
+
+@Service
+public class RegistrationPackageServiceImpl extends BaseServiceImpl<RegistrationPackage,String> implements IRegistrationPackageService {
+
+    @Autowired
+    RegistrationPackageDao registrationPackageDao;
+
+
+    @Autowired
+    IFileDownloadService fileDownloadService;
+
+    /**
+     * @Description :  供应商分包录入
+    */
+    @Override
+    public void checkInSave(List<Registration> registrationList) {
+        if(!CheckUtil.isEmpty(registrationList)){
+            for (Registration  item:registrationList) {
+                List<RegistrationPackage> registrationPackageList =  registrationPackageDao.findByRegistrationId(item.getId());
+                //如果存在删除旧数据
+                if(!CheckUtil.isEmpty(registrationPackageList)){
+                    registrationPackageDao.deleteByPackage(item.getId());
+                }
+                RegistrationPackage registrationPackage = new RegistrationPackage();
+                BeanUtils.copyProperties(item,registrationPackage);
+                registrationPackage.setEnrollmentType(2);
+                createPackage(registrationPackage,item.getId());
+            }
+        }
+    }
+
+  
+
+    private void createPackage(RegistrationPackage registrationPackage,String registrationId){
+        List<PackageInformation> packageLis = JSONArray.parseArray(registrationPackage.getPackageArray(),PackageInformation.class);
+         if(!CheckUtil.isEmpty(packageLis)){
+             for (PackageInformation  item : packageLis){
+                 registrationPackage.setPackageName(item.getPackageName());
+                 registrationPackage.setPackageNumber(item.getPackageNumber());
+                 registrationPackage.setAmount(item.getAmount());
+                 registrationPackage.setDescription(item.getDescription());
+                 registrationPackage.setCategory(item.getCategory());
+                 registrationPackage.setId(StringUtils.uuid());
+                 registrationPackage.setPackageInformationId(item.getId());
+                 registrationPackage.setRegistrationId(registrationId);
+                 registrationPackageDao.save(registrationPackage);
+             }
+         }
+
+
+    }
+
+
+    @Override
+    public void save(Registration registration) {
+        List<RegistrationPackage> registrationPackageList =  registrationPackageDao.findByRegistrationId(registration.getId());
+       //如果存在删除旧数据
+        if(!CheckUtil.isEmpty(registrationPackageList)){
+           registrationPackageDao.deleteByPackage(registration.getId());
+       }
+        //插入新数据
+        RegistrationPackage registrationPackage = new RegistrationPackage();
+        BeanUtils.copyProperties(registration,registrationPackage);
+         createPackage(registrationPackage, registration.getId());
+
+    }
+
+    @Override
+    public Page<RegistrationPackage> list(RegistrationPackage registrationPackage) {
+        PageRequest pageRequest = new PageRequest(registrationPackage.getPageNum(), registrationPackage.getPageSize());
+        Specification specification = seachValue(registrationPackage);
+        return registrationPackageDao.findAll(specification,pageRequest);
+    }
+
+    @Override
+    public RegistrationPackage findById(String id) {
+        return registrationPackageDao.findOne(id);
+    }
+
+    @Override
+    public void updateStatus(Integer status, Date auditTime, String registrationId) {
+        registrationPackageDao.updateStatus(status,auditTime,registrationId);
+    }
+
+    @Override
+    public void updateStatus(Integer status,  String registrationId) {
+        registrationPackageDao.updateStatus(status,registrationId);
+    }
+
+    @Override
+    public Page<RegistrationPackage> uploadList(RegistrationPackage registrationPackage) {
+        PageRequest pageRequest = new PageRequest(registrationPackage.getPageNum(), registrationPackage.getPageSize());
+        Specification specification = seachValue(registrationPackage);
+            return registrationPackageDao.findAll(specification,pageRequest);
+    }
+
+    @Override
+    public List<RegistrationPackage> findByRoundsIdAndPackageInformationId(String roundsId, String packageId) {
+        return registrationPackageDao.findByRoundsIdAndPackageInformationId(roundsId,packageId);
+    }
+
+
+    private Specification seachValue(RegistrationPackage registrationPackage) {
+        Specification  query = new Specification<RegistrationPackage>() {
+            @Override
+            public Predicate toPredicate(Root<RegistrationPackage> root, CriteriaQuery<?> criteriaQuery, CriteriaBuilder criteriaBuilder) {
+                List<Predicate> predicates = new ArrayList<>();
+                if (CheckUtil.isNotEmpty(registrationPackage.getRoundsId())) {
+                    predicates.add(criteriaBuilder.equal(root.get("roundsId"),registrationPackage.getRoundsId()));
+                }
+                if (CheckUtil.isNotEmpty(registrationPackage.getSupplierName())) {
+                    predicates.add(criteriaBuilder.like(root.get("supplierName"), "%" +registrationPackage.getSupplierName() + "%"));
+                }
+                if (CheckUtil.isNotEmpty(registrationPackage.getProjectName())) {
+                    predicates.add(criteriaBuilder.like(root.get("projectName"), "%" +registrationPackage.getProjectName() + "%"));
+                }
+                if (CheckUtil.isNotEmpty(registrationPackage.getPackageName())) {
+                    predicates.add(criteriaBuilder.like(root.get("packageName"), "%" +registrationPackage.getPackageName() + "%"));
+                }
+                if (CheckUtil.isNotEmpty(registrationPackage.getPackageNumber())) {
+                    predicates.add(criteriaBuilder.equal(root.get("packageNumber"), registrationPackage.getPackageNumber()));
+                }
+                if (CheckUtil.isNotEmpty(registrationPackage.getSupplierId())) {
+                    predicates.add(criteriaBuilder.equal(root.get("supplierId"), registrationPackage.getSupplierId()));
+                }
+
+                if (CheckUtil.isNotEmpty(registrationPackage.getStatus())) {
+                    predicates.add(criteriaBuilder.equal(root.get("status"), registrationPackage.getStatus()));
+                }
+                return criteriaQuery
+                        .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[predicates.size()])))
+                        .orderBy(criteriaBuilder.desc(root.get("submitTime")))
+                        .getRestriction();
+            };
+        };
+
+        return query;
+        };
+
+
+
+    }
+
+

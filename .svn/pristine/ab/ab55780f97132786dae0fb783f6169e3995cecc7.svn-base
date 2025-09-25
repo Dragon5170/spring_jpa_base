@@ -1,0 +1,308 @@
+package com.huazhou.inquiry.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.Page;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bulletin.dto.BulletinDto;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.service.BulletinServ;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.entity.BidQuotation;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.inquiry.service.BidServ;
+import com.huazhou.inquiry.service.InquiryBulletinServ;
+import com.huazhou.inquiry.service.InquiryServ;
+import com.huazhou.inquiry.util.InquiryBulletinUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class InquiryBulletinApi extends BaseController {
+    @Autowired
+    InquiryServ inquiryServ;
+    @Autowired
+    InquiryBulletinServ inquiryBulletinServ;
+    @Autowired
+    BulletinServ bulletinServ;
+
+    @Autowired
+    BidServ bidServ;
+
+
+    /**
+     * 询价公告发布页面展示
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/inquiry/bulletin/find")
+    public Map quotFind(InquiryFinder finder) {
+        finder.setOrganId(getOrgan().getDeptId());
+
+        finder.setType(Bulletin.TypeEnum.BIDDING.type);
+
+        Page<Inquiry> page = inquiryBulletinServ.findByBulletin(finder);
+
+        List<String> projectIds = page.getItems().stream().map(Inquiry::getProjectId).collect(Collectors.toList());
+        //根据项目取公告集合
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(projectIds)
+                .stream()
+                .filter(bulletin -> bulletin.getType().equals(finder.getType()))
+                .collect(Collectors.toList());
+
+        List<Map> collect = page.getItems()
+                .stream()
+                .map(inquiry -> {
+                    Map map = inquiry.toMap();
+                    Optional<Bulletin> first = bulletins.stream()
+                            .filter(bulletin -> bulletin.getProjectId().equals(inquiry.getProjectId()))
+                            .findFirst();
+                    if(first.isPresent()){
+                        map.put("status",first.get().getStatus());
+                        map.put("statusTips",Bulletin.StatusEnum.getTips(first.get().getStatus()));
+                        map.put("createTime", DateUtil.dateTime2Str(first.get().getCreateTime()));
+                    }else {
+                        map.put("status",Bulletin.StatusEnum.WAIT.status);
+                        map.put("statusTips",Bulletin.StatusEnum.WAIT.tips);
+                        map.put("createTime", "");
+                    }
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+
+        return ResultUtil.success(page.getTotalCount(),collect);
+    }
+
+    /**
+     * 查询已成交的询价
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/inquiry/bulletin/done/find")
+    public Map inquiryBulletinFind(InquiryFinder finder) {
+        finder.setOrganId(getOrgan().getDeptId());
+
+        Page<Inquiry> page = inquiryBulletinServ.findByBulletinByDone(finder);
+
+        List<String> projectIds = page.getItems().stream().map(Inquiry::getProjectId).collect(Collectors.toList());
+        //根据项目取公告集合
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(projectIds)
+                .stream()
+                .filter(bulletin -> bulletin.getType().equals(finder.getType()))
+                .collect(Collectors.toList());
+
+        List<Map> collect = page.getItems()
+                .stream()
+                .map(inquiry -> {
+                    Map map = inquiry.toMap();
+                    Optional<Bulletin> first = bulletins.stream()
+                            .filter(bulletin -> bulletin.getProjectId().equals(inquiry.getProjectId()))
+                            .findFirst();
+                    if(first.isPresent()){
+                        map.put("status",first.get().getStatus());
+                        map.put("statusTips",Bulletin.StatusEnum.getTips(first.get().getStatus()));
+                        map.put("createTime", DateUtil.dateTime2Str(first.get().getCreateTime()));
+                    }else {
+                        map.put("status",Bulletin.StatusEnum.WAIT.status);
+                        map.put("statusTips",Bulletin.StatusEnum.WAIT.tips);
+                        map.put("createTime", "");
+                    }
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+
+        return ResultUtil.success(page.getTotalCount(),collect);
+    }
+
+    /**
+     * 发布公告
+     * @param id
+     * @return
+     */
+    @RequestMapping("/inquiry/bulletin/online")
+    public Map doBulletin(String id,Integer type) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        if(CheckUtil.isEmpty(type)){
+            //默认是采购公告
+            return ResultUtil.error("[type] 不能为空");
+        }
+
+        Inquiry inquiry = inquiryServ.findById(id);
+        if(CheckUtil.isEmpty(inquiry) || CheckUtil.isEmpty(inquiry.getProjectId())){
+            return ResultUtil.error();
+        }
+
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(Arrays.asList(inquiry.getProjectId()));
+        //采购公告
+        List<Bulletin> collect = bulletins.stream().filter(b -> b.getType().equals(type)).collect(Collectors.toList());
+        if(collect.size()<1){
+            return ResultUtil.error("请先编辑公告");
+        }
+
+        bulletinServ.online(collect.get(0).getId());
+
+        return ResultUtil.success();
+
+    }
+
+    @RequestMapping("/inquiry/bulletin/offline")
+    public Map doBulletinOffline(String id,Integer type) {
+        if (CheckUtil.isEmpty(id)
+                || CheckUtil.isEmpty(type)) {
+            return ResultUtil.error();
+        }
+
+        //获取询价信息
+        Inquiry inquiry = inquiryServ.findById(id);
+        if(CheckUtil.isEmpty(inquiry) || CheckUtil.isEmpty(inquiry.getProjectId())){
+            return ResultUtil.success();
+        }
+
+        //根据询价的项目id获取公告信息
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(Arrays.asList(inquiry.getProjectId()));
+
+        //公告类型
+        List<Bulletin> collect = bulletins.stream().filter(b -> b.getType().equals(type)).collect(Collectors.toList());
+
+        //下线
+        bulletinServ.offline(collect.stream().map(AbstractEntity::getId).collect(Collectors.joining(",")));
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 询价公告预览没有则生成
+     * @param id
+     * @return
+     */
+    @RequestMapping("/inquiry/bulletin/publish/cview")
+    public Map bulletinPublishViewCreate(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Inquiry inquiry = inquiryServ.findById(id);
+        if(CheckUtil.isEmpty(inquiry)
+                || CheckUtil.isEmpty(inquiry.getProjectId())){
+            return ResultUtil.success();
+        }
+
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(Arrays.asList(inquiry.getProjectId()));
+        //筛选出采购公告
+        List<Bulletin> collect = bulletins
+                .stream()
+                .filter(b -> b.getType().equals(Bulletin.TypeEnum.BIDDING.type))
+                .collect(Collectors.toList());
+
+        if(collect.size()<1){
+            //生成采购公告
+            Bulletin bulletin = getBulletinPublish(inquiry);
+            return ResultUtil.success().p("data",bulletin);
+        }
+
+        return ResultUtil.success().p("data",collect.get(0));
+    }
+
+    @RequestMapping("/inquiry/bulletin/publish/view")
+    public Map bulletinPublishView(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Inquiry inquiry = inquiryServ.findById(id);
+        if(CheckUtil.isEmpty(inquiry)
+                || CheckUtil.isEmpty(inquiry.getProjectId())
+                || inquiry.getStatus()<Inquiry.StatusEnum.WAIT_SIGN_UP.status){
+            return ResultUtil.success();
+        }
+
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(Arrays.asList(inquiry.getProjectId()));
+        //采购公告
+        List<Bulletin> collect = bulletins.stream().filter(b -> b.getType().equals(Bulletin.TypeEnum.BIDDING.type)).collect(Collectors.toList());
+        if(collect.size()<1){
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.success().p("data",collect.get(0));
+    }
+
+
+    //根据询价生成公告
+    private Bulletin getBulletinPublish(Inquiry inquiry) {
+        InquiryBulletinUtil template = new InquiryBulletinUtil(inquiry);
+        Bulletin bulletin = new Bulletin();
+        bulletin.setStatus(Bulletin.StatusEnum.WAIT.status);
+        bulletin.setTitle(inquiry.getTitle());
+        bulletin.setType(Bulletin.TypeEnum.BIDDING.type);
+        bulletin.setContent(template.getPublish());
+        bulletin.setProjectId(inquiry.getProjectId());
+        bulletin.setProjectName(inquiry.getProjectName());
+
+        bulletinServ.save(bulletin);
+        return bulletin;
+    }
+
+
+    @RequestMapping("/inquiry/bulletin/result/view")
+    public Map bulletinResultView(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Inquiry inquiry = inquiryServ.findById(id);
+        if(CheckUtil.isEmpty(inquiry)
+                || CheckUtil.isEmpty(inquiry.getProjectId())
+                || inquiry.getStatus().equals(Inquiry.StatusEnum.PUBLISHED.status)){
+            return ResultUtil.success();
+        }
+
+        BidQuotation bidQuotation = bidServ.findWonByInquiryId(inquiry.getId());
+        if(CheckUtil.isEmpty(bidQuotation)){
+            return ResultUtil.success();
+        }
+
+        List<Bulletin> bulletins = bulletinServ.findByProjectIds(Arrays.asList(inquiry.getProjectId()));
+        //采购公告
+        List<Bulletin> collect = bulletins.stream().filter(b -> b.getType().equals(Bulletin.TypeEnum.DEAL.type)).collect(Collectors.toList());
+        if(collect.size()<1){
+            //生成采购公告
+            Bulletin bulletin = getBulletinResult(inquiry,bidQuotation);
+            return ResultUtil.success().p("data",bulletin);
+        }
+
+        return ResultUtil.success(collect.get(0));
+    }
+    private Bulletin getBulletinResult(Inquiry inquiry, BidQuotation bidQuotation) {
+        InquiryBulletinUtil template = new InquiryBulletinUtil(inquiry);
+        Bulletin bulletin = new Bulletin();
+        bulletin.setStatus(Bulletin.StatusEnum.WAIT.status);
+        bulletin.setTitle(inquiry.getTitle());
+        bulletin.setType(Bulletin.TypeEnum.DEAL.type);
+        bulletin.setContent(template.getResult(bidQuotation));
+        bulletin.setProjectId(inquiry.getProjectId());
+        bulletin.setProjectName(inquiry.getProjectName());
+
+        bulletinServ.save(bulletin);
+        return bulletin;
+    }
+
+
+    @RequestMapping("/inquiry/bulletin/test")
+    public Map test(@RequestBody BulletinDto bulletinDto){
+        System.out.println(bulletinDto);
+        return ResultUtil.success();
+    }
+
+}

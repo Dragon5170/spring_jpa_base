@@ -1,0 +1,141 @@
+package com.huazhou.evaluate.controller;
+
+import java.util.List;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.evaluate.common.CommonUtils;
+import com.huazhou.evaluate.entity.PjIndexDetails;
+import com.huazhou.evaluate.service.IPjIndexDetailsService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 指标明细 控制层处理
+ */
+@Controller
+@RequestMapping("/evaluate/indexDetails")
+public class PjIndexDetailsController extends BaseController
+{
+    private String prefix = "evaluate/indexDetails";
+	
+	@Autowired
+	private IPjIndexDetailsService indexDetailsService;
+	
+	@GetMapping()
+	@RequiresPermissions("evaluate:indexDetails:view")
+	String indexDetails()
+	{
+	    return prefix + "/indexDetails";
+	}
+	
+	/**
+	 * 查询指标明细列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(PjIndexDetails indexDetails)
+	{
+		setPageInfo(indexDetails);
+        List<PjIndexDetails> list = indexDetailsService.selectIndexDetailsList(indexDetails);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增指标明细
+	 */
+	@GetMapping("/add")
+	public String add()
+	{
+	    return prefix + "/IndexDetailsAdd";
+	}
+
+	/**
+	 * 修改指标明细
+	 */
+	@GetMapping("/edit/{iD}")
+	public String edit(@PathVariable("iD") String iD, Model model)
+	{
+		PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(iD);
+		model.addAttribute("indexDetails", indexDetails);
+	    return prefix + "/IndexDetailsEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看指标明细
+	 */
+	@GetMapping("/view/{iD}")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(iD);
+		model.addAttribute("indexDetails", indexDetails);
+	    return prefix + "/IndexDetailsView";
+	}
+	
+	
+	/**
+	 * 保存指标明细
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public Message save(@RequestBody PjIndexDetails indexDetails)
+	{
+		if (indexDetailsService.saveIndexDetails(indexDetails) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除指标明细
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (indexDetailsService.deleteIndexDetailsById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除指标明细
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = indexDetailsService.batchDeleteIndexDetails(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+
+
+
+	@GetMapping("/getBySystemIdDetail/{systemId}")
+	@ResponseBody
+    public AjaxResult  getBySystemIdDetail(@PathVariable("systemId") String systemId){
+		PjIndexDetails  details = new PjIndexDetails();
+		details.setSystemId(systemId);
+		List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+
+		return  AjaxResult.success(CommonUtils.getChildList(pjIndexDetails));
+	}
+
+
+
+
+}

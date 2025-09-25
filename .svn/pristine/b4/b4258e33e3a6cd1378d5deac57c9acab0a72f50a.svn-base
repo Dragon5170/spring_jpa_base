@@ -1,0 +1,80 @@
+package com.huazhou.budget.service.impl;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.budget.dao.BudgetDataDao;
+import com.huazhou.budget.entity.BudgetData;
+import com.huazhou.budget.service.BudgetDataService;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class BudgetDataServiceImpl extends BaseServiceImpl<BudgetData, String> implements BudgetDataService {
+
+    @Autowired
+    private BudgetDataDao  budgetDataDao;
+
+    @Override
+    public BudgetData save(BudgetData budgetData) {
+        return budgetDataDao.save(budgetData);
+    }
+
+    @Override
+    public BudgetData getById(String id) {
+        return budgetDataDao.findOne(id);
+    }
+
+    @Override
+    public Page<BudgetData> list(BudgetData budgetData) {
+        return budgetDataDao.findAll(searchValue(budgetData), new PageRequest(budgetData.getPageNum(), budgetData.getPageSize()));
+    }
+
+    @Override
+    public List<BudgetData> findAll(BudgetData budgetData) {
+        return budgetDataDao.findAll(searchValue(budgetData));
+    }
+
+    @Override
+    public void saveList(List<BudgetData> budgetData) {
+        budgetDataDao.save(budgetData);
+    }
+
+
+    private  Specification searchValue(BudgetData budgetData){
+        Specification query = (Specification<BudgetData>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //按状态查询
+            if (!CheckUtil.isEmpty(budgetData.getStatus()) && budgetData.getStatus().intValue() != 100) {
+                predicates.add(criteriaBuilder.equal(root.get("status"),budgetData.getStatus()));
+            }else{
+                predicates.add(criteriaBuilder.equal(root.get("status"),1));
+            }
+
+            //按预算编号搜索
+            if (CheckUtil.isNotEmpty(budgetData.getBudgetNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("budgetNumber"), "%" +budgetData.getBudgetNumber() + "%"));
+            }
+
+            //按所属部门搜索
+            if (CheckUtil.isNotEmpty(budgetData.getBudgetDept())) {
+                predicates.add(criteriaBuilder.like(root.get("budgetDept"), "%" + budgetData.getBudgetDept() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                    .getRestriction();
+        };
+        return query;
+    }
+
+
+}

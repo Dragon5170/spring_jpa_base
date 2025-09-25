@@ -1,0 +1,316 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.alibaba.druid.sql.dialect.h2.visitor.H2ASTVisitor;
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.controller.JjProjectController;
+import com.huazhou.bidding.dao.Jj_cgspMapper;
+import com.huazhou.bidding.dao.Jj_cgxmMapper;
+import com.huazhou.bidding.dao.Jj_spbjMapper;
+import com.huazhou.bidding.dao.Jj_xmfbMapper;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.bidding.service.IJjProjectDetailService;
+import com.huazhou.bidding.service.IJj_spbjService;
+import com.huazhou.bidding.service.IJj_xmfbService;
+import com.huazhou.bidding.service.JjProjectService;
+import com.huazhou.common.text.Convert;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.project.system.xtkz.service.IXTKZService;
+import com.huazhou.project.zj.util.StringUtils;
+import org.apache.ibatis.annotations.Param;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+
+import java.math.BigDecimal;
+import java.util.*;
+
+/**
+ * 此次项目共分为几个包Service业务层处理
+ *
+ * @author 小蒜苗
+ * @date 2020-08-13
+ */
+@Service
+public class Jj_xmfbServiceImpl implements IJj_xmfbService {
+    @Autowired
+    private Jj_xmfbMapper jj_xmfbMapper;
+
+    @Autowired
+    private Jj_cgspMapper jj_cgspMapper;
+    @Autowired
+    private IJjProjectDetailService  projectDetailService;
+    @Autowired
+    private Jj_spbjMapper spbjMapper;
+    @Autowired
+    private JjProjectService jjProjectService;
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+    @Autowired
+    IXTKZService ixtkzService;
+    @Autowired
+    private Jj_cgxmMapper jj_cgxmMapper;
+    @Override
+    public  List<XTKZMX> getXtkz(String s) {
+        XTKZ xt = new XTKZ();
+        xt.setKZDM(s);
+        List<XTKZ> xtkzs = ixtkzService.selectXTKZList(xt);
+
+        XTKZ xtkz = xtkzs.stream().findAny().orElse(null);
+        if (xtkz == null) {
+            return null;
+        }
+
+        XTKZMX xtkzmx = new XTKZMX();
+        xtkzmx.setXTKZID(xtkz.getID());
+        return ixtkzmxService.selectXTKZMXList(xtkzmx);
+    }
+
+    /**
+     * 查询此次项目共分为几个包
+     *
+     * @param id 此次项目共分为几个包ID
+     * @return 此次项目共分为几个包
+     */
+    @Override
+    public Jj_xmfb selectJj_xmfbById(String id) {
+        return jj_xmfbMapper.selectJj_xmfbById(id);
+    }
+
+    /**
+     * 查询此次项目共分为几个包列表
+     *
+     * @param jj_xmfb 此次项目共分为几个包
+     * @return 此次项目共分为几个包
+     */
+    @Override
+    public List<Jj_xmfb> selectJj_xmfbList(Jj_xmfb jj_xmfb) {
+        return jj_xmfbMapper.selectJj_xmfbList(jj_xmfb);
+    }
+
+    /**
+     * 新增此次项目共分为几个包
+     * @param jj_xmfb 此次项目共分为几个包
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int insertJj_xmfb(Jj_xmfb jj_xmfb) {
+        int rsp  = 0;
+        jj_xmfb.setZt(1L);
+       String packageNumber =  StringUtils.genUUID();
+        if (!CollectionUtils.isEmpty(jj_xmfb.getJjsp())) {
+             //竞价商品
+            jj_xmfb  =    crateCJjsp(jj_xmfb);
+        }
+        //Jj_xmfb jj_xmfb1 = jj_xmfbMapper.selectJj_xmfbById(jj_xmfb.getId());
+      //  if(jj_xmfb1 != null){
+       //     return jj_xmfbMapper.updateJj_xmfb(jj_xmfb);
+     //   }else{
+            jj_xmfb.setPackageNumber(packageNumber);
+            String xmxh = jj_xmfb.getXmxh();
+             //设置分包顺序
+            List<Jj_xmfb> jj_xmfbs = jj_xmfbMapper.selectJj_xmfbListByXmid(xmxh);
+            if(CollectionUtils.isEmpty(jj_xmfbs)){
+                jj_xmfb.setSxh(1l);
+            }else{
+                Long sxh = jj_xmfbs.get(jj_xmfbs.size() - 1).getSxh() != null ? jj_xmfbs.get(jj_xmfbs.size() - 1).getSxh():0;
+                jj_xmfb.setSxh(sxh+1);
+            }
+            rsp = jj_xmfbMapper.insertJj_xmfb(jj_xmfb);
+            //修改项目总金额
+            getProjectTotalPrice(xmxh);
+        return rsp;
+    }
+
+    /***修改项目总金额*/
+  public  void   getProjectTotalPrice(String xmxh){
+      Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(xmxh);
+      if(cgxm != null){
+          List<Jj_xmfb> fbList = jj_xmfbMapper.selectJj_xmfbListByXmid(xmxh);
+          double  total = 0;
+          if(!CollectionUtils.isEmpty(fbList)){
+              for (Jj_xmfb fb:fbList) {
+                  total+=fb.getYs();
+              }
+          }
+          JjProject project = jjProjectService.slectById(cgxm.getProjectId());
+          project.setProBalance(BigDecimal.valueOf(total).setScale(2,BigDecimal.ROUND_HALF_UP));
+          jjProjectService.updateProject(project);
+      }
+  }
+
+
+    private Jj_xmfb crateCJjsp(Jj_xmfb jj_xmfb) {
+        Double goodsTotalPrice = getTotal();
+        List<Jj_cgsp> jjsp = jj_xmfb.getJjsp();
+        JSONArray goodsList = new JSONArray(jjsp.size());
+        long  totalNumber = 0;
+        double   totalBalance = 0;
+         //获取历史商品数据
+        Jj_cgsp  cgsp = new Jj_cgsp();
+        cgsp.setBbh(jj_xmfb.getId());
+        cgsp.setXmbh(jj_xmfb.getXmxh());
+        List<Jj_cgsp> jj_cgsps = jj_cgspMapper.selectJj_cgspList(cgsp);
+        if(!CollectionUtils.isEmpty(jj_cgsps)){
+            jj_cgspMapper.deleteByXmbhBbh(jj_xmfb.getXmxh(),jj_xmfb.getId());
+        }
+        for (Jj_cgsp sps : jjsp) {
+            Map<String,Object>  obj = new LinkedHashMap<>();
+            obj.put("goods_id",sps.getSpbh());  //商品id
+            obj.put("goods_name",sps.getSpmc());  //商品名称
+            obj.put("goods_brand",sps.getPp()); //商品品牌
+            obj.put("goods_model",sps.getXh()); //商品型号
+            obj.put("goods_SpecParam",sps.getSpecParam()); //规格/参数
+            obj.put("goods_number",sps.getCgsl()); // 数量
+          //  obj.put("goods_price",sps.getQsj());  //单价
+         //   obj.put("total_price",sps.getQsj()*sps.getCgsl());  //小计
+            obj.put("goods_price",0);  //单价
+            obj.put("total_price",sps.getZj());
+            if(sps.getZj() >= goodsTotalPrice){
+                sps.setGoodsDetails(JSONArray.toJSONString(sps.getDetailsList()));
+            }else{
+                sps.setGoodsDetails("-1");
+            }
+            obj.put("goods_details",sps.getGoodsDetails());
+            goodsList.add(obj);
+            totalNumber+=sps.getCgsl();
+            //totalBalance+=(sps.getCgsl()*sps.getQsj());
+            totalBalance+=sps.getZj();
+            sps.setBbh(jj_xmfb.getId());
+            sps.setBmc(jj_xmfb.getBmc());
+            sps.setId(StringUtils.genUUID());
+            sps.setXmbh(jj_xmfb.getXmxh());
+            jj_cgspMapper.insertJj_cgsp(sps);
+        }
+        jj_xmfb.setSpsl(totalNumber);
+        jj_xmfb.setYs(totalBalance);
+        jj_xmfb.setIsAbnormal(JjStatuEnum.AbnormalEnum.NORMAL.status);
+        jj_xmfb.setGoodsList(goodsList.toJSONString());
+        return jj_xmfb;
+    }
+
+
+    private  Double  getTotal(){
+        List<XTKZMX> list = getXtkz("bidding_good_total_price");
+        if(CollectionUtils.isEmpty(list)){
+            return GoodsDetail.TOTAL_PRICE;
+        }
+        String sz = list.get(0).getSZ();
+        return  Double.valueOf(sz);
+    }
+    /**
+     * 修改此次项目共分为几个包
+     *
+     * @param jj_xmfb 此次项目共分为几个包
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int updateJj_xmfb(Jj_xmfb jj_xmfb) {
+    int rsp = 0;
+     /*   for (Jj_cgsp sps : jj_xmfb.getJjsp()) {
+            if (sps.getId() != "" && sps.getId() != null) {
+                jj_cgspMapper.updateJj_cgsp(sps);
+            } else {
+                sps.setId(StringUtils.genUUID());
+                jj_cgspMapper.insertJj_cgsp(sps);
+            }
+        }*/
+        if (!CollectionUtils.isEmpty(jj_xmfb.getJjsp())) {
+            //竞价商品
+            jj_xmfb  =    crateCJjsp(jj_xmfb);
+        }
+        rsp =  jj_xmfbMapper.updateJj_xmfb(jj_xmfb);
+        //修改项目总金额
+        getProjectTotalPrice(jj_xmfb.getXmxh());
+        return  rsp;
+    }
+
+    /**
+     * 删除此次项目共分为几个包对象
+     *
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_xmfbByIds(String ids) {
+        return jj_xmfbMapper.deleteJj_xmfbByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除此次项目共分为几个包信息
+     *
+     * @param id 此次项目共分为几个包ID
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int deleteJj_xmfbById(String id) {
+       int rsp = 0;
+        Jj_xmfb xmfb = jj_xmfbMapper.selectJj_xmfbById(id);
+        jj_cgspMapper.deleteByXmfbId(id);
+        rsp =   jj_xmfbMapper.deleteJj_xmfbById(id);
+        getProjectTotalPrice(xmfb.getXmxh());
+        return rsp;
+    }
+
+    @Override
+    public List<Jj_xmfb> selectJj_xmfbListByXmid(String xmid) {
+        return jj_xmfbMapper.selectJj_xmfbListByXmid(xmid);
+    }
+
+    @Override
+    public Jj_xmfb findShtgFbByGysBm(String userId, String id) {
+        return jj_xmfbMapper.findShtgFbByGysBm(userId, id);
+    }
+
+    @Override
+    public List<Jj_xmfb> findNewShtgFbByGysBm(String userId,String xmxh) {
+        return jj_xmfbMapper.findNewShtgFbByGysBm(userId,xmxh);
+    }
+
+    @Override
+    public Double selectXmYs(String id) {
+        return jj_xmfbMapper.selectXmYs(id);
+    }
+
+    @Override
+    public Double selectFbYs(String id) {
+        return jj_xmfbMapper.selectFbYs(id);
+    }
+
+    @Override
+    public AjaxResult getByGoodId(String id) {
+        String userId = ShiroUtils.getUserId();
+        List<Jj_cgsp> jj_cgsps = jj_cgspMapper.selectJj_cgspListByXmfb1(id);
+        if(!CollectionUtils.isEmpty(jj_cgsps)){
+            for (Jj_cgsp  sp: jj_cgsps) {
+                Jj_spbj spbj = spbjMapper.findNewByBjsp(sp.getBbh(), sp.getXmbh(), sp.getId(), userId);
+                if(spbj == null){
+                    sp.setScbj(0d);
+                }else{
+                    sp.setScbj(spbj.getScbj());
+                }
+                if(StringUtils.isNotEmpty(sp.getGoodsDetails()) && !sp.getGoodsDetails().equals("-1")){
+                    sp.setGoodsDetailsArray(JSON.parseArray(sp.getGoodsDetails()));
+                }
+                Jj_spbj mybjsp = spbjMapper.findNewByBjsp(sp.getBbh(), sp.getXmbh(), sp.getId(), ShiroUtils.getUserId());
+                if(mybjsp != null){
+                    sp.setPp(mybjsp.getPp());
+                    sp.setXh(mybjsp.getXh());
+                    sp.setSpecParam(mybjsp.getSpecParam());
+                }
+            }
+        }
+        return AjaxResult.success(jj_cgsps);
+    }
+}

@@ -1,0 +1,266 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.DCStatic;
+import com.huazhou.asset.dto.DepreciationSettFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.DepreciationRecord;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.DepreciationRecordSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class DepreciationRecordApi extends BaseController {
+
+    @Autowired
+    DepreciationRecordSrv depreciationRecordSrv;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    ICategoryService categoryService;
+    @Autowired
+    IDeptService deptService;
+
+
+    @RequestMapping("/asset/depreciationRecord/monthTotal")
+    public Map getMonthTotal(String month) {
+        BigDecimal monthTotal = depreciationRecordSrv.getMonthTotal(month);
+        return ResultUtil.success(monthTotal);
+    }
+
+    @RequestMapping("/asset/depreciationRecord/find")
+    public Map find(DepreciationSettFinder finder) {
+        Page<DepreciationRecord> page = depreciationRecordSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/depreciationRecord/get")
+    public Map getByNumAndMonth(String num, String month) {
+        if (CheckUtil.isEmpty(num) || CheckUtil.isEmpty(month)) {
+            return ResultUtil.error();
+        }
+
+        DepreciationRecord record = depreciationRecordSrv.findByNumAndMonth(num, month);
+
+        if (!CheckUtil.isEmpty(record)) {
+            AssetCard assetCard = assetCardSrv.findByNum(num);
+            record.setAssetCard(assetCard);
+        }
+
+        return ResultUtil.success(record);
+    }
+
+    /**
+     * 折旧分类统计
+     */
+    @RequestMapping("/asset/depreciationRecord/assetCategory/statistic")
+    public Map statisticCategory(String month, String deptName) {
+        if (CheckUtil.isEmpty(month)) {
+            month = DateUtil.yearMonth();
+        }
+
+        List<Category> pList = categoryService.selectAssetCartCategoryData();
+
+        List<String> fids = Arrays.asList("A01000000", "A02000000", "A03000000", "A04000000", "A05000000", "A06000000", "A07000000", "A08000000");
+        List<Category> list = categoryService.findByFids(fids);
+
+        Map<String, List<Category>> collect = list.parallelStream().collect(Collectors.groupingBy(Category::getFid));
+
+        List<DCStatic> dcList = new ArrayList();
+
+        collect.entrySet().forEach(es -> {
+            String key = es.getKey();
+            Category category = pList.stream().filter(c -> c.getId().equals(key)).findFirst().orElse(null);
+            es.getValue().forEach(sc -> {
+                DCStatic dcStatic = new DCStatic();
+                dcStatic.setAssetCategoryNo1(category.getId());
+                dcStatic.setAssetCategory1(category.getDmmc());
+                dcStatic.setAssetCategoryNo2(sc.getId());
+                dcStatic.setAssetCategory2(sc.getDmmc());
+                dcList.add(dcStatic);
+            });
+        });
+
+        statisticCategoryByRecord(dcList, month, deptName);
+
+        //生成合计：
+        DCStatic dcStatic = new DCStatic();
+        dcStatic.setAssetCategory1("合计");
+        dcStatic.setQuantity(dcList.parallelStream().map(DCStatic::getQuantity).reduce((a, b) -> a + b).orElse(0));
+        //资产原值汇总
+        dcStatic.setTotalValue(dcList.parallelStream().map(DCStatic::getTotalValue).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+        //当月资产折旧金额
+        dcStatic.setDepreciatedAmount(dcList.parallelStream().map(DCStatic::getDepreciatedAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+        //当月累计折旧额
+        dcStatic.setDepreciatedSum(dcList.parallelStream().map(DCStatic::getDepreciatedSum).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+
+        dcList.add(dcStatic);
+
+
+        return ResultUtil.success(dcList);
+    }
+
+    /**
+     * 折旧分类统计
+     */
+    @RequestMapping("/asset/depreciationRecord/deptName/statistic")
+    public Map statisticDeptName(String month, String deptName) {
+        if (CheckUtil.isEmpty(month)) {
+            month = DateUtil.yearMonth();
+        }
+
+        //获取部门信息
+        List<Dept> deptList = deptService.selectDwList("bfc4cbed78b4414da12140c95f1293dc");
+
+        List<DCStatic> dcList = new ArrayList();
+
+        deptList
+                .stream()
+                .filter(dept -> CheckUtil.isEmpty(deptName) ? true : dept.getDeptName().contains(deptName))
+                .forEach(dept -> {
+                    DCStatic dcStatic = new DCStatic();
+                    dcStatic.setDeptName(dept.getDeptName());
+                    dcList.add(dcStatic);
+                });
+
+        statisticDeptByRecord(dcList, month);
+
+        //生成合计：
+        DCStatic dcStatic = new DCStatic();
+        dcStatic.setDeptName("合计");
+        dcStatic.setQuantity(dcList.parallelStream().map(DCStatic::getQuantity).reduce((a, b) -> a + b).orElse(0));
+        //资产原值汇总
+        dcStatic.setTotalValue(dcList.parallelStream().map(DCStatic::getTotalValue).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+        //当月资产折旧金额
+        dcStatic.setDepreciatedAmount(dcList.parallelStream().map(DCStatic::getDepreciatedAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+        //当月累计折旧额
+        dcStatic.setDepreciatedSum(dcList.parallelStream().map(DCStatic::getDepreciatedSum).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+
+        dcList.add(dcStatic);
+
+
+        return ResultUtil.success(dcList);
+    }
+
+    /**
+     * 按照月份统计折旧数据
+     */
+    void statisticCategoryByRecord(List<DCStatic> dcList, String month, String deptName) {
+        List<DepreciationRecord> list = depreciationRecordSrv.findByMonth(month);
+        if (CheckUtil.isEmpty(list)) {
+            return;
+        }
+        dcList
+                .parallelStream()
+                .forEach(dcStatic -> {
+                    //获取并去除后面的零
+                    String assetCategoryNo2 = dcStatic.getAssetCategoryNo2().replaceAll("0+$", "");
+                    List<DepreciationRecord> collect = list.parallelStream().filter(dr -> CheckUtil.isEmpty(deptName) ? true : dr.getDeptName().contains(deptName)).filter(dr -> dr.getAssetCategoryNo().contains(assetCategoryNo2)).collect(Collectors.toList());
+
+                    //统计数量
+                    dcStatic.setQuantity(collect.size());
+                    //资产原值汇总
+                    dcStatic.setTotalValue(collect.parallelStream().map(DepreciationRecord::getValue).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+                    //当月资产折旧金额
+                    dcStatic.setDepreciatedAmount(collect.parallelStream().map(DepreciationRecord::getDepreciatedAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+                    //当月累计折旧额
+                    dcStatic.setDepreciatedSum(collect.parallelStream().map(DepreciationRecord::getDepreciatedSum).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+                });
+    }
+
+    void statisticDeptByRecord(List<DCStatic> dcList, String month) {
+        List<DepreciationRecord> list = depreciationRecordSrv.findByMonth(month);
+        if (CheckUtil.isEmpty(list)) {
+            return;
+        }
+        dcList.parallelStream().forEach(dcStatic -> {
+            //获取并去除后面的零
+            String deptName = dcStatic.getDeptName();
+            List<DepreciationRecord> collect = list.parallelStream().filter(dr -> dr.getDeptName().equals(deptName)).collect(Collectors.toList());
+
+            //统计数量
+            dcStatic.setQuantity(collect.size());
+            //资产原值汇总
+            dcStatic.setTotalValue(collect.parallelStream().map(DepreciationRecord::getValue).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+            //当月资产折旧金额
+            dcStatic.setDepreciatedAmount(collect.parallelStream().map(DepreciationRecord::getDepreciatedAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+            //当月累计折旧额
+            dcStatic.setDepreciatedSum(collect.parallelStream().map(DepreciationRecord::getDepreciatedSum).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO));
+        });
+    }
+
+
+    @RequestMapping("/asset/depreciationRecord/statistic/test")
+    public Map findStatisticByAssetCard(String deptName) {
+        List<DCStatic> list = depreciationRecordSrv.findStatisticByAssetCard(deptName);
+
+        Map<String, List<DCStatic>> collect = list.parallelStream().collect(Collectors.groupingBy(DCStatic::getAssetCategoryNo2));
+        collect.values().parallelStream().map(dcs -> {
+            DCStatic dcStatic = new DCStatic();
+            dcStatic.setAssetCategory1(dcs.get(0).getAssetCategory1());
+            dcStatic.setAssetCategoryNo1(dcs.get(0).getAssetCategoryNo1());
+            dcStatic.setAssetCategory2(dcs.get(0).getAssetCategory2());
+            dcStatic.setAssetCategoryNo2(dcs.get(0).getAssetCategoryNo2());
+            dcStatic.setDeptName(dcs.get(0).getDeptName());
+
+//            dcs.parallelStream().map()
+            return dcStatic;
+        }).collect(Collectors.toList());
+
+        return ResultUtil.success(list);
+    }
+
+    @RequestMapping("/asset/depreciation/assetCard/view")
+    public Map getAssetCardByNum(String num) {
+        if (CheckUtil.isEmpty(num)) {
+            return ResultUtil.error();
+        }
+
+        AssetCard assetCard = assetCardSrv.findByNum(num);
+        if (CheckUtil.isEmpty(assetCard)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(assetCard);
+    }
+
+    /**
+     * 按照资产编号修改已折旧信息
+     * @param num                资产编号
+     * @param depreciatedMonths  已折旧月数
+     * @param depreciatedSum     累计折旧(元)
+     * @return
+     */
+    @RequestMapping("/asset/depreciation/assetCard/save")
+    public Map saveAssetCardByNum(String num, String depreciatedMonths,String depreciatedSum) {
+        if (CheckUtil.isEmpty(num)) {
+            return ResultUtil.error();
+        }
+
+        AssetCard assetCard = assetCardSrv.findByNum(num);
+        if (CheckUtil.isEmpty(assetCard)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(assetCard);
+    }
+
+
+}

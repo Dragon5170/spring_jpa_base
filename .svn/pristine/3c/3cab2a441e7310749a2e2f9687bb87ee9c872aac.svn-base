@@ -1,0 +1,444 @@
+package com.huazhou.util;
+
+import com.itextpdf.text.Element;
+import com.itextpdf.text.Font;
+import com.itextpdf.text.Paragraph;
+import com.itextpdf.text.pdf.BaseFont;
+import com.itextpdf.text.pdf.PdfPCell;
+
+import java.text.NumberFormat;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class CUtility {
+    private static final char[] numArray = {'零', '一', '二', '三', '四', '五', '六', '七', '八', '九'};
+    private static final int fontSize = 12;
+
+    public static final int UNIT_STEP = 4; // 单位进位，中文默认为4位即（万、亿）
+    public static final String[] CN_UNITS = new String[]{"个", "拾", "佰", "仟", "万", "拾", "佰", "仟", "亿", "拾", "佰", "仟", "万"};
+    public static final String[] CN_CHARS = new String[]{"零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"};
+
+
+    /**
+     * 将阿拉伯数字转换为中文数字123=》一二三
+     *
+     * @param srcNum
+     * @return
+     */
+    public static String getCNNum(int srcNum) {
+        String desCNNum = "";
+
+        if (srcNum <= 0)
+            desCNNum = "零";
+        else {
+            int singleDigit;
+            while (srcNum > 0) {
+                singleDigit = srcNum % 10;
+                desCNNum = numArray[singleDigit] + desCNNum;
+                srcNum /= 10;
+            }
+        }
+
+        return desCNNum;
+    }
+
+    //数值型字符串转为数值
+    public static int getNumber(String str) {
+        List<String> joiner = new ArrayList<>();
+        String[] chineseNumbers = {"零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"};
+        String[] numbers = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"};
+        // 遍历字符串并转换
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            // 检查字符是否是中文数字
+            for (int j = 0; j < chineseNumbers.length; j++) {
+                if (c == chineseNumbers[j].charAt(0)) {
+                    if(c == '十'){
+                        if (joiner.size() < 1) {
+                            joiner.add("10");
+                        }else{
+                            joiner.add("0");
+                        }
+                    }else{
+                        if (joiner.size()>0) {
+                            String ls = joiner.get(joiner.size() - 1);
+                            if( ls.equals("0")){
+                                joiner.remove(ls);
+                            }else if(ls.substring(ls.length()-1).equals("0")){
+                                joiner.remove(ls);
+                                joiner.add(ls.replaceAll("0$",""));
+                            }
+                        }
+                        joiner.add(Integer.toString(j));
+                    }
+                }else if(c==numbers[j].charAt(0)){
+                    joiner.add(String.valueOf(c));
+                }
+            }
+        }
+
+        String o = joiner.stream().reduce((a, b) -> a + "" + b).orElse("0");
+        return Integer.valueOf(o);
+    }
+
+    /**
+     * 将日期转化为上中下旬
+     *
+     * @param inDate
+     * @return
+     */
+    public static String get10DayClass(String inDate) {
+        String returnCode = "月下旬";
+
+        Calendar cal = Calendar.getInstance();
+        try {
+            cal.setTime(new SimpleDateFormat("yyyy-MM-dd").parse(inDate));
+        } catch (ParseException e) {
+            e.printStackTrace();
+        }
+        int day = cal.get(Calendar.DATE);
+        if (day < 11)
+            returnCode = "月上旬";
+        else if (day < 21)
+            returnCode = "月中旬";
+        returnCode = cal.get(Calendar.YEAR) + "年" + (cal.get(Calendar.MONTH) + 1) + returnCode;
+
+        return returnCode;
+    }
+
+    /**
+     * 去掉html中的多余字符
+     *
+     * @return
+     */
+    public static String formatEditorStr(String html) {
+        html = html.replaceAll("", "");
+        html = html.replaceAll("\r", "");
+        html = html.replaceAll("\n", "");
+        html = html.replaceAll("<p>", "");
+        html = html.replaceAll("</p>", "");
+        html = html.replaceAll("<br/>", "\r\n");
+        return html;
+    }
+
+    /**
+     * 打印中的楷体
+     *
+     * @return
+     * @throws Exception
+     */
+    public static Font getKai() throws Exception {
+        return getKai(fontSize, Font.NORMAL);
+    }
+
+    public static Font getKai(int fontSize) throws Exception {
+        return getKai(fontSize, Font.NORMAL);
+    }
+
+    public static Font getKai(int fSize, int fonStyle) throws Exception {
+        fSize = fSize > 0 ? fSize : fontSize;
+        return getFont(fSize, fonStyle, "simkai.ttf");
+    }
+
+    /**
+     * 打印中的黑体
+     *
+     * @return
+     * @throws Exception
+     */
+    public static Font getHei() throws Exception {
+        return getHei(fontSize, Font.NORMAL);
+    }
+
+    public static Font getHei(int fontSize) throws Exception {
+        return getHei(fontSize, Font.NORMAL);
+    }
+
+    public static Font getHei(int fSize, int fonStyle) throws Exception {
+        fSize = fSize > 0 ? fSize : fontSize;
+        return getFont(fSize, fonStyle, "simhei.ttf");
+    }
+
+    /**
+     * 打印中的宋体
+     *
+     * @return
+     * @throws Exception
+     */
+    public static Font getSun() throws Exception {
+        return getSun(fontSize, Font.NORMAL);
+    }
+
+    public static Font getSun(int fontSize) throws Exception {
+        return getSun(fontSize, Font.NORMAL);
+    }
+
+    public static Font getSun(int fSize, int fonStyle) throws Exception {
+        fSize = fSize > 0 ? fSize : fontSize;
+        return getFont(fSize, fonStyle, "simsun.ttc,1");
+    }
+
+    /**
+     * 打印中的word字体
+     *
+     * @return
+     * @throws Exception
+     */
+    public static Font getWSun() throws Exception {
+        return getWSun(fontSize, Font.NORMAL);
+    }
+
+    public static Font geWSun(int fontSize) throws Exception {
+        return getWSun(fontSize, Font.NORMAL);
+    }
+
+    public static Font getWSun(int fSize, int fonStyle) throws Exception {
+        fSize = fSize > 0 ? fSize : fontSize;
+        return getFont(fSize, fonStyle, "WINGDNG2.ttf");
+    }
+
+
+    private static Font getFont(int fontSize, int fonStyle, String fontName) throws Exception {
+        BaseFont bfChinese = BaseFont.createFont(fontName, BaseFont.IDENTITY_H,
+                BaseFont.NOT_EMBEDDED);
+        Font fontChinese = new Font(bfChinese, fontSize, fonStyle);
+        return fontChinese;
+    }
+
+    /**
+     * 打印时需要的Cel
+     *
+     * @param content
+     * @param font
+     * @return
+     */
+    public static PdfPCell getCell(String content, Font font) {
+        return getCell(content, font, 1, 1, 30);
+    }
+
+    public static PdfPCell getCell(String content, Font font, int rowsSpan, int colsSpan) {
+        return getCell(content, font, rowsSpan, colsSpan, 30);
+    }
+
+    public static PdfPCell getCell(String content, Font font, int rowsSpan, int colsSpan, int rowHeight) {
+        PdfPCell pdfCell = new PdfPCell(); // 表格的单元格
+        pdfCell.setMinimumHeight(rowHeight);// 设置表格行高
+        pdfCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+        pdfCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        if (rowsSpan > 1)
+            pdfCell.setRowspan(rowsSpan);
+        if (colsSpan > 1)
+            pdfCell.setColspan(colsSpan);
+        pdfCell.setPhrase(new Paragraph(content, font));
+
+        return pdfCell;
+    }
+
+    /**
+     * 格式化输出为Span标签
+     *
+     * @param title
+     * @param value
+     * @param type
+     * @return
+     */
+    public static String setBadge(String title, String value, int type) {
+        String returnCode = " <span class='layui-badge";
+        switch (type) {
+            case 0:
+                returnCode += "'>";
+                break;// 赤
+            case 1:
+                returnCode += " layui-bg-orange'>";
+                break;// 橙
+            case 2:
+                returnCode += " layui-bg-green'>";
+                break;// 绿
+            case 3:
+                returnCode += " layui-bg-cyan'>";
+                break;// 青
+            case 4:
+                returnCode += " layui-bg-blue'>";
+                break;// 蓝
+        }
+        returnCode += "" + title + "" + value + "</span> ";
+        return returnCode;
+    }
+
+    /**
+     * 获取本地中文货币显示样式
+     *
+     * @param currency
+     * @return
+     */
+    public static String getLocalCurrency(String currency) {
+        double currcencyNum = 0;
+        try {
+            currcencyNum = Double.parseDouble(currency);
+        } catch (Exception e) {
+        }
+        return getLocalCurrency(currcencyNum);
+    }
+
+    public static String getLocalCurrency(double currency) {
+        NumberFormat numberFormat = NumberFormat.getNumberInstance();
+        return "¥ " + numberFormat.format(currency);
+    }
+
+    /**
+     * 获取系统当前时间
+     *
+     * @return
+     */
+    public static String genCD() {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
+    }
+
+    /**
+     * 获取系统唯一码
+     *
+     * @return
+     */
+    public static String genUUID() {
+        return UUID.randomUUID().toString().toUpperCase().replaceAll("-", "");
+    }
+
+
+    /**
+     * 将数值转换为中文
+     *
+     * @param isColloquial 是否口语化。例如12转换为'十二'而不是'一十二'。
+     * @return
+     */
+    public static String[] convert(int num, boolean isColloquial) {
+        if (num < 10) {// 10以下直接返回对应汉字  
+            return new String[]{CN_CHARS[num]};// ASCII2int
+        }
+
+        char[] chars = String.valueOf(num).toCharArray();
+        if (chars.length > CN_UNITS.length) {// 超过单位表示范围的返回空  
+            return new String[]{};
+        }
+
+        boolean isLastUnitStep = false;// 记录上次单位进位  
+        ArrayList<String> cnchars = new ArrayList<String>(chars.length * 2);// 创建数组，将数字填入单位对应的位置  
+        for (int pos = chars.length - 1; pos >= 0; pos--) {// 从低位向高位循环  
+            char ch = chars[pos];
+            String cnChar = CN_CHARS[ch - '0'];// ascii2int 汉字  
+            int unitPos = chars.length - pos - 1;// 对应的单位坐标  
+            String cnUnit = CN_UNITS[unitPos];// 单位  
+            boolean isZero = (ch == '0');// 是否为0  
+            boolean isZeroLow = (pos + 1 < chars.length && chars[pos + 1] == '0');// 是否低位为0  
+
+            boolean isUnitStep = (unitPos >= UNIT_STEP && (unitPos % UNIT_STEP == 0));// 当前位是否需要单位进位  
+
+            if (isUnitStep && isLastUnitStep) {// 去除相邻的上一个单位进位  
+                int size = cnchars.size();
+                cnchars.remove(size - 1);
+                if (!CN_CHARS[0].equals(cnchars.get(size - 2))) {// 补0  
+                    cnchars.add(CN_CHARS[0]);
+                }
+            }
+
+            if (isUnitStep || !isZero) {// 单位进位(万、亿)，或者非0时加上单位  
+                cnchars.add(cnUnit);
+                isLastUnitStep = isUnitStep;
+            }
+            if (isZero && (isZeroLow || isUnitStep)) {// 当前位为0低位为0，或者当前位为0并且为单位进位时进行省略  
+                continue;
+            }
+            cnchars.add(cnChar);
+            isLastUnitStep = false;
+        }
+
+        Collections.reverse(cnchars);
+        // 清除最后一位的0  
+        int chSize = cnchars.size();
+        String chEnd = cnchars.get(chSize - 1);
+        if (CN_CHARS[0].equals(chEnd) || CN_UNITS[0].equals(chEnd)) {
+            cnchars.remove(chSize - 1);
+        }
+
+        // 口语化处理  
+        if (isColloquial) {
+            String chFirst = cnchars.get(0);
+            String chSecond = cnchars.get(1);
+            if (chFirst.equals(CN_CHARS[1]) && chSecond.startsWith(CN_UNITS[1])) {// 是否以'一'开头，紧跟'十'  
+                cnchars.remove(0);
+            }
+        }
+        return cnchars.toArray(new String[]{});
+    }
+
+    /**
+     * 小数位与整数位转换
+     *
+     * @param num
+     */
+    public static String convertDecimal(int num) {
+
+        String cnamount = "零";
+        char[] chars = String.valueOf(num).toCharArray();
+
+        int i1 = Integer.parseInt(chars[0] + "");
+        cnamount += CN_CHARS[i1] + "拾";
+
+        if (chars.length > 1) {
+            int i2 = Integer.parseInt(chars[1] + "");
+            cnamount += CN_CHARS[i2];
+        }
+
+        return cnamount + "分";
+    }
+
+
+    /**
+     * 数值转换为中文字符串(口语化)
+     *
+     * @return
+     */
+    public static String getCnNumber(String num) {
+        return getCnNumber(num, true);
+    }
+
+    /**
+     * 数值转换为中文字符串(口语化)
+     *
+     * @param isColloquial 是否口语化。例如: 12转换为'十二'而不是'一十二'。
+     * @return
+     */
+    public static String getCnNumber(String num, boolean isColloquial) {
+        String cnamount = "";
+
+        String[] split = num.split("\\.");
+
+        String[] aa = convert(new Integer(split[0]), isColloquial);
+        for (String a1 : aa) {
+            cnamount += a1;
+        }
+
+        cnamount += "圆";
+
+        if (split.length > 1) {
+            //整数加小数
+            cnamount += convertDecimal(new Integer(split[1]));
+        }
+
+        return cnamount;
+    }
+
+    public static void main(String[] args) {
+//        System.out.println(Arrays.asList(("" + 1230).split("")).stream().map(n -> numArray[Integer.parseInt(n)] + "").reduce("", (x, y) -> x + y));
+
+        String s = "第1919章";
+        Integer cvt = getNumber(s);
+        System.out.println(cvt);
+//        String cvt1 = getCnNumber("180000.58");
+//        System.out.println(cvt1);
+
+    }
+
+
+}

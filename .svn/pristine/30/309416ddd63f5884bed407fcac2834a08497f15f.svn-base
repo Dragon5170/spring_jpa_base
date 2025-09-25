@@ -1,0 +1,185 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dao.SecondQuoteAskDao;
+import com.huazhou.bid.judge.dao.SecondQuoteOfferDao;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.SecondQuoteAsk;
+import com.huazhou.bid.judge.entity.SecondQuoteOffer;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class SecondQuoteOfferServImpl extends BaseServiceImpl implements SecondQuoteOfferServ {
+    @Autowired
+    SecondQuoteOfferDao secondQuoteOfferDao;
+    @Autowired
+    SecondQuoteAskDao secondQuoteAskDao;
+    @Autowired
+    BidPackageServ bidPackageServ;
+
+    @Override
+    @Transactional
+    public int confirm(SecondQuoteOffer offer) {
+
+        BidPackage bidPackage = offer.getBidPackage();
+
+        User user = getUser();
+        SecondQuoteOffer old = secondQuoteOfferDao.findByBidPackageId(bidPackage.getId());
+        if (CheckUtil.isNotEmpty(old)) {
+            offer.setId(old.getId());
+            offer.setCreateBy(old.getCreateBy());
+            offer.setCreateName(old.getCreateName());
+            offer.setCreateTime(old.getCreateTime());
+        } else {
+            offer.setId(getAutoId());
+            offer.setCreateBy(user.getUserId());
+            offer.setCreateName(user.getUserName());
+            offer.setCreateTime(DateUtil.now());
+        }
+
+        offer.setUpdateBy(user.getUserId());
+        offer.setUpdateName(user.getUserName());
+        offer.setUpdateTime(DateUtil.now());
+        offer.setBidPackage(bidPackage);
+        secondQuoteOfferDao.save(offer);
+
+        //更新二次报价
+        bidPackageServ.lastQuotation(bidPackage.getId(), offer.getAmount());
+
+        return 0;
+    }
+
+    @Override
+    public List<SecondQuoteOffer> find(String roundsId, String packageNumber) {
+
+        List<SecondQuoteOffer> offers = new ArrayList<>();
+
+        List<BidPackage> list = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        list.forEach(bidPackage -> {
+            SecondQuoteOffer offer = secondQuoteOfferDao.findByBidPackageId(bidPackage.getId());
+            if(CheckUtil.isEmpty(offer)){
+                offer = new SecondQuoteOffer();
+                offer.setSupplierName(bidPackage.getRegistration().getSupplierName());
+                offer.setContacts(bidPackage.getRegistration().getContacts());
+                offer.setPhone(bidPackage.getRegistration().getContactsTel());
+                offer.setBidPackage(bidPackage);
+            }
+
+            offers.add(offer);
+        });
+        return offers;
+    }
+
+
+    /**
+     * 投标人查询二次报价信息
+     * @param finder
+     * @return
+     */
+    @Override
+    public Map find(BidFinder finder, String supplierId) {
+        //1.根据供应商supplierId 查找BidPackage,通过BidPackage.Reg.roundsId+BidPackage.packageNumber
+        List<String> roundsIds = new ArrayList<>();
+        List<String> packageNumbers = new ArrayList<>();
+
+        findBidPackage(supplierId, finder.getStatusList(), roundsIds, packageNumbers);
+        if (CheckUtil.isEmpty(roundsIds) || CheckUtil.isEmpty(packageNumbers)){
+            return ResultUtil.success(0, Arrays.asList());
+        }
+
+
+        //2.根据轮次Id + 分包编号+过期时间,查找二次报价邀请SecondQuoteAsk
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("endTime"), DateUtil.now()));
+
+            //predicates.add(criteriaBuilder.between(root.get("endTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2Date(finder.getEndTime())));
+
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("roundsId"));
+            roundsIds.forEach(s -> ids.value(s));
+            predicates.add(ids);
+            CriteriaBuilder.In pns = criteriaBuilder.in(root.get("packageNumber"));
+            packageNumbers.forEach(s -> pns.value(s));
+            predicates.add(pns);
+
+            if (!CheckUtil.isEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("packageSteps").get("roundsSteps").get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getPackageNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("packageSteps").get("packageNumber"), "%" + finder.getPackageNumber() + "%"));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        //前端分页
+        Page<SecondQuoteAsk> page = secondQuoteAskDao.findAll(query, new PageRequest(0, 50));
+
+
+        //返回过滤结果
+        List<SecondQuoteAsk> list = new ArrayList<>();
+        //3.根据SecondQuoteAsk查找响应的SecondQuoteOffer是否提交
+        page.getContent().forEach(secondQuoteAsk -> {
+            //查询已二次报价的
+            List<SecondQuoteOffer> offers = secondQuoteOfferDao.findByAskId(secondQuoteAsk.getId());
+            if (!CheckUtil.isEmpty(offers) && offers.stream().allMatch(offer -> offer.getBidPackage().getRegistration().getSupplierId().equals(supplierId))) {
+                secondQuoteAsk.setStatusTips("已报价");
+            } else {
+                secondQuoteAsk.setStatusTips("待报价");
+            }
+
+            //status={0：待报价，1：已报价}
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                if (finder.getStatus() == 0 && secondQuoteAsk.getStatusTips().equals("待报价")){
+                    list.add(secondQuoteAsk);
+                }else if (finder.getStatus() == 1 && secondQuoteAsk.getStatusTips().equals("已报价")){
+                    list.add(secondQuoteAsk);
+                }
+            }else{
+                list.add(secondQuoteAsk);
+            }
+
+        });
+
+
+        return ResultUtil.success(list.size(), list);
+    }
+
+    void findBidPackage(String supplierId, List<Integer> status, List<String> roundsIds, List<String> packageNumbers) {
+        List<BidPackage> ps = bidPackageServ.findBySupplierIdAndStatus(supplierId, status);
+        ps.forEach(bidPackage -> {
+            roundsIds.add(bidPackage.getRegistration().getRoundsId());
+            packageNumbers.add(bidPackage.getPackageNumber());
+        });
+
+    }
+
+
+    @Override
+    public SecondQuoteOffer findByBidPackageId(String bidPackageId) {
+        return secondQuoteOfferDao.findByBidPackageId(bidPackageId);
+    }
+}

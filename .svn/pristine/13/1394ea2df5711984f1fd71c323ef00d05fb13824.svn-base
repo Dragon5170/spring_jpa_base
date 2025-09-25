@@ -1,0 +1,995 @@
+package com.huazhou.asset.util;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.dto.AssetCardExcel;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Result;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.ExcelUtil;
+import org.apache.poi.ss.usermodel.*;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * 九其资产导出工具
+ */
+
+
+/**
+ * 禅道465 资产明细查询，增加一个“使用方向”的查询条件，支持按使用方向导出资产明细
+ * <p>
+ * 2024-10-12 14:45:20, 由 许翠翠 指派给 王志刚。
+ * 其他sheet页都不需要管，只需要导出前面6类即可，主要先导出4、5两类，使用频率最高。
+ * <p>
+ * 1、A01030100_境外土地、A01039900_其他土地、A08040101_土地使用权 导出在【土地】sheet页；
+ * 2、A0101导出在【房屋】sheet页；
+ * 3、A0203导出在【车辆】sheet页；
+ * 4、A02（除A0203）和A05导出在【设备及家具】sheet页；
+ * 5、A0102、A03、A04、A06导出在【其他固定资产】sheet页；
+ * 6、A08导出在【专利及信息数据等无形资产】sheet页。
+ * <p>
+ * 2024-10-15 16:41:11, 由 许翠翠 指派给 王志刚。
+ * 1、久其导出功能，应按查询结果数据导出，目前怎么导出都是8万条全部导出。
+ * 应按实际查询结果导出，一般都是按验收单或批次号等查询结果导出即可。
+ * 2、导出的文件应按照对方提供的模板导出，格式不对。--如果无法做到，就算了，请告知一下
+ * 3、导出的【资产分类】不对，应是【A02010105_台式计算机】，目前导出是【A02010105_设备>信息化设备>计算机>台式计算机】，不需要一级、二级等全部显示出来；
+ * 4、取得日期就是【到货日期】，必填项，目前没有提取出来，是空的；【投入使用日期】非必填项，可以不提取
+ * 5、【价值类型】应全部默认为【历史成本】；
+ * 6、【财政拨款（元）】不能为空，值等于【资产原值（元）】；【非财政拨款】默认为0即可，也不能为空；
+ * 7、【财务入账状态】应默认为【未入账】；
+ * 8、【存放地点】不需要提取，默认为空即可；
+ * 9、【备注】字段提取【资产编号】；
+ * 10、【供应商】、【采购合同】、【发票】在“设备及家具”中是必填项，导出数据没有一条数据，全部为空；
+ * 11、【*折旧/摊销状态】折旧的应是【提折旧】，不折旧的应是【不提折旧】；
+ * 12、【*折旧/摊销状态】是【提折旧】的，【折旧/摊销方法】应是【年限平均法（摊销）】；
+ * 13、提折旧的，【已提折旧/摊销月数】默认与折旧/摊销年限(月)一致，【累计折旧/摊销(元)】应默认为0；
+ * 14、在配置标准中的资产，例如“文件柜”、“台式计算机”等，【配置标准分类】需要显示下资产分类名称，如【文件柜】；
+ * 15、导出的这四个字段表格中背景标记为红色，使用部门、管理部门、使用人、管理人，提醒导入前需要修改。
+ * 16、【项目代码】应在记账凭证录入时，让录入一下，导出时按照录入的那个项目代码导出，不是“待完善”；
+ * 17、登记入库需增加【采购组织形式】字段，或替换【采购方式】字段，导出时可按照此字段提取，目前全部为空，也需要背景标记为红色。
+ * <p>
+ * 后2条，待之后完善，先标记红色。
+ */
+
+public class JQAssetExportUtil extends ExcelUtil {
+    String modelPath;
+    FMap<String, List<AssetCardExcel>> map;
+
+    public JQAssetExportUtil(String modelPath, FMap<String, List<AssetCardExcel>> map) {
+        this.modelPath = modelPath;
+        this.map = map;
+    }
+
+    public Result write(String outPath) {
+        try {
+            //创建excel文件对象
+            File excelFile = new File(modelPath);
+            //创建输入流对象
+            InputStream is = new FileInputStream(excelFile);
+            Workbook workbook = getWorkBook(is, excelFile);
+
+            getWorkBook(excelFile);
+            //获取sheet
+            if (workbook == null) {
+                return Result.error("文件为空");
+            }
+
+            map.keySet().forEach(key -> {
+                //切换页标签
+                Sheet sheet = workbook.getSheet(key);
+                //获取标题行
+                Row hrow = getTitleRow(sheet, "校验结果");
+
+                if (!CheckUtil.isEmpty(hrow)) {
+
+                    //获取标题行索引
+                    int idx = getIndexByTitle(hrow, "校验结果");
+
+                    System.out.println("导出："+key);
+
+                    //获取对应数据集
+                    List<AssetCardExcel> dtoList = map.get(key);
+                    dtoList.stream().forEach(e -> {
+                        //添加数据集  (idx+3为了适应九其模板)
+                        addToExcel2(sheet, hrow, idx+3 + dtoList.indexOf(e), e);
+                    });
+
+                    System.out.println("导出："+key+",成功！");
+                }
+
+            });
+
+
+            outputExcel(workbook, outPath);
+
+            return Result.success("导出成功");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("导出失败");
+        }
+    }
+
+/*
+    一、设备及家具
+    校验结果	*单位会计科目	*资产分类	*资产名称	*数量	*数量计量单位	*项目代码	采购组织形式	*取得方式
+     *取得日期	*资产用途	投入使用日期	*配置批准单位	清查编号	*价值类型	*资产原值（元）	财政拨款（元）	非财政拨款（元）
+     *财务入账状态	财务负责人	*资产状态	*使用责任主体	使用部门	*管理部门	使用人	*管理人	*是否共享共用	存放地点
+     *是否分级运维管理	备注	生产厂家	供应商	采购合同编号	发票号	*品牌	*规格型号	产品序列号	配置标准分类
+     保修截止日期	*折旧/摊销状态	折旧/摊销方法	折旧/摊销年限(月)	已提折旧/摊销月数	累计折旧/摊销(元)	残值率
+*/
+
+/*
+    二、其他固定资产
+    校验结果	*单位会计科目	*资产分类	*资产名称	*数量	*数量计量单位	*项目代码	采购组织形式	*取得方式
+     *取得日期	         投入使用日期	*配置批准单位	清查编号	*价值类型	*资产原值（元）	财政拨款（元）	非财政拨款（元）
+     *财务入账状态	财务负责人	*资产状态	*使用责任主体	使用部门	*管理部门	使用人	*管理人	*是否共享共用	存放地点
+                     备注	生产厂家	供应商	采购合同编号	发票号	                 产品序列号
+     保修截止日期	*折旧/摊销状态	折旧/摊销方法	折旧/摊销年限(月)	已提折旧/摊销月数	累计折旧/摊销(元)	残值率
+*/
+
+/*
+    三、土地
+    校验结果	*单位会计科目	*资产分类	*资产名称	*数量/面积	*项目代码	*数量计量单位	采购组织形式	*取得方式
+     *取得日期	*资产用途	投入使用日期	*配置批准单位	清查编号	*价值类型	*资产原值（元）	财政拨款（元）	非财政拨款（元）
+     *财务入账状态	财务负责人	*资产状态	*使用责任主体	使用部门	*管理部门	使用人	*管理人	*是否共享共用
+     备注	*权属性质	*产权形式	权属证明	权属证号	发证日期	权属人	权属面积	使用权类型	独用面积	分摊面积
+     *坐落位置	*在用面积	闲置面积	待处置（待报废、毁损等）面积	*折旧/摊销状态	折旧/摊销方法	折旧/摊销年限(月)
+     已提折旧/摊销月数	累计折旧/摊销(元)	残值率
+
+     特殊字段： *数量/面积 *产权形式 *权属性质 *权属性质		权属证明	权属证号	发证日期	权属人	权属面积	使用权类型
+     独用面积	分摊面积   *坐落位置	*在用面积	闲置面积
+
+*/
+
+/*
+    四、房屋
+    校验结果	*单位会计科目	*资产分类	*资产名称	*数量/建筑面积	*数量计量单位	*项目代码	采购组织形式	*取得方式
+     *取得日期	*资产用途	投入使用日期	*配置批准单位	清查编号	*价值类型	*资产原值（元）	财政拨款（元）	非财政拨款（元）
+     *财务入账状态	财务负责人	*资产状态	*使用责任主体	使用部门	*管理部门	使用人	*管理人	*是否共享共用
+     备注	*产权形式	*权属性质	权属证号	权属证明	权属人	发证日期	竣工决算日期	*建筑结构	*权属面积	*占地面积	危房面积
+     取暖面积	*坐落位置	在用面积：办公用房	在用面积：其中：办公室用房（使用面积）	在用面积：业务用房	在用面积：其他用房
+     其中：本单位实际使用面积：办公用房	其中：本单位实际使用面积：其中：办公室用房（使用面积）	其中：本单位实际使用面积：业务用房
+     其中：本单位实际使用面积：其他用房	闲置面积：办公用房	闲置面积：其中：办公室用房（使用面积）	闲置面积：业务用房
+     闲置面积：其他用房	待处置（待报废、毁损等）面积：办公用房	待处置（待报废、毁损等）面积：其中：办公室用房（使用面积）
+     待处置（待报废、毁损等）面积：业务用房	待处置（待报废、毁损等）面积：其他用房	*折旧/摊销状态	折旧/摊销方法	折旧/摊销年限(月)
+     已提折旧/摊销月数	累计折旧/摊销(元)	残值率
+
+     特殊字段：*数量/建筑面积 *产权形式 *权属性质   权属证号	*建筑结构	*权属面积	*占地面积	 *坐落位置
+
+     权属证明	权属人	发证日期	竣工决算日期	危房面积 取暖面积
+     在用面积：办公用房	在用面积：其中：办公室用房（使用面积）	在用面积：业务用房	在用面积：其他用房
+*/
+
+/*
+    五、车辆
+    校验结果	*单位会计科目	*资产分类	*资产名称	*数量	*数量计量单位	*项目代码	采购组织形式	*取得方式
+     *取得日期	*资产用途	投入使用日期	*配置批准单位	清查编号	*价值类型	*资产原值（元） 财政拨款（元）	非财政拨款（元）
+     *财务入账状态	财务负责人	*资产状态	*使用责任主体	使用部门	*管理部门	使用人 *管理人	*是否共享共用	存放地点
+     备注	*资产编制情况	供应商	采购合同编号	发票号	*品牌  *规格型号
+     *车辆行驶证	车辆类型	车牌号	车辆所有人	*发动机号	*车辆识别代码	车辆产地	*汽车排气量	注册日期
+     保修截止日期	*折旧/摊销状态	折旧/摊销方法	折旧/摊销年限(月)	已提折旧/摊销月数	累计折旧/摊销(元)	残值率
+
+     特殊字段 *资产编制情况 *车辆行驶证 车辆类型 车牌号	车辆所有人	*发动机号	*车辆识别代码	车辆产地	*汽车排气量	注册日期
+*/
+
+/*
+    六、专利及信息数据等无形资产
+    校验结果	*单位会计科目	*资产分类	*资产名称	*数量	*数量计量单位	*项目代码	采购组织形式	*取得方式	*取得日期
+     投入使用日期	*配置批准单位	清查编号	*价值类型	*资产原值（元）	财政拨款（元）	非财政拨款（元）	*财务入账状态
+     记账日期	记账凭证号	财务负责人	*资产状态	*使用责任主体	使用部门	*管理部门	使用人	*管理人	*是否共享共用
+     *是否分级运维管理	备注	证书编号	*创作人	注册登记机关	注册日期	无形资产特征信息	*折旧/摊销状态	折旧/摊销方法
+     折旧/摊销年限(月)	已提折旧/摊销月数	累计折旧/摊销(元)	残值率
+
+     特殊字段：证书编号	*创作人	注册登记机关	注册日期	无形资产特征信息
+*/
+    void addToExcel2(Sheet sheet, Row hrow, Integer index, AssetCardExcel card) {
+        //创建新的行
+        Row row = sheet.createRow(index + 1);
+
+        JSONObject astParam = card.getAstParamAttach();
+
+        //根据头部标题获取对应的列
+        int idx = getIndexByTitle(hrow, "校验结果");
+        if (idx > -1) {
+            Cell cell1 = row.createCell(idx);
+            cell1.setCellValue((""));
+        }
+
+
+        //todo: 会计科目——"必填项 按照资产入账的财务会计科目填列，填写格式请按“代码_名称”填写，仅可填写系统中存在的会计科目；例：1601_固定资产"
+        idx = getIndexByTitle(hrow, "*单位会计科目");
+        if (idx > -1) {
+            Cell cell2 = row.createCell(idx);
+            cell2.setCellValue(("1601_固定资产"));
+        }
+
+        idx = getIndexByTitle(hrow, "*资产分类");
+        if (idx > -1) {
+            Cell cell3 = row.createCell(idx);
+            cell3.setCellValue((card.getAssetCategoryNo() + "_" + card.getAssetCategory()));
+        }
+
+        idx = getIndexByTitle(hrow, "*资产名称");
+        if (idx > -1) {
+            Cell cell4 = row.createCell(idx);
+            cell4.setCellValue((card.getName()));
+        }
+
+        idx = getIndexByTitle(hrow, "*数量");
+        if (idx > -1) {
+
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(("" + card.getQuantity()));
+        }
+
+        idx = getIndexByTitle(hrow, "*数量计量单位");
+        if (idx > -1) {
+
+            Cell cell6 = row.createCell(idx);
+            cell6.setCellValue((CheckUtil.isEmpty(card.getUnit()) ? "台" : card.getUnit()));
+        }
+
+
+        idx = getIndexByTitle(hrow, "*项目代码");
+        if (idx > -1) {
+
+            //todo: 项目代码-条件必填项：按照批复项目编号填写。（通过此字段可实现对预算内经费形成的资产统计、查询）。当取得方式为“新购”时，此项必填。
+            Cell cell7 = row.createCell(idx);
+            cell7.setCellValue(CheckUtil.isEmpty(card.getProjectNumber()) ? "" : card.getProjectNumber());
+        }
+
+        idx = getIndexByTitle(hrow, "采购组织形式");
+        if (idx > -1) {
+
+            //todo: 采购组织形式-条件必填项：按照“集中采购机构采购”、“部门集中采购”、“分散采购”和“其他”填写；当取得方式为“新购”，采购组织形式必填；"
+            Cell cell8 = row.createCell(idx);
+            cell8.setCellValue(CheckUtil.isEmpty(card.getProcurement()) ? "" : card.getProcurement());
+        }
+
+        idx = getIndexByTitle(hrow, "*取得方式");
+        if (idx > -1) {
+
+            Cell cell9 = row.createCell(idx);
+            cell9.setCellValue((card.getSourceType()));
+        }
+
+
+        idx = getIndexByTitle(hrow, "*取得日期");
+        if (idx > -1) {
+
+            //取得日期
+            Cell cell10 = row.createCell(idx);
+            cell10.setCellValue((CheckUtil.isEmpty(card.getArrivalDate()) ? "" : DateUtil.date2Str(card.getArrivalDate())));
+        }
+
+        idx = getIndexByTitle(hrow, "*资产用途");
+        if (idx > -1) {
+
+            //资产用途
+            Cell cell11 = row.createCell(idx);
+            cell11.setCellValue(CheckUtil.isEmpty(card.getUsageDirection()) ? "" : card.getUsageDirection());
+        }
+
+
+        idx = getIndexByTitle(hrow, "投入使用日期");
+        if (idx > -1) {
+            //投入使用日期
+            Cell cell12 = row.createCell(idx);
+//        cell12.setCellValue((CheckUtil.isEmpty(card.getReceiveTime()) ? "" : DateUtil.date2Str(card.getReceiveTime())));
+            cell12.setCellValue("");
+
+        }
+
+
+        idx = getIndexByTitle(hrow, "*配置批准单位");
+        if (idx > -1) {
+
+            //配置批准单位
+            Cell cell13 = row.createCell(idx);
+            cell13.setCellValue(("本单位"));
+        }
+
+        idx = getIndexByTitle(hrow, "清查编号");
+        if (idx > -1) {
+
+            //清查编号
+            Cell cell14 = row.createCell(idx);
+            cell14.setCellValue((""));
+        }
+
+        //todo:价值类型={“历史成本”、“重置成本”、“现值”、“公允价值”、“名义金额”}
+        idx = getIndexByTitle(hrow, "*价值类型");
+        if (idx > -1) {
+
+            //价值类型
+            Cell cell15 = row.createCell(idx);
+            cell15.setCellValue(("历史成本"));
+        }
+
+        idx = getIndexByTitle(hrow, "*资产原值（元）");
+        if (idx > -1) {
+
+            //*资产原值
+            Cell cell16 = row.createCell(idx);
+            cell16.setCellValue((CheckUtil.isEmpty(card.getPrice()) ? "" : card.getPrice() + ""));
+        }
+
+        idx = getIndexByTitle(hrow, "财政拨款（元）");
+        if (idx > -1) {
+
+            //财政拨款
+            Cell cell17 = row.createCell(idx);
+            cell17.setCellValue((CheckUtil.isEmpty(card.getPrice()) ? "" : card.getPrice() + ""));
+        }
+
+        idx = getIndexByTitle(hrow, "非财政拨款（元）");
+        if (idx > -1) {
+
+            //非财政拨款
+            Cell cell18 = row.createCell(idx);
+            cell18.setCellValue(("0"));
+        }
+
+        idx = getIndexByTitle(hrow, "*财务入账状态");
+        if (idx > -1) {
+
+            //财务入账状态
+//        String fs = CheckUtil.isEmpty(card.getVoucherNo()) ? "未入账" : "已入账";
+            String fs = "未入账";
+
+            Cell cell19 = row.createCell(idx);
+            cell19.setCellValue((fs));
+        }
+
+
+        idx = getIndexByTitle(hrow, "财务负责人");
+        if (idx > -1) {
+
+            //财务负责人
+            Cell cell20 = row.createCell(idx);
+            cell20.setCellValue((""));
+        }
+
+        idx = getIndexByTitle(hrow, "*资产状态");
+        if (idx > -1) {
+
+            //资产状态：[“在用”“闲置”“待处置”“其他”]
+            Cell cell21 = row.createCell(idx);
+            cell21.setCellValue((card.getStatus().equals(AssetCard.StatusEnum.在用.status) ? "在用" : card.getStatus().equals(AssetCard.StatusEnum.闲置.status) ? "闲置" : "待处置"));
+        }
+
+        idx = getIndexByTitle(hrow, "*使用责任主体");
+        if (idx > -1) {
+
+            //*使用责任主体【“单位”、“司（处、科、股）”、“个人”】
+            Cell cell22 = row.createCell(idx);
+            cell22.setCellValue(("单位"));
+        }
+
+        idx = getIndexByTitle(hrow, "使用部门");
+        if (idx > -1) {
+
+            //使用部门
+            Cell cell23 = row.createCell(idx);
+            cell23.setCellValue((CheckUtil.isEmpty(card.getDeptName()) ? "" : card.getDeptName()));
+        }
+
+        idx = getIndexByTitle(hrow, "*管理部门");
+        if (idx > -1) {
+
+            //*管理部门
+            Cell cell24 = row.createCell(idx);
+            cell24.setCellValue((CheckUtil.isEmpty(card.getDeptName()) ? "" : card.getDeptName()));
+        }
+
+        idx = getIndexByTitle(hrow, "使用人");
+        if (idx > -1) {
+
+            //使用人
+            Cell cell25 = row.createCell(idx);
+            cell25.setCellValue((CheckUtil.isEmpty(card.getReceiver()) ? "" : card.getReceiver()));
+        }
+
+        idx = getIndexByTitle(hrow, "*管理人");
+        if (idx > -1) {
+
+            //管理人
+            Cell cell26 = row.createCell(idx);
+            cell26.setCellValue((CheckUtil.isEmpty(card.getManager()) ? "" : card.getManager()));
+        }
+
+        idx = getIndexByTitle(hrow, "*是否共享共用");
+        if (idx > -1) {
+
+            //是否共享共用
+            Cell cell27 = row.createCell(idx);
+            cell27.setCellValue(("否"));
+        }
+
+        idx = getIndexByTitle(hrow, "存放地点");
+        if (idx > -1) {
+
+            //存放地点
+            Cell cell28 = row.createCell(idx);
+//        cell28.setCellValue((CheckUtil.isEmpty(card.getLocation()) ? "" : card.getLocation()));
+            cell28.setCellValue("");
+        }
+
+
+        idx = getIndexByTitle(hrow, "*是否分级运维管理");
+        if (idx > -1) {
+
+            //是否分级运维管理
+            Cell cell29 = row.createCell(idx);
+            cell29.setCellValue(("否"));
+        }
+
+        idx = getIndexByTitle(hrow, "备注");
+        if (idx > -1) {
+
+            //备注-》资产编号
+            Cell cell30 = row.createCell(idx);
+            cell30.setCellValue((CheckUtil.isEmpty(card.getNum()) ? "" : card.getNum()));
+        }
+
+        idx = getIndexByTitle(hrow, "生产厂家");
+        if (idx > -1) {
+
+            //生产厂家
+            Cell cell31 = row.createCell(idx);
+            cell31.setCellValue((""));
+        }
+
+        idx = getIndexByTitle(hrow, "供应商");
+        if (idx > -1) {
+
+            //供应商
+            Cell cell32 = row.createCell(idx);
+            cell32.setCellValue(CheckUtil.isEmpty(astParam.get("supplier")) ? "" : astParam.getString("supplier"));
+        }
+
+        idx = getIndexByTitle(hrow, "采购合同编号");
+        if (idx > -1) {
+
+            //采购合同编号
+            Cell cell33 = row.createCell(idx);
+            cell33.setCellValue(CheckUtil.isEmpty(card.getContractNo()) ? "" : card.getContractNo());
+        }
+
+        idx = getIndexByTitle(hrow, "发票号");
+        if (idx > -1) {
+
+            //发票号
+            Cell cell34 = row.createCell(idx);
+            cell34.setCellValue(CheckUtil.isEmpty(card.getInvoiceNum()) ? "" : card.getInvoiceNum());
+        }
+
+        idx = getIndexByTitle(hrow, "*品牌");
+        if (idx > -1) {
+
+            //*品牌
+            Cell cell35 = row.createCell(idx);
+            cell35.setCellValue((CheckUtil.isEmpty(astParam) ?
+                    "-" : CheckUtil.isEmpty(astParam.get("brand")) ?
+                    "-" : astParam.getString("brand")));
+        }
+
+        idx = getIndexByTitle(hrow, "*规格型号");
+        if (idx > -1) {
+
+            //*规格型号
+            Cell cell36 = row.createCell(idx);
+            cell36.setCellValue((CheckUtil.isEmpty(astParam) ?
+                    "-" : CheckUtil.isEmpty(astParam.get("specification")) ?
+                    "-" : astParam.getString("specification") +
+                    (CheckUtil.isEmpty(astParam.get("model")) ?
+                            "" : astParam.getString("model"))));
+        }
+
+        idx = getIndexByTitle(hrow, "产品序列号");
+        if (idx > -1) {
+
+            Cell cell37 = row.createCell(idx);
+            cell37.setCellValue((""));
+        }
+
+
+        idx = getIndexByTitle(hrow, "配置标准分类");
+        if (idx > -1) {
+
+            //配置标准分类
+            Cell cell38 = row.createCell(idx);
+            cell38.setCellValue(CheckUtil.isEmpty(card.getAssetCategory()) ? "" : card.getAssetCategory());
+        }
+
+        // 保修截止日期
+        idx = getIndexByTitle(hrow, "保修截止日期");
+        if (idx > -1) {
+
+            Cell cell39 = row.createCell(idx);
+            cell39.setCellValue((""));
+        }
+
+
+        idx = getIndexByTitle(hrow, "*折旧/摊销状态");
+        if (idx > -1) {
+
+            BigDecimal sum = !CheckUtil.isEmpty(card.getDepreciatedSum()) ? new BigDecimal(card.getDepreciatedSum()) : null;
+            BigDecimal val = !CheckUtil.isEmpty(card.getValue()) ? card.getValue() : null;
+
+            //*折旧/摊销状态：提折旧|不提折旧
+            Cell cell40 = row.createCell(idx);
+            cell40.setCellValue(CheckUtil.isEmpty(astParam.get("depreciationType"))
+                    || "不提折旧".equals(astParam.get("depreciationType"))
+                    ? "不提折旧" : "提折旧");
+        }
+
+
+        idx = getIndexByTitle(hrow, "折旧/摊销方法");
+        if (idx > -1) {
+
+            //折旧/摊销状态为“提折旧”或“已完成折旧”时，“折旧/摊销方法”不能为空、“折旧/摊销年限（月）”必须大于零。
+            Cell cell41 = row.createCell(idx);
+            cell41.setCellValue(CheckUtil.isEmpty(astParam.get("depreciationType"))
+                    || "不提折旧".equals(astParam.get("depreciationType"))
+                    ? "" : "年限平均法（摊销）");
+        }
+
+        idx = getIndexByTitle(hrow, "折旧/摊销年限(月)");
+        if (idx > -1) {
+
+            //42.折旧/摊销年限(月)
+            String depreciationMonths = CheckUtil.isEmpty(astParam) ? "0" : CheckUtil.isEmpty(astParam.get("depreciationMonths")) ? "" : astParam.getString("depreciationMonths");
+            Cell cell42 = row.createCell(idx);
+            cell42.setCellValue((depreciationMonths));
+        }
+
+        idx = getIndexByTitle(hrow, "已提折旧/摊销月数");
+        if (idx > -1) {
+            //43.已提折旧/摊销月数
+            Cell cell43 = row.createCell(idx);
+            cell43.setCellValue((CheckUtil.isEmpty(card.getDepreciatedMonths()) ? "0" : card.getDepreciatedMonths()));
+        }
+
+        idx = getIndexByTitle(hrow, "累计折旧/摊销(元)");
+        if (idx > -1) {
+
+            //44.累计折旧/摊销(元)
+            Cell cell44 = row.createCell(idx);
+            cell44.setCellValue((CheckUtil.isEmpty(card.getDepreciatedSum()) ? "0" : card.getDepreciatedSum()));
+        }
+
+        idx = getIndexByTitle(hrow, "残值率");
+        if (idx > -1) {
+            //残值率
+            Cell cell45 = row.createCell(idx);
+            cell45.setCellValue((""));
+        }
+
+        //===土地类特殊字段
+        // *数量/面积 *坐落位置 权属证号
+        // todo: 必填项对不上 *权属性质	*产权形式	 *在用面积
+        // todo: 选填项对不上： 权属证明 发证日期	权属人 权属面积	使用权类型  独用面积	分摊面积  闲置面积
+
+        idx = getIndexByTitle(hrow, "*数量/面积");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("useArea"))?"":astParam.getString("useArea"));
+        }
+
+        idx = getIndexByTitle(hrow, "*坐落位置");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("address"))?"":astParam.getString("address"));
+        }
+
+        idx = getIndexByTitle(hrow, "权属证号");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("certNo"))?"":astParam.getString("certNo"));
+        }
+
+
+        //===房屋类特殊字段
+        // *数量/建筑面积 权属证号 *坐落位置
+        // todo: 必填项对不上 *产权形式 *权属性质  *建筑结构 *权属面积	*占地面积
+
+        idx = getIndexByTitle(hrow, "*数量/建筑面积");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("floorArea"))?"":astParam.getString("floorArea"));
+        }
+
+
+
+        //===车辆类特殊字段
+        // *发动机号	*汽车排气量 车牌号
+        //todo: 必填项对不上 *资产编制情况 *车辆行驶证 	*车辆识别代码
+        // 车辆类型 车辆所有人		车辆产地	注册日期
+
+        idx = getIndexByTitle(hrow, "*发动机号");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("engineNo"))?"":astParam.getString("engineNo"));
+        }
+        idx = getIndexByTitle(hrow, "*汽车排气量");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("vehicleDisplacement"))?"":astParam.getString("vehicleDisplacement"));
+        }
+        idx = getIndexByTitle(hrow, "车牌号");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("plateNo"))?"":astParam.getString("plateNo"));
+        }
+
+        //===专利及信息数据等无形资产特殊字段
+        //特殊字段：证书编号	*创作人	注册登记机关
+        //todo:对应不上字段 注册日期	无形资产特征信息
+
+        idx = getIndexByTitle(hrow, "注册登记机关");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("regOrgan"))?"":astParam.getString("regOrgan"));
+        }
+
+        idx = getIndexByTitle(hrow, "证书编号");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("certNo"))?"":astParam.getString("certNo"));
+        }
+
+        idx = getIndexByTitle(hrow, "*创作人");
+        if (idx > -1) {
+            Cell cell5 = row.createCell(idx);
+            cell5.setCellValue(CheckUtil.isEmpty(astParam.get("author"))?"":astParam.getString("author"));
+        }
+
+    }
+
+
+    /**
+     * 折旧类型     折旧年限
+     * ----------------------------------------------------------------------------------------------------------------------------
+     * 折旧/摊销年限(月)        已提折旧/摊销月数       累计折旧/摊销(元)
+     */
+/*
+    public static void main(String[] args) {
+        String modelPath = "D:\\workspace\\ex_hnyz\\target\\classes\\九其导出模板.xlsx";
+        JQAssetExportUtil util = new JQAssetExportUtil(modelPath, new HashFMap<>());
+        util.test();
+    }
+
+    void test() {
+        try {
+            //创建excel文件对象
+            File excelFile = new File(modelPath);
+            //创建输入流对象
+            InputStream is = new FileInputStream(excelFile);
+            Workbook workbook = getWorkBook(is, excelFile);
+
+            //获取sheet
+            if (workbook != null) {
+                Sheet sheet = workbook.getSheet("房屋");
+                System.out.println("sheet name:"+sheet.getSheetName());
+                Row hrow = getTitleRow(sheet, "校验结果");
+
+            }
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+    }
+
+
+    void setTitle1(Sheet sheet, Integer index) {
+        int cindex = 0;
+        Row row = sheet.createRow(index);
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue(getRichTitleStr("校验结果"));
+        Cell cell2 = row.createCell(cindex++);
+        cell2.setCellValue(getRichTitleStr("*单位会计科目"));
+        Cell cell3 = row.createCell(cindex++);
+        cell3.setCellValue(getRichTitleStr("*资产分类"));
+        Cell cell4 = row.createCell(cindex++);
+        cell4.setCellValue(getRichTitleStr("*资产名称"));
+        Cell cell5 = row.createCell(cindex++);
+        cell5.setCellValue(getRichTitleStr("*数量"));
+        Cell cell6 = row.createCell(cindex++);
+        cell6.setCellValue(getRichTitleStr("*数量计量单位"));
+        Cell cell7 = row.createCell(cindex++);
+        cell7.setCellValue(getRichTitleStr("*项目代码"));
+
+        Cell cell8 = row.createCell(cindex++);
+        cell8.setCellValue(getRichTitleStr("采购组织形式"));
+        Cell cell9 = row.createCell(cindex++);
+        cell9.setCellValue(getRichTitleStr("*取得方式"));
+        Cell cell10 = row.createCell(cindex++);
+        cell10.setCellValue(getRichTitleStr("*取得日期"));
+        Cell cell11 = row.createCell(cindex++);
+        cell11.setCellValue(getRichTitleStr("*资产用途"));
+        Cell cell12 = row.createCell(cindex++);
+        cell12.setCellValue(getRichTitleStr("投入使用日期"));
+
+        Cell cell13 = row.createCell(cindex++);
+        cell13.setCellValue(getRichTitleStr("*配置批准单位"));
+        Cell cell14 = row.createCell(cindex++);
+        cell14.setCellValue(getRichTitleStr("清查编号"));
+        Cell cell15 = row.createCell(cindex++);
+        cell15.setCellValue(getRichTitleStr("*价值类型"));
+        Cell cell16 = row.createCell(cindex++);
+        cell16.setCellValue(getRichTitleStr("*资产原值（元）"));
+        Cell cell17 = row.createCell(cindex++);
+        cell17.setCellValue(getRichTitleStr("财政拨款"));
+        Cell cell18 = row.createCell(cindex++);
+        cell18.setCellValue(getRichTitleStr("非财政拨款（元）"));
+        Cell cell19 = row.createCell(cindex++);
+        cell19.setCellValue(getRichTitleStr("*财务入账状态"));
+
+        Cell cell20 = row.createCell(cindex++);
+        cell20.setCellValue(getRichTitleStr("财务负责人"));
+        Cell cell21 = row.createCell(cindex++);
+        cell21.setCellValue(getRichTitleStr("*资产状态"));
+        Cell cell22 = row.createCell(cindex++);
+        cell22.setCellValue(getRichTitleStr("*使用责任主体"));
+        Cell cell23 = row.createCell(cindex++);
+        cell23.setCellValue(getRichTitleStr("使用部门"));
+        Cell cell24 = row.createCell(cindex++);
+        cell24.setCellValue(getRichTitleStr("*管理部门"));
+        Cell cell25 = row.createCell(cindex++);
+        cell25.setCellValue(getRichTitleStr("使用人"));
+        Cell cell26 = row.createCell(cindex++);
+        cell26.setCellValue(getRichTitleStr("*管理人"));
+
+        Cell cell27 = row.createCell(cindex++);
+        cell27.setCellValue(getRichTitleStr("*是否共享共用"));
+        Cell cell28 = row.createCell(cindex++);
+        cell28.setCellValue(getRichTitleStr("存放地点"));
+        Cell cell29 = row.createCell(cindex++);
+        cell29.setCellValue(getRichTitleStr("*是否分级运维管理"));
+        Cell cell30 = row.createCell(cindex++);
+        cell30.setCellValue(getRichTitleStr("备注"));
+
+        Cell cell31 = row.createCell(cindex++);
+        cell31.setCellValue(getRichTitleStr("生产厂家"));
+        Cell cell32 = row.createCell(cindex++);
+        cell32.setCellValue(getRichTitleStr("供应商"));
+        Cell cell33 = row.createCell(cindex++);
+        cell33.setCellValue(getRichTitleStr("采购合同编号"));
+        Cell cell34 = row.createCell(cindex++);
+        cell34.setCellValue(getRichTitleStr("发票号"));
+        Cell cell35 = row.createCell(cindex++);
+        cell35.setCellValue(getRichTitleStr("*品牌"));
+        Cell cell36 = row.createCell(cindex++);
+        cell36.setCellValue(getRichTitleStr("*规格型号"));
+        Cell cell37 = row.createCell(cindex++);
+        cell37.setCellValue(getRichTitleStr("产品序列号"));
+        Cell cell38 = row.createCell(cindex++);
+        cell38.setCellValue(getRichTitleStr("配置标准分类"));
+        Cell cell39 = row.createCell(cindex++);
+        cell39.setCellValue(getRichTitleStr("保修截止日期"));
+        Cell cell40 = row.createCell(cindex++);
+        cell40.setCellValue(getRichTitleStr("*折旧/摊销状态"));
+
+        Cell cell41 = row.createCell(cindex++);
+        cell41.setCellValue(getRichTitleStr("折旧/摊销方法"));
+        Cell cell42 = row.createCell(cindex++);
+        cell42.setCellValue(getRichTitleStr("折旧/摊销年限(月)"));
+        Cell cell43 = row.createCell(cindex++);
+        cell43.setCellValue(getRichTitleStr("已提折旧/摊销月数"));
+        Cell cell44 = row.createCell(cindex++);
+        cell44.setCellValue(getRichTitleStr("累计折旧/摊销(元)"));
+        Cell cell45 = row.createCell(cindex++);
+        cell45.setCellValue(getRichTitleStr("残值率"));
+    }
+
+    void addToExcel1(Sheet sheet, Integer index, AssetCardExcel card) {
+        int cindex = 0;
+        //创建新的行
+        Row row = sheet.createRow(index + 1);
+
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue((""));
+        Cell cell2 = row.createCell(cindex++);
+        //todo: 会计科目——"必填项 按照资产入账的财务会计科目填列，填写格式请按“代码_名称”填写，仅可填写系统中存在的会计科目；例：1601_固定资产"
+        cell2.setCellValue(("1601_固定资产"));
+        Cell cell3 = row.createCell(cindex++);
+        cell3.setCellValue((card.getAssetCategoryNo() + "_" + card.getAssetCategory()));
+        Cell cell4 = row.createCell(cindex++);
+        cell4.setCellValue((card.getName()));
+        Cell cell5 = row.createCell(cindex++);
+        cell5.setCellValue(("" + card.getQuantity()));
+        Cell cell6 = row.createCell(cindex++);
+        cell6.setCellValue((CheckUtil.isEmpty(card.getUnit()) ? "台" : card.getUnit()));
+
+        //todo: 项目代码-条件必填项：按照批复项目编号填写。（通过此字段可实现对预算内经费形成的资产统计、查询）。当取得方式为“新购”时，此项必填。
+        Cell cell7 = row.createCell(cindex++);
+        cell7.setCellValue(CheckUtil.isEmpty(card.getProjectNumber()) ? "" : card.getProjectNumber());
+
+        //todo: 采购组织形式-条件必填项：按照“集中采购机构采购”、“部门集中采购”、“分散采购”和“其他”填写；当取得方式为“新购”，采购组织形式必填；"
+        Cell cell8 = row.createCell(cindex++);
+        cell8.setCellValue(CheckUtil.isEmpty(card.getProcurement()) ? "" : card.getProcurement());
+
+        Cell cell9 = row.createCell(cindex++);
+        cell9.setCellValue((card.getSourceType()));
+
+        //取得日期
+        Cell cell10 = row.createCell(cindex++);
+        cell10.setCellValue((CheckUtil.isEmpty(card.getArrivalDate()) ? "" : DateUtil.date2Str(card.getArrivalDate())));
+        //资产用途
+        Cell cell11 = row.createCell(cindex++);
+        cell11.setCellValue(("201000_办公"));
+        //投入使用日期
+        Cell cell12 = row.createCell(cindex++);
+//        cell12.setCellValue((CheckUtil.isEmpty(card.getReceiveTime()) ? "" : DateUtil.date2Str(card.getReceiveTime())));
+        cell12.setCellValue("");
+
+        //配置批准单位
+        Cell cell13 = row.createCell(cindex++);
+        cell13.setCellValue(("本单位"));
+        //清查编号
+        Cell cell14 = row.createCell(cindex++);
+        cell14.setCellValue((""));
+
+        //todo:价值类型={“历史成本”、“重置成本”、“现值”、“公允价值”、“名义金额”}
+
+        //价值类型
+        Cell cell15 = row.createCell(cindex++);
+        cell15.setCellValue(("历史成本"));
+        //*资产原值
+        Cell cell16 = row.createCell(cindex++);
+        cell16.setCellValue((CheckUtil.isEmpty(card.getPrice()) ? "" : card.getPrice() + ""));
+        //财政拨款
+        Cell cell17 = row.createCell(cindex++);
+        cell17.setCellValue((CheckUtil.isEmpty(card.getPrice()) ? "" : card.getPrice() + ""));
+        //非财政拨款
+        Cell cell18 = row.createCell(cindex++);
+        cell18.setCellValue(("0"));
+
+        //财务入账状态
+//        String fs = CheckUtil.isEmpty(card.getVoucherNo()) ? "未入账" : "已入账";
+        String fs = "未入账";
+
+        Cell cell19 = row.createCell(cindex++);
+        cell19.setCellValue((fs));
+        //财务负责人
+        Cell cell20 = row.createCell(cindex++);
+        cell20.setCellValue((""));
+        //资产状态：[“在用”“闲置”“待处置”“其他”]
+        Cell cell21 = row.createCell(cindex++);
+        cell21.setCellValue((card.getStatus().equals(AssetCard.StatusEnum.在用.status) ? "在用" : card.getStatus().equals(AssetCard.StatusEnum.闲置.status) ? "闲置" : "待处置"));
+        //*使用责任主体【“单位”、“司（处、科、股）”、“个人”】
+        Cell cell22 = row.createCell(cindex++);
+        cell22.setCellValue(("单位"));
+        //使用部门
+        Cell cell23 = row.createCell(cindex++);
+        cell23.setCellValue((CheckUtil.isEmpty(card.getDeptName()) ? "" : card.getDeptName()));
+        //*管理部门
+        Cell cell24 = row.createCell(cindex++);
+        cell24.setCellValue((CheckUtil.isEmpty(card.getDeptName()) ? "" : card.getDeptName()));
+        //使用人
+        Cell cell25 = row.createCell(cindex++);
+        cell25.setCellValue((CheckUtil.isEmpty(card.getReceiver()) ? "" : card.getReceiver()));
+        //管理人
+        Cell cell26 = row.createCell(cindex++);
+        cell26.setCellValue((CheckUtil.isEmpty(card.getManager()) ? "" : card.getManager()));
+        //是否共享共用
+        Cell cell27 = row.createCell(cindex++);
+        cell27.setCellValue(("否"));
+        //存放地点
+        Cell cell28 = row.createCell(cindex++);
+//        cell28.setCellValue((CheckUtil.isEmpty(card.getLocation()) ? "" : card.getLocation()));
+        cell28.setCellValue("");
+
+        //是否分级运维管理
+        Cell cell29 = row.createCell(cindex++);
+        cell29.setCellValue(("否"));
+
+        //备注-》资产编号
+        Cell cell30 = row.createCell(cindex++);
+        cell30.setCellValue((CheckUtil.isEmpty(card.getNum()) ? "" : card.getNum()));
+        //生产厂家
+        Cell cell31 = row.createCell(cindex++);
+        cell31.setCellValue((""));
+
+        //供应商
+        Cell cell32 = row.createCell(cindex++);
+        cell32.setCellValue(CheckUtil.isEmpty(card.getAstParamAttach().get("supplier")) ? "" : card.getAstParamAttach().getString("supplier"));
+        //采购合同编号
+        Cell cell33 = row.createCell(cindex++);
+        cell33.setCellValue(CheckUtil.isEmpty(card.getContractNo())?"":card.getContractNo());
+
+        //发票号
+        Cell cell34 = row.createCell(cindex++);
+        cell34.setCellValue(CheckUtil.isEmpty(card.getInvoiceNum())?"":card.getInvoiceNum());
+
+        //*品牌
+        Cell cell35 = row.createCell(cindex++);
+        cell35.setCellValue((CheckUtil.isEmpty(card.getAstParamAttach()) ?
+                "-" : CheckUtil.isEmpty(card.getAstParamAttach().get("brand")) ?
+                "-" : card.getAstParamAttach().getString("brand")));
+        //*规格型号
+        Cell cell36 = row.createCell(cindex++);
+        cell36.setCellValue((CheckUtil.isEmpty(card.getAstParamAttach()) ?
+                "-" : CheckUtil.isEmpty(card.getAstParamAttach().get("specification")) ?
+                "-" : card.getAstParamAttach().getString("specification") +
+                (CheckUtil.isEmpty(card.getAstParamAttach().get("model")) ?
+                        "" : card.getAstParamAttach().getString("model"))));
+
+        Cell cell37 = row.createCell(cindex++);
+        cell37.setCellValue((""));
+        //配置标准分类
+        Cell cell38 = row.createCell(cindex++);
+        cell38.setCellValue(CheckUtil.isEmpty(card.getAssetCategory())?"":card.getAssetCategory());
+
+        Cell cell39 = row.createCell(cindex++);
+        cell39.setCellValue((""));
+
+    */
+/*
+    一.设备及家具
+     1.校验结果  2.*单位会计科目 3.*资产分类	4.*资产名称 5.*数量  6.*数量计量单位 7.*项目代码	8.采购组织形式 9.*取得方式	10.*取得日期
+     11.*资产用途 12.投入使用日期 13.*配置批准单位	14.清查编号 15.*价值类型 16.*资产原值（元）17.财政拨款（元）18.非财政拨款（元） 19.*财务入账状态
+     20.财务负责人 21.*资产状态	22.*使用责任主体	23.使用部门 24. *管理部门	25.使用人	26.*管理人	27.*是否共享共用	28.存放地点
+     29.*是否分级运维管理	30.备注	31.生产厂家	32.供应商  33.采购合同编号	34.发票号	35.*品牌	 36.*规格型号	 37.产品序列号 38.配置标准分类
+     39.保修截止日期  40.*折旧/摊销状态	41.折旧/摊销方法	42.折旧/摊销年限(月)	43.已提折旧/摊销月数	44.累计折旧/摊销(元)	45.残值率
+    */
+/*
+
+
+        BigDecimal sum = !CheckUtil.isEmpty(card.getDepreciatedSum()) ? new BigDecimal(card.getDepreciatedSum()) : null;
+        BigDecimal val = !CheckUtil.isEmpty(card.getValue()) ? card.getValue() : null;
+
+        //*折旧/摊销状态：提折旧|不提折旧
+        Cell cell40 = row.createCell(cindex++);
+        cell40.setCellValue(CheckUtil.isEmpty(card.getAstParamAttach().get("depreciationType"))
+                || "不提折旧".equals(card.getAstParamAttach().get("depreciationType"))
+                ? "不提折旧" : "提折旧");
+
+        //折旧/摊销状态为“提折旧”或“已完成折旧”时，“折旧/摊销方法”不能为空、“折旧/摊销年限（月）”必须大于零。
+        Cell cell41 = row.createCell(cindex++);
+        cell41.setCellValue(CheckUtil.isEmpty(card.getAstParamAttach().get("depreciationType"))
+                || "不提折旧".equals(card.getAstParamAttach().get("depreciationType"))
+                ? "" : "年限平均法（摊销）");
+
+        //42.折旧/摊销年限(月)
+        String depreciationMonths = CheckUtil.isEmpty(card.getAstParamAttach()) ? "0" : CheckUtil.isEmpty(card.getAstParamAttach().get("depreciationMonths")) ? "" : astParam.getString("depreciationMonths");
+        Cell cell42 = row.createCell(cindex++);
+        cell42.setCellValue((depreciationMonths));
+        //43.已提折旧/摊销月数
+        Cell cell43 = row.createCell(cindex++);
+        cell43.setCellValue((CheckUtil.isEmpty(card.getDepreciatedMonths()) ? "0" : card.getDepreciatedMonths()));
+        //44.累计折旧/摊销(元)
+        Cell cell44 = row.createCell(cindex++);
+        cell44.setCellValue((CheckUtil.isEmpty(card.getDepreciatedSum()) ? "0" : card.getDepreciatedSum()));
+
+        //残值率
+        Cell cell45 = row.createCell(cindex++);
+        cell45.setCellValue((""));
+
+    }
+*/
+
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

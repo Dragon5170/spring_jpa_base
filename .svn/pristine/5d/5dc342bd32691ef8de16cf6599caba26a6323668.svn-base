@@ -1,0 +1,147 @@
+package com.huazhou.message.util;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.message.entity.IMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+
+@Component
+@Slf4j
+public class SocketHandler extends TextWebSocketHandler {
+
+    //加载本地session集合
+    SessionMap sessionMap = new LocalSessionMap();
+
+    /**
+     * socket 建立成功事件
+     *
+     * @param webSocketSession
+     * @throws Exception
+     */
+    @Override
+    public void afterConnectionEstablished(WebSocketSession webSocketSession) throws Exception {
+
+        String token = Optional.ofNullable(webSocketSession.getAttributes().get("token")).orElse("none").toString();
+        if ("none".equals(token)) {
+            throw new RuntimeException("用户登录已经失效!");
+        }
+
+        // 用户连接成功，放入在线用户缓存
+        sessionMap.putOnline(token, webSocketSession);
+        //欢迎词
+        String m = new IMessage("SYSTEM", token, "call").toString();
+
+        log.debug("用户 token {} 握手成功！", token);
+        webSocketSession.sendMessage(new TextMessage(m));
+
+
+        //查找未在线时候的留言
+        HashSet<IMessage> offlineSet = sessionMap.getOffline(token);
+        if (offlineSet == null) {
+            return;
+        }
+
+        //上线后发送离线消息
+        offlineSet.forEach(msg -> {
+            try {
+                webSocketSession.sendMessage(new TextMessage(msg.toString()));
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        });
+
+        //删除离线token
+        sessionMap.removeOffline(token);
+
+    }
+
+    /**
+     * 接收消息事件
+     *
+     * @param webSocketSession
+     * @param webSocketMessage
+     * @throws Exception
+     */
+    @Override
+    public void handleMessage(WebSocketSession webSocketSession, WebSocketMessage webSocketMessage) throws Exception {
+        // 获得客户端传来的消息
+        // 消息内容
+        String payload = Optional.ofNullable(webSocketMessage.getPayload()).orElse("none").toString();
+        // 检查session
+        String token = Optional.ofNullable(webSocketSession.getAttributes().get("token")).orElse("none").toString();
+
+        if("none".equals(token) || "none".equals(payload)){
+            return;
+        }
+
+        IMessage iMessage = JSON.parseObject(payload, IMessage.class);
+
+        sendOne(iMessage.getTo(),iMessage);
+
+    }
+
+    /**
+     * socket 断开连接时
+     *
+     * @param webSocketSession
+     * @param closeStatus
+     * @throws Exception
+     */
+    @Override
+    public void afterConnectionClosed(WebSocketSession webSocketSession, CloseStatus closeStatus) throws Exception {
+        String token = Optional.ofNullable(webSocketSession.getAttributes().get("token")).orElse("none").toString();
+        if("none".equals(token)){
+            return;
+        }
+
+        // 用户退出，移除缓存
+        WebSocketSession session = sessionMap.getOnline(token);
+        if (session == null) {
+            return;
+        }
+
+        log.info("{} 用户离开", token);
+
+        try {
+            // 关闭连接
+            session.close();
+        } catch (IOException e) {
+            // todo: 关闭出现异常处理
+            e.printStackTrace();
+            log.debug(e.getMessage());
+        }
+    }
+
+
+    void sendOne(String token,IMessage message) throws IOException {
+        WebSocketSession webSocketSession = sessionMap.getOnline(token);
+        if(null == webSocketSession || !webSocketSession.isOpen()){
+            sessionMap.putOffline(token,message);
+            return;
+        }
+        synchronized (token) {
+            webSocketSession.sendMessage(new TextMessage(message.toString()));
+        }
+    }
+
+    void sendGroup(Set<String> tokens,IMessage message) {
+        tokens.forEach(token->{
+            try {
+                sendOne(token,message);
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        });
+    }
+
+}

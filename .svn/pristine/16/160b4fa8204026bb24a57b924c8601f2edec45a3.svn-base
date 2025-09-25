@@ -1,0 +1,151 @@
+package com.huazhou.consumption.service.impl;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dao.WarehouseEntryDao;
+import com.huazhou.consumption.dao.WriteOffAccountDao;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.*;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.taskCenter.service.TaskMsgService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.hibernate.annotations.Check;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+/**
+ * @Description
+ **/
+@Service
+public class WriteOffAccountServiceImpl extends BaseSrvImpl implements WriteOffAccountService {
+
+    @Autowired
+    WriteOffAccountDao writeOffAccountDao;
+
+    @Autowired
+    CollectingDistributionService distributionService;
+
+    @Autowired
+    RecordLogService recordLogService;
+
+    @Autowired
+    ConsumptionGoodsService consumptionGoodsService;
+    @Autowired
+    NumberNoService numberNoService;
+
+    @Override
+    public Page<WriteOffAccount> list(ConsumptionFinder finder) {
+        return writeOffAccountDao.findAll(searchQuery(finder), new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public List<WriteOffAccount> findAll(ConsumptionFinder finder) {
+        return writeOffAccountDao.findAll(searchQuery(finder));
+    }
+
+
+    Specification  searchQuery(ConsumptionFinder finder){
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (!CheckUtil.isEmpty(finder.getUserName())) {
+                predicates.add(criteriaBuilder.like(root.get("createName"), "%" +finder.getUserName()+ "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNames())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsName"), "%" + finder.getGoodsNames() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsNumber"), "%" + finder.getGoodsNumber() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+            if (!CheckUtil.isEmpty(finder.getCategory())) {
+                predicates.add(criteriaBuilder.like(root.get("categoryName"), "%" + finder.getCategory() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("deptName"), "%" + finder.getDeptName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getNumberNo())) {
+                predicates.add(criteriaBuilder.like(root.get("numberNo"), "%" + finder.getNumberNo() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getRemark())) {
+                predicates.add(criteriaBuilder.like(root.get("remark"), "%" + finder.getRemark() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplyStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createTime"),  finder.getApplyStartTime()));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplyEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createTime"),  finder.getApplyEndTime()));
+            }
+            return criteriaQuery
+                    .where(criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                    .getRestriction();
+        };
+      return  query;
+    }
+
+
+    @Transactional
+    @Override
+    public void save(WriteOffAccount writeOffAccount) {
+        Date nowDate = DateUtil.now();
+        User user = ShiroUtils.getUser();
+        //设置基本参数
+        for(WriteOffAccount item :writeOffAccount.getDetailsList()){
+            item.setId(StringUtils.uuid());
+            item.setCreateBy(user.getCreateBy());
+            item.setCreateName(user.getUserName());
+            item.setCreateTime(nowDate);
+            item.setDeptId(writeOffAccount.getDeptId());
+            item.setDeptName(writeOffAccount.getDeptName());
+            item.setRemark(writeOffAccount.getRemark());
+            item.setNumberNo(writeOffAccount.getNumberNo());
+            item.setUserName(writeOffAccount.getUserName());
+            item.setStatus(WriteOffAccount.StatusEnum.正常.status);
+            writeOffAccountDao.save(item);
+            //减库存
+            updateQuantity(item);
+        }
+        numberNoService.updateNumber(writeOffAccount.getNumberNo());
+    }
+    
+    
+   void updateQuantity(WriteOffAccount writeOffAccount){
+       CollectingDistribution cd = distributionService.view(writeOffAccount.getCollectingDistributionId());
+       cd.setUseQuantity(cd.getUseQuantity().subtract(writeOffAccount.getQuantity()));
+       cd.setWriteOffQuantity(cd.getWriteOffQuantity().add(writeOffAccount.getQuantity()));
+       distributionService.save(cd);
+
+       ConsumptionGoods consumptionGoods = consumptionGoodsService.view(cd.getConsumptionGoodsId());
+       consumptionGoods.setWriteOffQuantity(consumptionGoods.getWriteOffQuantity().add(writeOffAccount.getQuantity()));
+       consumptionGoodsService.updateQuantity(consumptionGoods,writeOffAccount);
+    }
+
+
+    public WriteOffAccount  findById(String id) {
+        return writeOffAccountDao.findOne(id);
+    }
+
+
+
+}

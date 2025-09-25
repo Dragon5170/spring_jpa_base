@@ -1,0 +1,569 @@
+package com.huazhou.supplier.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.Page;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.supplier.aop.ScGysxx;
+import com.huazhou.supplier.dto.SupplierFinder;
+import com.huazhou.supplier.dto.SupplierSecretKeyDto;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.DeptSupplierServ;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.*;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class SupplierApi extends BaseController {
+
+    @Autowired
+    SupplierServ supplierServ;
+
+    /**
+     * 获取供应商信息
+     *
+     * @return
+     */
+    @RequestMapping("/supplier/get")
+    public Map findById(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            id = getUser().getDeptId();
+        }
+        return ResultUtil.success(supplierServ.view(id));
+    }
+
+    @RequestMapping("/supplier/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        Supplier supplier = supplierServ.findById(id);
+
+        return ResultUtil.success(supplier.toMap());
+    }
+
+    @RequestMapping("/supplier/save")
+    public Map save(@RequestBody Supplier supplier) {
+        //如果信息不完整，不创建用户信息
+        if (CheckUtil.isEmpty(supplier.getName())
+                || CheckUtil.isEmpty(supplier.getTelephone())
+                || CheckUtil.isEmpty(supplier.getContacts())) {
+            return ResultUtil.error("供应商信息不完整");
+        }
+
+        //添加供应商加锁防止重复添加
+        if (!LockUtil.lock(supplier.getName())) {
+            return ResultUtil.error("供应商已注册");
+        }
+
+        try {
+
+            //是否已经注册
+            Supplier s = supplierServ.findByName(supplier.getName());
+            if (!CheckUtil.isEmpty(s)) {
+                return ResultUtil.error("供应商已注册");
+            }
+
+            //初始账号和密码
+            supplier.setLoginName(FuncUtil.getRandName());
+            supplier.setPassword(supplier.getLoginName());
+
+
+            //保存供应商信息
+            int flag = supplierServ.createSupplierAndUser(supplier);
+            if (flag != 0) {
+                return ResultUtil.error();
+            }
+
+            return ResultUtil.success();
+        } catch (Exception e) {
+            throw e;
+        } finally {
+            LockUtil.unlock(supplier.getName());
+        }
+    }
+
+    @RequestMapping("/supplier/delete")
+    public Map delete(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error();
+        }
+        int r = supplierServ.delete(Arrays.asList(ids.split(",")));
+        if (r == 1) {
+            return ResultUtil.error("供应商已被关联");
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/supplier/approve")
+    public Map pass(@RequestBody Approve approve) {
+        DtoCheckUtil approveCheck = new ApproveCheck(approve);
+        if (approveCheck.hasErrors()) {
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        //审核不通过
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            supplierServ.failure(approve.getTaskId(), approve.getComment());
+        } else {
+            supplierServ.pass(approve.getTaskId());
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/supplier/start")
+    public Map start(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error();
+        }
+        supplierServ.start(ids);
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/supplier/stop")
+    public Map stop(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error();
+        }
+        supplierServ.stop(ids);
+        return ResultUtil.success();
+    }
+
+    /**
+     * 查看列表 ，查询
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/supplier/find")
+    public Map find(SupplierFinder finder) {
+        Page<Supplier> page = supplierServ.find(finder);
+        return ResultUtil.success(page.getTotalCount(), page.getItems().stream().map(Supplier::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/supplier/blackList/find")
+    public Map findBlackList(SupplierFinder finder) {
+        finder.setStatus(Supplier.StatusEnum.BLACKED.status);
+        Page<Supplier> page = supplierServ.find(finder);
+        return ResultUtil.success(page.getTotalCount(), page.getItems().stream().map(Supplier::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/supplier/blackList/add")
+    public Map addBlackList(String comments, String supplierIds) {
+        if (CheckUtil.isEmpty(comments)) {
+            return ResultUtil.error("请填写原因");
+        }
+        if (CheckUtil.isEmpty(supplierIds)) {
+            return ResultUtil.error("请选择供应商");
+        }
+
+        int i = supplierServ.addBlack(comments, supplierIds);
+        if (i == 0) {
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.error();
+    }
+
+
+    @RequestMapping("/supplier/find/self")
+    public Map findSelf(Finder finder) {
+        String deptId = getUser().getDeptId();
+        if (CheckUtil.isEmpty(deptId)) {
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.success(1, supplierServ.findByIds(Arrays.asList(deptId)).stream().map(Supplier::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/supplier/special/pass")
+    public Map specialPass(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = supplierServ.specialPass(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/supplier/special/fail")
+    public Map specialFail(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = supplierServ.specialFail(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/supplier/passed/find")
+    public Map findPassed(SupplierFinder finder) {
+        //审批通过
+        finder.setStatus(Supplier.StatusEnum.NORMAL.status);
+        List<Supplier> list = supplierServ.findList(finder);
+        List<Supplier> collect = list.stream().skip(finder.getStartIndex()).limit(finder.getPageSize()).collect(Collectors.toList());
+        return ResultUtil.success(list.size(), collect);
+    }
+
+    /**
+     * 绑定供应商随机抽取
+     */
+    @RequestMapping("/supplier/extract")
+    public Map findExtract(Integer quantity, String supplierIds) {
+        if (CheckUtil.isEmpty(quantity) || quantity < 1) {
+            return ResultUtil.error("抽取数量必须大于零");
+        }
+        SupplierFinder finder = new SupplierFinder();
+        //特别标识
+        finder.setSpecialStatus(Supplier.SpecialStatusEnum.是.status);
+        //审批通过
+        finder.setStatus(Supplier.StatusEnum.NORMAL.status);
+        List<Supplier> list = supplierServ.findList(finder);
+
+        //排除供应商
+        List<Supplier> collect = list.stream()
+                .filter(supplier ->
+                        CheckUtil.isEmpty(supplierIds)
+                                || supplierIds.split(",").length < 1
+                                || !Arrays.asList(supplierIds.split(","))
+                                .contains(supplier.getId()))    //排除已选择的供应商id
+                .collect(Collectors.toList());
+
+
+        //如果数量不够直接返回
+        if (collect.size() <= quantity) {
+            return ResultUtil.success(collect);
+        }
+
+        //获取随机索引
+        List<Integer> indexes = FuncUtil.getRandList(quantity, collect.size());
+
+        return ResultUtil.success(collect.stream().filter(s -> indexes.contains(collect.indexOf(s))).map(Supplier::toMap).collect(Collectors.toList()));
+    }
+
+
+    @Autowired
+    DeptSupplierServ deptSupplierServ;
+
+    /**
+     * 绑定供应商
+     */
+    @RequestMapping("/supplier/band")
+    public Map band(String ids) {
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.error();
+        }
+
+        Arrays.asList(ids.split(",")).stream().forEach(supplierId -> {
+            deptSupplierServ.save(organ.getDeptId(), supplierId);
+        });
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/supplier/band/delete")
+    public Map bandDelete(String ids) {
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.error();
+        }
+
+        Arrays.asList(ids.split(",")).stream().forEach(supplierId -> {
+            deptSupplierServ.delete(organ.getDeptId(), supplierId);
+        });
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 绑定供应商查询
+     */
+    @RequestMapping("/supplier/band/find")
+    public Map findByBand(Finder finder) {
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.error();
+        }
+
+        Page<Supplier> page = deptSupplierServ.findBand(organ.getDeptId(), finder);
+        return ResultUtil.success(page.getTotalCount(), page.getItems().stream().map(Supplier::toMap).collect(Collectors.toList()));
+    }
+    @RequestMapping("/supplier/band/findNew")
+    public Map findByBandNew(Finder finder) {
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.error();
+        }
+
+        org.springframework.data.domain.Page<Supplier> page = deptSupplierServ.findBandNew(organ.getDeptId(), finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(Supplier::toMap).collect(Collectors.toList()));
+    }
+
+    /**
+     * 绑定供应商抽取
+     */
+    @RequestMapping("/supplier/band/extract")
+    public Map findByBandExtract(Integer quantity) {
+        if (CheckUtil.isEmpty(quantity) || quantity < 1) {
+            return ResultUtil.error("抽取数量必须大于零");
+        }
+
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.error();
+        }
+        Finder finder = new Finder();
+        finder.setPageSize(50);
+        Page<Supplier> page = deptSupplierServ.findBand(organ.getDeptId(), finder);
+
+        //如果数量不够直接返回
+        if (page.getItems().size() <= quantity) {
+            return ResultUtil.success(page.getItems());
+        }
+
+
+        //获取随机索引
+        List<Integer> indexes = new ArrayList<>();
+        for (int i = 0; i < page.getItems().size(); i++) {
+            indexes.add(new Random().nextInt(page.getItems().size()));
+        }
+
+
+        //随机抽取
+        List<Supplier> collect = new ArrayList();
+        for (int i = 0; i < quantity; i++) {
+            collect.add(page.getItems().stream().filter(s -> !collect.stream().map(Supplier::getId).collect(Collectors.toList()).contains(s.getId())).findAny().get());
+        }
+
+        return ResultUtil.success(collect);
+    }
+
+    /**
+     * 获取当前用户单位未绑定的供应商
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/supplier/not_band/find")
+    public Map listByOrgan(Finder finder) {
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.error();
+        }
+        Page page = deptSupplierServ.findNotBand(organ.getDeptId(), finder);
+
+        return ResultUtil.success(page.getTotalCount(), page.getItems());
+    }
+
+
+    /**
+     * 查看列表
+     *
+     * @param organId
+     * @return
+     */
+    @RequestMapping("/supplier/list_organ")
+    public Map listByOrgan(String organId) {
+        if (CheckUtil.isEmpty(organId)) {
+            organId = getUser().getDeptId();
+        }
+        return ResultUtil.success(deptSupplierServ.findByOrganId(organId));
+    }
+
+    @ResponseBody
+    @PostMapping("/supplier/register/save")
+    public Map saveRegister(@RequestBody Supplier supplier) {
+        if (CheckUtil.isEmpty(supplier.getName())) {
+            return ResultUtil.error();
+        }
+        if (CheckUtil.isEmpty(supplier.getContacts())) {
+            return ResultUtil.error("请填写业务联系人");
+        }
+
+        if (CheckUtil.isEmpty(supplier.getCompanyScale())
+                || !Supplier.CSType.contains(supplier.getCompanyScale())) {
+            return ResultUtil.error("请填写企业规模");
+        }
+
+        //二次保存供应商信息
+        int flag = supplierServ.saveSupplierAndUser(supplier);
+        if (flag != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/supplier/secretkey/save")
+    public Map save(@RequestBody SupplierSecretKeyDto supplierSecretKey) {
+        System.out.println("recv=" + supplierSecretKey);
+//        int r = supplierSecretKeyServ.save(supplierSecretKey);
+//        if (r == 0)
+//            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+
+    //低值易耗采购商城地址
+    @Value("${huazhou.zcsc-host}")
+    String uri;
+
+    @Autowired
+    private IDeptService deptService;
+    @Autowired
+    IUserService userService;
+
+    /**
+     * 采购单位同步
+     *
+     * @return
+     */
+    @GetMapping("/system/supplier/sync")
+    @ResponseBody
+    public Map<String, Object> syncSupplier() {
+        List<Dept> depts = deptService.selectSupplierDeptAll();
+
+        //供应商单位集合
+        depts
+                .stream()
+                .map(Dept::getDeptId)
+                .forEach(id -> {
+                    transSupplier(id);
+                });
+
+
+        return ResultUtil.success();
+    }
+
+    void transSupplier(String id) {
+        System.out.println("uri=>" + uri);
+
+        //根据机构id查找供应商信息
+        Supplier supplier = supplierServ.getById(id);
+        //如果为空返回
+        if(CheckUtil.isEmpty(supplier)){
+            return;
+        }
+
+        //获取供应商关联的用户
+        List<User> users = userService.selectByDeptId(id);
+        //用户登录名不为空
+        User user = users.stream().filter(u -> null != u.getLoginName()).findFirst().orElse(null);
+
+        if (CheckUtil.isEmpty(user)) {
+            return;
+        }
+
+        //同步供应商登录账号
+        supplier.setLoginName(user.getLoginName());
+
+        ScGysxx trans = trans(supplier);
+        JSONObject post = post(uri + "/admin/gysxx/scGysxx/saveSupplier", trans);
+        System.out.println("result=>" + post);
+    }
+
+    ScGysxx trans(Supplier supplier) {
+        ScGysxx scGysxx = new ScGysxx();
+        scGysxx.setProvidername(supplier.getName());
+        scGysxx.setLxr(supplier.getContacts());
+        scGysxx.setLxdh(supplier.getTelephone());
+        scGysxx.setAddress(supplier.getAddress());
+        scGysxx.setZcsj(DateUtil.date2Str(supplier.getCreateTime()));
+        scGysxx.setZcrq(supplier.getCreateTime());
+
+        scGysxx.setLoginName(supplier.getLoginName());
+        scGysxx.setPassword(supplier.getPassword());
+
+        scGysxx.setFddbr(supplier.getLegal());
+//        scGysxx.setZczj(CheckUtil.isEmpty(supplier.getRegisteredCapital()) ? null : Double.parseDouble(supplier.getRegisteredCapital()));
+        scGysxx.setEnabled(2);
+
+        scGysxx.setKhh(supplier.getAccountBank());
+
+        scGysxx.setZzdm("");
+        scGysxx.setYyzzbh("");
+        scGysxx.setYyfw("");
+        scGysxx.setFrsfz("");
+        scGysxx.setYzbm("");
+        scGysxx.setContent("");
+        scGysxx.setQyxz("");
+        scGysxx.setSwzh("");
+        scGysxx.setDszh("");
+
+        scGysxx.setZh("");
+        scGysxx.setGyswz("");
+        scGysxx.setQylb("");
+
+        scGysxx.setDljgbh("");
+
+        scGysxx.setZxdy("");
+
+        scGysxx.setCz("");
+        scGysxx.setSffz(0);
+        scGysxx.setFrzjlb("");
+        scGysxx.setSnyye(0.0D);
+        scGysxx.setZycp("");
+        scGysxx.setJycp("");
+        scGysxx.setLxrzw("");
+        scGysxx.setZjbz(0);
+        scGysxx.setSwdjzh("");
+        scGysxx.setSfdj(0);
+        scGysxx.setDjkssj("");
+        scGysxx.setDjqx(0);
+        scGysxx.setDjly("");
+        scGysxx.setHy("");
+        scGysxx.setNsrsbh("");
+        scGysxx.setLxrgddh("");
+        scGysxx.setBz("");
+        scGysxx.setAccoutname("");
+        scGysxx.setKhhzhmc("");
+        scGysxx.setPhoto("");
+        scGysxx.setIcpnumber("");
+        scGysxx.setZyscwz("");
+        scGysxx.setJynumber("");
+        scGysxx.setDsbs(0);
+        scGysxx.setZyscname("");
+        scGysxx.setSql("");
+
+        return scGysxx;
+
+    }
+
+    /**
+     * 发送 get请求
+     */
+    final JSONObject post(String url, Object data) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            JSONObject result = restTemplate.postForObject(url, data, JSONObject.class);
+            return result;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+}

@@ -1,0 +1,105 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.dao.AlarmConfDao;
+import com.huazhou.workflow.entity.AlarmConf;
+import com.huazhou.workflow.entity.WfDeploy;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+@Service
+public class TaskAlarmConfServImpl extends BaseServiceImpl implements TaskAlarmConfServ {
+    @Autowired
+    AlarmConfDao alarmConfDao;
+    @Autowired
+    WfDeployService wfDeployService;
+
+    @Override
+    @Transactional
+    public int save(AlarmConf alarmConf) {
+        User user = getUser();
+
+        AlarmConf old = null;
+        if (!CheckUtil.isEmpty(alarmConf.getId())) {
+            old = alarmConfDao.findOne(alarmConf.getId());
+        } else if (!CheckUtil.isEmpty(alarmConf.getTaskName())) {
+            old = alarmConfDao.findByDefinitionKeyAndTaskName(alarmConf.getDefinitionKey(), alarmConf.getTaskName())
+                    .stream()
+                    .filter(c -> AlarmConf.Status.有效.status == c.getStatus())
+                    .findFirst()
+                    .orElse(null);
+        } else if (CheckUtil.isEmpty(alarmConf.getTaskName())) {
+            old = alarmConfDao.findByDefinitionKey(alarmConf.getDefinitionKey())
+                    .stream()
+                    .filter(c -> AlarmConf.Status.有效.status == c.getStatus())
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        if (null == old) {
+            alarmConf.setId(getAutoId());
+            alarmConf.setCreateBy(user.getUserId());
+            alarmConf.setCreatorName(user.getUserName());
+            alarmConf.setCreateTime(new Date());
+        } else {
+            alarmConf.setId(old.getId());
+            alarmConf.setCreateBy(old.getCreateBy());
+            alarmConf.setCreatorName(old.getCreatorName());
+            alarmConf.setCreateTime(old.getCreateTime());
+            alarmConf.setOrganId(old.getOrganId());
+            alarmConf.setOrganName(old.getOrganName());
+        }
+
+        alarmConf.setEditorName(user.getUserName());
+        alarmConf.setUpdateBy(user.getUserId());
+        alarmConf.setUpdateTime(new Date());
+
+        alarmConfDao.save(alarmConf);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int delete(String ids) {
+        try {
+            alarmConfDao.deleteByIds(Arrays.asList(ids));
+            return 0;
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    @Override
+    public AlarmConf findById(String id) {
+        return alarmConfDao.findOne(id);
+    }
+
+    @Override
+    public List<AlarmConf> findAlarmConf(String definitionKey) {
+        WfDeploy deploy = wfDeployService.getByDefinitionKey(definitionKey);
+        if (CheckUtil.isEmpty(deploy)) {
+            return new ArrayList<>();
+        }
+
+        List<AlarmConf> list = alarmConfDao.findByDefinitionKey(definitionKey);
+        list.sort(Comparator.comparing(AlarmConf::getTaskName, Comparator.nullsFirst(String::compareTo)));
+        return list;
+    }
+
+    @Override
+    public List<AlarmConf> findAlarmConf(String organId, String definitionKey) {
+        WfDeploy deploy = wfDeployService.getByOrganAndKey(definitionKey, organId);
+        if (CheckUtil.isEmpty(deploy)) {
+            return new ArrayList<>();
+        }
+
+        List<AlarmConf> list = alarmConfDao.findByDefinitionKeyAndOrgan(definitionKey, organId);
+        list.sort(Comparator.comparing(AlarmConf::getTaskName, Comparator.nullsFirst(String::compareTo)));
+        return list;
+    }
+}

@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.project.wx.dao.WxDao">
+
+	<resultMap type="Bdwx" id="WxResult">
+		<id     property="Id"       column="Id"      />
+		<result property="deptId"       column="deptId"      />
+		<result property="loginName"    column="loginName"   />
+		<result property="openId"     column="openId"    />
+		<result property="zt"        column="zt"        />
+		<result property="wxnc"  column="wxnc"  />
+		<result property="createTime"   column="createTime"  />
+		<result property="updateTime"   column="updateTime"  />
+		<result property="phone"   column="phone"  />
+		<result property="userName"   column="userName"  />
+		<result property="sendType"  column="sendType"  />
+		<result property="usId"  column="usId"  />
+	</resultMap>
+
+
+	<resultMap type="AssetUpload" id="AssetUploadResult">
+		<id     property="Id"       column="Id"      />
+		<result property="assetCardId"       column="deptId"      />
+		<result property="deptId"       column="deptId"      />
+		<result property="loginName"    column="loginName"   />
+		<result property="openId"     column="openId"    />
+		<result property="createTime"   column="createTime"  />
+		<result property="labelImages"  column="labelImages"  />
+	</resultMap>
+
+
+
+	
+	
+	
+	<select id="selectBdwxByOpenid" parameterType="String" resultMap="WxResult">
+		select  *
+		from bdwx
+		where openId = #{openId}
+		and zt = '1'
+	</select>
+
+	<select id="selectBdwxByOpenidAndLoginName" parameterType="String" resultMap="WxResult">
+		select  *
+		from bdwx
+		where openId = #{openId}
+		and loginName = #{loginName}
+	</select>
+	
+	<select id="selectOpenidByDeptid" parameterType="String" resultMap="WxResult">
+		select  openId
+		from bdwx
+		where deptId = #{deptId}
+		and zt = '1'
+	</select>
+
+	<select id="selectOpenidByLoginName" parameterType="String" resultMap="WxResult">
+		select  openId
+		from bdwx
+		where loginName = #{loginName}
+		and zt = '1'
+	</select>
+	
+ 	<insert id="insertBdwx" parameterType="Bdwx"  >
+ 		insert into bdwx(
+ 			<if test="Id != null and Id != ''">Id,</if>
+ 			<if test="deptId != null and deptId != ''">deptId,</if>
+ 			<if test="loginName != null and loginName != ''">loginName,</if>
+ 			<if test="openId != null and openId != ''">openId,</if>
+ 			<if test="zt != null and zt != ''">zt,</if>
+ 			<if test="wxnc != null and wxnc != ''">wxnc,</if>
+			<if test="usId != null and usId != ''">usId,</if>
+ 			createTime
+ 		)values(
+ 			<if test="Id != null and Id != ''">#{Id},</if>
+ 			<if test="deptId != null and deptId != ''">#{deptId},</if>
+ 			<if test="loginName != null and loginName != ''">#{loginName},</if>
+ 			<if test="openId != null and openId != ''">#{openId},</if>
+ 			<if test="zt != null and zt != ''">#{zt},</if>
+ 			<if test="wxnc != null and wxnc != ''">#{wxnc},</if>
+			<if test="usId != null and usId != ''">#{usId},</if>
+ 			sysdate
+ 		)
+	</insert>
+
+   <!--  <update id="updateBdwx" >
+		update bdwx
+		set zt = #{zt,jdbcType=VARCHAR},
+		updateTime = sysdate
+		where openId = #{openId,jdbcType=VARCHAR}
+	</update> -->
+	
+	<update id="updateBdwx" parameterType="Bdwx">
+ 		update bdwx
+ 		<set>
+ 			<if test="deptId != null and deptId != ''">deptId = #{deptId},</if>
+ 			<if test="loginName != null and loginName != ''">loginName = #{loginName},</if>
+ 			<if test="openId != null and openId != ''">openId = #{openId},</if>
+ 			<if test="zt != null and zt != ''">zt = #{zt},</if>
+ 			<if test="wxnc != null and wxnc != ''">wxnc = #{wxnc},</if>
+			<if test="usId != null and usId != ''">usId = #{usId},</if>
+ 			updateTime = sysdate
+ 		</set>
+ 		where Id = #{Id}
+	</update>
+	
+	
+	<update id="updateWxnc" >
+		update bdwx
+		set wxnc = #{wxnc,jdbcType=VARCHAR}
+		where openId = #{openId,jdbcType=VARCHAR}
+	</update>
+
+	<select id="selectBdwxList" parameterType="Bdwx" resultMap="WxResult">
+		select b.*,sd.DEPT_NAME as deptName,sd.phone as phone,sy.user_name as userName,sd.parent_id as sendType from BDWX b
+		left join SYS_DEPT sd on
+		b.DEPTID = sd.DEPT_ID
+		left join sys_user sy on
+		b.loginname = sy.login_name
+		<where>
+			b.zt='1'
+			<if test="sendType != null and sendType != ''"> and sd.parent_id  = #{sendType}  </if>
+			<if test="deptName != null and deptName != ''"> and sd.DEPT_NAME  like '%'|| #{deptName} ||'%'  </if>
+			<if test="phone != null and phone != ''"> and sd.phone  = #{phone}   </if>
+			<if test="loginName != null and loginName != ''"> and b.loginName  = #{loginName}   </if>
+		</where>
+		order by b.createTime desc
+	</select>
+
+	<select id="selectGysBdwxList" parameterType="Bdwx" resultMap="WxResult">
+		select b.*,sd.DEPT_NAME as deptName,sd.phone as phone,sy.user_name as userName,sd.parent_id as sendType from BDWX b
+		left join SYS_DEPT sd on
+		b.DEPTID = sd.DEPT_ID
+		left join sys_user sy on
+		b.loginname = sy.login_name
+		<where>
+			b.zt='1'
+			and b.loginName = #{loginName}
+			<if test="sendType != null and sendType != ''"> and sd.parent_id  = #{sendType}  </if>
+			<if test="deptName != null and deptName != ''"> and sd.DEPT_NAME  like '%'|| #{deptName} ||'%'  </if>
+			<if test="phone != null and phone != ''"> and sd.phone  = #{phone}   </if>
+		</where>
+		order by b.createTime desc
+	</select>
+
+	<delete id="deleteBdwxById">
+		delete from bdwx where id = #{value}
+	</delete>
+
+
+
+	<insert id="insertAssetUpload" parameterType="AssetUpload">
+		insert into AssetUpload(
+		<if test="Id != null and Id != ''">Id,</if>
+		<if test="assetCardId != null and assetCardId != ''">assetCardId,</if>
+		<if test="deptId != null and deptId != ''">deptId,</if>
+		<if test="loginName != null and loginName != ''">loginName,</if>
+		<if test="openId != null and openId != ''">openId,</if>
+		<if test="labelImages != null and labelImages != ''">labelImages,</if>
+		createTime
+		)values(
+		<if test="Id != null and Id != ''">#{Id},</if>
+		<if test="assetCardId != null and assetCardId != ''">#{assetCardId},</if>
+		<if test="deptId != null and deptId != ''">#{deptId},</if>
+		<if test="loginName != null and loginName != ''">#{loginName},</if>
+		<if test="openId != null and openId != ''">#{openId},</if>
+		<if test="labelImages != null and labelImages != ''">#{labelImages},</if>
+		sysdate
+		)
+	</insert>
+
+</mapper> 

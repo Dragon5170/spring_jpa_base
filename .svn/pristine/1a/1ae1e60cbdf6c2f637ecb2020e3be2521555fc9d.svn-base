@@ -1,0 +1,186 @@
+package com.huazhou.inquiry.aop;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.inquiry.service.InquiryServ;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetItems.domain.AssetItems;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 根据询价生成项目
+ */
+@Component
+@Aspect
+public class Inquiry2AssetForm {
+    @Autowired
+    InquiryServ inquiryServ;
+    @Autowired
+    private IAssetFormService assetFormService;
+
+    @Around("execution(* com.huazhou.inquiry.service.InquiryServImpl.approve(..))")
+    public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
+
+        Inquiry inquiry = null;
+        Approve approve = null;
+        //获取询价信息PurchaseStatus
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            approve = (Approve) args[0];
+            inquiry = inquiryServ.findById(approve.getTaskId());
+        }
+
+        //动态修改其参数
+        //注意，如果调用joinPoint.proceed()方法，则修改的参数值不会生效，必须调用joinPoint.proceed(Object[] args)
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        if (r == 0
+                && null != approve
+                && null != inquiry) {
+
+            //根据询价生成项目
+            trans(inquiry, approve);
+
+        }
+        //如果这里不返回result，则目标对象实际返回值会被置为null
+        return result;
+    }
+
+    /**
+     * 询价生成项目
+     * @param inquiry
+     * @param approve
+     */
+    private void trans(Inquiry inquiry, Approve approve) {
+        //如果询价包含项目信息则不生成
+        if(!CheckUtil.isEmpty(inquiry.getProjectId())){
+            return;
+        }
+
+        AssetForm assetForm = transAssetForm(inquiry);
+        assetFormService.saveAssetForm(assetForm);
+
+        //采购编号与询价编号相同
+        assetForm.setNumberRule(inquiry.getInquiryNo());
+        assetForm.setZt(PurchaseStatus.PASSED.status);
+        assetForm.setZtmc(PurchaseStatus.PASSED.tips);
+        //审核人名称
+        assetForm.setShrmc(approve.getUserName());
+        //审核时间
+        assetForm.setAuditDate(DateUtil.str2Date(approve.getDateTime()));
+
+        //更新采购单状态
+        assetFormService.updateAssetForm(assetForm);
+
+        //绑定项目与询价
+        inquiryServ.setProjectId(inquiry.getId(),assetForm.getId());
+    }
+
+    AssetForm transAssetForm(Inquiry inquiry) {
+        AssetForm assetForm = new AssetForm();
+        assetForm.setOrganId(inquiry.getOrganId());
+        //采购单位
+        assetForm.setPurchaseCompany(inquiry.getOrganName());
+        //项目名称
+        assetForm.setProgramName(inquiry.getTitle());
+        //项目总预算
+        assetForm.setProgramBudget(inquiry.getAmount());
+        assetForm.setPrivateAmount(inquiry.getAmount());
+        assetForm.setFinancialAmount(new BigDecimal("0"));
+
+        //经办人
+        assetForm.setOperatorName(inquiry.getContacts());
+        //经办人电话
+        assetForm.setResponTel(inquiry.getPhone());
+        //项目类型{1:货物,2:工程,3:服务}
+        assetForm.setProjectType(inquiry.getProjectType());
+        //是否进口商品{0:否,1:是}
+        assetForm.setImpotredProduct("0");
+
+        //组织形式{0:委托代理机构,1:自行组织}
+        assetForm.setTissue("1");
+
+        //采购方式{1:询价,}
+        assetForm.setPurchaseMethod("1");
+        assetForm.setPurchaseMethodTips("询价");
+
+
+        //添加采购明细
+        List<AssetItems> list = new ArrayList<>();
+        transItems(inquiry, list);
+        assetForm.setItems(list);
+
+        //添加附件
+        List<File> files = new ArrayList<>();
+        transFiles(inquiry, files);
+
+        assetForm.setFileList(files);
+
+        assetForm.setIszcsc("0");
+        assetForm.setSysDeptId("");
+        //审核结果{0:不通过,1:通过}
+        assetForm.setAuditResult(0);
+        assetForm.setZt(PurchaseStatus.PASSED.status);
+        assetForm.setZtmc(PurchaseStatus.PASSED.tips);
+        return assetForm;
+    }
+
+    private void transFiles(Inquiry inquiry, List<File> files) {
+        if(CheckUtil.isEmpty(inquiry.getAttachArray())){
+            return;
+        }
+
+        //[{"fileName":"111.txt","filePath":"/profile/uploadfile/395700587e72c4fcf0560f8bb3d3d138.txt"}]
+        JSONArray attaches = JSONArray.parseArray(inquiry.getAttachArray());
+        attaches.stream().forEach(o -> {
+            JSONObject jo = JSON.parseObject(o.toString());
+            File file = new File();
+//            file.setId(getAutoId());
+            file.setFileName(jo.getString("fileName"));
+            file.setFilePath(jo.getString("filePath"));
+            file.setFlag("0");
+            files.add(file);
+        });
+    }
+
+    void transItems(Inquiry inquiry, List<AssetItems> list) {
+        if(CheckUtil.isEmpty(inquiry.getGoodsArray())){
+            return;
+        }
+        //[{"amount":50000.00,"quantity":5,"price":10000.00,"name":"装修工程","specification":"12121"}]
+        JSONArray goods = JSONArray.parseArray(inquiry.getGoodsArray());
+        goods.forEach(o -> {
+            JSONObject g = JSON.parseObject(o.toString());
+            AssetItems assetItems = new AssetItems();
+//            assetItems.setId(getAutoId());
+            assetItems.setItemName(g.getString("name"));
+            assetItems.setParam(g.getString("specification"));
+            assetItems.setPurchaseNum(g.getInteger("quantity"));
+            if (null != g.get("price"))
+                assetItems.setPrice(new BigDecimal(g.getString("price")));
+            assetItems.setTotal(new BigDecimal(g.getString("amount")));
+            assetItems.setDelFlag(1);
+            assetItems.setMeasurement("套");
+            assetItems.setPurchaseItem("");
+            assetItems.setPurchaseForm("");
+            list.add(assetItems);
+        });
+    }
+
+}

@@ -1,0 +1,243 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dto.BidPackageList;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+
+@RestController
+public class BidPackageApi extends BaseController {
+    @Autowired
+    BidPackageServ bidPackageServ;
+    @Autowired
+    IRegistrationService registrationService;
+
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    SupplierServ supplierServ;
+
+    /**
+     * 辅助评标提交供应商投标报价
+     * @param bidPackageList
+     * @return
+     */
+    @RequestMapping("/badPackage/save")
+    public Map save(@RequestBody BidPackageList bidPackageList){
+        //包id和报名id不能为空
+        if(CheckUtil.isEmpty(bidPackageList.getPackageId())
+                ||  CheckUtil.isEmpty(bidPackageList.getBidPackages())
+                ||  bidPackageList.getBidPackages().stream().filter(bidPackage -> CheckUtil.isEmpty(bidPackage.getRegistration().getId())).findAny().isPresent()
+                ||  bidPackageList.getBidPackages().stream().filter(bidPackage -> CheckUtil.isEmpty(bidPackage.getAmount())).findAny().isPresent()
+        ){
+            return ResultUtil.error();
+        }
+
+        //根据分包id获取分包评审进度
+        PackageSteps packageSteps = packageStepsServ.findByPackageId(bidPackageList.getPackageId());
+        if(CheckUtil.isEmpty(packageSteps)){
+            return ResultUtil.error("没有找到分包信息");
+        }
+
+
+        //供应商报名集合
+        List<Registration> registrationList = new ArrayList<>();
+        //遍历报价集合
+        bidPackageList.getBidPackages().forEach(bidPackage -> {
+            //根据提交的报价中的报名id获取
+            Registration registration = registrationService.findById(bidPackage.getRegistration().getId());
+            if(!CheckUtil.isEmpty(registration) && !CheckUtil.isEmpty(registration.getSupplierId())){
+                //设置报名信息
+                registrationList.add(registration);
+            }
+        });
+
+        //报名集合不等于报价集合，返回错误
+        if(bidPackageList.getBidPackages().size() != registrationList.size()){
+            return ResultUtil.error("没有找到报名信息");
+        }
+
+
+        //判断报价中的价格是否超过预算金额
+        if(bidPackageList.getBidPackages().stream().anyMatch(bidPackage -> bidPackage.getAmount().compareTo(packageSteps.getBudgetAmount())>0)){
+            return ResultUtil.error("报价不能超过预算金额");
+        }
+
+
+        //遍历报价集合列表
+        bidPackageList.getBidPackages().forEach(bidPackage -> {
+            //设置报名信息
+            Registration registration = registrationList.stream().filter(r->r.getId().equals(bidPackage.getRegistration().getId())).findFirst().get();
+
+            //包id
+            bidPackage.setPackageId(bidPackageList.getPackageId());
+            //包编号
+            bidPackage.setPackageNumber(packageSteps.getPackageNumber());
+            //设置包名称
+            bidPackage.setPackageName(packageSteps.getPackageName());
+            //关联报名信息
+            bidPackage.setRegistration(registration);
+
+            //保存报价
+            bidPackageServ.save(bidPackage);
+        });
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 解密成功的
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @RequestMapping("/bidPackage/decrypt/find")
+    public Map findDecrypt(String roundsId,String packageNumber){
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+
+        List<BidPackage> list = bidPackageServ.findDecryptByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if(CheckUtil.isEmpty(list)){
+            return ResultUtil.error("没有找到已解密的投标信息！");
+        }
+
+        return ResultUtil.success(list);
+    }
+
+    /**
+     * 获取通过初审的
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @RequestMapping("/bidPackage/passedFirstReview/find")
+    public Map findPassedFirstReview(String roundsId,String packageNumber){
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+        List<BidPackage> r = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        return ResultUtil.success(r);
+    }
+
+    @RequestMapping("/bidPackage/reviewProgress/find")
+    public Map findReviewProgress(String roundsId,String packageNumber){
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(bidPackageServ.findPreviewProgressByRoundsIdAndPackageNumber(roundsId,packageNumber));
+    }
+
+    @RequestMapping("/bidPackage/scored/find")
+    public Map findScoreProgress(String roundsId,String packageNumber){
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(bidPackageServ.findScoredByRoundsIdAndPackageNumber(roundsId,packageNumber));
+    }
+
+    @RequestMapping("/bidPackage/show/pdf")
+    public void showPdfDoc(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return;
+        }
+
+        BidPackage bidPackage = bidPackageServ.getById(id);
+        if(CheckUtil.isEmpty(bidPackage)){
+            return;
+        }
+
+        List<UploadFile> docs = bidPackage.getDocs();
+        if(CheckUtil.isEmpty(docs)){
+            return;
+        }
+
+        Optional<UploadFile> any = docs.stream().filter(f -> f.getFileName().contains(".pdf")).findAny();
+        if (!any.isPresent()) {
+            return;
+        }
+
+        download(new File(any.get().getLocalPath()));
+    }
+
+    //======================================================
+    @RequestMapping("/supplier/bidPackage/passedFirstReview/find")
+    public Map findPassedFirstReviewBySupplier(String roundsId,String packageNumber){
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+
+        User user = getUser();
+        Supplier supplier = supplierServ.findByLoginName(user.getLoginName());
+        if (CheckUtil.isEmpty(supplier)) {
+            return ResultUtil.error("当前用户不是供应商！");
+        }
+
+        List<BidPackage> list = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        Optional<BidPackage> any = list.stream().filter(b -> b.getRegistration().getSupplierId().equals(supplier.getId())).findAny();
+        if(!any.isPresent()){
+            return ResultUtil.error("没有找到通过初审的投标信息！");
+        }
+
+
+        return ResultUtil.success(any.get());
+    }
+
+    /**
+     * 下载供应商投标时生成的密钥key.txt
+     *  1.解决供应商上传投标文件时，解密密钥丢失问题
+     *  2.通过供应商名称查找供应商id
+     *  3.根据分包id
+     * @param packageId
+     * @param supplierId
+     * @return
+     */
+    @RequestMapping("/bidPackage/download/key")
+    public Map downloadKeyFile(String packageId,String supplierId){
+        if (CheckUtil.isEmpty(packageId)
+                || CheckUtil.isEmpty(supplierId)) {
+            return ResultUtil.error();
+        }
+
+        File file = bidPackageServ.getKeyByPackageIdAndSupplierId(packageId, supplierId);
+        if(CheckUtil.isEmpty(file)){
+            return ResultUtil.error("没有找到！");
+        }
+
+        //直接在浏览器中下载
+        sendFile(file);
+
+        return ResultUtil.success();
+    }
+
+
+
+}

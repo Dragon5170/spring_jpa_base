@@ -1,0 +1,62 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: oracle-service-stateful
+  namespace: zcmana
+  labels:
+    app: oracle-service-stateful
+spec:
+  ports:
+  - port: 1521
+    targetPort: 1521
+    nodePort: 31521  
+  selector:
+    app: oracle-service-stateful
+  type: LoadBalancer
+  loadBalancerIP: 172.16.104.144	
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    app: oracle-service-stateful
+  name: oracle-stateful
+  namespace: zcmana
+spec:
+  serviceName: oracle-service-stateful
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oracle-service-stateful
+  template:
+    metadata:
+      labels:
+        app: oracle-service-stateful
+    spec:
+      containers:
+      - image: registry.cn-hangzhou.aliyuncs.com/ik_docker/oracle-image:v2.0
+        imagePullPolicy: IfNotPresent
+        name: oracle-service-stateful
+        ports:
+        - containerPort: 1521
+        resources:
+          limits:
+            memory: 4G
+          requests:
+            memory: 2G         
+        env:
+        - name: ORACLE_HOME
+          value: "/opt/oracle/app/product/11.2.0/dbhome_1"
+        - name: ORACLE_SID
+          value: "orcl"
+        - name: ORACLE_ALLOW_REMOTE
+          value: "true" 
+        - name: ORACLE_CHARACTERSET
+          value: "AL32UTF8"         
+        volumeMounts:  
+        - name: oracle-stateful-volume   
+          mountPath: /opt/oracle/dpdump/1/dump_dir 
+      volumes:  
+      - name: oracle-stateful-volume
+        persistentVolumeClaim:   
+          claimName: zczmana-data-storage

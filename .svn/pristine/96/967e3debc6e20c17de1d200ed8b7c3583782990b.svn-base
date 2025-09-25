@@ -1,0 +1,148 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.*;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.taskCenter.domain.ParamTask;
+import com.huazhou.taskCenter.entity.TaskCenterRecord;
+import com.huazhou.taskCenter.service.TaskMsgService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dao.WfFailedTaskDao;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfFailedTask;
+import com.huazhou.workflow.entity.WfTask;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+@Service
+public class WfFailedTaskServiceImpl extends BaseServiceImpl<WfFailedTask, String> implements WfFailedTaskService {
+
+    @Autowired
+    private WfFailedTaskDao wfFailedTaskDao;
+    @Autowired
+    ApproveServ approveServ;
+
+    @Autowired
+    TaskMsgService taskMsgService;
+
+
+    @Override
+    public WfFailedTask getById(String id) {
+        return wfFailedTaskDao.findOne(id);
+    }
+
+    /**
+     * 修改任务状态
+     */
+    @Override
+    public void complete(WfTask wfTask) {
+        WfFailedTask   wft =  wfFailedTaskDao.findByInstanceId(wfTask.getInstanceId());
+        if(CheckUtil.isEmpty(wft)){
+            return;
+        }
+        wft.setStatus(1);
+        wft.setUpdateTime(new Date());
+        wft.setUpdateBy(ShiroUtils.getUserId());
+        wfFailedTaskDao.save(wft);
+        taskMsgService.sendTask(wft, ParamTask.UPDATE);
+    }
+
+    /**
+     * 添加任务
+     *
+     * @param wt
+     */
+    @Override
+    public WfFailedTask save(WfTask wt) {
+        List<Approve> approves = approveServ.findByInstanceId(wt.getInstanceId());
+        if(CheckUtil.isEmpty(approves)){
+            return null;
+        }
+        WfFailedTask   wft = new WfFailedTask();
+        wft.setTaskId(wt.getTaskId());
+        wft.setInstanceId(wt.getInstanceId());
+        Approve  approve = approves.stream().filter(item -> CheckUtil.isNotEmpty(item.getSponsorLink())).findFirst().orElse(null);
+        String link = "#";
+        if(CheckUtil.isNotEmpty(approve)){
+            link = approve.getSponsorLink();
+        }
+        wft.setInstanceLink(link);
+        wft.setTaskType(wt.getTaskType());
+        wft.setUserId(approves.get(0).getUserId());
+        wft.setUserName(approves.get(0).getUserName());
+        wft.setCreateTime(new Date());
+        wft.setTitle("【"+ WorkFlowUtil.TaskType.getTips(wt.getTaskType())+"退回 】"+ wt.getTitle() );
+        wft.setCreateBy(ShiroUtils.getUserId());
+        wft.setCreateByName(ShiroUtils.getUser().getUserName());
+        wft.setId(StringUtils.uuid());
+        wft.setUpdateTime(new Date());
+        wfFailedTaskDao.save(wft);
+        return  wft;
+    }
+
+
+    /**
+     * 根据实例id查询待办任务
+     *
+     * @param instanceId
+     */
+    @Override
+    public WfFailedTask findByInstanceId(String instanceId) {
+        return wfFailedTaskDao.findByInstanceId(instanceId);
+    }
+
+    @Override
+    public WfFailedTask findByUserIdAndInstanceId(String userId, String instanceId) {
+        return wfFailedTaskDao.findByUserIdAndInstanceId(userId,instanceId);
+    }
+
+    @Override
+    public List<WfFailedTask> findByUserId(String userId) {
+        return wfFailedTaskDao.findByUserId(userId);
+    }
+
+    @Override
+    public void deleteTask(WfFailedTask wfFailedTask) {
+        wfFailedTaskDao.delete(wfFailedTask.getId());
+    }
+
+    @Override
+    public Page<WfFailedTask> findAll(WfFailedTask wfFailedTask) {
+        return wfFailedTaskDao.findAll(seachValue(wfFailedTask),new PageRequest(wfFailedTask.getPageNum(), wfFailedTask.getPageSize()));
+    }
+
+
+    private Specification seachValue(WfFailedTask wfFailedTask) {
+        Specification  query = new Specification<WfFailedTask>() {
+            @Override
+            public Predicate toPredicate(Root<WfFailedTask> root, CriteriaQuery<?> criteriaQuery, CriteriaBuilder criteriaBuilder) {
+                List<Predicate> predicates = new ArrayList<>();
+                if (CheckUtil.isNotEmpty(wfFailedTask.getTaskType())) {
+                    predicates.add(criteriaBuilder.like(root.get("taskType"), "%" +wfFailedTask.getTaskType() + "%"));
+                }
+
+                if (CheckUtil.isNotEmpty(wfFailedTask.getStatus())) {
+                    predicates.add(criteriaBuilder.equal(root.get("status"), wfFailedTask.getStatus()));
+                }
+                return criteriaQuery
+                        .where(criteriaBuilder.and(predicates.toArray(new Predicate[predicates.size()])))
+                        .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                        .getRestriction();
+            };
+        };
+
+        return query;
+    };
+}

@@ -1,0 +1,543 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.project.system.user.dao.IUserDao">
+
+    <resultMap type="User" id="UserResult">
+        <id property="userId" column="user_id"/>
+        <result property="deptId" column="dept_id"/>
+        <result property="deptIds" column="dept_ids"/>
+        <result property="deptName" column="dept_name"/>
+        <result property="loginName" column="login_name"/>
+        <result property="userName" column="user_name"/>
+        <result property="email" column="email"/>
+        <result property="phonenumber" column="phonenumber"/>
+        <result property="password" column="password"/>
+        <result property="salt" column="salt"/>
+        <result property="userType" column="user_type"/>
+        <result property="status" column="status"/>
+        <result property="refuseDes" column="refuse_des"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="delFlag" column="del_flag"/>
+        <result property="sex" column="sex"/>
+        <result property="leader" column="leader"/>
+        <association property="dept" column="dept_id" javaType="Dept" resultMap="deptResult"/>
+    </resultMap>
+
+    <resultMap id="deptResult" type="Dept">
+        <id property="deptId" column="dept_id"/>
+        <result property="deptIds" column="dept_ids"/>
+        <result property="parentId" column="parent_id"/>
+        <result property="deptName" column="dept_name"/>
+        <result property="orderNum" column="order_num"/>
+        <result property="status" column="dept_status"/>
+        <result property="category" column="CATEGORY"/>
+
+    </resultMap>
+
+    <select id="selectUserListByIds" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des,u.del_flag , u.create_by, u.create_time from sys_user u
+        <where>
+            del_flag != 1
+            <if test="loginName != null and loginName != ''">
+                AND login_name like '%'|| #{loginName} || '%'
+            </if>
+            <if test="userName != null and userName != ''">
+                AND user_name like '%'|| #{userName} || '%'
+            </if>
+            <if test="delFlag != null and delFlag != ''">
+                AND del_flag = #{delFlag}
+            </if>
+            <if test="deptIdList != null">
+                AND dept_id IN
+                <foreach item="item" index="index" collection="deptIdList" open="(" separator="," close=")">
+                    #{item}
+                </foreach>
+            </if>
+        </where>
+    </select>
+
+    <select id="selectUserList" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des,u.del_flag , u.create_by, u.create_time from sys_user
+        u,sys_dept d
+        <where>
+            u.dept_id = d.dept_id and d.category &lt; 9
+            <if test="loginName != null and loginName != ''">
+                AND login_name like '%'|| #{loginName} || '%'
+            </if>
+            <if test="userName != null and userName != ''">
+                AND user_name like '%'|| #{userName} || '%'
+            </if>
+            <if test="delFlag != null and delFlag != ''">
+                AND del_flag = #{delFlag}
+            </if>
+            <if test="deptId != null and parentId != null and parentId != ''">
+                AND d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and del_flag != 1
+        </where>
+    </select>
+
+    <select id="selectUserList1" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des,u.del_flag ,u.create_by, u.create_time from sys_user
+        u,sys_dept d
+        <where>
+            u.dept_id = d.dept_id and d.category &lt; 9
+            <if test="loginName != null and loginName != ''">
+                AND login_name like '%'|| #{loginName} || '%'
+            </if>
+            <if test="userName != null and userName != ''">
+                AND user_name like '%'|| #{userName} || '%'
+            </if>
+            <if test="deptId != null and parentId != null and parentId != ''">
+                AND d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and del_flag = 1
+        </where>
+    </select>
+    <select id="selectUserList2" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,d.DEPT_NAME dept_name, u.login_name,u.leader,u.sex, u.user_name, u.email,
+        u.phonenumber, u.password, u.salt, u.user_type, u.status,
+        u.refuse_des,u.del_flag,u.create_by,
+        u.create_time
+        from sys_user u,sys_dept d
+        <where>
+            u.dept_id = d.dept_id and d.category != 9
+            <if test="loginName != null and loginName != ''">
+                AND login_name like '%'|| #{loginName} || '%'
+            </if>
+            <if test="userName != null and userName != ''">
+                AND user_name like '%'|| #{userName} || '%'
+            </if>
+            <if test="deptId != null and parentId != null and parentId != ''">
+                AND d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and u.del_flag = 0
+            and u.status != 1
+        </where>
+    </select>
+
+
+    <select id="selectAgentUserList" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by,
+
+        to_char( u.create_time,'yyyy-mm-dd hh24:mi:ss') create_time
+        from sys_user u,sys_dept d
+        <where>
+            u.dept_id = d.dept_id and d.category = 9
+            <if test="loginName != null and loginName != ''">
+                AND login_name like '%'|| #{loginName} || '%'
+            </if>
+            <if test="userName != null and userName != ''">
+                AND user_name like '%'|| #{userName} || '%'
+            </if>
+            <if test="deptId != null and parentId != null and parentId != ''">
+                AND d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and del_flag=0
+        </where>
+    </select>
+
+    <select id="selectExpertUserList" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by,
+
+        to_char( u.create_time,'yyyy-mm-dd hh24:mi:ss') create_time
+        from sys_user u,sys_dept d
+        <where>
+            u.dept_id = d.dept_id and d.category = 11
+            <if test="loginName != null and loginName != ''">
+                AND login_name like '%'|| #{loginName} || '%'
+            </if>
+            <if test="userName != null and userName != ''">
+                AND user_name like '%'|| #{userName} || '%'
+            </if>
+            <if test="deptId != null and parentId != null and parentId != ''">
+                AND d.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and del_flag=0
+        </where>
+    </select>
+
+    <select id="selectUserListLikePostCode" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by, u.create_time
+        from sys_user u , sys_user_post up , sys_post p
+        <where>
+            u.user_id = up.user_id and up.post_id = p.post_id and p.post_code like '%'|| #{postCode} || '%'
+            and u.del_flag=0
+        </where>
+        order by u.sxh desc
+    </select>
+
+    <select id="selectUserListLikeRoleKey" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by, u.create_time
+        from sys_user u , sys_user_role ur , sys_role r
+        <where>
+            u.user_id = ur.user_id and ur.ROLE_ID = r.ROLE_ID and r.ROLE_KEY like '%'|| #{roleKey} || '%'
+            <if test="deptId != null and deptId != ''">
+                and u.dept_id = #{deptId}
+            </if>
+            and u.del_flag=0
+        </where>
+        order by u.sxh desc
+    </select>
+
+    <select id="selectUserListByPostCode" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by, u.create_time
+        from sys_user u , sys_user_post up , sys_post p
+        <where>
+            u.user_id = up.user_id and up.post_id = p.post_id and p.post_code = #{postCode}
+            and u.del_flag=0
+        </where>
+        order by u.sxh desc
+    </select>
+
+    <select id="selectUserListByPostCode1" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id, u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by, u.create_time
+        from sys_user u , sys_user_post up , sys_post p
+        <where>
+            u.user_id = up.user_id and up.post_id = p.post_id and p.post_code = #{postCode}
+
+
+            <if test="deptId != null   and deptId != ''">
+                AND u.user_id IN (SELECT leader FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and u.del_flag=0
+        </where>
+        order by u.user_name
+    </select>
+
+    <select id="selectUserListByPostCode2" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id,u.dept_ids, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber,
+        u.password, u.salt, u.user_type, u.status, u.refuse_des, u.create_by, u.create_time
+        from sys_user u , sys_user_post up , sys_post p
+        <where>
+            u.user_id = up.user_id and up.post_id = p.post_id and p.post_code = #{postCode}
+            and u.dept_id = #{deptId}
+            and u.del_flag=0
+        </where>
+        order by u.sxh desc
+    </select>
+
+    <select id="selectUserByRoleId" parameterType="String" resultMap="UserResult">
+        select u.user_id,
+               u.dept_id,
+               u.dept_ids,
+               u.login_name,
+               u.leader,
+               u.sex,
+               u.user_name,
+               u.email,
+               u.phonenumber,
+               u.password,
+               u.salt,
+               u.status,
+               u.refuse_des,
+               u.create_time,
+               d.dept_id,
+               d.parent_id,
+               d.dept_name,
+               d.order_num,
+               d.status as dept_status
+        FROM sys_user u
+                 LEFT JOIN sys_user_role ur ON u.user_id = ur.user_id
+                 LEFT JOIN sys_role r ON ur.role_id = r.role_id
+                 LEFT JOIN sys_dept d on u.dept_id = d.dept_id
+        WHERE r.role_id = #{roleId}
+    </select>
+
+
+    <select id="selectUserByName" parameterType="String" resultMap="UserResult">
+        select u.user_id,
+               u.dept_id,
+               u.dept_ids,
+               u.login_name,
+               u.leader,
+               u.sex,
+               u.user_name,
+               u.email,
+               u.phonenumber,
+               u.password,
+               u.salt,
+               u.status,
+               u.refuse_des,
+               u.create_time,
+               d.dept_id,
+               d.parent_id,
+               d.dept_name,
+               d.order_num,
+               d.status as dept_status
+        from sys_user u
+                 left join sys_dept d on u.dept_id = d.dept_id
+                 left join sys_user_role ur on u.user_id = ur.user_id
+        where u.login_name = #{userName}
+    </select>
+
+    <select id="checkUserNameUnique" parameterType="String" resultType="int">
+        select count(*)
+        from sys_user
+        where login_name = #{loginName}
+    </select>
+
+<!--    <select id="selectUserById" parameterType="String" resultMap="UserResult">-->
+<!--        select u.user_id,-->
+<!--               u.dept_id,-->
+<!--               u.dept_ids,-->
+<!--               u.login_name,-->
+<!--               u.leader,-->
+<!--               u.sex,-->
+<!--               u.user_name,-->
+<!--               u.email,-->
+<!--               u.phonenumber,-->
+<!--               u.password,-->
+<!--               u.salt,-->
+<!--               u.status,-->
+<!--               u.refuse_des,-->
+<!--               u.create_time,-->
+<!--               d.dept_id,-->
+<!--               d.parent_id,-->
+<!--               d.dept_name,-->
+<!--               d.order_num,-->
+<!--               d.status as dept_status-->
+<!--        from sys_user u-->
+<!--                 left join sys_dept d on u.dept_id = d.dept_id-->
+<!--                 left join sys_user_role ur on u.user_id = ur.user_id-->
+<!--        where u.user_id = #{userId}-->
+<!--    </select>-->
+
+
+    <select id="selectUserById" parameterType="String" resultMap="UserResult">
+        select u.user_id,
+               u.dept_id,
+               u.dept_ids,
+               u.login_name,
+               u.leader,
+               u.sex,
+               u.user_name,
+               u.email,
+               u.phonenumber,
+               u.password,
+               u.salt,
+               u.status,
+               u.refuse_des,
+               u.create_time,
+               d.dept_id,
+               d.parent_id,
+               d.dept_name,
+               d.order_num,
+               d.status as dept_status
+        from sys_user u
+                 left join sys_dept d on u.dept_id = d.dept_id
+        where u.user_id = #{userId}
+    </select>
+
+    <select id="selectUserOnlyById" parameterType="String" resultMap="UserResult">
+        select u.user_id,
+               u.dept_id,
+               u.dept_ids,
+               u.login_name,
+               u.leader,
+               u.sex,
+               u.user_name,
+               u.email,
+               u.phonenumber,
+               u.password,
+               u.salt,
+               u.status,
+               u.refuse_des,
+               u.create_time
+        from sys_user u
+        where u.user_id = #{userId}
+    </select>
+    <delete id="deleteUserById" parameterType="String">
+        update sys_user
+        set del_flag= 1,
+            status  = 1
+        where user_id = #{userId}
+    </delete>
+
+    <delete id="batchDeleteUser" parameterType="String">
+        delete from sys_user where user_id in
+        <foreach collection="array" item="userId" open="(" separator="," close=")">
+            #{userId}
+        </foreach>
+    </delete>
+
+    <update id="updateUser" parameterType="User">
+        update sys_user
+        <set>
+            <if test="deptId != null and deptId != ''">dept_id = #{deptId},</if>
+            <if test="deptIds != null">dept_ids = #{deptIds},</if>
+            <if test="loginName != null and loginName != ''">login_name = #{loginName},</if>
+            <if test="userName != null and userName != ''">user_name = #{userName},</if>
+            <if test="email != null and email != ''">email = #{email},</if>
+            <if test="phonenumber != null and phonenumber != ''">phonenumber = #{phonenumber},</if>
+            <if test="password != null and password != ''">password = #{password},</if>
+            <if test="salt != null and salt != ''">salt = #{salt},</if>
+            <if test="status !=null">status = #{status},</if>
+            <if test="sex !=null and sex != ''">sex = #{sex},</if>
+            <if test="leader !=null and leader != ''">leader = #{leader},</if>
+            <if test="refuseDes != null and refuseDes != ''">refuse_des = #{refuseDes},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            <if test="delFlag != null and delFlag != ''">del_flag = #{delFlag},</if>
+            update_time = sysdate
+        </set>
+        where 1=1
+        <if test="userId != null and userId  != ''">and user_id = #{userId}</if>
+    </update>
+    <update id="updateUserById" parameterType="String">
+        update sys_user
+        set del_flag = 0,
+            status   = 0
+        where user_id = #{userId}
+    </update>
+
+    <insert id="insertUser" parameterType="User">
+        insert into sys_user(
+        <if test="userId != null and userId != ''">user_id,</if>
+        <if test="deptId != null and deptId != ''">dept_id,</if>
+        <if test="deptIds != null and deptIds != ''">dept_ids,</if>
+        <if test="loginName != null and loginName != ''">login_name,</if>
+        <if test="userName != null and userName != ''">user_name,</if>
+        <if test="email != null and email != ''">email,</if>
+        <if test="phonenumber != null and phonenumber != ''">phonenumber,</if>
+        <if test="password != null and password != ''">password,</if>
+        <if test="salt != null and salt != ''">salt,</if>
+        <if test="status !=null">status,</if>
+        <if test="sex !=null and sex != ''">sex,</if>
+        <if test="leader !=null and leader != ''">leader,</if>
+        <if test="userType !=null and userType != ''">user_type,</if>
+        <if test="delFlag !=null and delFlag != ''">del_Flag,</if>
+        <if test="refuseDes != null and refuseDes != ''">refuse_des,</if>
+        <if test="createBy != null and createBy != ''">create_by,</if>
+        create_time
+        )values(
+        <if test="userId != null and userId != ''">#{userId},</if>
+        <if test="deptId != null and deptId != ''">#{deptId},</if>
+        <if test="deptIds != null and deptIds != ''">#{deptIds},</if>
+        <if test="loginName != null and loginName != ''">#{loginName},</if>
+        <if test="userName != null and userName != ''">#{userName},</if>
+        <if test="email != null and email != ''">#{email},</if>
+        <if test="phonenumber != null and phonenumber != ''">#{phonenumber},</if>
+        <if test="password != null and password != ''">#{password},</if>
+        <if test="salt != null and salt != ''">#{salt},</if>
+        <if test="status !=null">#{status},</if>
+        <if test="sex !=null and sex != ''">#{sex},</if>
+        <if test="leader !=null and leader != ''">#{leader},</if>
+        <if test="userType !=null and userType != ''">#{userType},</if>
+        <if test="delFlag !=null and delFlag != ''">#{delFlag},</if>
+        <if test="refuseDes != null and refuseDes != ''">#{refuseDes},</if>
+        <if test="createBy != null and createBy != ''">#{createBy},</if>
+        sysdate
+        )
+    </insert>
+    <select id="checkPhoneUnique" parameterType="String" resultMap="UserResult">
+        select user_id, phonenumber
+        from sys_user
+        where phonenumber = #{phonenumber}
+    </select>
+
+    <select id="checkEmailUnique" parameterType="String" resultMap="UserResult">
+        select user_id, email
+        from sys_user
+        where email = #{email}
+    </select>
+
+    <select id="selectUserByDeptId" parameterType="String" resultMap="UserResult">
+        select *
+        from sys_user
+        where dept_id = #{deptId}
+    </select>
+    <select id="getDeptId" parameterType="String" resultType="String">
+        select dept_id
+        from sys_user
+        where user_id = #{userId}
+    </select>
+
+    <select id="getTaskComments" resultType="java.lang.String">
+        select message_
+        from act_hi_comment
+        where task_id_ = #{taskId}
+    </select>
+    <select id="selectUserByDept" resultMap="UserResult">
+        select *
+        from sys_user
+        where dept_id = #{deptId}
+          AND login_name = #{loginName}
+    </select>
+
+
+    <select id="selectNdUserListByPostCode" parameterType="User" resultMap="UserResult">
+        select u.user_id, u.dept_id, u.login_name,u.leader,u.sex, u.user_name, u.email, u.phonenumber, u.password,
+        u.salt, u.user_type, u.status, u.refuse_des, u.create_by, u.create_time
+        from sys_user u , sys_user_post up , sys_post p
+        <where>
+            u.user_id = up.user_id and up.post_id = p.post_id and p.post_code = #{postCode}
+
+
+            <if test="deptId != null   and deptId != ''">
+                AND u.dept_id IN (SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} OR parent_id = #{deptId})
+            </if>
+            and u.del_flag=0
+        </where>
+        order by u.sxh desc
+    </select>
+
+    <select id="selectUserByLoginName" parameterType="String" resultMap="UserResult">
+        select u.user_id,
+               u.dept_id,
+               u.dept_ids,
+               u.login_name,
+               u.leader,
+               u.sex,
+               u.user_name,
+               u.email,
+               u.phonenumber,
+               u.password,
+               u.salt,
+               u.status,
+               u.refuse_des,
+               u.create_time
+        from sys_user u
+        where u.login_name = #{loginName}
+    </select>
+
+    <select id="selectAll" resultMap="UserResult">
+        select u.user_id, u.dept_id, d.dept_name as dept_name, u.user_name, u.status, u.refuse_des, u.create_time
+        from sys_user u,
+             sys_dept d
+        where u.dept_id = d.dept_id
+    </select>
+    <select id="selectByUserId" parameterType="String" resultMap="UserResult">
+        select u.user_id, u.dept_id, d.dept_name as dept_name, u.user_name, u.status, u.refuse_des, u.create_time
+        from sys_user u,
+             sys_dept d
+        where u.dept_id = d.dept_id
+          and u.user_id = #{userId}
+    </select>
+
+    <select id="selectUserByPhoneNumber" resultMap="UserResult">
+        select *
+        from sys_user
+        where phonenumber = #{phonenumber}
+          AND login_name = #{loginName}
+    </select>
+
+    <select id="selectUserByPostCode" parameterType="String" resultMap="UserResult">
+        select user_id from sys_user_post
+                       where post_id = (select post_id from sys_post where post_code = #{postCode})
+    </select>
+
+</mapper>

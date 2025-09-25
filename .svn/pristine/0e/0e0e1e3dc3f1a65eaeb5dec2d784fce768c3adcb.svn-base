@@ -1,0 +1,58 @@
+package com.huazhou.inquiry.dto;
+
+import com.huazhou.inquiry.entity.BidQuotation;
+import com.huazhou.inquiry.entity.BidQuotationItem;
+import com.huazhou.util.DtoCheckUtil;
+
+/**
+ * 询价项目校验器
+ */
+public class BidQuotCheck extends DtoCheckUtil<BidQuotation> {
+    public BidQuotCheck(BidQuotation bidQuotation) {
+        super(bidQuotation);
+        check();
+    }
+
+    @Override
+    protected void check() {
+        if(isEmpty(t.getInquiryId())){
+            setErrors("项目id不能为空");
+            return;
+        }
+        if(isEmpty(t.getAmount())){
+            setErrors("报价金额不能为空");
+            return;
+        }
+
+        if(t.getAmount().compareTo(t.getInquiryAmount())>0){
+            setErrors("请核对报价总额");
+            return;
+        }
+
+        //如果是货物
+        if(!isEmpty(t.getBidQuotationItemList())
+            && t.getBidQuotationItemList().stream().anyMatch(b -> isEmpty(b.getPrice()) || isEmpty(b.getAmount()))){
+            setErrors("商品报价信息不完整");
+            return;
+        }
+
+        if(!isEmpty(t.getBidQuotationItemList())
+                && t.getBidQuotationItemList().stream().anyMatch(b->b.getAmount().compareTo(b.getInquiryAmount())>0)) {
+            setErrors("商品报价金额不能超过控制金额");
+            return;
+        }
+
+        //如果类型为货物,
+        if(!isEmpty(t.getBidQuotationItemList())
+                && t.getBidQuotationItemList().stream().map(BidQuotationItem::getAmount).reduce((a, b)->a.add(b)).get().compareTo(t.getAmount())>0) {
+            setErrors("商品合计金额不能超过报价金额");
+            return;
+        }
+
+        if(isEmpty(t.getFileList())){
+            setErrors("附件不能为空");
+            return;
+        }
+
+    }
+}

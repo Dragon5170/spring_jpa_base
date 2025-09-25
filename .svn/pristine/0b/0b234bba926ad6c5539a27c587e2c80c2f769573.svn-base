@@ -1,0 +1,797 @@
+package com.huazhou.asset.api;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.asset.dto.*;
+import com.huazhou.asset.entity.*;
+import com.huazhou.asset.service.AssetCardLogSrv;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.AssetClaimSrv;
+import com.huazhou.asset.util.AssetCardExcelUtil;
+import com.huazhou.asset.util.AssetCardUtil;
+import com.huazhou.asset.util.AssetExcelUtil;
+import com.huazhou.asset.util.LabExportUtil;
+import com.huazhou.base.*;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.wx.domain.AssetUpload;
+import com.huazhou.project.wx.service.IWxService;
+import com.huazhou.util.*;
+import com.huazhou.util.word.AsposeUtil;
+import com.huazhou.workflow.service.ApproveServ;
+import org.apache.commons.beanutils.BeanUtils;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.session.Session;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.imageio.ImageIO;
+import java.io.File;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetCardApi extends BaseController {
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    private ICategoryService categoryService;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    AssetClaimSrv assetClaimSrv;
+    @Autowired
+    AssetCardLogSrv assetCardLogSrv;
+    @Autowired
+    private IWxService wxService;
+
+    /**
+     * 设置领用人
+     *
+     * @return
+     */
+    @RequestMapping("/asset/card/receive")
+    public Map setReceive(@RequestBody AssetCard assetCard) {
+        if (CheckUtil.isEmpty(assetCard.getId())
+                || CheckUtil.isEmpty(assetCard.getReceiver())
+                || CheckUtil.isEmpty(assetCard.getLocation())
+                || CheckUtil.isEmpty(assetCard.getDeptName())
+        ) {
+            return ResultUtil.error("领用单位、领用人、存放地均不能为空");
+        }
+
+        //领用日期如果为空
+        if (CheckUtil.isEmpty(assetCard.getReceiveTime())) {
+            assetCard.setReceiveTime(DateUtil.now());
+        }
+
+        //设置领用单位
+        Dept organ = getOrgan(assetCard.getDeptId());
+        if (!CheckUtil.isEmpty(organ)) {
+            assetCard.setUnitName(organ.getDeptName());
+        }
+
+        int r = assetCardSrv.receive(assetCard);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    //修复
+    @RequestMapping("/asset/card/save1")
+    public Map setSave1(@RequestBody AssetCard assetCard) {
+        if (CheckUtil.isEmpty(assetCard.getId())
+                || CheckUtil.isEmpty(assetCard.getReceiver())
+                || CheckUtil.isEmpty(assetCard.getLocation())
+                || CheckUtil.isEmpty(assetCard.getDeptName())
+        ) {
+            return ResultUtil.error("领用单位、领用人、存放地均不能为空");
+        }
+
+        //领用日期如果为空
+        if (CheckUtil.isEmpty(assetCard.getReceiveTime())) {
+            assetCard.setReceiveTime(DateUtil.now());
+        }
+
+        //设置领用单位
+        Dept organ = getOrgan(assetCard.getDeptId());
+        if (!CheckUtil.isEmpty(organ)) {
+            assetCard.setUnitName(organ.getDeptName());
+        }
+
+        //设置资产信息
+        int r = assetCardSrv.save(assetCard);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/asset/card/status/list")
+    public Map statusList() {
+        return ResultUtil.success(AssetCard.StatusEnum.getAll());
+    }
+
+    @RequestMapping("/asset/card/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        AssetCard assetCard = assetCardSrv.getById(id);
+        return ResultUtil.success(assetCard);
+    }
+
+    @RequestMapping("/asset/card/normal/list")
+    public Map normalList(String assetRegId) {
+        if (CheckUtil.isEmpty(assetRegId)) {
+            return ResultUtil.error();
+        }
+
+        List<AssetCard> list = assetCardSrv.list(assetRegId);
+
+        //仅返回正常的(排除报废、销账、丢失的)
+        List<AssetCard> collect = list
+                .stream()
+                .filter(assetCard -> AssetCard.StatusEnum.checkNormalStatus(assetCard.getStatus()))
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect);
+    }
+
+    @RequestMapping("/asset/card/list")
+    public Map list(String assetRegId) {
+        if (CheckUtil.isEmpty(assetRegId)) {
+            return ResultUtil.error();
+        }
+
+        List<AssetCard> list = assetCardSrv.list(assetRegId);
+
+        return ResultUtil.success(list);
+    }
+
+    @RequestMapping("/asset/card/find")
+    public Map find(AssetFinder finder) {
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("xjzcyly")
+                && !hasRole("yjzcyly")
+        ) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<AssetCard> page = assetCardSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 只查询历史数据
+     * 2024年上线之前导入的数据
+     */
+    @RequestMapping("/asset/card/findX")
+    public Map findX(AssetFinder finder) {
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("xjzcyly")
+                && !hasRole("yjzcyly")
+        ) {
+            return ResultUtil.success(0, null);
+        }
+        //数据导入时间是3
+        finder.setStartTime("2022-01-01");
+        finder.setEndTime("2024-03-08");
+        Page<AssetCard> page = assetCardSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    @RequestMapping("/asset/card/findDept")
+    public Map findDept(AssetFinder finder) {
+        finder.setDeptId(getUser().getDeptId());
+        Page<AssetCard> page = assetCardSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    //=============统计类接口==============
+
+    /**
+     * 按单位统计
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/card/static/unit")
+    public Map staticByUnit(AssetFinder finder) {
+        List<StaticResult> list = assetCardSrv.findStaticResultByAssetCard(finder);
+        //汇总
+        StaticResult staticResult = getStaticResult(list);
+        return ResultUtil.success(list).p("total", staticResult);
+    }
+
+    @RequestMapping("/asset/card/static/dept")
+    public Map staticByDept(AssetFinder finder) {
+        List<StaticResult> list = assetCardSrv.findStaticResultByDept(finder);
+        //汇总
+        StaticResult staticResult = getStaticResult(list);
+        //按照排序
+        return ResultUtil.success(list.stream().sorted(Comparator.comparing(StaticResult::getDeptId)).collect(Collectors.toList())).p("total", staticResult);
+    }
+
+    @RequestMapping("/asset/card/static/location")
+    public Map staticByLocation(AssetFinder finder) {
+        List<StaticResult> list = assetCardSrv.findStaticResultByAssetCard(finder);
+
+        Map<String, List<StaticResult>> collect =
+                list
+                        .parallelStream()
+                        .filter(staticResult -> null != staticResult.getLocation())
+                        .collect(Collectors.groupingBy(StaticResult::getLocation));
+
+        List<StaticResult> list1 = new ArrayList<>();
+        transResult1(collect, list1);
+
+        //汇总
+        StaticResult staticResult = getStaticResult(list1);
+
+        return ResultUtil.success(list1.stream().sorted(Comparator.comparing(StaticResult::getDeptId)).collect(Collectors.toList())).p("total", staticResult);
+    }
+
+    @RequestMapping("/asset/card/static/receiver")
+    public Map staticByReceiver(AssetFinder finder) {
+        List<StaticResult> list = assetCardSrv.findStaticResultByReceiver(finder);
+
+        //汇总
+        StaticResult staticResult = getStaticResult(list);
+
+        return ResultUtil.success(list.stream().sorted(Comparator.comparing(StaticResult::getDeptId)).collect(Collectors.toList())).p("total", staticResult);
+    }
+
+    @RequestMapping("/asset/card/static/assetCategory")
+    public Map staticByAssetCategory(AssetFinder finder) {
+        List<StaticResult> list = assetCardSrv.findStaticResultByAssetCategory(finder);
+        //汇总
+        StaticResult staticResult = getStaticResult(list);
+
+        return ResultUtil.success(list.stream().sorted(Comparator.comparing(StaticResult::getAssetCategoryNo2)).collect(Collectors.toList())).p("total", staticResult);
+    }
+
+    //汇总
+    StaticResult getStaticResult(List<StaticResult> list) {
+        StaticResult staticResult = new StaticResult();
+
+        staticResult.setUnitName("合计");
+        staticResult.setDeptName("合计");
+        staticResult.setAssetCategory1("合计");
+
+        if(CheckUtil.isEmpty(list)){
+            return staticResult;
+        }
+
+        staticResult.setUsed(list.stream().map(StaticResult::getUsed).reduce((a, b) -> a + b).get());
+        staticResult.setUnused(list.stream().map(StaticResult::getUnused).reduce((a, b) -> a + b).get());
+        staticResult.setLost(list.stream().map(StaticResult::getLost).reduce((a, b) -> a + b).get());
+        staticResult.setScraped(list.stream().map(StaticResult::getScraped).reduce((a, b) -> a + b).get());
+
+        staticResult.setChangeReceiverTime(list.stream().map(StaticResult::getChangeReceiverTime).reduce((a, b) -> a + b).get());
+        staticResult.setTotal(list.stream().map(StaticResult::getTotal).reduce((a, b) -> a + b).get());
+        staticResult.setAvail(list.stream().map(StaticResult::getAvail).reduce((a, b) -> a + b).get());
+
+        return staticResult;
+    }
+
+    //生成统计结果
+    private void transResult(Map<String, List<AssetCard>> collect, List<StaticResult> list) {
+        //统计
+        collect.values().forEach(cards -> {
+            StaticResult staticResult = new StaticResult();
+            staticResult.setUnitName(cards.get(0).getUnitName());
+            staticResult.setDeptId(cards.get(0).getAssetReg().getDeptId());
+            staticResult.setDeptName(cards.get(0).getAssetReg().getDeptName());
+            staticResult.setLocation(cards.get(0).getLocation());
+            staticResult.setReceiver(cards.get(0).getReceiver());
+
+            staticResult.setUsed(cards.stream().filter(c -> AssetCard.StatusEnum.在用.status.equals(c.getStatus())).count());
+            staticResult.setUnused(cards.stream().filter(c -> AssetCard.StatusEnum.闲置.status.equals(c.getStatus())).count());
+            staticResult.setLost(cards.stream().filter(c -> AssetCard.StatusEnum.报失.status.equals(c.getStatus())).count());
+            staticResult.setScraped(cards.stream().filter(c -> AssetCard.StatusEnum.报废.status.equals(c.getStatus())).count());
+            staticResult.setOff(cards.stream().filter(c -> AssetCard.StatusEnum.销账.status.equals(c.getStatus())).count());
+
+            //领用人变更次数
+            staticResult.setChangeReceiverTime(Long.valueOf(cards.stream().map(AssetCard::getChangeReceiverTime).reduce((a, b) -> a + b).orElse(0)));
+
+            //总数量
+            staticResult.setTotal((long) cards.size());
+
+            //可用数量
+            staticResult.setAvail(staticResult.getTotal() - staticResult.getOff() - staticResult.getLost() - staticResult.getScraped());
+
+            list.add(staticResult);
+        });
+
+    }
+
+    private void transResult1(Map<String, List<StaticResult>> collect, List<StaticResult> list) {
+        //统计
+        collect.values().forEach(srs -> {
+            StaticResult staticResult = new StaticResult();
+            staticResult.setAssetCategory1(srs.get(0).getAssetCategory1());
+            staticResult.setAssetCategory2(srs.get(0).getAssetCategory2());
+            staticResult.setAssetCategoryNo2(srs.get(0).getAssetCategoryNo2());
+
+            staticResult.setUnitName(srs.get(0).getUnitName());
+            staticResult.setDeptId(srs.get(0).getDeptId());
+            staticResult.setDeptName(srs.get(0).getDeptName());
+            staticResult.setLocation(srs.get(0).getLocation());
+            staticResult.setReceiver(srs.get(0).getReceiver());
+
+            staticResult.setUsed(srs.stream().map(StaticResult::getUsed).reduce((a, b) -> a + b).orElse(0l));
+            staticResult.setUnused(srs.stream().map(StaticResult::getUnused).reduce((a, b) -> a + b).orElse(0l));
+            staticResult.setLost(srs.stream().map(StaticResult::getLost).reduce((a, b) -> a + b).orElse(0l));
+            staticResult.setScraped(srs.stream().map(StaticResult::getScraped).reduce((a, b) -> a + b).orElse(0l));
+            staticResult.setOff(srs.stream().map(StaticResult::getOff).reduce((a, b) -> a + b).orElse(0l));
+
+            //领用人变更次数
+            staticResult.setChangeReceiverTime(srs.stream().map(StaticResult::getChangeReceiverTime).reduce((a, b) -> a + b).orElse(0l));
+
+            //总数量
+            staticResult.setTotal(srs.stream().map(StaticResult::getTotal).reduce((a, b) -> a + b).orElse(0l));
+
+            //可用数量
+            staticResult.setAvail(srs.stream().map(StaticResult::getAvail).reduce((a, b) -> a + b).orElse(0l));
+
+            list.add(staticResult);
+        });
+
+    }
+
+    @RequestMapping("/asset/card/labelImage")
+    public Map labelImage(@RequestBody AssetCard assetCard) {
+        if (CheckUtil.isEmpty(assetCard.getId())
+                || CheckUtil.isEmpty(assetCard.getLabelImages())
+        ) {
+            return ResultUtil.error("标签不能为空");
+        }
+        assetCardSrv.setLabel(assetCard);
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/card/wxLabelImage")
+    public Map wxLabelImage(@RequestBody AssetCard assetCard) {
+        if (CheckUtil.isEmpty(assetCard.getId())
+                || CheckUtil.isEmpty(assetCard.getLabelImages())
+        ) {
+            return ResultUtil.error("标签不能为空");
+        }
+        assetCardSrv.setLabel(assetCard);
+
+        Session session = SecurityUtils.getSubject().getSession();
+        //微信公众号 上传资产图片 保存操作记录
+        AssetUpload au = new AssetUpload();
+        au.setAssetCardId(assetCard.getId());
+        au.setDeptId(getUser().getDeptId());
+        au.setLoginName(getUser().getLoginName());
+        au.setOpenId(session.getAttribute("openId").toString());
+        au.setLabelImages(assetCard.getLabelImages().toString());
+        wxService.insertAssetUpload(au);
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/asset/card/deleteLabel")
+    public Map deleteLabel(String id, Integer type) {
+        assetCardSrv.deleteLabel(type, id);
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/card/exportExcel/check")
+    public Map exportExcelTotal(AssetFinder finder) {
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("xjzcyly")
+                && !hasRole("yjzcyly")
+        ) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        //结果集合转换成导出excel数据集合
+        Long total = assetCardSrv.findTotalAssetCardExcel(finder);
+
+        return ResultUtil.success(total);
+    }
+
+    @RequestMapping("/asset/card/exportExcel")
+    public Map exportExcel(AssetFinder finder) {
+        if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("xjzcyly")
+                && !hasRole("yjzcyly")
+        ) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+
+        //结果集合转换成导出excel数据集合
+        com.huazhou.base.Page page = assetCardSrv.findAssetCardExcel(finder);
+
+        if (page.getTotalCount() < 1) {
+            return ResultUtil.success();
+        }
+
+        String fileName = "ICARDS_" + DateUtil.yyyymmdd() + "_"+ getUser().getLoginName() + "_"+ finder.getPageNo() + ".xlsx";
+
+        String path = HuazhouConfig.getProfile() + "/uploadExcel/" + fileName;
+        AssetCardExcelUtil util = new AssetCardExcelUtil();
+        Result result = util.write(path, page.getItems());
+
+        //如果正常
+        if (result.getCode().equals(400)) {
+            return ResultUtil.error(result.getMsg());
+        }
+
+        return ResultUtil.success().p("totalPages", page.getTotalPages()).p("url", FileUtil.getFilePath(path)).p("fileName",fileName);
+    }
+
+
+    AssetCardExcel trans(AssetCard card) {
+        try {
+            AssetCardExcel excel = new AssetCardExcel();
+            BeanUtils.copyProperties(excel, card);
+
+            excel.setProjectNumber(card.getAssetReg().getProjectNumber());
+            excel.setUnit(card.getAssetReg().getUnit());
+            excel.setAcceptanceNo(card.getAssetReg().getAcceptanceNo());
+            excel.setPrice(Optional.ofNullable(card.getAssetReg().getPrice()).orElse(BigDecimal.ZERO));
+            excel.setAssetCategory(card.getAssetReg().getAssetCategory());
+            excel.setDeptName(card.getAssetReg().getDeptName());
+            excel.setManager(card.getAssetReg().getManager());
+            excel.setContractNo(card.getAssetReg().getContractNo());
+
+            JSONObject p1 = card.getAssetReg().getAstParamAttach();
+            if (CheckUtil.isNotEmpty(p1)) {
+                if (CheckUtil.isNotEmpty(p1)) {
+                    excel.setManufacturer(CheckUtil.isEmpty(p1.get("manufacturer")) ? "" : p1.getString("manufacturer"));
+                    excel.setBrand(CheckUtil.isEmpty(p1.get("brand")) ? "" : p1.getString("brand"));
+                    excel.setSpecification(CheckUtil.isEmpty(p1.get("specification")) ? "" : p1.getString("specification"));
+
+                    excel.setDepreciationType(CheckUtil.isEmpty(p1.get("depreciationType")) ? "" : p1.getString("depreciationType"));
+                    excel.setDepreciationMonths(CheckUtil.isEmpty(p1.get("depreciationMonths")) ? "" : p1.getString("depreciationMonths"));
+                }
+            }
+
+            return excel;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+ /*
+        AssetCardExcel createExcelData(AssetCard card) {
+        AssetCardExcel excel = new AssetCardExcel();
+        excel.setAcceptanceNo(card.getAssetReg().getAcceptanceNo());
+        excel.setPrice("" + (null == card.getAssetReg().getPrice() ? "" : card.getAssetReg().getPrice()));
+        excel.setNum(card.getNum());
+        excel.setBarCode(card.getBarCode());
+        excel.setName(card.getName());
+        excel.setCategory(card.getAssetReg().getAssetCategory());
+        excel.setDeptName(card.getDeptName());
+        excel.setReceiver(card.getReceiver());
+        excel.setWriteOffTime(card.getWriteOffTime());
+        excel.setWriteOffByName(card.getWriteOffByName());
+        excel.setReceiveTime(card.getReceiveTime());
+        excel.setLocation(card.getLocation());
+        excel.setInventoryTIme(card.getInventoryTIme());
+        excel.setStatus(card.getStatusTips());
+
+        return excel;
+    }
+*/
+
+    /*
+    @RequestMapping("/asset/card/pdf/view")
+    public Map printPdf(@RequestParam("claimId") String claimId, @RequestParam("id") String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        AssetCard card = assetCardSrv.getById(id);
+        if (CheckUtil.isEmpty(card)) {
+            return ResultUtil.error();
+        }
+
+        String pdf = HuazhouConfig.getProfile() + "/upload/asset/" + card.getNum() + ".pdf";
+        File file = new File(pdf);
+        if (file.isFile()) {
+            download(file);
+            return ResultUtil.success();
+        }
+
+
+        //获取 资产卡片模板
+        String docx = getClass().getResource("/").getPath() + "河南医学高等专科学校固定资产领用模板.docx";
+
+        //生成资产卡片word文件路径
+        String docx2 = HuazhouConfig.getProfile() + "/upload/asset/" + card.getNum() + ".docx";
+
+
+        //获取一级分类
+        String category1 = "";
+
+        //获取二级分类
+        String category2 = "";
+
+        Map<String, String> map = categoryService.getParentCategory(card.getAssetReg().getCategoryNo());
+        if (null != map.get("category1")) {
+            category1 = map.get("category1");
+        }
+        if (null != map.get("category2")) {
+            category2 = map.get("category2");
+        }
+
+        //获取审批记录
+        List<Approve> list = approveServ.findByInstanceId(claimId);
+        AssetClaim claim = assetClaimSrv.get(claimId);
+        AssetReg assetReg = card.getAssetReg();
+        assetReg.setSn(claim.getNum());
+        assetReg.setRemarks(claim.getRemarks());
+        assetReg.setStatus(AssetReg.StatusEnum.使用中.status);
+        AssetRegUtil u = new AssetRegUtil(assetReg, list);
+
+        //生成docx格式
+        u.replaceAndSave(docx, docx2, u.getMap(card.getNum(),category1, category2));
+
+        //转换pdf格式
+        AsposeUtil.wordToPdf(docx2, pdf);
+
+        //浏览器打开
+        download(file);
+
+
+        return ResultUtil.success();
+    }
+    */
+
+    /**
+     * 复合条件查询(满足资产盘点发布时过滤资产明细)
+     * 1.单位集合
+     * 2.入库时段
+     * 3.资产编号集合
+     * 4.资产状态集合
+     * 5.排除资产id集合
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/card/compound/find")
+    public Map findCompound(AssetCompoundFinder finder) {
+        Page<AssetCard> page = assetCardSrv.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 盘点清单导出
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/asset/card/compound/export")
+    public Map exportCompound(AssetCompoundFinder finder) {
+        //导出全部
+        finder.setPageSize(1000);
+        Page<AssetCard> page = assetCardSrv.find(finder);
+
+
+        String path = HuazhouConfig.getProfile() + "/uploadExcel/" + "IC_" + DateUtil.yyyymmdd() + ".xlsx";
+        AssetExcelUtil util = new AssetExcelUtil();
+        Result result = util.write(path, page.getContent());
+
+        //如果有错误
+        if (result.getCode().equals(400)) {
+            return ResultUtil.success(result.getMsg());
+        }
+
+//        download("资产清查明细单.xlsx", new File(path));
+
+        UploadFile upload = new UploadFile();
+        upload.setFileName("资产清查明细单.xlsx");
+        upload.setLocalPath(path);
+
+        return ResultUtil.success().p("url", upload.getFilePath());
+
+
+    }
+
+
+    @RequestMapping("/asset/card/compound/statistic")
+    public Map findCompoundStatistic(AssetCompoundFinder finder) {
+        List<StaticDeptCategory> staticDeptCategories = assetCardSrv.findStatistic(finder);
+
+        /*
+        finder.setPageSize(100000);
+        Page<AssetCard> page = assetCardSrv.find(finder);
+        //按部门统计
+        Map<String, List<AssetCard>> collect = page.getContent()
+                .stream()
+                .filter(assetCard -> null != assetCard.getAssetReg().getDeptId())
+                .collect(Collectors.groupingBy(assetCard -> assetCard.getAssetReg().getDeptId()));
+
+        staticDeptCategories = transDeptCategory(collect);
+        */
+
+        return ResultUtil.success(staticDeptCategories);
+    }
+
+    List<StaticDeptCategory> transDeptCategory(Map<String, List<AssetCard>> collect) {
+        //统计
+        List<StaticDeptCategory> result = collect
+                .values()
+                .stream()
+                .map(cards -> {
+                    StaticDeptCategory staticDeptCategory = new StaticDeptCategory();
+                    staticDeptCategory.setUnitName(cards.get(0).getUnitName());
+                    staticDeptCategory.setDeptId(cards.get(0).getAssetReg().getDeptId());
+                    staticDeptCategory.setDeptName(cards.get(0).getAssetReg().getDeptName());
+                    staticDeptCategory.setUserName(cards.get(0).getAssetReg().getManager());
+
+                    staticDeptCategory.setA01(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A01")).count());
+                    staticDeptCategory.setA02(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A02")).count());
+                    staticDeptCategory.setA03(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A03")).count());
+                    staticDeptCategory.setA04(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A04")).count());
+                    staticDeptCategory.setA05(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A05")).count());
+                    staticDeptCategory.setA06(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A06")).count());
+                    staticDeptCategory.setA07(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A07")).count());
+                    staticDeptCategory.setA08(cards.stream().filter(c -> c.getAssetReg().getAssetCategoryNo().contains("A08")).count());
+
+                    staticDeptCategory.setTotal(cards.stream().count());
+
+                    return staticDeptCategory;
+                })
+                .collect(Collectors.toList());
+
+
+        StaticDeptCategory staticDeptCategory = new StaticDeptCategory();
+        staticDeptCategory.setDeptName("合计");
+        staticDeptCategory.setA01(result.stream().map(StaticDeptCategory::getA01).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA02(result.stream().map(StaticDeptCategory::getA02).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA03(result.stream().map(StaticDeptCategory::getA03).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA04(result.stream().map(StaticDeptCategory::getA04).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA05(result.stream().map(StaticDeptCategory::getA05).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA06(result.stream().map(StaticDeptCategory::getA06).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA07(result.stream().map(StaticDeptCategory::getA07).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA08(result.stream().map(StaticDeptCategory::getA08).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setTotal(result.stream().map(StaticDeptCategory::getTotal).reduce((a, b) -> a + b).orElse(0l));
+
+        result.add(staticDeptCategory);
+
+        return result;
+
+    }
+
+
+    /**
+     * 资产卡片打印
+     */
+    @RequestMapping("/asset/card/pdf/show")
+    public Map printPdf(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetCard card = assetCardSrv.getById(id);
+        if (CheckUtil.isEmpty(card)) {
+            return ResultUtil.error();
+        }
+
+
+        String pdf = HuazhouConfig.getProfile() + "/upload/asset/" + card.getNum() + ".pdf";
+        File file = new File(pdf);
+       /*
+       if (file.isFile()) {
+            download(file);
+            return ResultUtil.success();
+        }*/
+
+
+        //获取 资产卡片模板
+        String docx = getClass().getResource("/").getPath() + "河南医学高等专科学校固定资产卡片模板.docx";
+
+        //生成资产卡片word文件路径
+        String docx2 = HuazhouConfig.getProfile() + "/upload/asset/" + card.getNum() + ".docx";
+
+        //获取变更记录
+        List<AssetCardLog> logs = assetCardLogSrv.getByNum(card.getNum());
+
+
+        //获取一级分类
+        String category1 = "";
+
+        //获取二级分类
+        String category2 = "";
+
+        Map<String, String> map = categoryService.getParentCategory(card.getAssetReg().getAssetCategoryNo());
+        if (null != map.get("category1")) {
+            category1 = map.get("category1");
+        }
+        if (null != map.get("category2")) {
+            category2 = map.get("category2");
+        }
+
+
+        AssetCardUtil u = new AssetCardUtil(card, logs);
+
+        //生成docx格式
+        u.replaceAndSave(docx, docx2, u.getMap(category1, category2));
+
+        //转换pdf格式
+        AsposeUtil.wordToPdf(docx2, pdf);
+
+        //浏览器打开
+        UploadFile pdf1 = new UploadFile();
+        pdf1.setLocalPath(pdf);
+
+        return ResultUtil.success().p("url", pdf1.getFilePath());
+    }
+
+    /**
+     * 获取资产二维码
+     *
+     * @param id 资产id
+     */
+    @RequestMapping("/asset/card/qrCode/view")
+    public Map getCardQrCode(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        try {
+            //获取资产手机端显示链接地址
+            String contents = UrlUtil.getHost() + "/html/asset/printPage.html?id=" + id;
+            String qrCodeFilePath = HuazhouConfig.getProfile() + "/upload/asset/qrcode_" + id + ".jpg";
+            //BufferedImage image2 =ImageLoader.loadImage("dylogo.jpg");
+            String jpg = "jpg";
+            String logo = AssetCardApi.class.getResource("/static/img/dylogo.png").getPath();
+            File qrCodeFile = FileUtil.createFileOrFolder(qrCodeFilePath);
+            //QrCodeUtil.createQrCode(contents, "jpg", qrCodeFile, 350, 350);
+            ImageIO.write(QrCodeUtil.createQrCode2(contents, logo), jpg, new File(qrCodeFilePath));
+            return ResultUtil.success().p("url", UrlUtil.getHost() + qrCodeFilePath.replaceAll(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+        } catch (IOException e) {
+            e.printStackTrace();
+            return ResultUtil.success();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+
+
+    @RequestMapping("/asset/card/find/lab")
+    public Map findByLab(){
+        List<AssetCardDto> list = assetCardSrv.findByLab();
+        if(CheckUtil.isEmpty(list)){
+            return null;
+        }
+
+        String path = HuazhouConfig.getProfile() + "/uploadExcel/" + "LAB_" + DateUtil.yyyymmdd() + ".xlsx";
+
+        LabExportUtil util = new LabExportUtil();
+        Result result = util.write(path, list);
+
+        if (result.getCode().equals(200)) {
+            return ResultUtil.success().p("url", path.replaceAll(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+        }
+
+        return ResultUtil.success(result.getMsg());
+
+    }
+
+}

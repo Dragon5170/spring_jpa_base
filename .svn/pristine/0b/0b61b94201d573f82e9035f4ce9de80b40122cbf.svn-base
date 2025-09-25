@@ -1,0 +1,254 @@
+package com.huazhou.util.word;
+
+import com.huazhou.util.FileUtil;
+import fr.opensagres.poi.xwpf.converter.pdf.PdfConverter;
+import fr.opensagres.poi.xwpf.converter.pdf.PdfOptions;
+import fr.opensagres.poi.xwpf.converter.xhtml.XHTMLConverter;
+import fr.opensagres.poi.xwpf.converter.xhtml.XHTMLOptions;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.ImageType;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.poi.openxml4j.util.ZipSecureFile;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.List;
+
+public class Docx2HtmlUtil {
+
+
+    /*
+    将文件转换为byte数组
+     */
+    static byte[] getBytes(String filePath) {
+        byte[] buffer = null;
+        try {
+            File file = new File(filePath);
+            FileInputStream fis = new FileInputStream(file);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(1000);
+            byte[] b = new byte[1000];
+            int n;
+            while ((n = fis.read(b)) != -1) {
+                bos.write(b, 0, n);
+            }
+            fis.close();
+            bos.close();
+            buffer = bos.toByteArray();
+        } catch (FileNotFoundException e) {
+            e.printStackTrace();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        return buffer;
+    }
+
+
+    /**
+     * word2007转html
+     *
+     * @param docFile
+     * @return
+     * @throws IOException
+     */
+    public static String docx2XHtml(String docFile) throws IOException {
+        InputStream in = new FileInputStream(new File(docFile));
+        XWPFDocument document = new XWPFDocument(in);
+        //2)解析XHTML配置(这里设置IURIResolver来设置图片存放的目录)
+        XHTMLOptions options = XHTMLOptions.create();
+//        options.setExtractor(new FileImageExtractor(picturesDir));
+//        options.URIResolver(new BasicURIResolver(picturesPath));
+        //3)将XWPFDocument转换成XHTML
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        XHTMLConverter.getInstance().convert(document, baos, options);
+        baos.close();
+
+        return baos.toString();
+    }
+
+    /**
+     * docx转pdf
+     *
+     * @param docPath
+     * @param pdfPath
+     */
+    public static void ConvertToPDF(String docPath, String pdfPath) {
+        try {
+            InputStream doc = new FileInputStream(new File(docPath));
+
+            ZipSecureFile.setMinInflateRatio(-1.0d);
+
+            XWPFDocument document = new XWPFDocument(doc);
+
+            PdfOptions options = PdfOptions.create();
+
+            OutputStream out = new FileOutputStream(new File(pdfPath));
+            PdfConverter.getInstance().convert(document, out, options);
+            System.out.print("Done");
+        } catch (IOException ex) {
+            System.out.print(ex.getMessage());
+        }
+    }
+
+
+    /**
+     * docx转html
+     *
+     * @param docxFile
+     * @param htmlFile
+     */
+
+    public static String ConvertToHtml(String docxFile, String htmlFile) throws IOException {
+        Document doc = Convert2JDocument(docxFile);
+        FileUtil.save2File(doc.html(), htmlFile);
+        return doc.html();
+    }
+
+    public static Document Convert2JDocument(String docxPath) throws IOException {
+        String result = docx2XHtml(docxPath);
+        result = result.replaceAll("<br\\s*/?>", "");
+        result = result.replaceAll("&nbsp;", "");
+        result = result.replace("margin-left:90.0pt;", "");
+
+        System.out.println("==>" + result);
+        return Jsoup.parse(result);
+    }
+
+    public static void pdf2Image(String pdfPath, String imgPath) {
+        FileOutputStream fos = null;
+        BufferedWriter bw = null;
+        try {
+            List<byte[]> r = new ArrayList<>();
+            PDDocument document = PDDocument.load(new File(pdfPath));
+            PDFRenderer pdfRenderer = new PDFRenderer(document);
+            for (int i = 0; i < document.getNumberOfPages(); i++) {
+                BufferedImage bim = pdfRenderer.renderImageWithDPI(i, 90, ImageType.RGB);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                ImageIO.write(bim, "png", out);
+                r.add(out.toByteArray());
+            }
+            document.close();
+
+            File file = new File(imgPath);
+            fos = new FileOutputStream(file);
+            for (byte[] b : r) {
+                fos.write(b);
+            }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        } finally {
+            try {
+                if (bw != null)
+                    bw.close();
+                if (fos != null)
+                    fos.close();
+            } catch (Exception ex) {
+                ex.printStackTrace();
+            }
+        }
+
+    }
+
+
+    void test() {
+        String docFile = "D:\\workspace\\ex_cggl\\doc\\询价管理\\pdf测试文档.doc";
+        String docxFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.docx";
+        String htmlFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.html";
+        String pdfFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.pdf";
+        String imgFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.png";
+
+
+        String doc = "C:\\EnxiBidData\\zbc123456\\document1.html";
+        String pdf = "C:\\EnxiBidData\\zbc123456\\document.pdf";
+//        pdfToHtml(pdf,doc);
+
+//        html2Pdf(doc,pdf);
+
+//        args = new String[2];
+//        args[0] = pdfFile;
+//        args[1] = "D://File/12345/";
+//        new ConvertPagesToImages(args);
+//
+//        ConvertToPDF(docxFile, pdfFile);
+//
+//        String result = docx2XHtml(docxFile,htmlFile);
+//        result = result.replaceAll("<br\\s*/?>", "");
+//        System.out.println("==>"+result);
+//
+//        write2Html(result,htmlFile);
+//        ConvertToHtml(ks,kshtml);
+    }
+
+
+    static void kstk(String html) {
+        Document doc = Jsoup.parse(html);
+        Elements html1 = doc.body().select("table").select("table").html("<tr><td>123</td><td>中文试试</td></tr>");
+        doc.wrap(html1.html());
+
+    }
+
+    //获取html中的图片元素信息
+//    public static List<Map<String, String>> getimgstr(String htmlstr) {
+//        List<Map<String, String>> pics = new arraylist<Map<String, String>>();
+//
+//        Document doc = jsoup.parse(htmlstr);
+//        elements imgs = doc.select("img");
+//        for (element img : imgs) {
+//            hashmap<String, String> map = new hashmap<String, String>();
+//            if(!"".equals(img.attr("width"))) {
+//                map.put("width", img.attr("width").subString(0, img.attr("width").length() - 2));
+//            }
+//            if(!"".equals(img.attr("height"))) {
+//                map.put("height", img.attr("height").subString(0, img.attr("height").length() - 2));
+//            }
+//            map.put("img", img.toString().subString(0, img.toString().length() - 1) + "/>");
+//            map.put("img1", img.toString());
+//            map.put("src", img.attr("src"));
+//            pics.add(map);
+//        }
+//        return pics;
+//    }
+
+
+    public static void main(String[] args) throws Exception {
+//        String docx = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板.docx";
+//        String docx1 = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板1.docx";
+//        String docx2 = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板2.doc";
+//        String pdf2 = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板2.pdf";
+//        String html = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板.html";
+//        String docx = "D:\\workspace\\ex_cggl\\doc\\招投标\\协议供货合同模板1.docx";
+//        String html = "D:\\workspace\\ex_cggl\\doc\\招投标\\协议供货合同模板1.html";
+//        ConvertToPDF(docx,pdf);
+//        ConvertToHtml(docx,html);
+//        String htmlString = "<html><head><style>p{margin-top:0pt;margin-bottom:1pt;}p.a{text-align:justified;}p.a4{text-align:center;margin-top:12.0pt;margin-bottom:3.0pt;}span.a4{font-size:16.0pt;font-weight:bold;}span.a5{font-size:16.0pt;font-weight:bold;}</style></head><body><div style=\"width:595.3pt;margin-bottom:72.0pt;margin-top:72.0pt;margin-left:90.0pt;margin-right:90.0pt;\"><p class=\"a a4\"><span class=\"a a4\">河南</span><span class=\"a a4\">农业大学</span><span class=\"a a4\">采购合同</span></p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>询价单号：${INQUIRY_NO}</p><p>合同名称：${CONTRACT_NAME}<span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>合同编号：${CONTRACT_NO}</p><p>甲方：${CREATOR_NAME}<span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>乙方：${SUPPLIER_NAME}</p><p></p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>为了保护甲乙双方合法权益，根据《中华人民共和国政府采购法》、《中华人民共和国民法典》等相关法律、法规的规定，签订本合同，并共同遵守。</p><p>一、货物信息</p><table class=\"a1 a3\" style=\"width:417.6pt;border-collapse:collapse;\"><tr class=\"a1 a3\"><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>序号</p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>商品名称</p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>品牌</p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>型号</p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>单价(元)</p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>数量</p></td><td class=\"a1 a3\" style=\"width:59.7pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p>小计(元)</p></td></tr><tr class=\"a1 a3\"><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td><td class=\"a1 a3\" style=\"width:59.65pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td><td class=\"a1 a3\" style=\"width:59.7pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\"><p></p></td></tr><tr class=\"a1 a3\"><td class=\"a1 a3\" style=\"width:119.3pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\" colspan=\"2\"><p>总金额(人民币)：</p></td><td class=\"a1 a3\" style=\"width:298.3pt;border-top:0.5px solid #000000;border-bottom:0.5px solid #000000;border-left:0.5px solid #000000;border-right:0.5px solid #000000;\" colspan=\"5\"><p/></td></tr></table><p>二、交货时间、地点</p><p>1.交货时间：</p><p>2.交货地点：</p><p>三、质保期及售后服务要求</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>${ BUSINESS_SERVICE}</p><p>四、验收标准</p><p style=\"text-indent:21.0pt;white-space:pre-wrap;\">1.装箱单(包括但不限于质量合格证书、保修证书、产品使用说明书及其他应随产品一同装箱的技术资料等)；</p><p style=\"text-indent:21.0pt;white-space:pre-wrap;\">2.一次开箱合格率大于98%(百分之九十八)。</p><p>五、付款方式</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>银行转账，开户行：${ ACCOUNT_BANK}，开户账号：${ ACCOUNT_NO}</p><p>六、违约责任</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>1.如乙方延期交货或甲方延期付款，每逾期一日，违约方应按合同金额1%向对方支付违约金，但该违约金累计不超过合同金额的5%，逾期超过5日，守约方有权解除合同，并要求违约方赔偿由此造成的损失；</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>2.如任何一方无故解除合同或有其他违约行为，应向对方支付合同金额5%的违约金。</p><p>七、解决纠纷方式</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>1.双方协商；</p><p style=\"text-indent:21.0pt;white-space:pre-wrap;\">2.提请仲裁；</p><p style=\"text-indent:21.0pt;white-space:pre-wrap;\">3.提请人民法院诉讼。</p><p>八、其他</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>1.合同内容如遇国家、法规及政策另行有规定的，从其规定。</p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span></p><p><span>&nbsp;&nbsp;&nbsp;&nbsp;</span></p><p></p><p style=\"margin-left:21.0pt;text-indent:21.0pt;white-space:pre-wrap;\">甲方(公章)：<span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>乙方(公章):</p><p style=\"margin-left:21.0pt;text-indent:21.0pt;white-space:pre-wrap;\">代表人：<span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>代表人：</p><p style=\"margin-left:21.0pt;text-indent:21.0pt;white-space:pre-wrap;\">签订日期：<span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span><span>&nbsp;&nbsp;&nbsp;&nbsp;</span>签订日期：</p><p/></div></body></html>";
+
+
+//        String pfdocx = "D:\\workspace\\enxi-bid-gys\\doc\\正式评分标准模板2.docx";
+//        String pfhtml = "D:\\lm.html";
+//        String html =  ConvertToHtml(pfdocx, pfhtml);
+
+//        String pfhtml = "D:\\lm.html";
+//        String html = FileUtil.readFile(pfhtml);
+//        System.out.println(html);
+
+
+//        String docx1 ="D:\\File\\upload\\20230504\\202354163026_1892394867.docx";
+//        String docx ="D:\\File\\upload\\20230504\\1323967786.docx";
+//        String pdf ="D:\\File\\uplooad\\20230504\\1323967786.pdf";
+
+        String docx = "C:\\Users\\Lenovo\\Desktop\\验收单1.docx";
+        String pdf = "C:\\Users\\Lenovo\\Desktop\\验收单1.pdf";
+
+
+        ConvertToPDF(docx, pdf);
+
+        //[{"fileName":"采购需求一般性审查意见书模板.docx","filePath":"/profile/upload/20230504/202354163026_1892394867.docx","localPath":"D://File//upload/20230504/202354163026_1892394867.docx"}]
+    }
+}
+
+

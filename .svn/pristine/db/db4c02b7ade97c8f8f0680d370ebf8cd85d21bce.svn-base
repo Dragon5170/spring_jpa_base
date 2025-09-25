@@ -1,0 +1,84 @@
+package com.huazhou.asset.entity;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.util.CheckUtil;
+import lombok.Data;
+import org.joda.time.DateTime;
+
+import javax.persistence.*;
+import java.util.Date;
+
+@Data
+@Entity
+@Table(name = "OA_ASSET_CARD_LOG")
+public class AssetCardLog  extends BaseEntity {
+
+    //变更业务id
+    String taskId;
+
+    //资产id
+    String assetCardId;
+
+    //资产编号
+    String num;
+
+    //资产名称
+    String name;
+
+    //变更类型
+    String type;
+
+    //变更前存放地
+    String source;
+    //变更后存放地
+    String target;
+
+    //变更前领用人单位信息
+    String beforeDeptId;
+    String beforeDeptName;
+
+    //变更前领用人
+//    String beforeReceiverId;
+    String beforeReceiver;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    //变更前领用日期
+    Date beforeReceiveTime;
+
+    //变更后领用人
+//    String afterReceiverId;
+    String afterReceiver;
+
+    //变更后领用人单位信息
+    String afterDeptId;
+    String afterDeptName;
+
+
+    //变更前状态(变更取消后可以退回到原来的状态)
+    Integer beforeStatus;
+
+    @Transient
+    AssetCard assetCard;
+
+    public String getComment(){
+        if("领用人调整".equals(type)){
+            return "原来的领用人："+(CheckUtil.isEmpty(beforeReceiver)?"":beforeReceiver)+",新的领用人："+afterReceiver;
+        }
+        if("资产领用".equals(type)){
+            return "新部门："+afterDeptName +",新的领用人："+afterReceiver;
+        }
+        if("退库".equals(type) && !CheckUtil.isEmpty(beforeDeptName) && !CheckUtil.isEmpty(afterDeptName)){
+            return "原部门："+beforeDeptName+",新部门："+afterDeptName;
+        }
+        if("校内调拨".equals(type) && !CheckUtil.isEmpty(beforeDeptName) && !CheckUtil.isEmpty(afterDeptName)){
+            return "调出部门："+beforeDeptName+",调入部门："+afterDeptName;
+        }
+        if("资产信息修改".equals(type)){
+            return "资产信息修改";
+        }
+
+        return "";
+    }
+}

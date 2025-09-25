@@ -1,0 +1,254 @@
+package com.huazhou.asset.service;
+
+
+import com.huazhou.asset.dao.AssetMaintenanceDao;
+import com.huazhou.asset.dao.AssetRegDao;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.*;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.*;
+
+
+@Service
+public class AssetMaintenanceSrvImpl extends BaseSrvImpl implements AssetMaintenanceSrv {
+
+    @Autowired
+    AssetMaintenanceDao assetMaintenanceDao;
+    @Autowired
+    AssetMaintenanceRecordSrv assetMaintenanceRecordSrv;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    AssetRegDao assetRegDao;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    AssetLabelReviewSrv assetLabelReviewSrv;
+
+    @Override
+    public AssetMaintenance save(AssetMaintenance am) {
+
+        if (CheckUtil.isEmpty(am.getId())) {
+            am.setId(StringUtils.uuid());
+        }
+        am.setCreateBy(ShiroUtils.getUserId());
+        am.setCreateTime(new Date());
+        am.setCreateName(ShiroUtils.getUser().getUserName());
+        am.setUpdateBy(ShiroUtils.getUserId());
+        am.setUpdateTime(new Date());
+        am.setUpdateName(ShiroUtils.getUser().getUserName());
+
+        AssetMaintenance save = assetMaintenanceDao.save(am);
+
+        return save;
+    }
+
+    @Override
+    public AssetMaintenance findByAssetRegId(String id) {
+        return assetMaintenanceDao.findByAssetRegId(id).stream().sorted(Comparator.comparing(AssetMaintenance::getUpdateTime).reversed()).findFirst().orElse(null);
+    }
+
+    @Override
+    public List<AssetMaintenance> findByAssetRegIds(List<String> ids) {
+        return assetMaintenanceDao.findByAssetRegIds(ids);
+    }
+
+
+    @Override
+    public int submit(AssetMaintenance am) {
+        /*
+        if (am.getType().contains("资产名称")) {
+            am.setStatus(AssetMaintenance.StatusEnum.待上传标签.status);
+        } else {
+            am.setStatus(AssetMaintenance.StatusEnum.待审核.status);
+        }*/
+        am.setStatus(AssetMaintenance.StatusEnum.待审核.status);
+        am.setSubmitTime(new Date());
+        assetMaintenanceDao.save(am);
+        return 0;
+    }
+
+
+    @Transactional
+    @Override
+    public void approve(Approve approve) {
+        AssetMaintenance am = assetMaintenanceDao.getOne(approve.getInstanceId());
+        Integer status = approve.getAgree().equals(Approve.AgreeStatus.AGREE.status) ? AssetMaintenance.StatusEnum.审核通过.status : AssetMaintenance.StatusEnum.审核不通过.status;
+        am.setStatus(status);
+        am.setAuditTime(new Date());
+        assetMaintenanceDao.save(am);
+
+        if (status == AssetMaintenance.StatusEnum.审核通过.status) {
+            //修改资产信息
+            setAssetRegInfo(am);
+            //修改资产明细信息
+            setAssetCard(am);
+            //添加记录
+            createLog(am);
+        }
+    }
+
+    private void createLog(AssetMaintenance am) {
+        AssetMaintenanceRecord record = new AssetMaintenanceRecord();
+        record.setAssetReg(am.getAssetReg());
+        record.setNewName(am.getNewName());
+        record.setName(am.getName());
+        record.setNewPrice(am.getNewPrice());
+        record.setPrice(am.getPrice());
+        record.setType(am.getType().toString());
+        record.setCreateTime(new Date());
+        record.setRemarks(am.getRemarks());
+        record.setId(StringUtils.uuid());
+        assetMaintenanceRecordSrv.save(record);
+    }
+
+    private void setAssetCard(AssetMaintenance am) {
+        if(!CheckUtil.isEmpty(am.getNewName())){
+            assetCardSrv.setName(am.getNewName(), am.getAssetReg().getId());
+        }
+    }
+
+    void setAssetRegInfo(AssetMaintenance am) {
+        AssetReg assetReg = assetRegDao.findOne(am.getAssetReg().getId());
+        if(CheckUtil.isNotEmpty(am.getNewName())){
+            assetReg.setName(am.getNewName());
+        }
+        if(!CheckUtil.isEmpty(am.getNewPrice())){
+            assetReg.setPrice(am.getNewPrice());
+            assetReg.setAmount(am.getNewPrice().multiply(BigDecimal.valueOf(assetReg.getQuantity())));
+        }
+        assetRegDao.save(assetReg);
+    }
+
+
+    @Override
+    public AssetMaintenance get(String id) {
+        return assetMaintenanceDao.getOne(id);
+    }
+
+    @Override
+    public Page find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                AssetMaintenance.StatusEnum.getAllStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+
+            if (!CheckUtil.isEmpty(finder.getInstanceIdList())) {
+                CriteriaBuilder.In instanceIds = criteriaBuilder.in(root.get("id"));
+                finder.getInstanceIdList().forEach(s -> instanceIds.value(s));
+                predicates.add(instanceIds);
+            }
+
+            if (!CheckUtil.isEmpty(finder.getAllotType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getAllotType()));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("name"), "%" + finder.getName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getSn())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("sn"), "%" + finder.getSn() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return assetMaintenanceDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Map regImagesSubmit(AssetMaintenance assetMaintenance) {
+        AssetMaintenance one = assetMaintenanceDao.findOne(assetMaintenance.getId());
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error("信息错误");
+        }
+        List<AssetCard> cartList = assetCardSrv.findByAssetRegId(one.getAssetReg().getId());
+        if (CheckUtil.isEmpty(cartList)) {
+            return ResultUtil.error("没有资产，信息错误");
+        }
+        boolean flag = cartList.stream().anyMatch(item -> CheckUtil.isEmpty(item.getLabelImages()));
+        if (flag) {
+            return ResultUtil.error("标签不能为空");
+        }
+        one.setStatus(AssetMaintenance.StatusEnum.标签审核中.status);
+        assetMaintenanceDao.save(one);
+        createLabelReview(one);
+        return ResultUtil.success();
+    }
+
+    @Override
+    public void labelReview(Approve approve) {
+        AssetMaintenance one = assetMaintenanceDao.findOne(approve.getInstanceId());
+        if (approve.getAgree().equals(Approve.AgreeStatus.AGREE.status)) {
+            one.setStatus(AssetMaintenance.StatusEnum.待审核.status);
+        } else {
+            one.setStatus(AssetMaintenance.StatusEnum.待上传标签.status);
+        }
+        assetMaintenanceDao.save(one);
+    }
+
+    @Override
+    public AssetMaintenance findById(String id) {
+        return assetMaintenanceDao.findOne(id);
+    }
+
+    void createLabelReview(AssetMaintenance one) {
+        AssetLabelReview lb = new AssetLabelReview();
+        lb.setMaintenance(one);
+        lb.setType(AssetLabelReview.TypeEnum.维护标签.type);
+        lb.setId(StringUtils.uuid());
+        lb.setCategoryName(one.getNewName());
+        lb.setCategoryType(one.getAssetReg().getCategory());
+        lb.setQuantity(one.getAssetReg().getQuantity());
+        lb.setBatchNumber(one.getAssetReg().getSn());
+        assetLabelReviewSrv.save(lb);
+    }
+
+    @Override
+    @Transactional
+    public int remove(String id) {
+        assetMaintenanceDao.deleteByAssetRegId(id);
+        return 0;
+    }
+}

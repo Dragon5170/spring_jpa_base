@@ -1,0 +1,220 @@
+package com.huazhou.room.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.room.entity.ConferenceRoom;
+import com.huazhou.room.entity.RoomBooking;
+import com.huazhou.room.service.ConferenceRoomServ;
+import com.huazhou.room.service.RoomBookingServ;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class ConferenceRoomApi extends BaseController {
+
+    @Autowired
+    ConferenceRoomServ conferenceRoomServ;
+
+    @Autowired
+    RoomBookingServ roomBookingServ;
+
+    //保存场地信息
+    @RequestMapping("/room/save")
+    public Map save(@RequestBody ConferenceRoom conferenceRoom) {
+
+        int r = conferenceRoomServ.save(conferenceRoom);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    //删除场地信息
+    @RequestMapping("/room/delete")
+    public Map delete(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error("ids 不能为空");
+        }
+
+        try {
+            conferenceRoomServ.delete(ids);
+            return ResultUtil.success();
+        } catch (Exception e) {
+            return ResultUtil.error("该会议室已被预约不能删除");
+        }
+    }
+
+    //启用场地
+    @RequestMapping("/room/enable")
+    public Map enable(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error("ids 不能为空");
+        }
+
+        int r = conferenceRoomServ.enable(ids);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    //停用场地
+    @RequestMapping("/room/disable")
+    public Map disable(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error("ids 不能为空");
+        }
+
+        int r = conferenceRoomServ.disable(ids);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    //查询场地
+    @RequestMapping("/room/find")
+    public Map find(Finder f) {
+        Page<ConferenceRoom> rooms = conferenceRoomServ.find(f);
+        return ResultUtil.success(rooms.getTotalElements(), rooms.getContent().stream().map(ConferenceRoom::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/room/get")
+    public Map getById(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error("id 不能为空");
+        }
+
+        return ResultUtil.success(conferenceRoomServ.get(id));
+    }
+
+
+    @RequestMapping("/room/booking/get")
+    public Map getBookingById(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error("id 不能为空");
+        }
+
+        RoomBooking roomBooking = roomBookingServ.getById(id);
+        if (CheckUtil.isEmpty(roomBooking)) {
+            return ResultUtil.error("会议已取消");
+        }
+
+        return ResultUtil.success(roomBooking.toMap());
+    }
+
+
+    //预约场地
+    @RequestMapping("/room/booking")
+    public Map booking(@RequestBody RoomBooking roomBooking) {
+        if (CheckUtil.isEmpty(roomBooking.getConferenceRoom())) {
+            return ResultUtil.error("请选择会议地点");
+        }
+
+        //如果是修改必须是创建人或admin
+        if (CheckUtil.isNotEmpty(roomBooking.getId())) {
+            RoomBooking old = roomBookingServ.getById(roomBooking.getId());
+            if (CheckUtil.isNotEmpty(old)
+                    && !old.getCreateBy().equals(getUser().getUserId())
+                    && !getUser().getUserId().equals("1")) {
+                return ResultUtil.error("只有创建人或超级管理员才能修改");
+            }
+        }
+
+        int r = roomBookingServ.save(roomBooking);
+        if (r == 1)
+            return ResultUtil.error("会议室时间重叠或冲突，请检查会议室时间！");
+
+        return ResultUtil.success();
+    }
+
+    //查询预约
+    @RequestMapping("/room/booking/find_room_name")
+    public Map bookingFindWithRoomName(Finder finder) {
+
+        Page<RoomBooking> page = roomBookingServ.findWithRoomName(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(RoomBooking::toMap).collect(Collectors.toList()));
+    }
+
+    //查询预约
+    @RequestMapping("/room/booking/find")
+    public Map bookingFind(Finder finder) {
+        Page<RoomBooking> roomReservations = roomBookingServ.find(finder);
+        Map<String, Map<String, List<Map>>> book = roomReservations.getContent()
+                .stream()
+                .map(RoomBooking::toMap)
+                .collect(Collectors.groupingBy(m -> m.get("roomName").toString(), Collectors.groupingBy(m -> m.get("startDate").toString())));
+        return ResultUtil.success(book);
+    }
+
+    //查询预约
+    @RequestMapping("/room/booking/find_room")
+    public Map bookingRoomFind(Finder finder) {
+        Page<ConferenceRoom> rooms = conferenceRoomServ.find(finder);
+
+        List<String> roomNames = rooms.getContent()
+                .stream()
+                .map(ConferenceRoom::getName).collect(Collectors.toList());
+
+
+        Page<RoomBooking> roomReservations = roomBookingServ.find(finder);
+
+        //按照会议室分组
+        Map<String, List<Map>> book = roomReservations.getContent()
+                .stream()
+                .map(RoomBooking::toMap)
+                .collect(Collectors.groupingBy(m -> m.get("roomName").toString()));
+
+        //按照会议室的预定日期再次分组
+        List<Map> collect = book.keySet()
+                .stream()
+                .map(k -> new HashFMap().add("room", k).add("startDate", book.get(k).stream().collect(Collectors.groupingBy(m -> m.get("startDate").toString()))))
+                .collect(Collectors.toList());
+
+
+        //合并到没有会议的会议室
+        roomNames.forEach(name -> {
+            if (collect.stream().noneMatch(m -> m.get("room").equals(name))) {
+                collect.add(new HashFMap().add("room", name).append("startDate", new HashFMap<>()));
+            }
+        });
+
+        return ResultUtil.success(collect);
+    }
+
+    //取消预约
+    @RequestMapping("/room/booking/cancel")
+    public Map bookingDelete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        RoomBooking roomBooking = roomBookingServ.getById(id);
+        if (CheckUtil.isEmpty(roomBooking)) {
+            return ResultUtil.error();
+        }
+
+        //如果是修改必须是创建人或admin
+        if (!roomBooking.getCreateBy().equals(getUser().getUserId())
+                && !getUser().getUserId().equals("1")) {
+            return ResultUtil.error("只有创建人或超级管理员才能取消");
+        }
+
+        int r = roomBookingServ.cancel(roomBooking);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+}

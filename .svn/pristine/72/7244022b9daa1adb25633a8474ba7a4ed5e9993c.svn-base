@@ -1,0 +1,154 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.SecondQuoteAsk;
+import com.huazhou.bid.judge.entity.SecondQuoteOffer;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.judge.service.SecondQuoteAskServ;
+import com.huazhou.bid.judge.service.SecondQuoteOfferServ;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@RestController
+public class SecondQuoteOfferApi extends BaseController {
+    @Autowired
+    SecondQuoteOfferServ secondQuoteOfferServ;
+    @Autowired
+    SecondQuoteAskServ secondQuoteAskServ;
+    @Autowired
+    BidPackageServ bidPackageServ;
+    @Autowired
+    SupplierServ supplierServ;
+
+
+    /**
+     * 提交二次报价
+     * @param offer
+     * @return
+     */
+    @RequestMapping("/bidPackage/secondQuote/confirm")
+    public Map confirmSecondQuote(@RequestBody SecondQuoteOffer offer) {
+        if (CheckUtil.isEmpty(offer.getSecondQuoteAskId())
+                || CheckUtil.isEmpty(offer.getBidPackageId())) {
+            return ResultUtil.error();
+        }
+
+        if (CheckUtil.isEmpty(offer.getContacts())) {
+            return ResultUtil.error("联系人不能为空");
+        }
+
+        if (CheckUtil.isEmpty(offer.getPhone())) {
+            return ResultUtil.error("联系电话不能为空");
+        }
+
+        if (CheckUtil.isEmpty(offer.getAmount())) {
+            return ResultUtil.error("报价金额不能为空");
+        }
+
+
+        SecondQuoteAsk ask = secondQuoteAskServ.findById(offer.getSecondQuoteAskId());
+        if (CheckUtil.isEmpty(ask)) {
+            return ResultUtil.error("未找到二次报价邀请！");
+        }
+
+        if(DateUtil.compareTimeNow(ask.getEndTime())>0){
+            return ResultUtil.error("二次报价时间已超时！");
+        }
+
+        BidPackage bidPackage = bidPackageServ.getById(offer.getBidPackageId());
+        if (CheckUtil.isEmpty(bidPackage)) {
+            return ResultUtil.error("未找到投标报价信息！");
+        }
+
+        //如果不在初审通过状态
+        if(!BidPackage.StatusEnum.PREVIEW_PASSED.status.equals(bidPackage.getStatus())){
+            return ResultUtil.error("当前状态不能二次报价");
+        }
+
+        //二次报价必须小于初次报价
+        if (bidPackage.getAmount().compareTo(offer.getAmount()) < 1) {
+            return ResultUtil.error("二次报价必须小于初次报价！");
+        }
+
+        offer.setBidPackage(bidPackage);
+        offer.setSecondQuoteAsk(ask);
+
+        int r = secondQuoteOfferServ.confirm(offer);
+        if(r!=0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 二次报价查询
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/bidPackage/secondQuote/find")
+    public Map find(BidFinder finder) {
+        User user = getUser();
+        Supplier supplier = supplierServ.findByLoginName(user.getLoginName());
+        if (CheckUtil.isEmpty(supplier)) {
+            return ResultUtil.error("当前用户不是供应商！");
+        }
+
+        finder.setStatusList(Arrays.asList(BidPackage.StatusEnum.PREVIEW_PASSED.status,BidPackage.StatusEnum.SCORED.status));
+
+        return secondQuoteOfferServ.find(finder,supplier.getId());
+    }
+
+    @RequestMapping("/bidPackage/secondQuote/list")
+    public Map list(BidFinder finder) {
+
+        List<SecondQuoteOffer> offers = secondQuoteOfferServ.find(finder.getRoundsId(), finder.getPackageNumber());
+
+        return ResultUtil.success(offers);
+    }
+
+    @RequestMapping("/bidPackage/secondQuote/view")
+    public Map findPassedFirstReviewBySupplier(String roundsId,String packageNumber){
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+
+        User user = getUser();
+        Supplier supplier = supplierServ.findByLoginName(user.getLoginName());
+        if (CheckUtil.isEmpty(supplier)) {
+            return ResultUtil.error("当前用户不是供应商！");
+        }
+
+        List<BidPackage> list = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        Optional<BidPackage> any = list.stream().filter(b -> b.getRegistration().getSupplierId().equals(supplier.getId())).findAny();
+        if(!any.isPresent()){
+            return ResultUtil.error("没有找到通过初审的投标信息！");
+        }
+
+        SecondQuoteOffer offer = secondQuoteOfferServ.findByBidPackageId(any.get().getId());
+        if(CheckUtil.isEmpty(offer)){
+            return ResultUtil.error("没有找到二次报价信息！");
+        }
+
+        return ResultUtil.success(offer);
+    }
+
+}

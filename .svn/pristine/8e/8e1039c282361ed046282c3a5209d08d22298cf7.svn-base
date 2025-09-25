@@ -1,0 +1,43 @@
+package com.huazhou.equipment.task;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.equipment.entity.EquipmentReg;
+import com.huazhou.equipment.service.EquipmentRegService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.SpringUtil;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+
+/**
+ * 启动流程执行的任务
+ *
+ * 工作流中定义的监听器，对应工作流key=equipment_lost
+ * 此监听器配合自定义的工作流，如工作流中需要传递的参数
+ */
+
+@Service
+public class EquRegTaskStart extends AbsEquFlowStart implements ExecutionListener {
+
+    @Autowired
+    EquipmentRegService equipmentRegService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //完成审核任务修改状态
+        EquipmentReg reg = equipmentRegService.findById(delegateExecution.getProcessBusinessKey());
+        //todo:从organService中获取当前用户部门领导
+        List<User> users = organService.getDeptLeader("deptLeader",reg.getDeptId());
+//
+        HashFMap map = new HashFMap<>();
+        //从organService中获取当前用户部门领导
+        setVars("deptLeader",map, users);
+
+//        添加控制变量
+        delegateExecution.setVariables(map);
+    }
+}

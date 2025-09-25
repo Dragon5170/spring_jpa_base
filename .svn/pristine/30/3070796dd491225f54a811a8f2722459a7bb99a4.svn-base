@@ -1,0 +1,63 @@
+package com.huazhou.project.asset.assetForm.controller;
+
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.project.domain.BiddingProject;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.domain.Progress;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.assetForm.service.IProgressService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 项目进度
+ *
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Controller
+@RequestMapping("/ndasset/progress")
+public class ProgressController  extends BaseController {
+
+    @Autowired
+    private INdAssetFormService assetFormService;
+
+    @Autowired
+    private IProgressService progressService;
+
+
+    /**
+     * 查询项目进度列表
+     */
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(NdAssetForm assetForm)
+    {
+        if(!getUserId().equals("1")){
+            assetForm.setCzy(getUserId());
+        }
+        startPage();
+        List<NdAssetForm> list = assetFormService.selectNdAssetFormSubmitList(assetForm);
+        for (NdAssetForm af:list) {
+            Progress p = new Progress();
+            p.setAssetFormId(af.getId());
+            List<Progress> progresses = progressService.selectProgressList(p);
+            af.setProgressList(progresses);
+        }
+        int total = assetFormService.selectNdAssetFormSubmitCount(assetForm);
+        //return ResultUtil.success(total,list);
+        return getDataTable(list);
+    }
+
+}

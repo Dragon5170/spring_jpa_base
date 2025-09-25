@@ -1,0 +1,245 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.DepreciationMonthDao;
+import com.huazhou.asset.dto.DepreciationSettFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.DepreciationMonth;
+import com.huazhou.asset.entity.DepreciationRecord;
+import com.huazhou.asset.entity.DepreciationSett;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@Service
+public class DepreciationMonthSrvImpl extends BaseSrvImpl implements DepreciationMonthSrv {
+    @Autowired
+    DepreciationMonthDao depreciationMonthDao;
+    @Autowired
+    DepreciationSettSrv DepreciationSettSrv;
+    @Autowired
+    DepreciationRecordSrv depreciationRecordSrv;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    @Override
+    @Transactional
+    public int create(String month) {
+        DepreciationMonth months = depreciationMonthDao.findByMonth(month);
+        if (CheckUtil.isNotEmpty(months)) {
+            return 0;
+        }
+
+        DepreciationMonth depreciationMonth = new DepreciationMonth();
+        depreciationMonth.setMonth(month);
+        depreciationMonth.setStatus(DepreciationMonth.StatusEnum.未入账.status);
+
+        setBaseInfo(depreciationMonth, null);
+
+        depreciationMonthDao.save(depreciationMonth);
+
+        doDepreciation(depreciationMonth);
+
+        return 0;
+    }
+
+    /**
+     * 计算折旧
+     * 1.计算并设置每一类资产数量（台件）
+     * 2.计算并设置每一类资产原值（元）
+     * 统计所有折旧中的资产原值
+     * 根据分类设置中的资产编号集合 -> 获取资产信息 (排除折旧完成的 = 已折旧额 < 资产原值) ->  统计所有资产分类中的资产原值
+     * 3.计算并设置每一类月折旧金额（元）
+     * <p>
+     * 每个资产的当月折旧金额 = （资产原值 AssetCard.value - 已折旧金额 AssetCard.depreciatedSum） / 设定的折旧月份 DepreciationSet.depreciationMonths
+     */
+    @Override
+    @Transactional
+    public int doDepreciation(DepreciationMonth depreciationMonth) {
+
+        DepreciationMonth old = depreciationMonthDao.findOne(depreciationMonth.getId());
+
+        //1.获取折旧设置中的资产编号集合
+        List<DepreciationSett> dss = DepreciationSettSrv.getAssetCategoryNos();
+        //2.按编号或折旧中的资产集合
+        List<AssetCard> assetCards = assetCardSrv.findDepreciatingByAssetCategoryNos(dss.stream().map(DepreciationSett::getAssetCategoryNo).collect(Collectors.toList()));
+
+        //todo 如果没有数据返回
+        if (CheckUtil.isEmpty(assetCards)) {
+            return 0;
+        }
+
+        //计算并设置当前月份折旧信息
+        setDepreciationMonth(depreciationMonth, dss, assetCards);
+
+        setBaseInfo(depreciationMonth, old);
+
+        depreciationMonthDao.save(depreciationMonth);
+
+        //根据资产信息计算当月折旧记录
+        List<DepreciationRecord> collect = assetCards
+                .parallelStream()
+                .map(ac -> {
+                    DepreciationSett sett = dss.stream().filter(ds -> ds.getAssetCategoryNo().equals(ac.getAssetReg().getAssetCategoryNo())).findFirst().orElse(null);
+
+                    //生成当前月当前资产的折旧记录
+                    DepreciationRecord record = new DepreciationRecord();
+
+                    //设置当前月份
+                    record.setMonth(depreciationMonth.getMonth());
+                    //设置资产编号
+                    record.setNum(ac.getNum());
+                    //名称
+                    record.setName(ac.getName());
+                    record.setDeptName(ac.getAssetReg().getDeptName());
+
+                    record.setAssetCategoryNo(ac.getAssetReg().getAssetCategoryNo());
+                    record.setAssetCategory(ac.getAssetReg().getAssetCategory());
+                    record.setAssetCategoryFull(ac.getAssetReg().getAssetCategoryFull());
+
+                    //入库日期
+                    record.setInboundDate(ac.getInventoryTIme());
+
+                    //资产原值
+                    record.setValue(ac.getValue());
+                    //当前资产当月折旧额（元）
+                    record.setDepreciatedAmount(getDepreciation(ac,sett));
+                    //已折旧月份 = 折旧月份加一
+                    record.setDepreciatedMonths(Integer.valueOf(CheckUtil.isEmpty(ac.getDepreciatedMonths())?"0":ac.getDepreciatedMonths()));
+                    //当前已折旧资产总额 =  已折旧总额 + 当月资产折旧额
+//                    record.setDepreciatedSum(new BigDecimal(ac.getDepreciatedSum()).add(record.getDepreciatedAmount()));
+                    record.setDepreciatedSum(record.getDepreciatedAmount().multiply(new BigDecimal(record.getDepreciatedMonths())));
+
+                    return record;
+                })
+                .collect(Collectors.toList());
+
+        //更新折旧记录
+        depreciationRecordSrv.create(collect);
+
+        return 0;
+    }
+
+    //计算并设置当前月份折旧信息
+    void setDepreciationMonth(DepreciationMonth depreciationMonth, List<DepreciationSett> dss, List<AssetCard> assetCards) {
+        //3.计算资产原值
+        BigDecimal total = assetCards.stream().map(AssetCard::getValue).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO);
+
+        //4.计算当月应当计提金额的合计，todo: 如果改变折旧规则，算法要修改？
+        BigDecimal amount = assetCards
+                .parallelStream()
+                .map(ac -> {
+                    //todo: 按照已经开始提取的折旧
+                    /*if(CheckUtil.isNotEmpty(ac.getDepreciatedSum())){
+                        return getBigDecimal(ac);
+                    }*/
+                    //todo 按照设定获取折旧信息
+                    Optional<DepreciationSett> first = dss.parallelStream().filter(ds -> ds.getAssetCategoryNo().equals(ac.getAssetReg().getAssetCategoryNo())).findFirst();
+                    if(first.isPresent()){
+                        return getDepreciation(ac,first.get());
+                    }
+
+                    return getBigDecimal(ac);
+
+                })
+                .reduce((a, b) -> a.add(b))
+                .orElse(BigDecimal.ZERO);
+
+        //====计算结束====
+
+        //设置
+        depreciationMonth.setMonth(depreciationMonth.getMonth());
+        depreciationMonth.setTotal(total);
+        depreciationMonth.setAmount(amount);
+        depreciationMonth.setQuantity(assetCards.size());
+    }
+
+    //计算当月应折旧金额
+    private BigDecimal getBigDecimal(AssetCard ac) {
+        //已折旧金额
+        BigDecimal sum = new BigDecimal(ac.getDepreciatedSum());
+        //已折旧月份数
+        BigDecimal months = new BigDecimal(ac.getDepreciatedMonths());
+        //单月应折旧金额
+        return sum.divide(months, 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+    //计算当月应折旧金额
+    private BigDecimal getDepreciation(AssetCard ac, DepreciationSett sett) {
+        //资产原值
+        BigDecimal sum = ac.getValue();
+        //旧月份数
+        BigDecimal months = new BigDecimal(sett.getDepreciationMonths());
+        if(BigDecimal.ZERO.equals(months)){
+            return months;
+        }
+
+        //单月应折旧金额
+        return sum.divide(months, 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+
+    @Override
+    public DepreciationMonth getById(String id) {
+        return depreciationMonthDao.findOne(id);
+    }
+
+    @Override
+    public DepreciationMonth getByMonth(String month) {
+        return depreciationMonthDao.findByMonth(month);
+    }
+
+    @Override
+    public Page<DepreciationMonth> find(DepreciationSettFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.isNotNull(root.get("createTime")));
+
+            //name->month 查询
+            if (!CheckUtil.isEmpty(finder.getMonth())) {
+                predicates.add(criteriaBuilder.like(root.get("month"), "%"+finder.getMonth()+"%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get(null == finder.getSort() ? "createTime" : finder.getSort())))
+                    .getRestriction();
+        };
+
+        return depreciationMonthDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int confirm(String depreciationMonth) {
+        DepreciationMonth dm = depreciationMonthDao.findByMonth(depreciationMonth);
+        if (CheckUtil.isEmpty(dm)) {
+            return 1;
+        }
+
+        dm.setStatus(DepreciationMonth.StatusEnum.已入账.status);
+        setUpdateInfo(dm);
+
+        depreciationMonthDao.save(dm);
+
+        depreciationRecordSrv.confirm(depreciationMonth);
+        return 0;
+    }
+}

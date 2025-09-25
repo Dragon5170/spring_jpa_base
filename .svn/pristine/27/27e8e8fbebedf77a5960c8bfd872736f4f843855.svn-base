@@ -1,0 +1,290 @@
+package com.huazhou.bid.judge.util;
+
+import com.huazhou.util.CheckUtil;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.select.Elements;
+
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 招标模板基础类库
+ */
+public abstract class BidDocUtil {
+
+    /**
+     * 获取指定标识的table索引
+     * @param tables
+     * @return
+     */
+    protected static Element getTableByPoints(Elements tables, List<String> points) {
+        for (Element table : tables) {
+            String text = table.text();
+            System.out.println("text = " + text);
+            int i=0;
+            for (String point : points) {
+                if (text.contains(point)) {
+                    i++;
+                }
+            }
+            if(points.size()==i){
+                return table;
+            }
+        }
+        return null;
+    }
+
+    //获取包编号集合
+    protected List<String> getItemName(Document doc, String name) {
+        List<String> list = new ArrayList<>();
+        Elements trs = doc.select("table")
+                .select("tr");
+        trs.forEach(tr -> {
+            if (tr.text().contains(name + ":") || tr.text().contains(name + "：")) {
+                list.add(getValueWithColon(tr.text().substring(tr.text().indexOf(name))));
+            }
+        });
+        return list;
+    }
+
+    /**
+     * 获取指定标识的table索引
+     *
+     * @param elements
+     * @return
+     */
+    protected static int getTableIndex(Elements elements, String title) {
+        for (int i = 0; i < elements.size(); i++) {
+            Elements tds = elements.get(i).select("td");
+            for (int j = 0; j < tds.size(); j++) {
+                String text = tds.get(j).text();
+
+                String[] split = title.split("、");
+                for (int k = 0; k < split.length; k++) {
+                    if (CheckUtil.isNotEmpty(text) && text.contains(split[k])) {
+                        System.out.println("title = " + text);
+                        return i;
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 获取指定标识的table索引
+     *
+     * @param elements
+     * @return
+     */
+    protected static int getTableIndex(Elements elements, String title, String packNo) {
+        //遍历所有table元素
+        for (int i = 0; i < elements.size(); i++) {
+            Elements tds = elements.get(i).select("tr");
+
+            boolean isTitle = false;
+            boolean isPackNo = false;
+
+            for (int j = 0; j < tds.size(); j++) {
+                String text = tds.get(j).text().trim();
+                if (isTitle == false) {
+                    String[] split = title.split("、");
+                    for (int k = 0; k < split.length; k++) {
+                        if (CheckUtil.isNotEmpty(text) && text.contains(split[k])) {
+                            System.out.println("title = " + text);
+                            isTitle = true;
+                        }
+                    }
+                } else {
+                    if (CheckUtil.isNotEmpty(text)
+                            && (text.contains("包编号") || text.contains("包号"))
+                            && (text.contains(packNo) || getValueWithColon(text).equals(packNo))
+                    ) {
+                        System.out.println("packNo = " + text);
+                        isPackNo = true;
+                    }
+                }
+
+                if (isPackNo && isTitle)
+                    return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 根据标题、供应商、分包获取对应表格id
+     *
+     * @param elements
+     * @param title
+     * @param supplierName
+     * @param packNo
+     * @return
+     */
+    protected static int getTableIndex(Elements elements, String title, String supplierName, String packNo) {
+        //遍历所有table元素
+        for (int i = 0; i < elements.size(); i++) {
+            Elements tds = elements.get(i).select("tr");
+
+            boolean isTitle = false;
+            boolean isSupplier = false;
+            boolean isPackNo = false;
+
+            for (int j = 0; j < tds.size(); j++) {
+                String text = tds.get(j).text().trim();
+                if (isTitle == false) {
+                    String[] split = title.split("、");
+                    for (int k = 0; k < split.length; k++) {
+                        if (CheckUtil.isNotEmpty(text) && text.contains(split[k])) {
+                            System.out.println("title = " + text);
+                            isTitle = true;
+                        }
+                    }
+                } else {
+                    if (CheckUtil.isNotEmpty(text)
+                            && (text.contains("投标商") || text.contains("投标人"))
+                            && (text.contains(supplierName) || getValueWithColon(supplierName).equals(packNo))
+                    ) {
+                        System.out.println("supplierName = " + text);
+                        isSupplier = true;
+                    }
+
+                    if (CheckUtil.isNotEmpty(text)
+                            && (text.contains("包编号") || text.contains("包号"))
+                            && (text.contains(packNo) || getValueWithColon(text).equals(packNo))
+                    ) {
+                        System.out.println("packNo = " + text);
+                        isPackNo = true;
+                    }
+                }
+
+                if (isTitle && isSupplier && isPackNo)
+                    return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 获取冒号后面的值
+     *
+     * @param text
+     * @return
+     */
+    protected static String getValueWithColon(String text) {
+        text = text.replace("：", ":");
+        String[] split = text.split(":");
+        if (split.length < 2) {
+            return "";
+        }
+        return split[1].replace((char) 12288, ' ').trim();
+    }
+
+    protected static String readHtml(String htmlFile) {
+        String html = "";
+        try {
+            html = Files
+                    .lines(Paths.get(htmlFile), Charset.forName("UTF-8"))
+                    .collect(Collectors.joining());
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        return html;
+    }
+
+    /**
+     * 根据标题获取索引位置，精确匹配
+     *
+     * @param elements
+     * @param title
+     * @return
+     */
+    static int getElementIndex(Elements elements, String title) {
+        for (int i = 0; i < elements.size(); i++) {
+            String text = elements.get(i).text();
+            if (CheckUtil.isNotEmpty(text) && (text.equals(title) || elements.get(i).children().stream().anyMatch(e -> e.text().equals(title)))) {
+                System.out.println("title = " + text);
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 根据标题获取索引位置，模糊匹配
+     *
+     * @param elements
+     * @param title
+     * @return
+     */
+    static int getElementIndexLike(Elements elements, String title) {
+        for (int i = 0; i < elements.size(); i++) {
+            String text = elements.get(i).text();
+            if (CheckUtil.isNotEmpty(text) && (text.contains(title) || elements.get(i).children().stream().anyMatch(e -> e.text().contains(title)))) {
+                System.out.println("title = " + text);
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 匹配标题后的第一个表格
+     *
+     * @param elements
+     * @param title
+     * @return
+     */
+    protected static Element getTableAfterTitle(Elements elements, String title) {
+        //获取标题所在的行id
+        int bjid = getElementIndexLike(elements, title);
+        if (bjid < 0) {
+            return null;
+        }
+
+        //获取标题行后的第一个表格
+        Elements tables = elements.get(bjid).nextElementSiblings().select("table");
+        if (tables.size() < 1) {
+            return null;
+        }
+
+        return tables.get(0);
+    }
+
+    /**
+     * 匹配标题、包号后的第一个表格
+     *
+     * @param doc
+     * @param title
+     * @return
+     */
+    protected static Element getTableAfterTitle(Document doc, String title, String packNo) {
+        Elements elements = doc.select("p");
+        //获取标题所在的行id
+        int bjid = getElementIndex(elements, title);
+        if (bjid < 0) {
+            return null;
+        }
+
+        Elements es2 = doc.select("p").get(bjid).nextElementSiblings().select("p");
+        bjid = bjid + getElementIndexLike(es2, packNo);
+        if (bjid < 0) {
+            return null;
+        }
+
+        //获取标题行后的第一个表格
+        Elements tables = doc.select("p").get(bjid).nextElementSiblings().select("table");
+        if (tables.size() < 1) {
+            return null;
+        }
+
+        return tables.get(0);
+    }
+
+}

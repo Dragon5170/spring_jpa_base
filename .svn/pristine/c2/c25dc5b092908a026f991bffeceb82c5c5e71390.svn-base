@@ -1,0 +1,137 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.InventoryCardsDao;
+import com.huazhou.asset.dto.AssetResultFinder;
+import com.huazhou.asset.entity.InventoryCards;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class InventoryCardsSrvImpl extends BaseSrvImpl implements InventoryCardsSrv {
+    @Autowired
+    InventoryCardsDao inventoryCardsDao;
+
+    @Override
+    @Transactional
+    public int save(InventoryCards inventoryCards) {
+        InventoryCards old = null;
+        if(!CheckUtil.isEmpty(inventoryCards.getId())){
+            old = inventoryCardsDao.findOne(inventoryCards.getId());
+        }
+
+        setBaseInfo(inventoryCards,old);
+
+        inventoryCardsDao.save(inventoryCards);
+        return 0;
+    }
+
+    @Override
+    public List<InventoryCards> findByResultId(String resultId) {
+        return inventoryCardsDao.findByInventoryResult(resultId);
+    }
+
+    @Override
+    public Page<InventoryCards> find(AssetResultFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("inventoryResultId"),finder.getResultId()));
+
+            /*
+        List<InventoryCards> collect = list
+                .stream()
+                .filter(ic -> CheckUtil.isEmpty(num) ? true : ic.getAssetCard().getNum().equals(num))
+                .filter(ic -> CheckUtil.isEmpty(name) ? true : ic.getAssetCard().getName().equals(name))
+                .filter(ic -> CheckUtil.isEmpty(receiver) ? true : ic.getAssetCard().getReceiver().equals(receiver))
+                .filter(ic -> CheckUtil.isEmpty(result) ? true : ic.getResult().equals(result))
+                .collect(Collectors.toList());
+                */
+
+            if(!CheckUtil.isEmpty(finder.getReceiver())){
+                predicates.add(criteriaBuilder.like(root.get("assetCard").get("receiver"),"%"+finder.getReceiver()+"%"));
+            }
+            if(!CheckUtil.isEmpty(finder.getResult())){
+                predicates.add(criteriaBuilder.equal(root.get("result"), finder.getResult()));
+            }
+            if(!CheckUtil.isEmpty(finder.getStatus())){
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            }
+            if(!CheckUtil.isEmpty(finder.getName())){
+                predicates.add(criteriaBuilder.like(root.get("assetCard").get("name"), "%" + finder.getName() + "%"));
+            }
+            if(!CheckUtil.isEmpty(finder.getNum())){
+                predicates.add(criteriaBuilder.like(root.get("assetCard").get("num"), "%" + finder.getNum() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .getRestriction();
+        };
+
+        return inventoryCardsDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int setResult(String inventoryCardsId, Integer result, String remarks) {
+        InventoryCards one = inventoryCardsDao.findOne(inventoryCardsId);
+        if(CheckUtil.isEmpty(one)){
+            return 1;
+        }
+
+        one.setResult(result);
+        one.setRemarks(remarks);
+
+        setUpdateInfo(one);
+
+        //设置资产清查结果已完成
+        one.setStatus(InventoryCards.StatusEnum.已清查.status);
+
+        one.setInventoryTime(DateUtil.now());
+
+        inventoryCardsDao.save(one);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int setReviewResult(String inventoryCardsId, Integer checkResult, String checkRemarks) {
+        InventoryCards one = inventoryCardsDao.findOne(inventoryCardsId);
+        if(CheckUtil.isEmpty(one)){
+            return 1;
+        }
+
+        one.setCheckStatus(InventoryCards.CheckStatusEnum.已复查.status);
+        one.setCheckResult(checkResult);
+        one.setCheckRemarks(checkRemarks);
+        one.setCheckUser(getUser().getUserName());
+
+        setUpdateInfo(one);
+
+        inventoryCardsDao.save(one);
+
+        return 0;
+    }
+
+    @Override
+    public List<InventoryCards> findByResultIdWithAbnormal(String resultId) {
+        return inventoryCardsDao.findByResultIdWithAbnormal(resultId);
+    }
+
+    @Override
+    public List<InventoryCards> findByCardId(String cardId) {
+        return inventoryCardsDao.findByCardId(cardId);
+    }
+}

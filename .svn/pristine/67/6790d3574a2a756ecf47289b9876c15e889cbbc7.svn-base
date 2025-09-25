@@ -1,0 +1,108 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseEntity;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+
+/**
+ * 资产维护
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_MAINTENANCE")
+public class AssetMaintenance extends BaseEntity {
+
+    String name;
+
+    @ManyToOne
+    @JoinColumn(name = "ASSET_REG_ID")
+    AssetReg assetReg;
+
+    @Transient
+    String regId;
+
+    @Transient
+    List<String> types;
+
+    //维护类型:
+    String type;
+
+    BigDecimal price;
+
+    //维护说明:
+    String remarks;
+
+    Date submitTime;
+
+    Date auditTime;
+
+
+    @Transient
+    List<AssetMaintenanceRecord> recordList;
+
+    //维护状态
+    Integer status = AssetMaintenance.StatusEnum.待提交.status;
+
+    public List<String> getType() {
+        return JSONArray.parseArray(this.type, String.class);
+    }
+
+    public void setType(List<String> types) {
+        this.type = JSONArray.toJSONString(types);
+    }
+
+    public String getStatusTips() {
+        return AssetMaintenance.StatusEnum.getTips(status);
+    }
+
+    public enum StatusEnum {
+        审核不通过(-1), 待提交(0), 待审核(1), 审核通过(2), 待上传标签(3), 标签审核中(4);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getReviewStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status != 待提交.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    public enum TypeEnum {
+        资产名称, 资产分类, 价格
+    }
+
+
+    //维护新的资产名称
+    String newName;
+
+    //维护新的资产分类
+    String newAssetCategoryNo;
+    //维护新的资产分类名称
+    String newAssetCategory;
+
+    //维护新的单价
+    BigDecimal newPrice;
+}

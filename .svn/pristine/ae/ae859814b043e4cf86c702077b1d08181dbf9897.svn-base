@@ -1,0 +1,112 @@
+package com.huazhou.purchase.science.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.purchase.science.service.PostSelectService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.task.Task;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class PurchaseFlowApi extends BaseController {
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    PostSelectService postSelectService;
+    @Autowired
+    IAssetFormService assetFormService;
+    @Autowired
+    IUserService userService;
+
+
+    @RequestMapping("/task/next_step/user/list")
+    public Map findNextStepUserList(){
+        //todo:暂时生物所一个单位需求，其他单位可以考虑配置到系统控制变量 
+        List<User> nextStepUser = postSelectService.getNextStepUser("swyj_applicant_ky", "swyj_projectLeader");
+        return ResultUtil.success(nextStepUser);
+    }
+
+    /**
+     * 采购项目审批执行接口
+     * @param approve
+     * @return
+     */
+    @RequestMapping("/task/purchase/complete")
+    public Map complete(@RequestBody Approve approve) {
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        //执行审批
+        Map resultMap = wfTaskService.complete(approve);
+
+        //更新下一步任务名称
+        updateNextStepTaskName(resultMap.get("instanceId").toString());
+
+        return resultMap;
+    }
+
+    //更新下一步任务名称
+    void updateNextStepTaskName(String intanceId){
+        AssetForm assetForm = assetFormService.selectAssetFormById(intanceId);
+        if(CheckUtil.isEmpty(assetForm)){
+            return;
+        }
+
+        //获取待办任务
+        Task task = wfTaskService.findWaitTaskByInstanceId(intanceId);
+        if(CheckUtil.isEmpty(task)){
+            return;
+        }
+
+        //===============设置下一步名称===============
+        assetForm.setZtmc(task.getName());
+
+
+        //==============获取下一步审核人===============
+        List<User> users = postSelectService.findUserByAssignee(task.getAssignee());
+
+        //设置下一步审核人名称
+        assetForm.setShrmc(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+
+        //保存到数据库
+        assetFormService.updateAssetForm(assetForm);
+    }
+
+
+}

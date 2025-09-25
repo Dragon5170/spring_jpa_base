@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产复查</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        let id = getUrlPara('id')
+        let dataList = []
+        $(function () {
+            loadCardList(id)
+            $('[name="inventoryResultId"]').val(id)
+        })
+
+        function loadCardList(resultId) {
+            $('#cards_table').bootstrapTable({
+                method: 'GET',
+                url: '/inventory/result/cardslist',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                pageSize: 5,
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        resultId: resultId,
+                        num: $('#num').val(),
+                        name: $('#name').val(),
+                        receiver: $('#receiver').val(),
+                        result: $('#result').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                onLoadSuccess:function (){
+                    $('.reason_select').on('change',function () {
+                        let cid = $(this).attr('name').replace('.reason','')
+                        ppp('xxxxx', cid)
+                        selectCards(cid)
+                    })
+                },
+                onPageChange:function (){
+                    $('.reason_select').on('change',function () {
+                        let cid = $(this).attr('name').replace('.reason','')
+                        ppp('xxxxx', cid)
+                        selectCards(cid)
+                    })
+                },
+                onCheck: function (row,b,c) {
+                    selectCards(row.id)
+                },
+                onUncheck: function (row, $element) {
+                    removeCards(row.id)
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    },{
+                        field: 'check',
+                        checkbox: 'true',
+                        width: 60,
+                        formatter: function (v, row) {
+                            if (checkDataList(row.id)) {
+                                return {checked: true}
+                            }
+                            return {checked: false}
+                        }
+                    },{
+                        field: 'assetCard.num',
+                        align: 'center',
+                        title: '编号'
+                    }, {
+                        field: 'assetCard.name',
+                        align: 'center',
+                        title: '名称'
+                    }, {
+                        field: 'assetCard.receiver',
+                        align: 'center',
+                        title: '领用人'
+                    }, {
+                        field: 'assetCard.location',
+                        align: 'center',
+                        title: '存放地'
+                    }, {
+                        field: 'assetCard.statusTips',
+                        align: 'center',
+                        title: '资产状态'
+                    }, {
+                        field: 'resultTips',
+                        align: 'center',
+                        title: '自查结果'
+                    }, {
+                        field: 'remarks',
+                        align: 'center',
+                        title: '自查说明'
+                    }, {
+                        field: 'reason',
+                        align: 'center',
+                        title: '退回原因',
+                        formatter(value, row, index) {
+                            let html = '';
+                            html += '<input type="hidden" name="' + row.id + '.num" value="' + row.assetCard.num + '">'
+                            html += '<input type="hidden" name="' + row.id + '.name" value="' + row.assetCard.name + '">'
+                            html += '<textarea type="text" name="' + row.id + '.reason" class="form-control reason_select" style="resize: none" >' + getReason(row.id) + '</textarea>'
+                            return html
+                        }
+                    },
+                    /*
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:void(0);" onclick="selectCards(\'' + row.id + '\')" style="color:#fc0812;"><i class="layui-icon layui-icon-ok-circle"></i>&nbsp;选中 </button>\n');
+                            actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:void(0);" onclick="removeCards(\'' + row.id + '\')" style="color:#089313;"><i class="layui-icon layui-icon-ok-circle"></i>&nbsp;清除 </button>\n');
+                            return actions.join('')
+                        }
+                    }*/
+                    ]
+            })
+
+            $('#search').on('click', function () {
+                $('#cards_table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('#num').val('')
+            $('#name').val('')
+            $('#receiver').val('')
+            $('#result').val('').trigger('change')
+            //重置页码
+            $('#cards_table').bootstrapTable('refresh');
+        }
+
+        function removeData(id) {
+            let idx = dataList.findIndex((item) => item.id == id)
+            if(idx>-1){
+                dataList.splice(idx, 1)
+            }
+        }
+
+        function checkDataList(id) {
+            let c = false
+            dataList.forEach(item => {
+                if (item.id == id) {
+                    c = true
+                }
+            })
+            return c
+        }
+
+        function selectCards(id){
+            let list = $('#form').toJson(1)
+
+            let param = {}
+            for (let cid in list) {
+                if (cid == id && list[cid].reason) {
+                    ppp('cid.reason', list[cid].reason)
+                    param.id = id
+                    param.num = list[cid].num
+                    param.name = list[cid].name
+                    param.reason = list[cid].reason
+
+                    removeData(cid)
+                }
+            }
+            if(!param || !param.id || !param.reason){
+                showAlert('请填写退回原因！')
+                return
+            }
+            dataList.push(param)
+        }
+        function removeCards(id){
+            $('[name="'+id+'.reason"]').val('')
+            removeData(id)
+        }
+
+        function getReason(id) {
+            let idx = dataList.findIndex((item) => item.id == id)
+            if(idx>-1){
+                return dataList[idx].reason
+            }else{
+                return ''
+            }
+        }
+
+        function getCards() {
+            let list = $('#form').toJson(1)
+
+            ppp('list', list)
+
+            for (let cid in list) {
+                if (list[cid].reason) {
+                    ppp('cid.reason', list[cid].reason)
+                    let param = {}
+                    param.id = cid
+                    param.reason = list[cid].reason
+
+                    removeData(cid)
+                    dataList.push(param)
+                }
+            }
+        }
+
+        function saveReturn() {
+            doConfirm("确定退回吗？", function () {
+                let r = $('#form').toJson(1)
+                let param ={}
+                param.inventoryCardsList = dataList
+                param.inventoryResultId = r.inventoryResultId
+                param.reason = r.reason
+
+                postFormData('/inventory/result/sendBack',JSON.stringify(param),function (item) {
+                    closeWin('退回成功！');
+                })
+            });
+        }
+    </script>
+</head>
+<body>
+
+<form id="form" class="form-horizontal mform-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="layui-card-body">
+            <div class="table-form-width ">
+                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;清查资产明细
+                    <!--
+                    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                            onclick="exportAll()"
+                            style="float: right;height: 30px;width: 70px;font-size: 13px;background:#2196f3;">导出
+                    </button>
+-->
+                    <br class="clear">
+                </div>
+                <div class="layui-row toggle-content">
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>资产编号:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" id="num" class="form-control" placeholder="">
+                        </div>
+                    </div>
+
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>资产名称:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" id="name" class="form-control" placeholder="">
+                        </div>
+                    </div>
+
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>领用人:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" id="receiver" class="form-control" placeholder="">
+                        </div>
+                    </div>
+
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>清查结果:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box2">
+                            <select id="result" class="form-control">
+                                <option value="">全部</option>
+                                <option value="1">正常</option>
+                                <option value="-1">异常</option>
+                                <option value="0">待定</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4 layui-text-right" style="float: right;text-align: right;">
+                        <button id="search" class="layui-btn layui-btn-sm layui-btn-radius" type="button"
+                                style="height: 32px;"><i
+                                class="layui-icon layui-icon-search"></i> 搜索
+                        </button>
+                        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button"
+                                onclick="reset_form()" style="height: 32px;"><i
+                                class="layui-icon layui-icon-refresh-3 "></i> 重置
+                        </button>
+                    </div>
+                    <br class="clear">
+                </div>
+                <div class="layui-row toggle-content">
+                    <table id="cards_table" class="table table-bordered">
+                    </table>
+                </div>
+            </div>
+            <div class="table-form-width form-bottom">
+                <div class="layui-row toggle-content">
+                    <div class="layui-col-xs8">
+                        <label class="huazhou_text-justify"><span>退回原因:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="hidden" name="inventoryResultId">
+                            <textarea type="text" name="reason" class="form-control"></textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="saveReturn()" class="layui-btn layui-btn-sm layui-btn-radius"
+                    type="button">退回
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+
+</html>

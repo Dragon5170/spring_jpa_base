@@ -1,0 +1,219 @@
+package com.huazhou.bid.judge.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+import org.springframework.data.annotation.Transient;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 分包评审进度
+ */
+@Data
+@Table(name = "TB_BID_PACKAGE_STEPS")
+@Entity
+public class PackageSteps extends AbstractEntity {
+    //包id(分包唯一标识)=>PackageInformation.id
+    String packageId;
+    //包编号
+    String packageNumber;
+    //包名称
+    String packageName;
+    //包预算
+    BigDecimal budgetAmount;
+
+    //关了的轮次进度
+    @ManyToOne
+    @JoinColumn(name = "ROUNDS_STEPS_ID", nullable = false)
+    RoundsSteps roundsSteps;
+
+    //操作人名称
+    String createName;
+
+    String updateName;
+
+    //分包评审进度
+    Integer status = StatusEnum.WAIT_PREVIEW.status;
+
+    //结果状态,解密后设置未待确认状态
+    Integer resultStatus = ResultStatusEnum.WAIT.status;
+
+    //是否已完成二次报价，如果RoundsSteps.purchaseWay=="竞争性磋商"可以执行
+    Integer secondQuoteStatus = SecondQuoteStatusEnum.NONE.status;
+
+    //分包评审进度记录
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String stepArray;
+
+    /**
+     * 每次修改分包状态，添加修改人记录
+     *
+     * @param packageSteps
+     */
+    public void addStep(PackageSteps packageSteps) {
+        JSONArray old = getStep();
+        if (null == old) {
+            old = new JSONArray();
+        }
+        JSONObject jo = new JSONObject();
+        jo.put("userName", packageSteps.getUpdateName());
+        jo.put("date", packageSteps.getUpdateTime());
+        jo.put("status", packageSteps.getStatus());
+        jo.put("statusTips", PackageSteps.StatusEnum.getTips(packageSteps.getStatus()));
+
+        old.add(jo);
+
+        this.stepArray = JSON.toJSONString(old);
+    }
+
+    public JSONArray getStep() {
+        return JSON.parseArray(stepArray);
+    }
+
+    String getStepArray() {
+        return stepArray;
+    }
+
+    //保存分包招标文件链接地址
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String docArray;
+
+    //获取招标文件链接地址
+    public List<UploadFile> getDocs() {
+        return JSON.parseArray(docArray, UploadFile.class);
+    }
+
+    public void setDocs(List<UploadFile> docs) {
+        this.docArray = JSON.toJSONString(docs);
+    }
+
+    String getDocArray() {
+        return docArray;
+    }
+
+    //动态保存分包评审进度
+    @Transient
+    BigDecimal progress;
+
+    //动态保存评委初审状态{0:未确认,1:已确认}
+    @Transient
+    Integer previewStatus;
+
+    //动态保存评委评审状态{0:未确认,1:已确认}
+    @Transient
+    Integer reviewStatus;
+
+
+    //状态
+    public enum StatusEnum {
+        ABORT(-1, "异常终止"),
+        WAIT_PREVIEW(0, "待初审汇总"),
+        PREVIEW_FINISHED(1, "初审已汇总"),           //可退回重新初审
+        PREVIEW_CONFIRMED(2, "初审已确认"),          //不可退回
+        REVIEW_FINISHED(3, "评审已汇总"),                 //可退回到初审确认
+        REVIEW_CONFIRMED(4, "评审已确认");                //不可退回
+
+        public Integer status;
+        public String name;
+
+        StatusEnum(Integer status, String name) {
+            this.status = status;
+            this.name = name;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(t -> t.status.equals(status)).findAny().get().name;
+        }
+
+        public static List<Integer> getStatusList() {
+            return Arrays.stream(values()).map(t -> t.status).collect(Collectors.toList());
+        }
+        public static List<Integer> getReviewStatusList() {
+            return Arrays.stream(values())
+                    .filter(t->t.status.equals(WAIT_PREVIEW.status)
+                            || t.status.equals(PREVIEW_FINISHED.status)
+                            || t.status.equals(REVIEW_FINISHED.status)
+                    )
+                    .map(t -> t.status)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    //结果确认状态
+    public enum ResultStatusEnum {
+        WAIT(0, "待确认"),
+        DONE(1, "已确认");
+        public Integer status;
+        public String tips;
+
+        ResultStatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+    }
+
+    //二次报价状态
+    public enum SecondQuoteStatusEnum {
+        NONE(-1, "未开始"),
+        WAIT(0, "待报价"),
+        DONE(1, "已报价");
+        public Integer status;
+        public String tips;
+
+        SecondQuoteStatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+    }
+
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("roundsSteps", roundsSteps.toMap())
+                .append("packageNumber", packageNumber)
+                .append("packageName", packageName)
+                .append("updateTime", DateUtil.dateTime2Str(updateTime))
+                .append("updateBy", updateBy)
+                .append("updateName", updateName)
+                .append("progress", progress)
+                .append("secondQuoteStatus", secondQuoteStatus)
+                .append("secondQuoteStatusTips", SecondQuoteStatusEnum.getTips(secondQuoteStatus))
+                .append("resultStatus", resultStatus)
+                .append("resultStatusTips", ResultStatusEnum.getTips(resultStatus))
+                .append("previewStatus", previewStatus)
+                .append("reviewStatus", reviewStatus)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status));
+    }
+
+}

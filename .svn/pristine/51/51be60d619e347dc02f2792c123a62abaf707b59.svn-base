@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+    </script>
+
+    <script>
+
+        let purchaseContents = []
+        let id = getUrlPara('id')
+        $(function () {
+            view(id)
+        })
+
+        function view(id) {
+            $('#id').val(id)
+
+            loadData('/demand/project/view?id=' + id, function (item) {
+                let p = item.data
+                ppp('p=', p)
+
+                $('#form-add').toForm(p,1)
+
+                if (p.purchaseContentArray && p.purchaseContentArray.length > 0) {
+                    purchaseContents = p.purchaseContentArray
+                    rebuildContents()
+                }
+
+                if(p.approves){
+                    showApproves(p.approves)
+                }
+            })
+        }
+
+        function showApproves(approves) {
+            let html =''
+            approves.forEach(function (data,index) {
+                html+='<tr>' +
+                    '<td align="center">' + (index + 1) + '</td>' +
+                    '<td align="center">' + (data.approveLink != null ?data.approveLink:'审核') + '</td>' +
+                    '<td align="center">' + (data.agree == 1 ? '同意' :data.agree == 0 ? '不同意':'-') + '</td>' +
+                    '<td align="center" style="max-width:320px;">' +
+                    '<p class="content">' + (data.comment != null ? data.comment : '-') + '</p>' +
+                    '</td>' +
+                    '<td align="center">' +
+                    '<p class="content">' + data.userName + '</p>' +
+                    '</td>' +
+                    '<td align="center">' + data.dateTime + '</td>' +
+                    '</tr>'
+            })
+            $('#approves_table > tbody').html(html)
+        }
+
+        function rebuildContents() {
+            let html = ''
+            let total = 0
+            purchaseContents.forEach(function (p) {
+                total += Number(p.amount)
+                if (p.itemsArray && p.itemsArray.length > 0) {
+                    let rows = p.itemsArray.length
+                    p.itemsArray.forEach(function (i, index) {
+                        html += '<tr>\n';
+                        if (index == 0) {
+                            html += '<td rowspan="' + rows + '">' + p.packageNo + '</td>\n' +
+                                '<td rowspan="' + rows + '">' + p.packageName + '</td>\n';
+                        }
+
+                        html += '<td>' + i.name + '</td>\n' +
+                            '<td>' + (i.itemId=="undefined"?'':i.itemId?i.itemId:'') + '</td>\n' +
+                            '<td>' + i.c + '</td>\n' +
+                            '<td>' + i.unit + '</td>\n' +
+                            '<td>' + i.quantity + '</td>\n' +
+                            '<td>' + i.amount + '</td>\n';
+
+                        if (index == 0) {
+                            html += '<td rowspan="' + rows + '">' + p.amount + '</td>\n';
+                        }
+
+                        html += '</tr>'
+                    })
+                }
+            })
+
+            ppp('total', total)
+
+            $('#amount').val(total)
+
+            $('#table_content > tbody').html(html)
+        }
+
+    </script>
+</head>
+<body>
+<form class="layui-card-box">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title" onclick="toggle()">
+                <div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;"><strong> <i
+                        class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>查看
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+<form id="form-add" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <!--选项卡-->
+            <div class="layui-tab layui-tab-card">
+                <ul class="layui-tab-title">
+                    <li class="layui-this">采购需求</li>
+                    <li>审核记录</li>
+                </ul>
+                <div class="layui-tab-content">
+                    <!--采购需求-->
+                    <div class="layui-tab-item layui-show">
+                        <div class="table-form-width">
+                            <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目信息</div>
+                            <div class=" layui-row toggle-content">
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="projectName" required="" class="form-control noreadonly" placeholder=" " aria-required="true" readonly="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>项目类别:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="projectType" required="" class="form-control noreadonly" placeholder=" " aria-required="true" readonly="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>预算(元):&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="amount" required="" class="form-control noreadonly" placeholder=" " readonly="" aria-required="true">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>采购单位:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="unitName" required="" class="form-control noreadonly" placeholder=" " readonly="" aria-required="true">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>联系人:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="contact" required="" class="form-control noreadonly" placeholder=" " readonly="" aria-required="true">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="phone" required="" class="form-control noreadonly" placeholder=" " readonly="" aria-required="true">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span>项目概况:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div style="float: left;width:89%;">
+                                        <textarea type="text" name="overview" required="" class="form-control" style="resize: none" aria-required="true"></textarea>
+                                    </div>
+                                </div>
+                                <br class="clear">
+                            </div>
+                        </div>
+                        <div class="table-form-width form-bottom">
+                            <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;需求清单</div>
+                            <table  id="table_content" class="table table-bordered" style="margin-top: 10px;">
+                                <thead>
+                                <tr>
+                                    <th scope="col" style="text-align: center;width: 60px;">包号</th>
+                                    <th scope="col" style="text-align: center;">包名称</th>
+                                    <th scope="col" style="text-align: center;">标的名称</th>
+                                    <th scope="col" style="text-align: center;">品目分类编码</th>
+                                    <th scope="col" style="text-align: center;">规格/参数</th>
+                                    <th scope="col" style="text-align: center;">计量单位</th>
+                                    <th scope="col" style="text-align: center;">数量</th>
+                                    <th scope="col" style="text-align: center;">小计(元)</th>
+                                    <th scope="col" style="text-align: center;">总金额(元)</th>
+                                </tr>
+                                </thead>
+                                <tbody style="text-align: center;">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <!--采购需求-->
+                    <!--审核记录-->
+                    <div class="layui-tab-item">
+                        <div class="table-form-width form-bottom">
+                            <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审核记录</div>
+                            <table id="approves_table" class="table table-bordered" style="margin-top: 10px;">
+                                <thead>
+                                <tr>
+                                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                    <th scope="col" style="text-align: center;">环节</th>
+                                    <th scope="col" style="text-align: center;">审核结果</th>
+                                    <th scope="col" style="text-align: center;">审核意见</th>
+                                    <!--                                    <th scope="col" style="text-align: center;">审核附件</th>-->
+                                    <th scope="col" style="text-align: center;">审核人员</th>
+                                    <th scope="col" style="text-align: center;">审核时间</th>
+                                </tr>
+                                </thead>
+                                <tbody style="text-align: center;">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <!--审核记录-->
+                </div>
+            </div>
+            <!--选项卡-->
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin-left: 20px" type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+</html>

@@ -1,0 +1,89 @@
+package com.huazhou.purchase.science.service;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * 生物研究所流程选获取择下一个环节审批人列表
+ */
+@Service
+public class PostSelectServiceServiceImpl implements PostSelectService {
+    @Autowired
+    OrganService organService;
+    @Autowired
+    IUserService userService;
+
+
+    /**
+     * 根据当前用户获取工作流下一步审批用户
+     * 如果：当前用户岗位是 currentPost 则查找下一个岗位 nextPost 关联的用户计划
+     * @param currentPost 当前岗位
+     * @param nextPost  下一步岗位
+     * @return
+     */
+    @Override
+    public List<User> getNextStepUser(String currentPost,String nextPost) {
+        List<String> posts = organService.getPostsByUserId();
+        //如果找到当前的岗位信息
+        if (!posts.stream().filter(p -> p.contains(currentPost)).findAny().isPresent()) {
+            return Arrays.asList() ;
+        }
+
+        return organService.getByPostCode(nextPost);
+    }
+
+    //根据当前用户的信息，查找下一环节审批人集合
+    @Override
+    public List<User> findUserByAssignee(String assignee){
+        List<User> users = new ArrayList<>();
+
+        //根据用户id查
+        Arrays.asList(assignee.split(","))
+                .stream()
+                .forEach(userId->{
+                    User user = userService.selectUserById(userId);
+                    if(!CheckUtil.isEmpty(user)){
+                        users.add(user);
+                    }
+                });
+
+        if(!CheckUtil.isEmpty(users)){
+            return users;
+        }
+
+        //根据岗位查
+        return userService.selectUserListByPostCodeOrgan(assignee);
+    }
+
+    //根据当前用户的信息及单位id，查找下一环节审批人集合
+    @Override
+    public List<User> findUserByAssigneeAndOrganId(String assignee,String organId){
+        List<User> users = new ArrayList<>();
+
+        //根据用户id查
+        Arrays.asList(assignee.split(","))
+                .stream()
+                .forEach(userId->{
+                    User user = userService.selectUserById(userId);
+                    if(!CheckUtil.isEmpty(user)){
+                        users.add(user);
+                    }
+                });
+
+        if(!CheckUtil.isEmpty(users)){
+            return users;
+        }
+
+        //根据岗位查
+        return userService.selectUserListByPostCodeOrgan(assignee,organId);
+    }
+
+}

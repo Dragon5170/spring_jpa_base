@@ -1,0 +1,327 @@
+package com.huazhou.project.asset.assetForm.service;
+
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+
+import java.util.Date;
+import java.util.List;
+
+import com.huazhou.project.asset.assetForm.dao.INdCgyxDao;
+import com.huazhou.project.asset.assetForm.domain.NdCgyx;
+import com.huazhou.project.asset.assetForm.domain.NdCgyxMx;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.dept.dao.IDeptDao;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.domain.User;
+
+
+/**
+ * 采购意向 服务层实现
+ *
+ * @author ssf
+ * @date 2021-05-08
+ */
+@Service
+public class NdCgyxServiceImpl implements INdCgyxService {
+    
+    @Autowired
+    private IFileDao fileDao;
+
+    @Autowired
+    private IDeptDao deptDao;
+
+    @Autowired
+    private IUserDao userDao;
+
+    @Autowired
+    private IFileLogDao iFileLogDao;
+    
+    @Autowired
+    private INdCgyxDao cgyxDao;
+    
+    /**
+     * 查询采购意向信息
+     *
+     * @return 采购意向信息
+     */
+    @Override
+    public NdCgyx selectNdCgyxById(String id) {
+        return cgyxDao.selectNdCgyxById(id);
+    }
+
+    /**
+     * 查询采购意向信息列表
+     *
+     * @param cgyx 采购意向信息列表
+     * @return 采购意向信息列表
+     */
+    @Override
+    public List<NdCgyx> selectNdCgyxList(NdCgyx cgyx) {
+        return cgyxDao.selectNdCgyxList(cgyx);
+    }
+    
+    /**
+     * 查询采购意向信息列表
+     *
+     * @param cgyx 采购意向信息列表
+     * @return 采购意向信息列表
+     */
+    @Override
+    public List<NdCgyx> cgyxGlNdList(NdCgyx cgyx) {
+        return cgyxDao.cgyxNdGlList(cgyx);
+    }
+
+
+    /**
+     * 新增采购意向信息
+     *
+     * @param cgyx 采购意向信息
+     * @return 结果
+     */
+    @Override
+    @Transactional
+    public int insertNdCgyx(NdCgyx cgyx) {
+    	
+    	int rows = 0;
+    	User user = getUser();
+    	
+    	cgyx.setId(StringUtils.uuid());
+    	cgyx.setDeptid(user.getDeptId());
+    	cgyx.setCjr(user.getUserId());
+    	cgyx.setCjrmc(user.getUserName());
+    	cgyx.setCjsj(new Date());
+    	cgyx.setZt(cgyx.DTJ);
+    	
+    	int i = 0;
+        for (File oafile : cgyx.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(cgyx.getId());
+                    oafile.setType(cgyx.TYPE);
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+        //是否关联 1、关联 2、未关联
+        cgyx.setSfgl("2");
+        rows = cgyxDao.insertNdCgyx(cgyx);
+        for (NdCgyxMx items : cgyx.getCgyxMxs()) {
+
+                items.setMxId(StringUtils.uuid());
+                items.setCgyxId(cgyx.getId());
+                cgyxDao.insertNdCgyxMx(items);
+
+        }
+        
+        return rows;
+    }
+
+    /**
+     * 修改采购意向
+     *
+     * @param cgyx 采购意向
+     * @return 结果
+     */
+    @Override
+    @Transactional
+    public int updateNdCgyx(NdCgyx cgyx) {
+    	int rows = 0;
+    	User user = getUser();
+    	cgyx.setXgr(user.getUserId());
+    	cgyx.setXgrmc(user.getUserName());
+    	cgyx.setXgsj(new Date());
+    	
+    	int i = 0;
+        for (File oafile : cgyx.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(cgyx.getId());
+                    oafile.setType(cgyx.TYPE);
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+        //是否关联 1、关联 2、未关联
+        cgyx.setSfgl("2");
+        rows = cgyxDao.updateNdCgyx(cgyx);
+        
+        for (NdCgyxMx items : cgyx.getCgyxMxs()) {
+        	if (StringUtils.isNotNull(items.getMxId())) {
+        		
+        		if (items.getDelFlag() == 1) {
+
+        			cgyxDao.updateNdCgyxMx(items);
+                } else {
+                	cgyxDao.deleteNdCgyxMxById(items.getMxId());
+                }
+
+        	 } else if (StringUtils.isNotNull(items.getCgxmMc()) && !"".equals(items.getCgxmMc())) {
+        		 items.setMxId(StringUtils.uuid());
+                 items.setCgyxId(cgyx.getId());
+                 cgyxDao.insertNdCgyxMx(items);
+        	 }
+        }
+        return rows;
+        
+    }
+
+
+    /**
+     * 删除采购意向
+     *
+     * @param id 采购意向ID
+     * @return 结果
+     */
+    @Override
+    public int deleteNdCgyxById(String id) {
+        return cgyxDao.deleteNdCgyxById(id);
+    }
+    
+    /**
+     * 提交采购意向
+     *
+     * @param id 采购意向ID
+     * @return 结果
+     */
+    @Override
+    public int tjNdCgyx(String id) {
+        return cgyxDao.tjNdCgyx(id);
+    }
+    
+    /**
+     * 退回采购意向
+     *
+     * @param id 采购意向ID
+     * @return 结果
+     */
+    @Override
+    public int thNdCgyx(String id) {
+        return cgyxDao.thNdCgyx(id);
+    }
+    
+    /**
+     * 关联采购意向
+     *
+     * @param id 采购意向ID
+     * @return 结果
+     */
+    @Override
+    public int glNdCgyx(String id) {
+        return cgyxDao.glNdCgyx(id);
+    }
+
+    /**
+     * 取消关联采购意向
+     *
+     * @param id 采购意向ID
+     * @return 结果
+     */
+    @Override
+    public int qxNdCgyx(String id) {
+        return cgyxDao.qxNdCgyx(id);
+    }
+
+}

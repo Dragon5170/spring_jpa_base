@@ -1,0 +1,37 @@
+package com.huazhou.demand.aop;
+
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.service.DemandProjectSrv;
+import com.huazhou.demand.service.PurchasePlanSrv;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * 需求项目审核通过后创建实施计划
+ */
+
+@Component
+@Aspect
+public class GenPurchasePlan {
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+    @Autowired
+    PurchasePlanSrv purchasePlanSrv;
+
+    @AfterReturning(pointcut = "execution(* com.huazhou.demand.service.DemandProjectSrv.review(..))",returning = "resultValue")
+    public void after(Object resultValue) {
+        DemandProject project = (DemandProject) resultValue;
+
+        if (!CheckUtil.isEmpty(project)
+                && DemandProject.StatusEnum.审核通过.status.equals(project.getStatus())) {
+            genPurchasePlan(project);
+        }
+    }
+
+    void genPurchasePlan(DemandProject dp){
+        purchasePlanSrv.createByDemandProject(dp);
+    }
+}

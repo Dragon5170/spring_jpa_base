@@ -1,0 +1,311 @@
+package com.huazhou.contract.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.Goods;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Data
+@Entity
+@Table(name = "OA_CONTRACT")
+public class Contract extends AbstractEntity {
+    //项目id
+    String projectId;
+    //项目名称
+    String projectName;
+    //项目编号
+    String projectNumber;
+
+    //货物、工程、服务
+    String projectType;
+
+    //合同总金额
+    BigDecimal amount;
+
+
+    //JSONArray格式保存商品信息 goodsList=>goodsArray
+    @Lob
+    String goodsArray;
+
+    //JSONArray格式保存附件文件信息 fileList=>attachArray
+    @Lob
+    String attachArray;
+
+    //合同正文附件
+    @Lob
+    String officialArray;
+
+    //合同名称
+    String contractName;
+    //合同编号
+    String contractNo;
+    //分包编号
+    String subcontractNo;
+
+
+    //采购单位id
+    String organId;
+    //采购单位名称
+    String organName;
+    //部门id
+    String deptId;
+    String deptName;
+
+    //需方代表
+    String creatorName;
+    //需方代表联系电话
+    String creatorPhone;
+    //需方地址
+    String creatorAddress;
+
+
+    //供应商信息
+    String supplierId;
+    //供应商名称
+    String supplierName;
+    //供应商联系人
+    String supplierContacts;
+    //供应商电话
+    String supplierPhone;
+    //供应商开户行
+    String supplierBank;
+    //供应商账户名称
+    String supplierAccountName;
+    //供应商账号
+    String supplierAccountNo;
+
+
+    //合同审核通过时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    protected Date passedTime;
+
+    //合同状态
+    Integer status = Status.待提交.status;
+
+    //采购方式
+    String purchaseWay;
+
+    //模板文件
+    String docTemplateId;
+
+    String getGoodsArray() {
+        return goodsArray;
+    }
+
+
+    public List<UploadFile> getOfficialArray() {
+        return JSON.parseArray(officialArray, UploadFile.class);
+    }
+
+    public void setOfficialArray(List<UploadFile> list) {
+        this.officialArray = JSON.toJSONString(list);
+    }
+
+    public List<Goods> getGoodsList() {
+        return JSON.parseArray(goodsArray, Goods.class);
+    }
+
+    public void setGoodsList(List<Goods> goodsList) {
+        this.goodsArray = JSON.toJSONString(goodsList);
+    }
+
+    public List<UploadFile> getFileList() {
+        return JSON.parseArray(attachArray, UploadFile.class);
+    }
+
+    public void setFileList(List<UploadFile> fileList) {
+        this.attachArray = JSON.toJSONString(fileList);
+    }
+
+    public String getStatusTips() {
+        return Status.getTips(status);
+    }
+
+    //合同状态
+    public enum Status {
+        已作废(-2), 不通过(-1), 待提交(0), 待审核(1), 待审批(2), 已通过(3), 已备案(4);
+        public Integer status;
+
+        Status(int i) {
+            this.status = i;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+    }
+
+    /*public Map toMap() {
+        return new HashFMap<>()
+                .append("id", id)
+                .append("projectId", projectId)
+                .append("projectName", projectName)
+                .append("projectNumber", projectNumber)
+                .append("projectType", projectType)
+                .append("contractNo", contractNo)
+                .append("subcontractNo", subcontractNo)
+                .append("contractName", contractName)
+                .append("deptId", deptId)
+                .append("deptName", deptName)
+                .append("organId", organId)
+                .append("organName", organName)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("updateTime", DateUtil.dateTime2Str(updateTime))
+                .append("creatorName", creatorName)
+                .append("creatorPhone", creatorPhone)
+                .append("creatorAddress", creatorAddress)
+                .append("docTemplateId", docTemplateId)
+                .append("amount", amount)
+                .append("supplierId", supplierId)
+                .append("supplierName", supplierName)
+                .append("supplierContacts", supplierContacts)
+                .append("supplierPhone", supplierPhone)
+                .append("supplierBank", supplierBank)
+                .append("supplierAccountName", supplierAccountName)
+                .append("supplierAccountNo", supplierAccountNo)
+                .p("goodsArray", getGoodsList())
+                .p("attachArray", getFileList())
+                .p("officialArray", getOfficialArray())
+                .append("status", status)
+                .append("statusTips", getStatusTips())
+
+                .append("signingTime", DateUtil.dateTime2Str(signingTime))
+                .append("signingRemarks", signingRemarks)
+                .append("recordStatus", recordStatus)
+                .append("recordStatusTips", getRecordStatusTips())
+
+                .append("purchaseWay", purchaseWay)
+
+                .append("taskId", taskId)
+                .append("taskName", taskName)
+                .append("taskNo", taskNo);
+    }*/
+
+    public Map toTempMap() {
+        return new HashFMap<>()
+//                .p("INQUIRY_NO", "20222111038366")
+                .p("CONTRACT_NO", contractNo)
+                .p("CREATOR_NAME", creatorName)
+                .p("SUPPLIER_NAME", supplierName)
+                .p("ACCOUNT_BANK", supplierBank)
+                .p("ACCOUNT_NO", supplierAccountNo)
+                .p("CONTRACT_NAME", contractName);
+    }
+
+
+    //工作流参数
+    @Transient
+    String taskId;
+    @Transient
+    String taskName;
+    @Transient
+    String taskNo;
+
+    @Transient
+    NdAssetForm project;
+
+
+    //===================合同备案时添加信息============================
+
+    //合同签订时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date signingTime;
+
+    //签订说明
+    String signingRemarks;
+
+    //备案状态
+    Integer recordStatus;
+
+    //合同约定交付日期
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date deliveryTime;
+
+    public String getRecordStatusTips() {
+        return RecordStatus.getTips(recordStatus);
+    }
+
+    //备案状态
+    public enum RecordStatus {
+        不通过(-1), 待提交(0), 待审核(1), 已通过(2);
+        public Integer status;
+
+        RecordStatus(int i) {
+            this.status = i;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+    }
+
+
+    //项目复杂度
+    String complexity;
+    String complexityName;
+    //验收等级
+    String acceptanceLevel;
+    String acceptanceLevelName;
+
+    //归口管理部门Id
+    String director;
+    String directorName;
+
+    //预付款比例
+    BigDecimal prepayRate;
+
+    //付款方式
+    String payMethod;
+
+    //供应商地址
+    String supplierAddress;
+    //统一信用代码
+    String supplierCreditCode;
+    //企业规模（大型、小型、中型、微型）
+    String companyScale;
+
+    //补录合同{0:正常，1:补录}
+    Integer legacy=0;
+
+    //签订日期
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date signDate;
+
+
+    //是否评价 0:未评价 1:已评价 2:保存未提交
+    //临时使用
+    private Integer  isEvaluate;
+    //临时使用
+    private Date  evaluateTime;
+}

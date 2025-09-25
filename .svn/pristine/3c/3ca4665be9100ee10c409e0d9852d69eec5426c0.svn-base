@@ -1,0 +1,3308 @@
+package com.huazhou.bid.project.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.service.*;
+import com.huazhou.bid.pdf.BidEvaluationReportPdf;
+import com.huazhou.bid.pdf.BidWinningNoticePdf;
+import com.huazhou.bid.pdf.GeneralSummaryPdf;
+import com.huazhou.bid.pdf.TransactionResultPdf;
+import com.huazhou.bid.project.domain.*;
+import com.huazhou.bid.project.service.*;
+import com.huazhou.bid.project.util.DownloadFileUtil;
+import com.huazhou.bid.project.util.ResultBulletinUtil;
+import com.huazhou.bid.project.util.RoundsBulletinUtil;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.bid.supplier.service.SummaryService;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.service.BulletinServ;
+import com.huazhou.common.constant.FileConstant;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CUtility;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.tools.ant.types.FileList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
+import java.io.BufferedInputStream;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 轮次信息
+ *
+ * @author ssf
+ * @date 2022-06-27
+ */
+@Controller
+@RequestMapping("/project/rounds")
+public class RoundsController extends BaseController {
+
+    private static final Logger log = LoggerFactory.getLogger(RoundsController.class);
+
+    private String prefix = "project/rounds";
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Autowired
+    private IBiddingProjectService biddingProjectService;
+
+    @Autowired
+    private IDeptService deptService;
+
+    @Autowired
+    private IPackageInformationService packageInformationService;
+
+    @Autowired
+    private IChargeService chargeService;
+
+    @Autowired
+    private IChargeDetailsService chargeDetailsService;
+
+    @Autowired
+    private IBiddingFileRecordService biddingFileRecordService;
+
+    @Autowired
+    private IRoundsauditrecordsService roundsauditrecordsService;
+
+    @Autowired
+    private IFileService ifileService;
+
+    @Autowired
+    private INoticeService noticeService;
+
+    @Autowired
+    private INoticeAuditService noticeAuditService;
+
+    @Autowired
+    BulletinServ bulletinServ;
+
+    @Autowired
+    RoundsStepsServ roundsStepsServ;
+
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+
+    @Autowired
+    private IBidEvaluationReportService bidEvaluationReportService;
+
+    @Autowired
+    private IRoundsResultService roundsResultService;
+
+    @Autowired
+    private BidPackageServ bidPackageServ;
+
+    @Autowired
+    private RoundsJudgeServ roundsJudgeServ;
+
+    @Autowired
+    private IResultAnnouncementService resultAnnouncementService;
+
+    @Autowired
+    private IResultAnnouncementAuditService resultAnnouncementAuditService;
+
+    @Autowired
+    private IRegistrationService registrationService;
+
+    @Autowired
+    private PackageStepsServ packageStepsServ;
+
+    @Autowired
+    private SummaryService summaryService;
+
+    @Autowired
+    private IClarificationsService clarificationsService;
+
+    @Autowired
+    private IClarificationsAuditService clarificationsAuditService;
+
+    @Autowired
+    private ScoreJudgesServ scoreJudgesServ;
+
+    @GetMapping()
+    public String rounds(Model model)
+    {
+
+        return prefix + "/rounds";
+    }
+
+
+
+    /**
+     * 国资处文件制作项目列表
+     */
+    @PostMapping("/assetsProject/list")
+    @ResponseBody
+    public Map assetsProjectList(BiddingProject biddingProject)
+    {
+
+        BiddingProject bpt = new BiddingProject();
+        //bpt.setAgency(getUser().getDeptId());
+        bpt.setAuditState("2");
+        bpt.setCreator(getUserId());
+        List<BiddingProject> list = biddingProjectService.selectAssetsStayBiddingProjectList(bpt);
+        if(list.size() != 0){
+            for (BiddingProject bp:list) {
+                /*BiddingProject bpo = new BiddingProject();
+                bpo.setId(StringUtils.uuid());
+                bpo.setProjectId(bp.getProjectId());
+                bpo.setProjectName(bp.getProjectName());
+                bpo.setPurchaseCompany(bp.getPurchaseCompany());
+                bpo.setNumberRule(bp.getNumberRule());*/
+                bp.setId(StringUtils.uuid());
+                //项目类别 字典 转 名称
+                bp.setProjectTypeName(getByDict("oa_project_type",bp.getProjectType()));
+                //采购方式 字典 转 名称
+                bp.setPurchaseMethodName(getByDict("oa_buying_method",bp.getPurchaseMethod()));
+                //创建时间为计划审批通过时间
+                bp.setCreateDate(bp.getAuditDate());
+                bp.setCreator(getUserId());
+                bp.setCreatorName(getUser().getUserName());
+                bp.setCzy(bp.getCzy());
+                biddingProjectService.insertBiddingProject(bp);
+            }
+        }
+
+        biddingProject.setCreator(getUser().getUserId());
+        startPage();
+        List<BiddingProject> bpList = biddingProjectService.selectBiddingProjectList(biddingProject);
+        int total = biddingProjectService.selectBiddingProjectCount(biddingProject);
+
+        return ResultUtil.success(total,bpList);
+    }
+
+
+    /**
+     * 文件制作项目列表
+     */
+    @PostMapping("/project/list")
+    @ResponseBody
+    public Map projectList(BiddingProject biddingProject)
+    {
+
+        BiddingProject bpt = new BiddingProject();
+        bpt.setAgency(getUser().getDeptId());
+        bpt.setAuditState("2");
+        bpt.setCreator(getUserId());
+        List<BiddingProject> list = biddingProjectService.selectAgencyStayBiddingProjectList(bpt);
+        if(list.size() != 0){
+            for (BiddingProject bp:list) {
+                /*BiddingProject bpo = new BiddingProject();
+                bpo.setId(StringUtils.uuid());
+                bpo.setProjectId(bp.getProjectId());
+                bpo.setProjectName(bp.getProjectName());
+                bpo.setPurchaseCompany(bp.getPurchaseCompany());
+                bpo.setNumberRule(bp.getNumberRule());*/
+                bp.setId(StringUtils.uuid());
+                //项目类别 字典 转 名称
+                bp.setProjectTypeName(getByDict("oa_project_type",bp.getProjectType()));
+                //采购方式 字典 转 名称
+                bp.setPurchaseMethodName(getByDict("oa_buying_method",bp.getPurchaseMethod()));
+                //创建时间为计划审批通过时间
+                bp.setCreateDate(bp.getAuditDate());
+                bp.setCreator(getUserId());
+                bp.setCreatorName(getUser().getUserName());
+                bp.setCzy(bp.getCzy());
+                biddingProjectService.insertBiddingProject(bp);
+            }
+        }
+
+        biddingProject.setCreator(getUser().getUserId());
+        startPage();
+        List<BiddingProject> bpList = biddingProjectService.selectBiddingProjectList(biddingProject);
+        int total = biddingProjectService.selectBiddingProjectCount(biddingProject);
+
+        return ResultUtil.success(total,bpList);
+    }
+
+
+    /**
+     * 文件制作轮次列表
+     */
+    /*@PostMapping("/roundsList")
+    @ResponseBody
+    public Map roundsList(Rounds rounds)
+    {
+        rounds.setUnitId(getUser().getUserId());
+        startPage();
+        List<Rounds> list = roundsService.selectRoundsListByProjectId(rounds.getBiddingProjectId());
+        int total = jjProjectService.selectCount(jjProject);
+        return ResultUtil.success(total,list);
+
+        return null;
+    }*/
+
+
+    /**
+     * 发起
+     */
+    @GetMapping("/launch/{id}")
+    public String launch(@PathVariable("id") String id, Model model)
+    {
+
+        BiddingProject bp = biddingProjectService.selectBiddingProjectById(id);
+        User user = getUser();
+
+        model.addAttribute("bp", bp);
+        model.addAttribute("user", user);
+        model.addAttribute("rounds",StringUtils.uuid());
+        return prefix + "/cgwjzzJbxx";
+    }
+
+
+    /**
+     * 保存基本信息选项卡
+     */
+    @ResponseBody
+    @PostMapping("/jbxxSave")
+    public AjaxResult jbxxSave(@RequestBody @Valid Rounds rounds) {
+
+        roundsService.deleteRounds(rounds.getId());
+        Rounds rs = roundsService.selectRoundsById(rounds.getId());
+
+        int i = 0;
+        if(rs == null){
+            BiddingProject bp = biddingProjectService.selectBiddingProjectById(rounds.getBiddingProjectId());
+            rounds.setId(rounds.getId());
+            int count = biddingProjectService.selectRoundsCount(rounds.getBiddingProjectId());
+            String roundsName = CUtility.getCNNum(count+1);
+            rounds.setRoundsName("第"+roundsName+"轮次");
+            List<Dept> dt = deptService.selectDeptByName(rounds.getOrganizationalUnits());
+            rounds.setUnitId(dt.get(0).getDeptId());
+            rounds.setCreator(getUserId());
+            rounds.setCreatorName(getUser().getUserName());
+            rounds.setRoundsNumber(getNowDate()+getRandom());
+            rounds.setPurchaseWay(bp.getPurchaseMethod());
+            rounds.setPurchaseWayName(bp.getPurchaseMethodName());
+            rounds.setEntryName(bp.getProjectName());
+            rounds.setRoundsState("6");
+            rounds.setBuyingUnit(bp.getPurchaseCompany());
+            rounds.setNumberRule(bp.getNumberRule());
+            rounds.setReleaseState("1");
+            rounds.setProjectTypeName(bp.getProjectTypeName());
+            i = roundsService.insertRounds(rounds);
+            BiddingProject b = new BiddingProject();
+            b.setId(bp.getId());
+            b.setProjectState("1");
+            biddingProjectService.updateBiddingProject(b);
+        }
+        return AjaxResult.success();
+        /*if (i == 1) {
+            return AjaxResult.success();
+        } else {
+            return AjaxResult.error();
+        }*/
+    }
+
+    /**
+     * 保存项目分包选项卡
+     */
+    @ResponseBody
+    @PostMapping("/xmfbSave")
+    public AjaxResult xmfbSave(@RequestBody @Valid Rounds rounds) {
+
+        Rounds rs = roundsService.selectRoundsById(rounds.getId());
+        packageInformationService.deletePackageInformation(rounds.getId());
+        chargeDetailsService.deleteChargeDetails(rounds.getId());
+        chargeService.deleteCharge(rounds.getId());
+        int i = 0;
+        if(rs != null){
+            Rounds r = new Rounds();
+            r.setId(rounds.getId());
+            r.setRoundsMoney(rounds.getRoundsMoney());
+            String packetBit = "";
+
+            if(rounds.getPackageInformations().size() > 0){
+                List<PackageInformation> list = rounds.getPackageInformations();
+                Iterator<PackageInformation> iterator = list.iterator();
+                while (iterator.hasNext()) {
+                    PackageInformation at = iterator.next();
+                    if (at.getPackageNumber() == null) {
+                        iterator.remove();
+                    }
+                }
+                //校验是否由重复商品
+                Optional<List<PackageInformation>> any = rounds.getPackageInformations()
+                        .stream()
+                        .collect(Collectors.groupingBy(g -> g.getPackageNumber()))
+                        .values()
+                        .stream().filter(s -> s.size() > 1)
+                        .findAny();
+
+                if (any.isPresent()) {
+                    return AjaxResult.error("标段(包)编号不能重复!");
+                }
+                for (PackageInformation pf:list) {
+                    PackageInformation pif = new PackageInformation();
+                    pif.setId(StringUtils.uuid());
+                    pif.setRoundsId(rounds.getId());
+                    pif.setPackageNumber(pf.getPackageNumber());
+                    pif.setPackageName(pf.getPackageName());
+                    pif.setAmount(pf.getAmount());
+                    pif.setCategory(pf.getCategory());
+                    pif.setDescription(pf.getDescription());
+                    pif.setReviewMethod(rs.getReviewMethod());
+                    pif.setMicroenterprise(rs.getMicroenterprise());
+                    pif.setPrison(rs.getPrison());
+                    pif.setDisabilityBenefits(rs.getDisabilityBenefits());
+                    pif.setJointSubcontracting(rs.getJointSubcontracting());
+                    pif.setMdeduction(rs.getMdeduction());
+                    pif.setPdeduction(rs.getPdeduction());
+                    pif.setDbdeduction(rs.getDbdeduction());
+                    pif.setJsdeduction(rs.getJsdeduction());
+                    packetBit = packetBit+","+pf.getPackageNumber();
+                    pif.setHallStatus("1");
+                    pif.setBidOpeningStatus("1");
+                    pif.setBidOpeningTime(rs.getBidOpeningTime());
+                    packageInformationService.insertPackageInformation(pif);
+                }
+
+            }
+            r.setPacketBit(packetBit.substring(1));
+            roundsService.updateRounds(r);
+        }
+
+        List<PackageInformation> p = roundsService.selectPackageInfoListByRoundsId(rounds.getId());
+        //发送数据到评审
+        roundsStepsServ.create(rs,p);
+
+        return AjaxResult.success();
+
+    }
+
+    /**
+     * 保存项目分包选项卡
+     */
+    /*@ResponseBody
+    @PostMapping("/xmfbSave")
+    public AjaxResult xmfbSave(@RequestBody @Valid Rounds rounds) {
+
+        Rounds rs = roundsService.selectRoundsById(rounds.getId());
+        int i = 0;
+        if(rs != null){
+            Rounds r = new Rounds();
+            r.setId(rounds.getId());
+            r.setRoundsMoney(rounds.getRoundsMoney());
+            String packetBit = "";
+
+            if(rounds.getPackageInformations().size() > 0){
+                List<PackageInformation> list = rounds.getPackageInformations();
+                Iterator<PackageInformation> iterator = list.iterator();
+                while (iterator.hasNext()) {
+                    PackageInformation at = iterator.next();
+                    if (at.getPackageNumber() == null) {
+                        iterator.remove();
+                    }
+                }
+                //校验是否由重复商品
+                Optional<List<PackageInformation>> any = rounds.getPackageInformations()
+                        .stream()
+                        .collect(Collectors.groupingBy(g -> g.getPackageNumber() + g.getPackageName()))
+                        .values()
+                        .stream().filter(s -> s.size() > 1)
+                        .findAny();
+
+                if (any.isPresent()) {
+                    return AjaxResult.error("项目分包不能重复!");
+                }
+                for (PackageInformation pf:list) {
+                    PackageInformation pif = new PackageInformation();
+                    pif.setId(StringUtils.uuid());
+                    pif.setRoundsId(rounds.getId());
+                    pif.setPackageNumber(pf.getPackageNumber());
+                    pif.setPackageName(pf.getPackageName());
+                    pif.setAmount(pf.getAmount());
+                    pif.setCategory(pf.getCategory());
+                    pif.setDescription(pf.getDescription());
+                    pif.setReviewMethod(rs.getReviewMethod());
+                    pif.setMicroenterprise(rs.getMicroenterprise());
+                    pif.setPrison(rs.getPrison());
+                    pif.setDisabilityBenefits(rs.getDisabilityBenefits());
+                    pif.setJointSubcontracting(rs.getJointSubcontracting());
+                    pif.setMdeduction(rs.getMdeduction());
+                    pif.setPdeduction(rs.getPdeduction());
+                    pif.setDbdeduction(rs.getDbdeduction());
+                    pif.setJsdeduction(rs.getJsdeduction());
+                    packetBit = packetBit+","+pf.getPackageNumber();
+                    packageInformationService.insertPackageInformation(pif);
+                }
+
+            }
+            r.setPacketBit(packetBit.substring(1));
+            roundsService.updateRounds(r);
+        }
+
+        return AjaxResult.success();
+
+    }*/
+
+    /**
+     * 收费标准选项卡
+     */
+    @ResponseBody
+    @PostMapping("/sfbzSave")
+    public AjaxResult sfbzSave(@RequestBody @Valid ChargeDetails chargeDetails) {
+
+        Rounds rs = roundsService.selectRoundsById(chargeDetails.getRoundsId());
+        chargeDetailsService.deleteChargeDetails(rs.getId());
+        chargeService.deleteCharge(rs.getId());
+        int i = 0;
+        if(rs != null){
+            Rounds r = new Rounds();
+            r.setId(chargeDetails.getRoundsId());
+            r.setTfChargeOrNot(chargeDetails.getTfChargeOrNot());
+            r.setTfCollectMode(chargeDetails.getTfCollectMode());
+            r.setDfChargeOrNot(chargeDetails.getDfChargeOrNot());
+            r.setDfCollectMode(chargeDetails.getDfCollectMode());
+            r.setBsChargeOrNot(chargeDetails.getBsChargeOrNot());
+            r.setBsCollectMode(chargeDetails.getBsCollectMode());
+            r.setBsfChargeOrNot(chargeDetails.getBsfChargeOrNot());
+            r.setBsfCollectMode(chargeDetails.getBsfCollectMode());
+            r.setTfCalculationMethod(chargeDetails.getTfCalculationMethod());
+            r.setDfCalculationMethod(chargeDetails.getDfCalculationMethod());
+            r.setBsCalculationMethod(chargeDetails.getBsCalculationMethod());
+            r.setBsfCalculationMethod(chargeDetails.getBsfCalculationMethod());
+
+
+            Charge charge = new Charge();
+            charge.setId(StringUtils.uuid());
+            charge.setBiddingProjectId(rs.getBiddingProjectId());
+            charge.setRoundsId(rs.getId());
+            charge.setRoundsNumber(rs.getRoundsNumber());
+
+
+            //标书费是否收取 1是 2否
+            if("1".equals(chargeDetails.getTfChargeOrNot())){
+                //收取方式 1按项目  2按包
+                if("1".equals(chargeDetails.getTfCollectMode())){
+                    charge.setTfChargeOrNot(chargeDetails.getTfChargeOrNot());
+                    charge.setTfCollectMode(chargeDetails.getTfCollectMode());
+                    charge.setTfCalculationMethod(chargeDetails.getTfCalculationMethod());
+                    charge.setTfChargeAmount(chargeDetails.getTfChargeAmount());
+                }else{
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot1 = chargeDetails.getTfChargeOrNot1();
+                    for (ChargeDetails c:tfChargeOrNot1) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("1");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getTfCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            //图纸费是否收取 1是 2否
+            if("1".equals(chargeDetails.getDfChargeOrNot())) {
+                //收取方式 1按项目  2按包
+                if ("1".equals(chargeDetails.getDfCollectMode())) {
+                    charge.setDfChargeOrNot(chargeDetails.getDfChargeOrNot());
+                    charge.setDfCollectMode(chargeDetails.getDfCollectMode());
+                    charge.setDfCalculationMethod(chargeDetails.getDfCalculationMethod());
+                    charge.setDfChargeAmount(chargeDetails.getDfChargeAmount());
+                } else {
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot2 = chargeDetails.getTfChargeOrNot2();
+                    for (ChargeDetails c : tfChargeOrNot2) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("2");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getDfCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            //投标保证金是否收取 1是 2否
+            if("1".equals(chargeDetails.getBsChargeOrNot())){
+                //收取方式 1按项目  2按包
+                if("1".equals(chargeDetails.getBsCollectMode())){
+                    charge.setBsChargeOrNot(chargeDetails.getBsChargeOrNot());
+                    charge.setBsCollectMode(chargeDetails.getBsCollectMode());
+                    charge.setBsCalculationMethod(chargeDetails.getBsCalculationMethod());
+                    charge.setBsChargeAmount(chargeDetails.getBsChargeAmount());
+                } else {
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot3 = chargeDetails.getTfChargeOrNot3();
+                    for (ChargeDetails c : tfChargeOrNot3) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("3");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getBsCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            //中标服务费是否收取 1是 2否
+            if("1".equals(chargeDetails.getBsfChargeOrNot())){
+                //收取方式 1按项目  2按包
+                if("1".equals(chargeDetails.getBsfCollectMode())){
+                    charge.setBsfChargeOrNot(chargeDetails.getBsfChargeOrNot());
+                    charge.setBsfCollectMode(chargeDetails.getBsfCollectMode());
+                    charge.setBsfCalculationMethod(chargeDetails.getBsfCalculationMethod());
+                    charge.setBsfChargeAmount(chargeDetails.getBsfChargeAmount());
+                } else {
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot4 = chargeDetails.getTfChargeOrNot4();
+                    for (ChargeDetails c : tfChargeOrNot4) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("4");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getBsfCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            if("1".equals(chargeDetails.getTfChargeOrNot()) || "1".equals(chargeDetails.getDfChargeOrNot()) ||
+            "1".equals(chargeDetails.getBsChargeOrNot()) || "1".equals(chargeDetails.getBsfChargeOrNot())){
+                chargeService.insertCharge(charge);
+            }
+            roundsService.updateRounds(r);
+        }
+
+        return AjaxResult.success();
+
+    }
+
+
+    /**
+     * 修改轮次信息
+     */
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, Model model)
+    {
+        BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(id);
+        Rounds rs = roundsService.selectRoundsById(id);
+        rs.setFileList(ifileService.selectFILEByBusId(rs.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(id);
+        Charge ch = chargeService.selectChargeByRoundsId(id);
+        ChargeDetails c = new ChargeDetails();
+        c.setRoundsId(id);
+        List<ChargeDetails> cd = chargeDetailsService.selectChargeDetailsList(c);
+        model.addAttribute("rs", rs);
+        model.addAttribute("bp", bp);
+        model.addAttribute("pi", pi);
+        model.addAttribute("ch", ch);
+        model.addAttribute("cd", cd);
+        return prefix + "/cgwjzzJbxxEdit";
+    }
+
+    /**
+     * 查看轮次信息
+     */
+    @GetMapping("/view/{id}")
+    public String view(@PathVariable("id") String id, Model model)
+    {
+        BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(id);
+        Rounds rs = roundsService.selectRoundsById(id);
+        rs.setFileList(ifileService.selectFILEByBusId(rs.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(id);
+        Charge ch = chargeService.selectChargeByRoundsId(id);
+        ChargeDetails c = new ChargeDetails();
+        c.setRoundsId(id);
+        List<ChargeDetails> cd = chargeDetailsService.selectChargeDetailsList(c);
+        model.addAttribute("rs", rs);
+        model.addAttribute("bp", bp);
+        model.addAttribute("pi", pi);
+        model.addAttribute("ch", ch);
+        model.addAttribute("cd", cd);
+        return prefix + "/cgwjzzCheck";
+    }
+
+    /**
+     * 查看轮次信息
+     */
+    @GetMapping("/pfbf/{roundsId}")
+    public String pfbf(@PathVariable("roundsId") String roundsId, Model model)
+    {
+        Rounds rs = roundsService.selectRoundsById(roundsId);
+        List<File> file = ifileService.selectFILEByBusId(rs.getId());
+        String url = "";
+        for (File f:file) {
+            String t = f.getType();
+            if("201".equals(t)){
+                url = f.getFilePath();
+            }
+        }
+        //scoreRulesServ.create(rs.getId(),);
+        return prefix + "/cgwjzzCheck";
+    }
+
+    /**
+     * @Params :roundId
+     * @Description : 返回项目轮次信息,分包信息,供应商信息
+     * @return  : com.huazhou.base.AjaxResult
+     */
+    @PostMapping("/findChargeDetails/{id}")
+    @ResponseBody
+    public  AjaxResult  toAdd(@PathVariable("id") String id){
+        JSONObject result = getProject(id);
+        return AjaxResult.success(result);
+    }
+
+    /**
+     * @Params : roundId
+     * @Description : 根据轮次Id 获取轮次信息和分包信息
+     * @return  : JSONObject
+     */
+    public JSONObject  getProject(String roundId){
+        JSONObject  result  = new JSONObject();
+        //获取轮次信息
+        Rounds rounds = roundsService.selectRoundsById(roundId);
+        //根据轮次信息获取分包信息
+        List<PackageInformation> packageList  = roundsService.selectPackageInfoListByRoundsId(roundId);
+        // 收费标准
+        Charge charge = chargeService.selectChargeByRoundsId(roundId);
+        ChargeDetails chargeDetails = new ChargeDetails();
+        chargeDetails.setRoundsId(roundId);
+        List<ChargeDetails> chargeDetailsList = chargeDetailsService.selectChargeDetailsList(chargeDetails);
+
+        result.put("rounds",rounds);
+        result.put("packageList",packageList);
+        result.put("charge",charge);
+        result.put("chargeDetailsList",chargeDetailsList);
+        return result;
+    }
+    /**
+     * 保存基本信息选项卡
+     */
+    @ResponseBody
+    @PostMapping("/jbxxUpdate")
+    public AjaxResult jbxxUpdate(@RequestBody @Valid Rounds rounds) {
+
+        Rounds rs = roundsService.selectRoundsById(rounds.getId());
+        int i = 0;
+        if(rs != null){
+            BiddingProject bp = biddingProjectService.selectBiddingProjectById(rounds.getBiddingProjectId());
+            BiddingProject b = new BiddingProject();
+            b.setId(bp.getId());
+            b.setOperatorName(rounds.getOperatorName());
+            b.setOperatorTel(rounds.getOperatorTel());
+            biddingProjectService.updateBiddingProject(b);
+
+            rounds.setId(rounds.getId());
+            List<Dept> dt = deptService.selectDeptByName(rounds.getOrganizationalUnits());
+            if(dt.size() > 0){
+                rounds.setUnitId(dt.get(0).getDeptId());
+            }
+            rounds.setUpdateAccount(getUserId());
+            rounds.setUpdateName(getUser().getUserName());
+            rounds.setUpdateDate(new Date());
+            i = roundsService.updateRounds(rounds);
+        }
+        if (i == 1) {
+            return AjaxResult.success();
+        } else {
+            return AjaxResult.error();
+        }
+    }
+
+    /**
+     * 保存项目分包选项卡
+     */
+    @ResponseBody
+    @PostMapping("/xmfbUpdate")
+    public AjaxResult xmfbUpdate(@RequestBody @Valid Rounds rounds) {
+
+        Rounds rs = roundsService.selectRoundsById(rounds.getId());
+        int i = 0;
+        if(rs != null){
+            Rounds r = new Rounds();
+            r.setId(rounds.getId());
+            r.setRoundsMoney(rounds.getRoundsMoney());
+            String packetBit = "";
+            if(null != rounds.getPackageInformations()) {
+                if (rounds.getPackageInformations().size() > 0) {
+                    List<PackageInformation> list = rounds.getPackageInformations();
+                    Iterator<PackageInformation> iterator = list.iterator();
+                    while (iterator.hasNext()) {
+                        PackageInformation at = iterator.next();
+                        if (at.getPackageNumber() == null) {
+                            iterator.remove();
+                        }
+                    }
+                    //校验是否由重复商品
+                    Optional<List<PackageInformation>> any = rounds.getPackageInformations()
+                            .stream()
+                            .collect(Collectors.groupingBy(g -> g.getPackageNumber()))
+                            .values()
+                            .stream().filter(s -> s.size() > 1)
+                            .findAny();
+
+                    if (any.isPresent()) {
+                        return AjaxResult.error("标段(包)编号不能重复!");
+                    }
+                    packageInformationService.deletePackageInformation(rounds.getId());
+                    chargeDetailsService.deleteChargeDetails(rounds.getId());
+                    chargeService.deleteCharge(rounds.getId());
+                    for (PackageInformation pf : list) {
+                        /*if(null == pf.getId()){*/
+                        PackageInformation pif = new PackageInformation();
+                        pif.setId(StringUtils.uuid());
+                        pif.setRoundsId(rounds.getId());
+                        pif.setPackageNumber(pf.getPackageNumber());
+                        pif.setPackageName(pf.getPackageName());
+                        pif.setAmount(pf.getAmount());
+                        pif.setCategory(pf.getCategory());
+                        pif.setDescription(pf.getDescription());
+                        pif.setReviewMethod(rs.getReviewMethod());
+                        pif.setMicroenterprise(rs.getMicroenterprise());
+                        pif.setPrison(rs.getPrison());
+                        pif.setDisabilityBenefits(rs.getDisabilityBenefits());
+                        pif.setJointSubcontracting(rs.getJointSubcontracting());
+                        pif.setMdeduction(rs.getMdeduction());
+                        pif.setPdeduction(rs.getPdeduction());
+                        pif.setDbdeduction(rs.getDbdeduction());
+                        pif.setJsdeduction(rs.getJsdeduction());
+                        packetBit = packetBit + "," + pf.getPackageNumber();
+                        pif.setHallStatus("1");
+                        pif.setBidOpeningStatus("1");
+                        pif.setBidOpeningTime(rs.getBidOpeningTime());
+                        packageInformationService.insertPackageInformation(pif);
+                    /*}else{
+                        PackageInformation pif = new PackageInformation();
+                        pif.setId(pf.getId());
+                        pif.setPackageNumber(pf.getPackageNumber());
+                        pif.setPackageName(pf.getPackageName());
+                        pif.setAmount(pf.getAmount());
+                        pif.setCategory(pf.getCategory());
+                        pif.setDescription(pf.getDescription());
+                        pif.setReviewMethod(rs.getReviewMethod());
+                        pif.setMicroenterprise(rs.getMicroenterprise());
+                        pif.setPrison(rs.getPrison());
+                        pif.setDisabilityBenefits(rs.getDisabilityBenefits());
+                        pif.setJointSubcontracting(rs.getJointSubcontracting());
+                        pif.setMdeduction(rs.getMdeduction());
+                        pif.setPdeduction(rs.getPdeduction());
+                        pif.setDbdeduction(rs.getDbdeduction());
+                        pif.setJsdeduction(rs.getJsdeduction());
+                        packetBit = packetBit+","+pf.getPackageNumber();
+                        packageInformationService.updatePackageInformation(pif);
+                    }*/
+
+                    }
+
+                }
+            }else{
+                return AjaxResult.error("请至少填写一个分包信息！");
+            }
+            r.setPacketBit(packetBit.substring(1));
+            roundsService.updateRounds(r);
+        }
+
+        List<PackageInformation> p = roundsService.selectPackageInfoListByRoundsId(rounds.getId());
+        //发送数据到评审
+        roundsStepsServ.create(rs,p);
+
+        return AjaxResult.success();
+
+    }
+
+
+    /**
+     * 编辑收费标准选项卡
+     */
+    @ResponseBody
+    @PostMapping("/sfbzUpdate")
+    public AjaxResult sfbzUpdate(@RequestBody @Valid ChargeDetails chargeDetails) {
+
+        Rounds rs = roundsService.selectRoundsById(chargeDetails.getRoundsId());
+        chargeService.deleteCharge(rs.getId());
+        chargeDetailsService.deleteChargeDetails(rs.getId());
+        int i = 0;
+        if(rs != null){
+            Rounds r = new Rounds();
+            r.setId(chargeDetails.getRoundsId());
+            r.setTfChargeOrNot(chargeDetails.getTfChargeOrNot());
+            r.setTfCollectMode(chargeDetails.getTfCollectMode());
+            r.setDfChargeOrNot(chargeDetails.getDfChargeOrNot());
+            r.setDfCollectMode(chargeDetails.getDfCollectMode());
+            r.setBsChargeOrNot(chargeDetails.getBsChargeOrNot());
+            r.setBsCollectMode(chargeDetails.getBsCollectMode());
+            r.setBsfChargeOrNot(chargeDetails.getBsfChargeOrNot());
+            r.setBsfCollectMode(chargeDetails.getBsfCollectMode());
+            r.setTfCalculationMethod(chargeDetails.getTfCalculationMethod());
+            r.setDfCalculationMethod(chargeDetails.getDfCalculationMethod());
+            r.setBsCalculationMethod(chargeDetails.getBsCalculationMethod());
+            r.setBsfCalculationMethod(chargeDetails.getBsfCalculationMethod());
+
+
+            Charge charge = new Charge();
+            charge.setId(StringUtils.uuid());
+            charge.setBiddingProjectId(rs.getBiddingProjectId());
+            charge.setRoundsId(rs.getId());
+            charge.setRoundsNumber(rs.getRoundsNumber());
+
+
+            //标书费是否收取 1是 2否
+            if("1".equals(chargeDetails.getTfChargeOrNot())){
+                //收取方式 1按项目  2按包
+                if("1".equals(chargeDetails.getTfCollectMode())){
+                    charge.setTfChargeOrNot(chargeDetails.getTfChargeOrNot());
+                    charge.setTfCollectMode(chargeDetails.getTfCollectMode());
+                    charge.setTfCalculationMethod(chargeDetails.getTfCalculationMethod());
+                    charge.setTfChargeAmount(chargeDetails.getTfChargeAmount());
+                }else{
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot1 = chargeDetails.getTfChargeOrNot1();
+                    for (ChargeDetails c:tfChargeOrNot1) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("1");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getTfCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            //图纸费是否收取 1是 2否
+            if("1".equals(chargeDetails.getDfChargeOrNot())) {
+                //收取方式 1按项目  2按包
+                if ("1".equals(chargeDetails.getDfCollectMode())) {
+                    charge.setDfChargeOrNot(chargeDetails.getDfChargeOrNot());
+                    charge.setDfCollectMode(chargeDetails.getDfCollectMode());
+                    charge.setDfCalculationMethod(chargeDetails.getDfCalculationMethod());
+                    charge.setDfChargeAmount(chargeDetails.getDfChargeAmount());
+                } else {
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot2 = chargeDetails.getTfChargeOrNot2();
+                    for (ChargeDetails c : tfChargeOrNot2) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("2");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getDfCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            //投标保证金是否收取 1是 2否
+            if("1".equals(chargeDetails.getBsChargeOrNot())){
+                //收取方式 1按项目  2按包
+                if("1".equals(chargeDetails.getBsCollectMode())){
+                    charge.setBsChargeOrNot(chargeDetails.getBsChargeOrNot());
+                    charge.setBsCollectMode(chargeDetails.getBsCollectMode());
+                    charge.setBsCalculationMethod(chargeDetails.getBsCalculationMethod());
+                    charge.setBsChargeAmount(chargeDetails.getBsChargeAmount());
+                } else {
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot3 = chargeDetails.getTfChargeOrNot3();
+                    for (ChargeDetails c : tfChargeOrNot3) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("3");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getBsCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            //中标服务费是否收取 1是 2否
+            if("1".equals(chargeDetails.getBsfChargeOrNot())){
+                //收取方式 1按项目  2按包
+                if("1".equals(chargeDetails.getBsfCollectMode())){
+                    charge.setBsfChargeOrNot(chargeDetails.getBsfChargeOrNot());
+                    charge.setBsfCollectMode(chargeDetails.getBsfCollectMode());
+                    charge.setBsfCalculationMethod(chargeDetails.getBsfCalculationMethod());
+                    charge.setBsfChargeAmount(chargeDetails.getBsfChargeAmount());
+                } else {
+                    ChargeDetails cd = new ChargeDetails();
+                    List<ChargeDetails> tfChargeOrNot4 = chargeDetails.getTfChargeOrNot4();
+                    for (ChargeDetails c : tfChargeOrNot4) {
+                        cd.setId(StringUtils.uuid());
+                        cd.setRoundsId(rs.getId());
+                        cd.setBiddingProjectId(rs.getBiddingProjectId());
+                        cd.setPackageNumber(c.getPackageNumber());
+                        cd.setPackageName(c.getPackageName());
+                        cd.setPackageInformationId(c.getPackageInformationId());
+                        cd.setDiscriminate("4");
+                        cd.setChargeOrNot("1");
+                        cd.setCollectMode("2");
+                        cd.setCalculationMethod(chargeDetails.getBsfCalculationMethod());
+                        cd.setChargeAmount(c.getTfChargeAmount());
+                        chargeDetailsService.insertChargeDetails(cd);
+                    }
+                }
+            }
+            if("1".equals(chargeDetails.getTfChargeOrNot()) || "1".equals(chargeDetails.getDfChargeOrNot()) ||
+                    "1".equals(chargeDetails.getBsChargeOrNot()) || "1".equals(chargeDetails.getBsfChargeOrNot())){
+                chargeService.insertCharge(charge);
+            }
+            roundsService.updateRounds(r);
+        }
+
+        return AjaxResult.success();
+
+    }
+
+
+    /**
+     * 招标文件选项卡
+     */
+    @ResponseBody
+    @PostMapping("/zbwjSave")
+    public AjaxResult zbwjSave(@RequestBody @Valid Rounds rounds) {
+        if("".equals(rounds.getMbUrl())){
+            return AjaxResult.error("请先选择模板！");
+        }
+        int i = roundsService.updateRounds(rounds);
+        if(i==1){
+            return AjaxResult.success();
+        }else {
+            return AjaxResult.error();
+        }
+
+    }
+
+    /**
+     * 招标文件编辑
+     */
+    @ResponseBody
+    @PostMapping("/zbwjUpdate")
+    public AjaxResult zbwjUpdate(@RequestBody @Valid Rounds rounds) {
+        if("".equals(rounds.getMbUrl())){
+            return AjaxResult.error("请先选择模板！");
+        }
+
+        int i =0;
+        if(rounds.getFileList().size() > 0){
+            List<PackageInformation> p = roundsService.selectPackageInfoListByRoundsId(rounds.getId());
+            Rounds rs = roundsService.selectRoundsById(rounds.getId());
+            rs.setReviewMethod(rounds.getReviewMethod());
+            //发送数据到评审
+            roundsStepsServ.create(rs,p);
+            String url = HuazhouConfig.getProfile()+rounds.getFileList().get(0).getFilePath().substring(8);
+            Map map = scoreRulesServ.create(rounds.getId(),p,url);
+            System.out.println(map);
+            if("200".equals(map.get("code").toString())){
+                rounds.setRoundsState("1");
+                biddingFileRecordService.deleteBiddingFileRecord(rounds.getId());
+                for (PackageInformation pif: p) {
+                    BiddingFileRecord bf = new BiddingFileRecord();
+                    bf.setId(StringUtils.uuid());
+                    bf.setRoundsId(rounds.getId());
+                    bf.setFileName(rounds.getFileList().get(0).getFileName());
+                    bf.setPackageInformationId(pif.getId());
+                    bf.setPackageNumber(pif.getPackageNumber());
+                    bf.setVersionNumber("v1.0");
+                    bf.setUploadedBy(getUserId());
+                    bf.setUploaderName(getUser().getUserName());
+                    bf.setUploadTime(new Date());
+                    String oldFileUrl = rounds.getFileList().get(0).getFilePath().substring(9);
+                    String fileName = oldFileUrl.substring(oldFileUrl.lastIndexOf("/")+1);
+                    String fileurl = oldFileUrl.substring(0,oldFileUrl.lastIndexOf("/")+1);
+                    String newFileUrl = HuazhouConfig.getProfile()+fileurl+pif.getId()+"/"+fileName;
+                    bf.setFileUrl(newFileUrl);
+                    i = biddingFileRecordService.insertBiddingFileRecord(bf);
+                }
+
+            }else {
+                return AjaxResult.error(map.get("msg").toString());
+            }
+//            rounds.setRoundsState("1");
+//            biddingFileRecordService.deleteBiddingFileRecord(rounds.getId());
+//            for (PackageInformation pif: p) {
+//                BiddingFileRecord bf = new BiddingFileRecord();
+//                bf.setId(StringUtils.uuid());
+//                bf.setRoundsId(rounds.getId());
+//                bf.setFileName(rounds.getFileList().get(0).getFileName());
+//                bf.setPackageInformationId(pif.getId());
+//                bf.setPackageNumber(pif.getPackageNumber());
+//                bf.setVersionNumber("v1.0");
+//                bf.setUploadedBy(getUserId());
+//                bf.setUploaderName(getUser().getUserName());
+//                bf.setUploadTime(new Date());
+//                String oldFileUrl = rounds.getFileList().get(0).getFilePath().substring(9);
+//                String fileName = oldFileUrl.substring(oldFileUrl.lastIndexOf("/")+1);
+//                String fileurl = oldFileUrl.substring(0,oldFileUrl.lastIndexOf("/")+1);
+//                String newFileUrl = HuazhouConfig.getProfile()+fileurl+pif.getId()+"/"+fileName;
+//                bf.setFileUrl(newFileUrl);
+//                i = biddingFileRecordService.insertBiddingFileRecord(bf);
+//            }
+        }
+        roundsService.updateRounds(rounds);
+        return AjaxResult.success();
+
+    }
+
+
+
+    /**
+     * @Params :roundId
+     * @Description : 返回项分包信息
+     * @return  : com.huazhou.base.AjaxResult
+     */
+    @PostMapping("/findPackageInfo/{roundId}")
+    @ResponseBody
+    public AjaxResult findPackageInfo(@PathVariable("roundId") String roundId){
+        PackageInformation pi = new PackageInformation();
+        pi.setRoundsId(roundId);
+        List<PackageInformation> result = packageInformationService.selectPackageInformationList(pi);
+        return AjaxResult.success(result);
+    }
+
+    /**提交轮次**/
+    @PostMapping("submit")
+    @ResponseBody
+    public AjaxResult submit(String roundsId){
+        Rounds r = roundsService.selectRoundsById(roundsId);
+        //状态：1、待提交  2、待审核  3、审核完成  4、审核退回  5、异常终止 6、起草中
+        if("1".equals(r.getRoundsState()) || "4".equals(r.getRoundsState())){
+            Rounds rs = new Rounds();
+            rs.setId(r.getId());
+            rs.setRoundsState("2");
+            rs.setSubmitTime(new Date());
+            roundsService.updateRounds(rs);
+
+            RoundsAuditRecords ra = new RoundsAuditRecords();
+            ra.setId(StringUtils.uuid());
+            ra.setRoundsId(r.getId());
+            ra.setBiddingProjectId(r.getBiddingProjectId());
+            ra.setAuditLink("采购文件制作提交");
+            ra.setOperator(getUser().getUserName());
+            ra.setOperatorAccount(getUserId());
+            roundsauditrecordsService.insertRoundsAuditRecords(ra);
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error("请先上传招标文件！");
+        }
+
+
+
+    }
+
+
+    /**
+     * 轮次审核
+     */
+    @GetMapping("/roundsAudit")
+    public String roundsAudit()
+    {
+
+        return prefix + "/cgwjsh";
+    }
+
+
+    /**
+     * 查询轮次审核列表
+     */
+    @GetMapping("/roundsAuditList")
+    @ResponseBody
+    public TableDataInfo roundsAuditList(Rounds rounds)
+    {
+
+        if(!getUserId().equals("1")){
+            rounds.setCreator(getUserId());
+        }
+        setPageInfo(rounds);
+        List<Rounds> list = roundsService.selecRoundsAuditList(rounds);
+        return getDataTable(list);
+    }
+
+
+    /**
+     * 国资处轮次审核
+     */
+    @GetMapping("/assetsRoundsAudit")
+    public String assetsRoundsAudit()
+    {
+
+        return prefix + "/assetsCgwjsh";
+    }
+
+
+    /**
+     * 查询轮次审核列表
+     */
+    @GetMapping("/assetsRoundsAuditList")
+    @ResponseBody
+    public TableDataInfo assetsRoundsAuditList(Rounds rounds)
+    {
+
+//        if(!getUserId().equals("1")){
+//            rounds.setCreator(getUserId());
+//        }
+        setPageInfo(rounds);
+        List<Rounds> list = roundsService.selecRoundsAuditList(rounds);
+        return getDataTable(list);
+    }
+
+
+
+    /**
+     * 审核轮次信息
+     */
+    @GetMapping("/roundsAuditRecords/{id}")
+    public String roundsAuditRecords(@PathVariable("id") String id, Model model)
+    {
+        BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(id);
+        Rounds rs = roundsService.selectRoundsById(id);
+        rs.setFileList(ifileService.selectFILEByBusId(rs.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(id);
+        Charge ch = chargeService.selectChargeByRoundsId(id);
+        ChargeDetails c = new ChargeDetails();
+        c.setRoundsId(id);
+        List<ChargeDetails> cd = chargeDetailsService.selectChargeDetailsList(c);
+        model.addAttribute("rs", rs);
+        model.addAttribute("bp", bp);
+        model.addAttribute("pi", pi);
+        model.addAttribute("ch", ch);
+        model.addAttribute("cd", cd);
+        return prefix + "/cgwjshSh";
+    }
+
+
+    /**
+     * 采购文件审核
+     */
+    @ResponseBody
+    @PostMapping("/cgwjshSave")
+    public AjaxResult cgwjshSave(@RequestBody @Valid RoundsAuditRecords roundsAuditRecords) {
+        roundsAuditRecords.setId(StringUtils.uuid());
+        roundsAuditRecords.setAuditLink("采购单位审核");
+        roundsAuditRecords.setOperator(getUser().getUserName());
+        roundsAuditRecords.setOperatorAccount(getUserId());
+        roundsauditrecordsService.insertRoundsAuditRecords(roundsAuditRecords);
+        Rounds r = new Rounds();
+        r.setId(roundsAuditRecords.getRoundsId());
+        if("1".equals(roundsAuditRecords.getAuditResult())){
+            r.setRoundsState("3");
+            r.setAuditDate(new Date());
+            Rounds rs = roundsService.selectRoundsById(roundsAuditRecords.getRoundsId());
+            BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(rs.getId());
+            Notice n = new Notice();
+            n.setId(StringUtils.uuid());
+            n.setBiddingProjectId(rs.getBiddingProjectId());
+            n.setRoundsId(rs.getId());
+            n.setProjectName(rs.getEntryName());
+            n.setRoundsNumber(rs.getRoundsNumber());
+            n.setOrganizationalUnits(rs.getOrganizationalUnits());
+            n.setUnitId(rs.getUnitId());
+            n.setRoundsMoney(rs.getRoundsMoney());
+            n.setPurchaseWayName(rs.getPurchaseWayName());
+            n.setNoticeState("1");
+            n.setCreator(rs.getCreator());
+            n.setCzy(bp.getCzy());
+            n.setOperationTime(r.getAuditDate());
+            // 公告类型：1、招标公告  2、澄清公告  3、结果公告
+            n.setNoticeType("1");
+            n.setBuyingUnit(rs.getBuyingUnit());
+            noticeService.insertNotice(n);
+        }
+        if("2".equals(roundsAuditRecords.getAuditResult())){
+            r.setRoundsState("4");
+        }
+        roundsService.updateRounds(r);
+        return AjaxResult.success();
+
+    }
+
+    //审核记录
+    @RequestMapping("/cgwjshJl")
+    @ResponseBody
+    public List<RoundsAuditRecords> cgwjshJl(RoundsAuditRecords roundsAuditRecords) {
+
+        //查询审核记录
+        List<RoundsAuditRecords> list = roundsauditrecordsService.selectRoundsAuditRecordsList(roundsAuditRecords);
+        if(list != null && list.size() > 0){
+            for (RoundsAuditRecords ra : list) {
+
+                ra.setFileList(ifileService.selectFILEByBusId(ra.getId()));
+                String auditResult = ra.getAuditResult();
+                if ("1".equals(auditResult)) {
+                    ra.setAuditResult("通过");
+                }
+                if("2".equals(auditResult)){
+                    ra.setAuditResult("退回");
+                }
+                if(null == auditResult){
+                    ra.setAuditResult("");
+                }
+                if(null == ra.getAuditOpinion()){
+                    ra.setAuditOpinion("");
+                }
+            }
+        }
+        return list;
+    }
+
+    /**
+     * 轮次审核信息
+     */
+    @GetMapping("/roundsAuditRecordsView/{id}")
+    public String roundsAuditRecordsView(@PathVariable("id") String id, Model model)
+    {
+        BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(id);
+        Rounds rs = roundsService.selectRoundsById(id);
+        rs.setFileList(ifileService.selectFILEByBusId(rs.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(id);
+        Charge ch = chargeService.selectChargeByRoundsId(id);
+        ChargeDetails c = new ChargeDetails();
+        c.setRoundsId(id);
+        List<ChargeDetails> cd = chargeDetailsService.selectChargeDetailsList(c);
+        model.addAttribute("rs", rs);
+        model.addAttribute("bp", bp);
+        model.addAttribute("pi", pi);
+        model.addAttribute("ch", ch);
+        model.addAttribute("cd", cd);
+        return prefix + "/cgwjshCheck";
+    }
+
+
+
+    /**
+     * 采购公告列表
+     */
+    @GetMapping("/notice")
+    public String notice()
+    {
+
+        return prefix + "/cggg";
+    }
+
+    /**
+     * 采购公告审核列表
+     */
+    @GetMapping("/noticeSh")
+    public String noticeSh()
+    {
+
+        return prefix + "/cgsh";
+    }
+
+
+    /**
+     * 查询公告列表
+     */
+    @GetMapping("/noticeList")
+    @ResponseBody
+    public TableDataInfo noticeList(Notice notice)
+    {
+
+        if(!getUserId().equals("1")){
+            notice.setCreator(getUserId());
+        }
+        notice.setNoticeType("1");
+        setPageInfo(notice);
+        List<Notice> list = noticeService.selectNoticeList(notice);
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询公告审核列表
+     */
+    @GetMapping("/noticeShList")
+    @ResponseBody
+    public TableDataInfo noticeShList(Notice notice)
+    {
+
+        if(!getUserId().equals("1")){
+            notice.setCzy(getUserId());
+        }
+        setPageInfo(notice);
+        List<Notice> list = noticeService.selectNoticeShList(notice);
+        return getDataTable(list);
+    }
+
+    /**
+     * 采购公告审核列表
+     */
+    @GetMapping("/assetsNoticeSh")
+    public String assetsNoticeSh()
+    {
+
+        return prefix + "/assetsCgsh";
+    }
+
+    /**
+     * 国资处查询公告审核列表
+     */
+    @GetMapping("/assetsNoticeShList")
+    @ResponseBody
+    public TableDataInfo assetsNoticeShList(Notice notice)
+    {
+
+        setPageInfo(notice);
+        List<Notice> list = noticeService.selectNoticeShList(notice);
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询公告审核记录
+     */
+    @RequestMapping("/noticeShJl")
+    @ResponseBody
+    public List<NoticeAudit> noticeShJl(NoticeAudit noticeAudit) {
+
+        //查询公告审核记录
+        List<NoticeAudit> list = noticeAuditService.selectNoticeAuditList(noticeAudit);
+        if(list != null && list.size() > 0){
+            for (NoticeAudit ra : list) {
+
+                ra.setFileList(ifileService.selectFILEByBusId(ra.getId()));
+                String auditResult = ra.getAuditResult();
+                if ("1".equals(auditResult)) {
+                    ra.setAuditResult("通过");
+                }
+                if("2".equals(auditResult)){
+                    ra.setAuditResult("不通过");
+                }
+                if(null == auditResult){
+                    ra.setAuditResult("");
+                }
+                if(null == ra.getAuditOpinion()){
+                    ra.setAuditOpinion("");
+                }
+            }
+        }
+        return list;
+    }
+
+    /**
+     * 询价公告预览没有则生成
+     * @param id
+     * @return
+     */
+    @RequestMapping("/preview")
+    @ResponseBody
+    public Map preview(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        Notice n = noticeService.selectNoticeById(id);
+        if(null !=n.getNoticeTitle()){
+           return ResultUtil.success().p("data",n);
+        }else {
+            Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+            //生成采购公告
+            Notice notice = getNoticePublish(r,n);
+            return ResultUtil.success().p("data",notice);
+        }
+    }
+
+
+    /**
+     * 公告审核信息
+     */
+    @GetMapping("/noticeAuditRecords/{id}")
+    public String noticeAuditRecords(@PathVariable("id") String id, Model model)
+    {
+        Notice notice = noticeService.selectNoticeById(id);
+
+        model.addAttribute("notice", notice);
+        return prefix + "/cgshSh";
+    }
+
+    private Notice getNoticePublish(Rounds rounds,Notice n) {
+        List<PackageInformation> packageInformation = roundsService.selectPackageInfoListByRoundsId(rounds.getId());
+        Charge charge = chargeService.selectChargeByRoundsId(rounds.getId());
+        ChargeDetails c = new ChargeDetails();
+        c.setRoundsId(rounds.getId());
+        List<ChargeDetails> chargeDetails = chargeDetailsService.selectChargeDetailsList(c);
+        RoundsBulletinUtil template = new RoundsBulletinUtil(rounds,packageInformation,charge,chargeDetails);
+        Notice notice = new Notice();
+        notice.setId(n.getId());
+        notice.setNoticeTitle(rounds.getEntryName());
+        notice.setNoticeTemplate("");
+        //notice.setStartTime(rounds.getFileAccessStartTime());
+        //notice.setEndTime(rounds.getFileAccessEndTime());
+        notice.setNoticeContent(template.getPublish());
+
+        noticeService.updateNotice(notice);
+        return notice;
+    }
+
+    @RequestMapping("/notice/get")
+    @ResponseBody
+    public Map get(String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id不能为空");
+        }
+        Notice notice = noticeService.selectNoticeById(id);
+        if(CheckUtil.isEmpty(notice)){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(notice);
+    }
+
+    @RequestMapping("/notice/save")
+    @ResponseBody
+    public Map save(@RequestBody Notice notice) {
+
+        //保存公告
+        int r = noticeService.updateNotice(notice);
+        if (r == 1){
+            return ResultUtil.success();
+        }
+        return ResultUtil.error();
+    }
+
+    /**提交公告**/
+    @PostMapping("/noticeSubmit")
+    @ResponseBody
+    public AjaxResult noticeSubmit(String id){
+        if (CheckUtil.isEmpty(id)) {
+            return AjaxResult.error();
+        }
+        Notice n = noticeService.selectNoticeById(id);
+        if(null !=n.getNoticeTitle()){
+
+        }else {
+            Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+            //生成采购公告
+            Notice notice = getNoticePublish(r,n);
+        }
+        //Rounds r = roundsService.selectRoundsById(roundsId);
+        //Notice n = noticeService.selectNoticeById(id);
+
+        Notice notice = new Notice();
+        notice.setId(id);
+        notice.setNoticeState("2");
+        notice.setSubmitTime(new Date());
+        noticeService.updateNotice(notice);
+
+        NoticeAudit na = new NoticeAudit();
+        na.setId(StringUtils.uuid());
+        na.setNoticeId(n.getId());
+        na.setAuditLink("采购公告提交");
+        na.setOperator(getUser().getUserName());
+        na.setOperatorAccount(getUserId());
+        int i = noticeAuditService.insertNoticeAudit(na);
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+    }
+
+    /**
+     * 采购公告审核
+     */
+    @ResponseBody
+    @PostMapping("/noticeAuditSave")
+    public AjaxResult noticeAuditSave(@RequestBody @Valid NoticeAudit noticeAudit) {
+        Notice nt = noticeService.selectNoticeById(noticeAudit.getNoticeId());
+        noticeAudit.setId(StringUtils.uuid());
+        // 公告类型：1、招标公告  2、澄清公告  3、结果公告 4、变更公告
+        if("1".equals(nt.getNoticeType())){
+            noticeAudit.setAuditLink("采购公告审核");
+        }else
+        if("2".equals(nt.getNoticeType())){
+            noticeAudit.setAuditLink("澄清公告审核");
+        }else
+        if("3".equals(nt.getNoticeType())){
+            noticeAudit.setAuditLink("结果公告审核");
+        }
+        if("4".equals(nt.getNoticeType())){
+            noticeAudit.setAuditLink("变更公告审核");
+        }else{
+            noticeAudit.setAuditLink("公告审核");
+        }
+
+        noticeAudit.setOperator(getUser().getUserName());
+        noticeAudit.setOperatorAccount(getUserId());
+        noticeAuditService.insertNoticeAudit(noticeAudit);
+        Notice notice = new Notice();
+        notice.setId(noticeAudit.getNoticeId());
+        //notice.setOperationTime(new Date());
+        int i =0;
+        if("1".equals(noticeAudit.getAuditResult())){
+            notice.setNoticeState("3");
+            notice.setStartTime(new Date());
+            i = noticeService.updateNotice(notice);
+            //发送数据到 公告管理页面
+            Notice n = noticeService.selectNoticeById(noticeAudit.getNoticeId());
+            Bulletin bulletin = new Bulletin();
+            bulletin.setStatus(Bulletin.StatusEnum.ONLINE.status);
+            bulletin.setTitle(n.getNoticeTitle());
+            // 公告类型：1、招标公告  2、澄清公告  3、结果公告 4、变更公告
+            if("1".equals(nt.getNoticeType())){
+                bulletin.setType(Bulletin.TypeEnum.BIDDING.type);
+            }else
+            if("2".equals(nt.getNoticeType())){
+                bulletin.setType(Bulletin.TypeEnum.CLARIFY.type);
+            }else
+            if("3".equals(nt.getNoticeType())){
+                bulletin.setType(Bulletin.TypeEnum.DEAL.type);
+            }
+            if("4".equals(nt.getNoticeType())){
+                bulletin.setType(Bulletin.TypeEnum.CHANGE.type);
+            }else{
+                bulletin.setType(Bulletin.TypeEnum.OTHERS.type);
+            }
+            bulletin.setContent(n.getNoticeContent());
+            bulletin.setProjectId(n.getBiddingProjectId());
+            bulletin.setProjectName(n.getProjectName());
+            bulletinServ.save(bulletin);
+
+            //公告类型：1、招标公告  2、澄清公告  3、结果公告   4、变更公告
+            //当公告为 招标公告 时 执行以下操作
+            if("1".equals(nt.getNoticeType())){
+                Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+                Rounds rs = new Rounds();
+                rs.setId(r.getId());
+                rs.setReleaseState("2");
+                rs.setHallStatus("1");
+                rs.setReleaseTime(new Date());
+                rs.setBidOpeningStatus("1");
+                //总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+                rs.setCondition("1");
+                roundsService.updateRounds(rs);
+                PackageInformation p = new PackageInformation();
+                p.setRoundsId(r.getId());
+                List<PackageInformation> packageInformations = packageInformationService.selectPackageInformationList(p);
+                //发送数据到评审
+                roundsStepsServ.create(r,packageInformations);
+            }
+
+            //公告类型：1、招标公告  2、澄清公告  3、结果公告
+            //当公告为 招标公告 时 执行以下操作
+            if("3".equals(nt.getNoticeType())){
+                Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+                Rounds rs = new Rounds();
+                rs.setId(r.getId());
+                //总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+                rs.setCondition("6");
+                roundsService.updateRounds(rs);
+            }
+        }
+        if("2".equals(noticeAudit.getAuditResult())){
+            notice.setNoticeState("4");
+            i = noticeService.updateNotice(notice);
+        }
+
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+
+    }
+
+    /**
+     * 公告审核信息
+     */
+    @GetMapping("/noticeAuditView/{id}")
+    public String noticeAuditView(@PathVariable("id") String id, Model model)
+    {
+        Notice notice = noticeService.selectNoticeById(id);
+
+        model.addAttribute("notice", notice);
+        return prefix + "/cgshCheck";
+    }
+
+
+    /**
+     * 结果确认
+     */
+    @GetMapping("/resultConfirmation")
+    public String resultConfirmation()
+    {
+
+        return prefix + "/jgqr";
+    }
+
+    /**
+     * 结果确认列表
+     */
+    @GetMapping("/resultConfirmationList")
+    @ResponseBody
+    public TableDataInfo resultConfirmationList(RoundsResult roundsResult)
+    {
+
+        List<BidEvaluationReport> bidEvaluationReports = bidEvaluationReportService.selectBidEvaluationReportRoundsList();
+        if(bidEvaluationReports.size() > 0){
+            for (BidEvaluationReport b:bidEvaluationReports) {
+                Rounds r = roundsService.selectRoundsById(b.getRoundsId());
+                BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(b.getRoundsId());
+                RoundsResult result = new RoundsResult();
+                result.setId(StringUtils.uuid());
+                result.setRoundsId(r.getId());
+                result.setRoundsNumber(r.getRoundsNumber());
+                result.setRoundsMoney(r.getRoundsMoney());
+                result.setPurchaseWayName(r.getPurchaseWayName());
+                result.setRoundsState("1");
+                result.setCreator(bp.getCzy());
+                result.setEntryName(r.getEntryName());
+                result.setBuyingUnit(r.getBuyingUnit());
+                roundsResultService.insertRoundsResult(result);
+            }
+        }
+
+        if(!getUserId().equals("1")){
+            roundsResult.setCreator(getUserId());
+        }
+
+        setPageInfo(roundsResult);
+        List<RoundsResult> list = roundsResultService.selectRoundsResultList(roundsResult);
+        return getDataTable(list);
+    }
+
+
+    /**
+     * 评标报告查看
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/pbbg")
+    @ResponseBody
+    public Map pbbg(String roundsId,String packageInformationId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+        if (CheckUtil.isEmpty(packageInformationId)) {
+            return ResultUtil.error();
+        }
+
+        BidEvaluationReport bidEvaluationReport = bidEvaluationReportService.selectBidEvaluationReportByRoundsIdAndPackageId(roundsId,packageInformationId);
+        List<File> file2 = ifileService.selectFILEByBusIdAndType(packageInformationId,FileConstant.FILE_TYPE_220);
+        String address ="";
+        if(file2 == null || file2.size() == 0){
+
+            Rounds rounds = roundsService.selectRoundsById(bidEvaluationReport.getRoundsId());
+            if("1".equals(rounds.getBsChargeOrNot())){
+                if("1".equals(rounds.getBsCollectMode())){
+                    Charge charge =  chargeService.selectChargeByRoundsId(rounds.getId());
+                    BidEvaluationReport b = new BidEvaluationReport();
+                    b.setId(bidEvaluationReport.getId());
+                    b.setBsChargeAmount(charge.getBsChargeAmount());
+                    bidEvaluationReportService.updateBidEvaluationReport(b);
+                }else {
+                    ChargeDetails chargeDetails = new ChargeDetails();
+                    chargeDetails.setRoundsId(rounds.getId());
+                    List<ChargeDetails> chargeDetailsList = chargeDetailsService.selectChargeDetailsList(chargeDetails);
+                    for (ChargeDetails c:chargeDetailsList) {
+                        if(bidEvaluationReport.getPackageInformationId().equals(c.getPackageInformationId())){
+                            /** 收费项类别：1、标书费  2、图纸费  3、投标保证金  4、中标服务费 */
+                            if("3".equals(c.getDiscriminate())){
+                                BidEvaluationReport b = new BidEvaluationReport();
+                                b.setId(bidEvaluationReport.getId());
+                                b.setBsChargeAmount(c.getChargeAmount());
+                                bidEvaluationReportService.updateBidEvaluationReport(b);
+                            }
+                        }
+                    }
+                }
+            }
+            //返回所有投标人的分包投标信息(只包含解密成功的)
+            List<BidPackage> bidPackagesTbr = bidPackageServ.findDecryptByRoundsIdAndPackageNumber(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageNumber());
+            //返回未通过初审状态的的分包投标信息
+            List<BidPackage> bidPackagesWtg = bidPackageServ.findFailedPreviewByRoundsIdAndPackageNumber(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageNumber());
+            //返回已评分的分包投标信息(按评分排序，ranking排序值，finalScore评分结果值)
+            List<BidPackage> bidPackagesYpf = bidPackageServ.findScoredByRoundsIdAndPackageNumber(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageNumber());
+            //获取轮次评委信息
+            //List<RoundsJudge> findByRoundsId(String roundsId);
+            List<RoundsJudge> roundsJudges = roundsJudgeServ.findByRoundsId(bidEvaluationReport.getRoundsId());
+            PdfUtil pdfUtil =  new BidEvaluationReportPdf(rounds,bidEvaluationReport,bidPackagesTbr,bidPackagesWtg,bidPackagesYpf,roundsJudges);
+
+            //String path = "uploadPdf";
+            Date d = bidEvaluationReport.getCreateDate();
+            String dateTime = DateUtils.getBidTime(d);
+            String path = getUpladPath(dateTime);
+            String fileName = "pb_" + bidEvaluationReport.getId() + ".pdf";
+
+            java.io.File file = pdfUtil.print(path, fileName);
+            if (null == file) {
+                return ResultUtil.error("合成pdf异常! ");
+            }
+
+            address = HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath());
+            File file1 = new File();
+            file1.setId(StringUtils.uuid());
+            file1.setFileName(rounds.getEntryName()+"("+bidEvaluationReport.getPackageNumber() +")"+"评标报告.pdf");
+            file1.setFilePath(address);
+            file1.setBusinessId(packageInformationId);
+            file1.setCreateId(getUserId());
+            file1.setCreateName(getUser().getUserName());
+            file1.setCreateDate(new Date());
+            file1.setSequence(1);
+            file1.setType(FileConstant.FILE_TYPE_220);
+            file1.setNum(1);
+            file1.setFlag("0");
+            ifileService.insertFILE(file1);
+
+        }else {
+            address = file2.get(0).getFilePath();
+        }
+
+        return ResultUtil.success().p("data",address);
+    }
+
+    /**
+     * 获取分包信息
+     *
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/roundsPackage")
+    @ResponseBody
+    public Map roundsPackage(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+
+        return ResultUtil.success(rounds);
+    }
+
+
+    /**
+     * 获取分包投标供应商
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/bidPackage")
+    @ResponseBody
+    public Map findBidPackage(PackageInformation f) {
+        if (CheckUtil.isEmpty(f.getRoundsId()) || CheckUtil.isEmpty(f.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+
+        List<BidPackage> bidPackages = bidPackageServ.findScoredByRoundsIdAndPackageNumber(f.getRoundsId(), f.getPackageNumber());
+
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return ResultUtil.error("该包评审未完成！");
+        }
+        for (BidPackage b:bidPackages) {
+            BidEvaluationReport bidEvaluationReport = bidEvaluationReportService.selectBidEvaluationReportByRoundsIdAndPackageId(f.getRoundsId(),b.getPackageId());
+            if(b.getRegistration().getSupplierId().equals(bidEvaluationReport.getGysId())){
+                b.getRegistration().setBidEvaluationReport(bidEvaluationReport);
+            }else {
+                BidEvaluationReport bid = new BidEvaluationReport();
+                b.getRegistration().setBidEvaluationReport(bid);
+            }
+
+        }
+
+
+        return ResultUtil.success(bidPackages);
+    }
+
+
+    /**
+     * 保存 包 成交结果
+     */
+    @PostMapping("/packageQrjg")
+    @ResponseBody
+    public AjaxResult packageQrjg(BidEvaluationReport bidEvaluationReport)
+    {
+        BidEvaluationReport b = bidEvaluationReportService.selectBidEvaluationReportByRoundsIdAndPackageId(bidEvaluationReport.getRoundsId(),bidEvaluationReport.getPackageInformationId());
+        bidEvaluationReport.setId(b.getId());
+        bidEvaluationReport.setOperator(getUserId());
+        bidEvaluationReport.setOperatorName(getLoginName());
+        bidEvaluationReport.setTransactionTime(new Date());
+        return toAjax(bidEvaluationReportService.updateBidEvaluationReport(bidEvaluationReport));
+    }
+
+
+    /**判断所有包是否已确认**/
+    @GetMapping( "/package_isConfirm/{roundsId}")
+    @ResponseBody
+    public  AjaxResult  package_isConfirm(@PathVariable(value="roundsId") String roundsId){
+        List<BidEvaluationReport> bidEvaluationReports = bidEvaluationReportService.selectBidEvaluationReportByRoundsId(roundsId);
+        PackageInformation pa = new PackageInformation();
+        pa.setRoundsId(roundsId);
+        List<PackageInformation> p = packageInformationService.selectPackageInformationList(pa);
+        if(bidEvaluationReports.size() != p.size()){
+            // 0 有包未确认  1 所有包都已确认
+            return AjaxResult.success(0);
+        }else {
+            for (BidEvaluationReport b: bidEvaluationReports) {
+                if(b.getGysId() == null){
+                    return AjaxResult.success(0);
+                }
+            }
+        }
+
+        return AjaxResult.success(1);
+    }
+
+
+
+    /**
+     * 综合汇总表查看
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/generalSummary")
+    @ResponseBody
+    public Map generalSummary(String roundsId,String packageNumber) {
+        if (CheckUtil.isEmpty(roundsId) || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+        //返回已评分的分包投标信息(按评分排序，ranking排序值，finalScore评分结果值)
+        List<BidPackage> bidPackages = bidPackageServ.findScoredByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return ResultUtil.error("该包评审未完成！");
+        }
+        PackageInformation pi = new PackageInformation();
+        pi.setRoundsId(roundsId);
+        pi.setPackageNumber(packageNumber);
+        PackageInformation pi2 = packageInformationService.selectPackageInformationByPackageNumber(pi);
+
+        List<File> file2 = ifileService.selectFILEByBusIdAndType(pi2.getId(),FileConstant.FILE_TYPE_219);
+        String address ="";
+        if(file2 == null || file2.size() == 0) {
+            Date d = new Date();
+            String packageId = "";
+            for (BidPackage b : bidPackages) {
+                BidEvaluationReport bidEvaluationReport = bidEvaluationReportService.selectBidEvaluationReportByRoundsIdAndPackageId(roundsId, b.getPackageId());
+                if (b.getRegistration().getSupplierId().equals(bidEvaluationReport.getGysId())) {
+                    b.getRegistration().setBidEvaluationReport(bidEvaluationReport);
+                    d = bidEvaluationReport.getTransactionTime();
+
+                } else {
+                    BidEvaluationReport bid = new BidEvaluationReport();
+                    b.getRegistration().setBidEvaluationReport(bid);
+                }
+                packageId = bidEvaluationReport.getPackageInformationId();
+
+            }
+            //获取轮次信息
+            Rounds rs = roundsService.selectRoundsById(roundsId);
+            PackageInformation p = packageInformationService.selectPackageInformationById(packageId);
+            //获取轮次评委信息
+            List<RoundsJudge> roundsJudges = roundsJudgeServ.findByRoundsId(roundsId);
+
+            //初始化综合汇总pdf
+            PdfUtil pdfUtil = new GeneralSummaryPdf(rs, p, bidPackages, roundsJudges);
+
+            //String path = "uploadPdf";
+            String dateTime = DateUtils.getBidTime(d);
+            String path = getUpladPath(dateTime);
+            String fileName = "zh_" + roundsId + packageId + ".pdf";
+
+            java.io.File file = pdfUtil.print(path, fileName);
+            if (null == file) {
+                return ResultUtil.error("合成pdf异常! ");
+            }
+
+            address = HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath());
+            File file1 = new File();
+            file1.setId(StringUtils.uuid());
+            file1.setFileName(rs.getEntryName() + "(" + p.getPackageNumber() + ")" + "综合汇总表.pdf");
+            file1.setFilePath(address);
+            file1.setBusinessId(pi2.getId());
+            file1.setCreateId(getUserId());
+            file1.setCreateName(getUser().getUserName());
+            file1.setCreateDate(new Date());
+            file1.setSequence(1);
+            file1.setType(FileConstant.FILE_TYPE_219);
+            file1.setNum(1);
+            file1.setFlag("0");
+            ifileService.insertFILE(file1);
+
+        }else{
+            address = file2.get(0).getFilePath();
+        }
+        return ResultUtil.success().p("data",address);
+    }
+
+
+    /**
+     * 成交结果表查看
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/transactionResult")
+    @ResponseBody
+    public Map transactionResult(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+        //获取轮次信息
+        Rounds rs = roundsService.selectRoundsById(roundsId);
+
+        List<File> file2 = ifileService.selectFILEByBusIdAndType(roundsId,FileConstant.FILE_TYPE_221);
+        String address ="";
+        if(file2 == null || file2.size() == 0) {
+            //获取成交信息
+            List<BidEvaluationReport> bidEvaluationReports = bidEvaluationReportService.selectBidEvaluationReportByRoundsId(roundsId);
+
+
+            PdfUtil pdfUtil = new TransactionResultPdf(rs, bidEvaluationReports);
+
+            //String path = "uploadPdf";
+            String dateTime = DateUtils.getBidTime(rs.getTransactionTime());
+            String path = getUpladPath(dateTime);
+            String fileName = "cj_" + roundsId + ".pdf";
+
+            java.io.File file = pdfUtil.print(path, fileName);
+            if (null == file) {
+                return ResultUtil.error("合成pdf异常! ");
+            }
+            address = HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath());
+            File file1 = new File();
+            file1.setId(StringUtils.uuid());
+            file1.setFileName(rs.getEntryName() + "成交结果表.pdf");
+            file1.setFilePath(address);
+            file1.setBusinessId(roundsId);
+            file1.setCreateId(getUserId());
+            file1.setCreateName(getUser().getUserName());
+            file1.setCreateDate(new Date());
+            file1.setSequence(1);
+            file1.setType(FileConstant.FILE_TYPE_221);
+            file1.setNum(1);
+            file1.setFlag("0");
+            ifileService.insertFILE(file1);
+
+        }else{
+            address = file2.get(0).getFilePath();
+        }
+
+        return ResultUtil.success().p("data",address);
+    }
+
+    /**
+     * 中标通知书查看
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/bidWinningNotice")
+    @ResponseBody
+    public Map bidWinningNotice(String roundsId,String packageInformationId) {
+        if (CheckUtil.isEmpty(roundsId) || CheckUtil.isEmpty(packageInformationId)) {
+            return ResultUtil.error();
+        }
+        //获取轮次信息
+        Rounds rs = roundsService.selectRoundsById(roundsId);
+        List<File> file2 = ifileService.selectFILEByBusIdAndType(packageInformationId,FileConstant.FILE_TYPE_222);
+        String address ="";
+        if(file2 == null || file2.size() == 0) {
+            //获取成交信息
+            BidEvaluationReport bidEvaluationReport = bidEvaluationReportService.selectBidEvaluationReportByRoundsIdAndPackageId(roundsId, packageInformationId);
+
+
+            PdfUtil pdfUtil = new BidWinningNoticePdf(rs, bidEvaluationReport);
+
+            //String path = "uploadPdf";
+            String dateTime = DateUtils.getBidTime(rs.getTransactionTime());
+            String path = getUpladPath(dateTime);
+            String fileName = "zb_" + packageInformationId + ".pdf";
+
+            java.io.File file = pdfUtil.print(path, fileName);
+            if (null == file) {
+                return ResultUtil.error("合成pdf异常! ");
+            }
+
+            address = HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath());
+            File file1 = new File();
+            file1.setId(StringUtils.uuid());
+            file1.setFileName(rs.getEntryName() + "(" + bidEvaluationReport.getPackageNumber() + ")" + "中标通知书.pdf");
+            file1.setFilePath(address);
+            file1.setBusinessId(packageInformationId);
+            file1.setCreateId(getUserId());
+            file1.setCreateName(getUser().getUserName());
+            file1.setCreateDate(new Date());
+            file1.setSequence(1);
+            file1.setType(FileConstant.FILE_TYPE_222);
+            file1.setNum(1);
+            file1.setFlag("0");
+            ifileService.insertFILE(file1);
+
+        }else{
+            address = file2.get(0).getFilePath();
+        }
+
+        return ResultUtil.success().p("data",address);
+    }
+
+    /**
+     * 结果确认提交
+     *
+     * @param roundsId
+     * @return
+     */
+    @PostMapping("/resultSubmission")
+    @ResponseBody
+    public AjaxResult resultSubmission(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return AjaxResult.error();
+        }
+        Date date = new Date();
+
+        RoundsResult rr = new RoundsResult();
+        rr.setRoundsId(roundsId);
+        //状态：1、待确认  2、已确认
+        rr.setRoundsState("2");
+        rr.setConfirmationTime(date);
+        rr.setConfirmationAccount(getUserId());
+        rr.setConfirmationName(getUser().getUserName());
+        int i = roundsResultService.updateRoundsResult(rr);
+
+        Rounds r = new Rounds();
+        r.setId(roundsId);
+        //轮次进度：1、组织中 2、已完成 3、失败 4、部分完成
+        r.setRoundProgress("2");
+        r.setTransactionTime(date);
+        //总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+        r.setCondition("5");
+        roundsService.updateRounds(r);
+
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        BiddingProject b = biddingProjectService.selectBiddingProjectById(rounds.getBiddingProjectId());
+        /*ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementByRoundsId(roundsId);
+        if(resultAnnouncement == null){
+            ResultAnnouncement ra = new ResultAnnouncement();
+            ra.setId(StringUtils.uuid());
+            ra.setRoundsId(roundsId);
+            ra.setRoundsNumber(rounds.getRoundsNumber());
+            ra.setOrganizationalUnits(rounds.getOrganizationalUnits());
+            ra.setUnitId(rounds.getUnitId());
+            ra.setRoundsMoney(rounds.getRoundsMoney());
+            ra.setPurchaseWayName(rounds.getPurchaseWayName());
+            ra.setBuyingUnit(rounds.getBuyingUnit());
+            ra.setEntryName(rounds.getEntryName());
+            ra.setNumberRule(rounds.getNumberRule());
+            ra.setTransactionTime(date);
+            //状态：1、待发布  2、待审核  3、审核通过  4、审核退回  5、下线
+            ra.setAnnouncementState("1");
+            ra.setCreator(rounds.getCreator());
+            ra.setCzy(b.getCzy());
+            ra.setBiddingProjectId(rounds.getBiddingProjectId());
+            ra.setProjectName(b.getProjectName());
+            resultAnnouncementService.insertResultAnnouncement(ra);
+        }else{
+            ResultAnnouncement ra = new ResultAnnouncement();
+            ra.setId(resultAnnouncement.getId());
+            ra.setTransactionTime(date);
+            //状态：1、待发布  2、待审核  3、审核通过  4、审核退回  5、下线
+            ra.setAnnouncementState("1");
+            resultAnnouncementService.updateResultAnnouncement(ra);
+        }*/
+
+
+        Notice n = new Notice();
+        n.setId(StringUtils.uuid());
+        n.setBiddingProjectId(rounds.getBiddingProjectId());
+        n.setRoundsId(rounds.getId());
+        n.setProjectName(rounds.getEntryName());
+        n.setRoundsNumber(rounds.getRoundsNumber());
+        n.setOrganizationalUnits(rounds.getOrganizationalUnits());
+        n.setUnitId(rounds.getUnitId());
+        n.setRoundsMoney(rounds.getRoundsMoney());
+        n.setPurchaseWayName(rounds.getPurchaseWayName());
+        n.setNoticeState("1");
+        n.setCreator(rounds.getCreator());
+        n.setCzy(b.getCzy());
+        n.setOperationTime(date);
+        /** 公告类型：1、招标公告  2、澄清公告  3、结果公告*/
+        n.setNoticeType("3");
+        n.setBuyingUnit(rounds.getBuyingUnit());
+        n.setTransactionTime(date);
+        noticeService.insertNotice(n);
+
+
+        //把每个包的 成交结果发给王老师
+        //轮次id  分包编号  供应商id  成交理由
+        List<BidEvaluationReport> bidEvaluationReports = bidEvaluationReportService.selectBidEvaluationReportByRoundsId(roundsId);
+        for (BidEvaluationReport bid:bidEvaluationReports) {
+            packageStepsServ.confirmResult(roundsId,bid.getPackageNumber(),bid.getGysId(),bid.getTransactionDescription());
+        }
+
+        //发送数据到归档
+
+        if (i == 0) {
+            return AjaxResult.error();
+        }
+        return AjaxResult.success();
+    }
+
+
+    /**
+     * 结果公告
+     */
+    @GetMapping("/resultAnnouncement")
+    public String resultAnnouncement()
+    {
+
+        return prefix + "/jggg";
+    }
+
+    /**
+     * 结果公告审核列表
+     */
+    /*@GetMapping("/resultSh")
+    public String resultSh()
+    {
+
+        return prefix + "/jgsh";
+    }*/
+
+    /**
+     * 结果公告列表
+     */
+    @GetMapping("/resultAnnouncementList")
+    @ResponseBody
+    public TableDataInfo resultAnnouncementList(Notice notice)
+    {
+
+
+        /*if(!getUserId().equals("1")){
+            resultAnnouncement.setCreator(getUserId());
+        }
+        setPageInfo(resultAnnouncement);
+        List<ResultAnnouncement> list = resultAnnouncementService.selectResultAnnouncementList(resultAnnouncement);
+        return getDataTable(list);*/
+
+        if(!getUserId().equals("1")){
+            notice.setCreator(getUserId());
+        }
+
+        notice.setNoticeType("3");
+        setPageInfo(notice);
+        List<Notice> list = noticeService.selectNoticeList(notice);
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询结果公告审核列表
+     */
+    /*@GetMapping("/resultShList")
+    @ResponseBody
+    public TableDataInfo resultShList(ResultAnnouncement resultAnnouncement)
+    {
+
+        if(!getUserId().equals("1")){
+            resultAnnouncement.setCzy(getUserId());
+        }
+        setPageInfo(resultAnnouncement);
+        List<ResultAnnouncement> list = resultAnnouncementService.selectResultAnnouncementShList(resultAnnouncement);
+        return getDataTable(list);
+    }*/
+
+    /**
+     * 查询公告审核记录
+     */
+    /*@RequestMapping("/resultShJl")
+    @ResponseBody
+    public List<ResultAnnouncementAudit> resultShJl(ResultAnnouncementAudit resultAnnouncementAudit) {
+
+        //查询公告审核记录
+        List<ResultAnnouncementAudit> list = resultAnnouncementAuditService.selectResultAnnouncementAuditList(resultAnnouncementAudit);
+        if(list != null && list.size() > 0){
+            for (ResultAnnouncementAudit ra : list) {
+
+                ra.setFileList(ifileService.selectFILEByBusId(ra.getId()));
+                String auditResult = ra.getAuditResult();
+                if ("1".equals(auditResult)) {
+                    ra.setAuditResult("通过");
+                }
+                if("2".equals(auditResult)){
+                    ra.setAuditResult("不通过");
+                }
+                if(null == auditResult){
+                    ra.setAuditResult("");
+                }
+                if(null == ra.getAuditOpinion()){
+                    ra.setAuditOpinion("");
+                }
+            }
+        }
+        return list;
+    }*/
+
+    /**
+     * 结果公告预览没有则生成
+     * @param id
+     * @return
+     */
+    @RequestMapping("/resultPreview")
+    @ResponseBody
+    public Map resultPreview(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        Notice n = noticeService.selectNoticeById(id);
+        //ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+        if(null !=n.getNoticeTitle()){
+            return ResultUtil.success().p("data",n);
+        }else {
+            Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+            //生成采购公告
+            Notice notice = getResultAnnouncementPublish(r,n);
+            return ResultUtil.success().p("data",notice);
+        }
+    }
+
+    private Notice getResultAnnouncementPublish(Rounds rounds,Notice notice) {
+        List<BidEvaluationReport> bidEvaluationReports = bidEvaluationReportService.selectBidEvaluationReportByRoundsId(rounds.getId());
+        for (BidEvaluationReport b:bidEvaluationReports) {
+            Registration registration = registrationService.findByRoundsIdAndSupplierId(rounds.getId(), b.getGysId());
+            b.setGysDz(registration.getRegisteredAddress());
+        }
+
+        List<PackageInformation> packageInformation = roundsService.selectPackageInfoListByRoundsId(rounds.getId());
+        //获取轮次评委信息
+        List<RoundsJudge> roundsJudges = roundsJudgeServ.findByRoundsId(rounds.getId());
+        StringBuilder  ps = new StringBuilder();
+        for (RoundsJudge rj:roundsJudges) {
+            ps.append(rj.getUserName()+"、");
+        }
+        Notice n = new Notice();
+        n.setRoundsId(rounds.getId());
+        //公告类型：1、招标公告  2、澄清公告  3、结果公告
+        n.setNoticeType("1");
+        List<Notice> notices = noticeService.selectNoticeList(n);
+        Date zbgg = new Date();
+        if(notices.size() > 0){
+            zbgg = notices.get(0).getStartTime();
+        }
+        Charge charge = chargeService.selectChargeByRoundsId(rounds.getId());
+        ChargeDetails c = new ChargeDetails();
+        c.setRoundsId(rounds.getId());
+        List<ChargeDetails> chargeDetails = chargeDetailsService.selectChargeDetailsList(c);
+        ResultBulletinUtil template = new ResultBulletinUtil(rounds,bidEvaluationReports,packageInformation,charge,chargeDetails,zbgg,ps.deleteCharAt(ps.length() -1).toString());
+
+        Notice nc = new Notice();
+        nc.setId(notice.getId());
+        nc.setNoticeTitle(rounds.getBuyingUnit()+rounds.getEntryName()+"成交结果公告");
+        nc.setNoticeTemplate("");
+        nc.setNoticeContent(template.getPublish());
+        noticeService.updateNotice(nc);
+        return nc;
+    }
+
+    /**
+     * 结果公告审核信息
+     */
+    @GetMapping("/resultAuditRecords/{id}")
+    public String resultAuditRecords(@PathVariable("id") String id, Model model)
+    {
+        ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+
+        model.addAttribute("resultAnnouncement", resultAnnouncement);
+        return prefix + "/jgshSh";
+    }
+
+
+    @RequestMapping("/result/get")
+    @ResponseBody
+    public Map resultGet(String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id不能为空");
+        }
+        ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+        if(CheckUtil.isEmpty(resultAnnouncement)){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(resultAnnouncement);
+    }
+
+    @RequestMapping("/result/save")
+    @ResponseBody
+    public Map resultSave(@RequestBody ResultAnnouncement resultAnnouncement) {
+
+        //保存公告
+        int r = resultAnnouncementService.updateResultAnnouncement(resultAnnouncement);
+        if (r == 1){
+            return ResultUtil.success();
+        }
+        return ResultUtil.error();
+    }
+
+    /**提交公告**/
+    @PostMapping("/resultSubmit")
+    @ResponseBody
+    public AjaxResult resultSubmit(String id){
+        //Rounds r = roundsService.selectRoundsById(roundsId);
+        //ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+
+        /*ResultAnnouncement resultAnnouncement = new ResultAnnouncement();
+        resultAnnouncement.setId(id);
+        resultAnnouncement.setAnnouncementState("2");
+        resultAnnouncement.setSubmitTime(new Date());
+        resultAnnouncementService.updateResultAnnouncement(resultAnnouncement);
+
+        ResultAnnouncementAudit ra = new ResultAnnouncementAudit();
+        ra.setId(StringUtils.uuid());
+        ra.setResultAnnouncementId(id);
+        ra.setAuditLink("结果公告提交");
+        ra.setOperator(getUser().getUserName());
+        ra.setOperatorAccount(getUserId());
+        int i = resultAnnouncementAuditService.insertResultAnnouncementAudit(ra);*/
+
+        //Notice n = noticeService.selectNoticeById(id);
+
+
+        if (CheckUtil.isEmpty(id)) {
+            return AjaxResult.error();
+        }
+        Notice n = noticeService.selectNoticeById(id);
+        //ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+        if(null !=n.getNoticeTitle()){
+
+        }else {
+            Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+            //生成采购公告
+            Notice notice = getResultAnnouncementPublish(r,n);
+
+        }
+
+        Notice notice = new Notice();
+        notice.setId(id);
+        notice.setNoticeState("2");
+        notice.setSubmitTime(new Date());
+        noticeService.updateNotice(notice);
+
+        NoticeAudit na = new NoticeAudit();
+        na.setId(StringUtils.uuid());
+        na.setNoticeId(n.getId());
+        na.setAuditLink("结果公告提交");
+        na.setOperator(getUser().getUserName());
+        na.setOperatorAccount(getUserId());
+        int i = noticeAuditService.insertNoticeAudit(na);
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+    }
+
+    /**
+     * 结果公告审核
+     */
+    /*@ResponseBody
+    @PostMapping("/resultAuditSave")
+    public AjaxResult resultAuditSave(@RequestBody @Valid ResultAnnouncementAudit resultAnnouncementAudit) {
+        resultAnnouncementAudit.setId(StringUtils.uuid());
+        resultAnnouncementAudit.setAuditLink("结果公告审核");
+        resultAnnouncementAudit.setOperator(getUser().getUserName());
+        resultAnnouncementAudit.setOperatorAccount(getUserId());
+        resultAnnouncementAuditService.insertResultAnnouncementAudit(resultAnnouncementAudit);
+        ResultAnnouncement resultAnnouncement = new ResultAnnouncement();
+        resultAnnouncement.setId(resultAnnouncementAudit.getResultAnnouncementId());
+        //notice.setOperationTime(new Date());
+        int i =0;
+        if("1".equals(resultAnnouncementAudit.getAuditResult())){
+            resultAnnouncement.setAnnouncementState("3");
+            i = resultAnnouncementService.updateResultAnnouncement(resultAnnouncement);
+            //发送数据到 公告管理页面
+            ResultAnnouncement ra = resultAnnouncementService.selectResultAnnouncementById(resultAnnouncementAudit.getResultAnnouncementId());
+            Bulletin bulletin = new Bulletin();
+            bulletin.setStatus(Bulletin.StatusEnum.ONLINE.status);
+            bulletin.setTitle(ra.getAnnouncementTitle());
+            bulletin.setType(Bulletin.TypeEnum.DEAL.type);
+            bulletin.setContent(ra.getAnnouncementContent());
+            bulletin.setProjectId(ra.getBiddingProjectId());
+            bulletin.setProjectName(ra.getProjectName());
+            bulletinServ.save(bulletin);
+
+        }
+        if("2".equals(resultAnnouncementAudit.getAuditResult())){
+            resultAnnouncement.setAnnouncementState("4");
+            i = resultAnnouncementService.updateResultAnnouncement(resultAnnouncement);
+        }
+
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+
+    }*/
+
+    /**
+     * 结果公告审核
+     *                           暂时不用  结果公告审核 合并到 采购公告审核
+     */
+    @ResponseBody
+    @PostMapping("/resultAuditSave")
+    public AjaxResult resultAuditSave(@RequestBody @Valid NoticeAudit noticeAudit) {
+        noticeAudit.setId(StringUtils.uuid());
+        noticeAudit.setAuditLink("结果公告审核");
+        noticeAudit.setOperator(getUser().getUserName());
+        noticeAudit.setOperatorAccount(getUserId());
+        noticeAuditService.insertNoticeAudit(noticeAudit);
+        Notice notice = new Notice();
+        notice.setId(noticeAudit.getNoticeId());
+        //notice.setOperationTime(new Date());
+        int i =0;
+        if("1".equals(noticeAudit.getAuditResult())){
+            notice.setNoticeState("3");
+            notice.setStartTime(new Date());
+            i = noticeService.updateNotice(notice);
+            //发送数据到 公告管理页面
+            Notice n = noticeService.selectNoticeById(noticeAudit.getNoticeId());
+            Bulletin bulletin = new Bulletin();
+            bulletin.setStatus(Bulletin.StatusEnum.ONLINE.status);
+            bulletin.setTitle(n.getNoticeTitle());
+            bulletin.setType(Bulletin.TypeEnum.BIDDING.type);
+            bulletin.setContent(n.getNoticeContent());
+            bulletin.setProjectId(n.getBiddingProjectId());
+            bulletin.setProjectName(n.getProjectName());
+            bulletinServ.save(bulletin);
+
+        }
+        if("2".equals(noticeAudit.getAuditResult())){
+            notice.setNoticeState("4");
+            i = noticeService.updateNotice(notice);
+        }
+
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+
+    }
+
+
+    /**
+     * 结果公告审核信息
+     *                          暂时不用
+     */
+    @GetMapping("/resultAuditView/{id}")
+    public String resultAuditView(@PathVariable("id") String id, Model model)
+    {
+        ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+
+        model.addAttribute("resultAnnouncement", resultAnnouncement);
+        return prefix + "/jgggCheck";
+    }
+
+    /**
+     * 异常终止
+     */
+    @GetMapping("/abnormal/{id}")
+    public String abnormal(@PathVariable("id") String id, Model model)
+    {
+        Rounds r = roundsService.selectRoundsById(id);
+        PackageInformation packageInformation = new PackageInformation();
+        packageInformation.setRoundsId(id);
+        List<PackageInformation> p = packageInformationService.selectPackageInformationList(packageInformation);
+
+        model.addAttribute("r", r);
+        model.addAttribute("pi", p);
+        return prefix + "/yczzYc";
+    }
+
+    /**
+     * 异常提交
+     */
+    @ResponseBody
+    @PostMapping("/abnormalSubmit")
+    public AjaxResult abnormalSubmit(@RequestBody @Valid Rounds rounds) {
+
+        Date date = new Date();
+        Rounds r = new Rounds();
+        r.setId(rounds.getId());
+        //状态：1、待提交  2、待审核  3、审核完成  4、审核退回  5、异常终止 6、起草中
+        r.setRoundsState("5");
+        r.setAbnormalType(rounds.getAbnormalType());
+        r.setAbnormalTime(date);
+        r.setUpdateAccount(getUserId());
+        r.setUpdateName(getUser().getUserName());
+        r.setUpdateDate(date);
+
+        //异常状态：1、包异常  2、轮次异常
+        if("1".equals(rounds.getAbnormalType())){
+            List<PackageInformation> packageInformations = rounds.getPackageInformations();
+            for (PackageInformation pi:packageInformations) {
+                PackageInformation p = new PackageInformation();
+                p.setId(pi.getId());
+                p.setAbnormalOperation(pi.getAbnormalOperation());
+                p.setExceptionDescription(pi.getExceptionDescription());
+                packageInformationService.updatePackageInformation(p);
+            }
+        }else {
+            //总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+            r.setCondition("7");
+            r.setAbnormalExplain(rounds.getAbnormalExplain());
+        }
+        int i = roundsService.updateRoundsAbnormal(r);
+
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+    }
+
+    /**
+     * 归档项目列表
+     */
+    @PostMapping("/documentation/list")
+    @ResponseBody
+    public Map documentationList(BiddingProject biddingProject)
+    {
+        if(!getUserId().equals("1")){
+            biddingProject.setCreator(getUser().getUserId());
+        }
+        startPage();
+        List<BiddingProject> bpList = biddingProjectService.selectBiddingProjectDocumentationList(biddingProject);
+        int total = biddingProjectService.selectBiddingProjectDocumentationCount(biddingProject);
+
+        return ResultUtil.success(total,bpList);
+    }
+
+    /**
+     * 在线监督列表
+     */
+    @PostMapping("/project/supervise")
+    @ResponseBody
+    public Map projectSupervise(BiddingProject biddingProject)
+    {
+        if(!getUserId().equals("1")){
+            biddingProject.setCreator(getUser().getUserId());
+        }
+        startPage();
+        List<BiddingProject> bpList = biddingProjectService.selectSuperviseList(biddingProject);
+        int total = biddingProjectService.selectSuperviseCount(biddingProject);
+
+        return ResultUtil.success(total,bpList);
+    }
+
+
+    public static String getUpladPath(String dateTime){
+        return "uploadPdf"+ java.io.File.separator+ dateTime;
+    }
+
+    private static String getNowDate(){ //实现获取年月日时分秒并转为string类型
+        Date data=new Date();
+        SimpleDateFormat simpleDateFormat =new SimpleDateFormat("yyyyMMddHHmmss");
+        String dateNowStr =simpleDateFormat.format(data);
+        return dateNowStr;
+    }
+    private static String getRandom(){//获取4位随机数
+        String randomNum="";
+        for(int i=1;i<=4;i++){
+            int x= (int)(Math.random()*9);
+            randomNum =Integer.toString(x) + randomNum;
+        }
+        return randomNum;
+    }
+    public static void main(String[] args) {
+        /*String x =getNowDate();
+        String y=getRandom();
+        System.out.println(x+y);*/
+        String s = "/profile/uploadfile/2022/0323/8d85bef53a9244029bb6104bbb834ac9/e4cfb92a690041ac87c4399024517b28/%E6%B5%8B%E8%AF%95%E6%8B%9B%E6%A0%87%E6%96%87%E4%BB%B6.docx";
+        String oldFileUrl = s.substring(8);
+        String fileName = oldFileUrl.substring(oldFileUrl.lastIndexOf("/")+1);
+        String fileurl = oldFileUrl.substring(0,oldFileUrl.lastIndexOf("/")+1);
+        System.out.println("fileName:       "+fileName);
+        System.out.println("fileurl:        "+fileurl);
+    }
+
+
+
+    /**
+     * 变更公告
+     */
+    @GetMapping("/changeNotice")
+    public String changeNotice()
+    {
+
+        return prefix + "/bggg";
+    }
+
+    /**
+     * 变更公告表
+     */
+    @GetMapping("/changeNoticeList")
+    @ResponseBody
+    public TableDataInfo changeNoticeList(Notice notice)
+    {
+
+        if(!getUserId().equals("1")){
+            notice.setCreator(getUserId());
+        }
+        /** 公告类型：1、招标公告  2、澄清公告  3、结果公告  4、变更公告*/
+        notice.setNoticeType("4");
+        setPageInfo(notice);
+        List<Notice> list = noticeService.selectNoticeList(notice);
+
+        return getDataTable(list);
+    }
+
+
+
+    /**
+     * 选择项目
+     */
+    @GetMapping("/selectProject")
+    public String selectProject(Model model)
+    {
+
+        return prefix + "/bgggXzxm";
+    }
+
+    /**
+     * 选择项目列表
+     */
+    @GetMapping("/selectProjectList")
+    @ResponseBody
+    public TableDataInfo selectProjectList(Rounds rounds)
+    {
+
+        if(!getUserId().equals("1")){
+            rounds.setCreator(getUserId());
+        }
+        setPageInfo(rounds);
+        List<Rounds> list = roundsService.selectChangeProjectList(rounds);
+
+        return getDataTable(list);
+    }
+
+    @RequestMapping("/round")
+    @ResponseBody
+    public Map round(String roundsId) {
+        if(CheckUtil.isEmpty(roundsId)){
+            return ResultUtil.error("轮次不能为空");
+        }
+        Rounds rs = roundsService.selectRoundsById(roundsId);
+        Notice notice = new Notice();
+        notice.setNoticeTitle(rs.getEntryName()+"变更公告");
+        notice.setRoundsId(rs.getId());
+        notice.setStartTime(new Date());
+        notice.setEndTime(new Date());
+        notice.setNoticeContent("12334");
+        if(CheckUtil.isEmpty(rs)){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(notice);
+    }
+
+    /**提交变更公告**/
+    @PostMapping("/changeNoticeSubmit")
+    @ResponseBody
+    public AjaxResult changeNoticeSubmit(String id){
+
+        if (CheckUtil.isEmpty(id)) {
+            return AjaxResult.error();
+        }
+        Notice n = noticeService.selectNoticeById(id);
+        //ResultAnnouncement resultAnnouncement = resultAnnouncementService.selectResultAnnouncementById(id);
+        if(null !=n.getNoticeTitle()){
+
+        }else {
+            Rounds r = roundsService.selectRoundsById(n.getRoundsId());
+            //生成采购公告
+            Notice notice = getResultAnnouncementPublish(r,n);
+
+        }
+
+        Notice notice = new Notice();
+        notice.setId(id);
+        notice.setNoticeState("2");
+        notice.setSubmitTime(new Date());
+        noticeService.updateNotice(notice);
+
+        NoticeAudit na = new NoticeAudit();
+        na.setId(StringUtils.uuid());
+        na.setNoticeId(n.getId());
+        na.setAuditLink("变更公告提交");
+        na.setOperator(getUser().getUserName());
+        na.setOperatorAccount(getUserId());
+        int i = noticeAuditService.insertNoticeAudit(na);
+        if(i == 1){
+            return AjaxResult.success();
+        }else{
+            return AjaxResult.error();
+        }
+    }
+
+
+    @RequestMapping("/changeNoticeSave")
+    @ResponseBody
+    public Map changeNoticeSave(@RequestBody Notice notice) {
+
+        Rounds rs = roundsService.selectRoundsById(notice.getRoundsId());
+        BiddingProject bp = biddingProjectService.selectBiddingProjectByRoundId(rs.getId());
+        notice.setId(StringUtils.uuid());
+        notice.setBiddingProjectId(rs.getBiddingProjectId());
+        notice.setRoundsId(rs.getId());
+        notice.setProjectName(rs.getEntryName());
+        notice.setRoundsNumber(rs.getRoundsNumber());
+        notice.setOrganizationalUnits(rs.getOrganizationalUnits());
+        notice.setUnitId(rs.getUnitId());
+        notice.setRoundsMoney(rs.getRoundsMoney());
+        notice.setPurchaseWayName(rs.getPurchaseWayName());
+        notice.setNoticeState("1");
+        notice.setCreator(rs.getCreator());
+        notice.setCreatorName(rs.getCreatorName());
+        notice.setCzy(bp.getCzy());
+        notice.setOperationTime(rs.getAuditDate());
+        notice.setGenerationTime(new Date());
+
+        // 公告类型：1、招标公告  2、澄清公告  3、结果公告   4、变更公告
+        notice.setNoticeType("4");
+        notice.setBuyingUnit(rs.getBuyingUnit());
+        //保存公告
+        int r = noticeService.insertNotice(notice);
+        if (r == 1){
+            return ResultUtil.success();
+        }
+        return ResultUtil.error();
+    }
+
+
+    /**
+     * 变更公告审核列表
+     */
+    @GetMapping("/changeNoticeSh")
+    public String changeNoticeSh()
+    {
+
+        return prefix + "/cgsh";
+    }
+
+
+    /**
+     * 获取归档文件
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/archiveFiles")
+    @ResponseBody
+    public Map archiveFiles(PackageInformation f) {
+        if (CheckUtil.isEmpty(f.getRoundsId()) || CheckUtil.isEmpty(f.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+        Rounds r = roundsService.selectRoundsById(f.getRoundsId());
+        r.setFileList(ifileService.selectFILEByBusId(r.getId()));
+        PackageInformation pi = packageInformationService.selectPackageInformationByPackageNumber(f);
+        pi.setFileList(ifileService.selectFILEByBusId(pi.getId()));
+        pi.setRounds(r);
+        JSONObject js = summaryService.summary(f.getRoundsId(),f.getPackageNumber());
+
+        Clarifications clarifications = new Clarifications();
+        clarifications.setRoundsId(f.getRoundsId());
+        List<Clarifications> clarificationsList = clarificationsService.selectClarificationsList(clarifications);
+        for (Clarifications c:clarificationsList) {
+            String changeSection = c.getChangeSection();
+            if(changeSection.contains(pi.getId())){
+                Clarifications clarifications1 = clarificationsService.selectClarificationsById(c.getId());
+                clarifications1.setFileList(ifileService.selectFILEByBusId(clarifications1.getId()));
+                pi.setClarifications(clarifications1);
+            }
+        }
+
+
+
+        js.put("pi",pi);
+
+
+        return ResultUtil.success(js);
+    }
+
+
+    /**
+     * 资料归档保存
+     */
+    @ResponseBody
+    @PostMapping("/archivingSave")
+    public AjaxResult archivingSave(@RequestBody @Valid PackageInformation packageInformation) {
+        int i = packageInformationService.insertPackageInformationFile(packageInformation);
+        if(i==1){
+            return AjaxResult.success();
+        }else {
+            return AjaxResult.error();
+        }
+
+    }
+
+    /**提交归档**/
+    @PostMapping("archivingSubmit")
+    @ResponseBody
+    public AjaxResult archivingSubmit(String roundsId){
+        Rounds rs = new Rounds();
+        rs.setId(roundsId);
+        // 总状态：1、发标  2、投标  3、开标  4、评标  5、中标 6、归档 7、异常终止
+        rs.setCondition("6");
+        roundsService.updateRounds(rs);
+        return AjaxResult.success();
+    }
+
+    /**归档下载**/
+    @RequestMapping("/downloadDataZip")
+    public void downloadDataZip(PackageInformation packageInformation,HttpServletResponse response) {
+        Rounds rs = roundsService.selectRoundsById(packageInformation.getRoundsId());
+        //PackageInformation packageInformation = new PackageInformation();
+        //packageInformation.setRoundsId(roundsId);
+        //packageInformation.setPackageNumber(packageNumber);
+        PackageInformation pi = packageInformationService.selectPackageInformationByPackageNumber(packageInformation);
+        String title = rs.getEntryName()+"("+pi.getPackageNumber()+")"+".zip";
+        java.io.File filePath = new java.io.File(DownloadFileUtil.getTemplatePath() + java.io.File.separator + title);
+        //List<String> srcFiles = Arrays.asList("/profile/uploadPdf/opening_80d9ced8abbb4d8caa892847b4ed2b07.pdf", "/profile/uploadPdf/opening_80d9ced8abbb4d8caa892847b4ed2b07.pdf", "/profile/uploadPdf/rjs_d2928643b80a40d8b1308a9d99483565_img.pdf");
+
+        List<FileAddress> fileAddres = new ArrayList<>();
+
+        JSONObject js = summaryService.summary(packageInformation.getRoundsId(),packageInformation.getPackageNumber());
+
+        JSONObject supplerSummary = js.getJSONObject("supplerSummary");
+
+        if(CheckUtil.isNotEmpty(supplerSummary)){
+            fileAddres.add(fileAddress(supplerSummary.getString("name"),supplerSummary.getString("path")));
+        }
+
+        Object bidFileSummary = js.get("bidFileSummary");
+        if(CheckUtil.isNotEmpty(bidFileSummary)){
+            JSONArray jsonArray = (JSONArray) bidFileSummary;
+            for(Object o : jsonArray){
+                JSONObject jo = JSON.parseObject(o.toString());
+                fileAddres.add(fileAddress(jo.getString("name"),jo.getString("path")));
+            }
+        }
+
+
+
+        JSONObject openingSummary = js.getJSONObject("openingSummary");
+        if(CheckUtil.isNotEmpty(openingSummary)) {
+            fileAddres.add(fileAddress(openingSummary.getString("name"),openingSummary.getString("path")));
+        }
+
+        //获取评委签到表 pdf
+        UploadFile sign = roundsJudgeServ.judgeSignPdf(packageInformation.getRoundsId());
+        if(CheckUtil.isNotEmpty(sign)) {
+            fileAddres.add(fileAddress(sign.getFileName(),sign.getFilePath()));
+        }
+
+        //初审结果汇总表 pdf
+        UploadFile preview = scoreJudgesServ.getPreviewPdf(packageInformation.getRoundsId(), packageInformation.getPackageNumber());
+        if(CheckUtil.isNotEmpty(preview)) {
+            fileAddres.add(fileAddress(preview.getFileName(),preview.getFilePath()));
+        }
+
+        //招标文件获取 pdf
+        List<UploadFile> documents = packageStepsServ.findDocuments(packageInformation.getRoundsId(), packageInformation.getPackageNumber());
+        if(CheckUtil.isNotEmpty(documents)) {
+            for (UploadFile uf:documents) {
+                fileAddres.add(fileAddress(uf.getFileName(),uf.getFilePath()));
+            }
+        }
+
+        Clarifications clarifications = new Clarifications();
+        clarifications.setRoundsId(packageInformation.getRoundsId());
+        List<Clarifications> clarificationsList = clarificationsService.selectClarificationsList(clarifications);
+        for (Clarifications c:clarificationsList) {
+            String changeSection = c.getChangeSection();
+            if(changeSection.contains(pi.getId())){
+                Clarifications clarifications1 = clarificationsService.selectClarificationsById(c.getId());
+                List<File> fileList = ifileService.selectFILEByBusId(clarifications1.getId());
+                for (File f:fileList) {
+                    fileAddres.add(fileAddress(f.getFileName(),f.getFilePath()));
+                }
+
+            }
+        }
+
+        List<File> files = ifileService.selectFILEByBusId(pi.getId());
+        for (File f:files) {
+            fileAddres.add(fileAddress(f.getFileName(),f.getFilePath()));
+        }
+
+        List<File> files1 = ifileService.selectFILEByBusIdAndType(rs.getId(),FileConstant.FILE_TYPE_221);
+        for (File f:files1) {
+            fileAddres.add(fileAddress(f.getFileName(),f.getFilePath()));
+        }
+
+        DownloadFileUtil.zipFiles(fileAddres, filePath);
+        String filename = System.currentTimeMillis()+"_"+title;
+        //设置文件路径
+        if (filePath.exists()) {
+            FileInputStream fis = null;
+            BufferedInputStream bis = null;
+            try {
+                response.setContentType("application/octet-stream");
+                response.setHeader("Content-disposition", "attachment; filename=" + new String(filename.getBytes("utf-8"), "ISO8859-1"));
+                byte[] buffer = new byte[4096];
+                fis = new FileInputStream(filePath);
+                bis = new BufferedInputStream(fis);
+                OutputStream os = response.getOutputStream();
+                int i = bis.read(buffer);
+                while (i != -1) {
+                    os.write(buffer, 0, i);
+                    i = bis.read(buffer);
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            } finally {
+                if (bis != null) {
+                    try {
+                        bis.close();
+                        // 删除临时文件
+                        filePath.delete();
+                    } catch (IOException e) {
+                        e.printStackTrace();
+                    }
+                }
+                if (fis != null) {
+                    try {
+                        fis.close();
+                    } catch (IOException e) {
+                        e.printStackTrace();
+                    }
+                }
+            }
+        }
+    }
+
+    public FileAddress fileAddress(String name, String path){
+        FileAddress fa = new FileAddress();
+        fa.setName(name);
+        fa.setAddress(path);
+        return fa;
+    }
+
+    /**
+     * 澄清文件列表
+     */
+    @GetMapping("/clarification")
+    public String clarification(Model model)
+    {
+
+        return prefix + "/dywj";
+    }
+
+    /**
+     * 澄清文件审核列表
+     */
+    @GetMapping("/clarificationAudit")
+    public String clarificationAudit(Model model)
+    {
+
+        return prefix + "/dywjsh";
+    }
+
+    /**
+     * 查询澄清文件列表
+     */
+    @GetMapping("/clarificationList")
+    @ResponseBody
+    public TableDataInfo clarificationList(Clarifications clarifications)
+    {
+
+        if(!getUserId().equals("1")){
+            clarifications.setCreator(getUserId());
+        }
+        setPageInfo(clarifications);
+        List<Clarifications> list = clarificationsService.selectClarificationsList(clarifications);
+
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询澄清文件审核列表
+     */
+    @GetMapping("/clarificationAuditList")
+    @ResponseBody
+    public TableDataInfo clarificationAuditList(Clarifications clarifications)
+    {
+
+        if(!getUserId().equals("1")){
+            clarifications.setCzy(getUserId());
+        }
+        setPageInfo(clarifications);
+        List<Clarifications> list = clarificationsService.selectClarificationsAuditList(clarifications);
+
+        return getDataTable(list);
+    }
+
+
+    /**
+     * 选择项目
+     */
+    @GetMapping("/selectClarificationProject")
+    public String selectClarificationProject(Model model)
+    {
+
+        return prefix + "/clarificationXmxz";
+    }
+
+    /**
+     * 选择项目列表
+     */
+    @GetMapping("/selectClarificationProjectList")
+    @ResponseBody
+    public TableDataInfo selectClarificationProjectList(Rounds rounds)
+    {
+
+        if(!getUserId().equals("1")){
+            rounds.setCreator(getUserId());
+        }
+        rounds.setBidOpeningTime(new Date());
+        setPageInfo(rounds);
+        List<Rounds> list = roundsService.selectChangeProjectList(rounds);
+
+        return getDataTable(list);
+    }
+
+    /**
+     * 选择轮次
+     */
+    @GetMapping("/round/{roundId}")
+    public String round(@PathVariable("roundId") String roundId, Model model)
+    {
+
+        Rounds rs = roundsService.selectRoundsById(roundId);
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(roundId);
+        User user = getUser();
+
+        model.addAttribute("rs", rs);
+        model.addAttribute("user", user);
+        model.addAttribute("pi", pi);
+        return prefix + "/dywjAdd";
+    }
+
+
+    /**
+     * 项目澄清文件新增
+     */
+    @ResponseBody
+    @PostMapping("/clarificationSave")
+    public AjaxResult clarificationSave(@RequestBody @Valid Clarifications clarifications) {
+        Rounds rs = roundsService.selectRoundsById(clarifications.getRoundsId());
+        BiddingProject bp = biddingProjectService.selectBiddingProjectById(rs.getBiddingProjectId());
+        clarifications.setId(StringUtils.uuid());
+        clarifications.setBiddingProjectId(rs.getBiddingProjectId());
+        clarifications.setProjectName(rs.getEntryName());
+        clarifications.setNumberRule(rs.getNumberRule());
+        clarifications.setBuyingUnit(rs.getBuyingUnit());
+        clarifications.setDeptId(bp.getDeptId());
+        clarifications.setOrganId(bp.getOrganId());
+        clarifications.setCzy(bp.getCzy());
+        clarifications.setCreator(rs.getCreator());
+        clarifications.setCreatorName(rs.getCreatorName());
+        clarifications.setRoundsName(rs.getRoundsName());
+        clarifications.setRoundsNumber(rs.getRoundsNumber());
+        clarifications.setRoundsMoney(rs.getRoundsMoney());
+        clarifications.setPurchaseWayName(rs.getPurchaseWayName());
+        clarifications.setOrganizationalUnits(rs.getOrganizationalUnits());
+        clarifications.setUnitId(rs.getUnitId());
+        clarifications.setStatus("1");
+        clarifications.setCreateDate(new Date());
+        clarifications.setFounder(getUserId());
+        clarifications.setFounderName(getUser().getUserName());
+        clarificationsService.insertClarifications(clarifications);
+        return AjaxResult.success();
+    }
+    /**
+     * 查看澄清文件信息
+     */
+    @GetMapping("/clarificationView/{id}")
+    public String clarificationView(@PathVariable("id") String id, Model model){
+
+        Clarifications clarifications = clarificationsService.selectClarificationsById(id);
+        clarifications.setFileList(ifileService.selectFILEByBusId(clarifications.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(clarifications.getRoundsId());
+        model.addAttribute("p", pi);
+        model.addAttribute("c", clarifications);
+        return prefix + "/dywjCheck";
+    }
+
+    /**
+     * 修改澄清文件信息
+     */
+    @GetMapping("/clarificationEdit/{id}")
+    public String clarificationEdit(@PathVariable("id") String id, Model model){
+
+        Clarifications clarifications = clarificationsService.selectClarificationsById(id);
+        clarifications.setFileList(ifileService.selectFILEByBusId(clarifications.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(clarifications.getRoundsId());
+        model.addAttribute("p", pi);
+        model.addAttribute("c", clarifications);
+        return prefix + "/dywjEdit";
+    }
+
+    /**
+     * 编辑澄清文件信息
+     */
+    @ResponseBody
+    @PostMapping("/clarificationUpdate")
+    public AjaxResult clarificationUpdate(@RequestBody @Valid Clarifications clarifications) {
+
+        clarificationsService.updateClarifications(clarifications);
+        return AjaxResult.success();
+    }
+
+    /**提交澄清文件**/
+    @PostMapping("/clarificationSubmit")
+    @ResponseBody
+    public AjaxResult clarificationSubmit(String id){
+        //状态： 1、待提交  2、待审核  3、审核通过  4、审核不通过  5、已删除
+        Clarifications clarifications = new Clarifications();
+        clarifications.setId(id);
+        clarifications.setStatus("2");
+        clarifications.setSubmitTime(new Date());
+        clarificationsService.updateClarifications(clarifications);
+
+        ClarificationsAudit ca = new ClarificationsAudit();
+        ca.setId(StringUtils.uuid());
+        ca.setClarificationsId(id);
+        ca.setAuditLink("澄清文件提交");
+        ca.setOperator(getUser().getUserName());
+        ca.setOperatorAccount(getUserId());
+        clarificationsAuditService.insertClarificationsAudit(ca);
+
+        return AjaxResult.success();
+    }
+
+    /**删除澄清文件**/
+    @PostMapping("/clarificationDelete")
+    @ResponseBody
+    public AjaxResult clarificationDelete(String id){
+        //状态： 1、待提交  2、待审核  3、审核通过  4、审核不通过  5、已删除
+        Clarifications clarifications = new Clarifications();
+        clarifications.setId(id);
+        clarifications.setStatus("5");
+        clarificationsService.updateClarifications(clarifications);
+        return AjaxResult.success();
+    }
+
+    //审核记录
+    @RequestMapping("/dywjshJl")
+    @ResponseBody
+    public List<ClarificationsAudit> dywjshJl(ClarificationsAudit clarificationsAudit) {
+
+        //查询审核记录
+        List<ClarificationsAudit> ca = clarificationsAuditService.selectClarificationsAuditList(clarificationsAudit);
+        if(ca != null && ca.size() > 0){
+            for (ClarificationsAudit c : ca) {
+                c.setFileList(ifileService.selectFILEByBusId(c.getId()));
+            }
+        }
+//        if(ca != null && ca.size() > 0){
+//            for (RoundsAuditRecords ra : ca) {
+//
+//                ra.setFileList(ifileService.selectFILEByBusId(ra.getId()));
+//                String auditResult = ra.getAuditResult();
+//                if ("1".equals(auditResult)) {
+//                    ra.setAuditResult("通过");
+//                }
+//                if("2".equals(auditResult)){
+//                    ra.setAuditResult("退回");
+//                }
+//                if(null == auditResult){
+//                    ra.setAuditResult("");
+//                }
+//                if(null == ra.getAuditOpinion()){
+//                    ra.setAuditOpinion("");
+//                }
+//            }
+//        }
+        return ca;
+    }
+
+    /**
+     * 审核澄清文件信息
+     */
+    @GetMapping("/clarificationAudit/{id}")
+    public String clarificationAudit(@PathVariable("id") String id, Model model){
+
+        Clarifications clarifications = clarificationsService.selectClarificationsById(id);
+        clarifications.setFileList(ifileService.selectFILEByBusId(clarifications.getId()));
+        List<PackageInformation> pi = roundsService.selectPackageInfoListByRoundsId(clarifications.getRoundsId());
+        model.addAttribute("p", pi);
+        model.addAttribute("c", clarifications);
+        return prefix + "/dywjshSh";
+    }
+
+    /**
+     * 澄清文件审核
+     */
+    @ResponseBody
+    @PostMapping("/dywjshSave")
+    public AjaxResult dywjshSave(@RequestBody @Valid ClarificationsAudit clarificationsAudit) {
+        clarificationsAudit.setId(StringUtils.uuid());
+        clarificationsAudit.setAuditLink("采购单位审核");
+        clarificationsAudit.setOperator(getUser().getUserName());
+        clarificationsAudit.setOperatorAccount(getUserId());
+        clarificationsAuditService.insertClarificationsAudit(clarificationsAudit);
+        Clarifications c = new Clarifications();
+        c.setId(clarificationsAudit.getClarificationsId());
+        if("1".equals(clarificationsAudit.getAuditResult())){
+            c.setStatus("3");
+        }else {
+            c.setStatus("4");
+        }
+        c.setAuditDate(new Date());
+        clarificationsService.updateClarifications(c);
+        return AjaxResult.success();
+
+    }
+
+
+
+
+}
+

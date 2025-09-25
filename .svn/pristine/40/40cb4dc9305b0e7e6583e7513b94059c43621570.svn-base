@@ -1,0 +1,316 @@
+package com.huazhou.project.zj.service;
+
+import cn.hutool.core.convert.Convert;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.github.pagehelper.PageHelper;
+import com.huazhou.base.HashFMap;
+import com.huazhou.common.utils.ObjectUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.system.dict.dao.IDictDataDao;
+import com.huazhou.project.system.dict.dao.IDictTypeDao;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.domain.DictType;
+import com.huazhou.project.zj.dao.ScZjcqcjrMapper;
+import com.huazhou.project.zj.dao.StatisticsMapper;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.domain.ScZjcqcjr;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 专家抽取参加人[SC_ZJCQCJR]Service业务层处理
+ * 
+ * @author ruoyi
+ * @date 2020-02-15
+ */
+@Service
+public class StatisticsServiceImpl implements StatisticsService
+{
+    @Autowired
+    private StatisticsMapper statisticsMapper;
+
+    @Autowired
+    private IDictDataDao dictDataDao;
+
+
+    @Override
+    public List<Map<String,Object>> selectStatisticsList(ScPszj scPszj) {
+        //获取类别封装类别
+        List<DictData> dictDataList = dictDataDao.selectDictDataByType("sc_cgfs");
+        Map<String,String> typeMap = getTypeMap(dictDataList);
+
+        List<Map<String, Object>> resultList = statisticsMapper.selectStatisticsList(scPszj);
+            if(!CollectionUtils.isEmpty(resultList)){
+                resultList.forEach(item -> {
+                    Object cgfs = item.get("CGFS");
+                    if(typeMap.containsKey(cgfs)){
+                        item.put("CGFS",typeMap.get(cgfs));
+                    }
+                });
+            }
+
+        return resultList;
+    }
+
+    @Override
+    public JSONObject statistics() {
+        JSONObject  result  = new JSONObject();
+        //性别/类别字典统计
+        JSONObject dictMap = getDictMap();
+        //性别/类别/政治面貌/最高学历 数量统计
+        JSONObject countMap =  getCountType();
+        //性别统计
+        JSONArray  sexMap =   getSexCount(dictMap,countMap);
+        //类别统计
+        JSONArray  categoryMap =  getCategoryCount(dictMap,countMap);
+        //最高学历统计
+        JSONObject educationMap = getEducation(countMap);
+        //政治面貌统计
+        JSONObject politicalMap = getPolitical(countMap);
+        //抽取次数统计查询前十
+        List<Map<String, Object>>  extractMap = getExtract();
+
+        result.put("sex",sexMap);
+        result.put("category",categoryMap);
+        result.put("categoryNames",dictMap.get("categoryNames"));
+        result.put("education",educationMap);
+        result.put("political",politicalMap);
+        result.put("extract",extractMap);
+        return result;
+    }
+
+     /**
+      * 抽取次数统计查询前十
+      * */
+    private List<Map<String, Object>> getExtract() {
+        PageHelper.startPage(0,10);
+       return statisticsMapper.selectByextract();
+    }
+
+
+    /***
+     * 政治面貌统计
+     */
+    private JSONObject getPolitical(JSONObject countMap ) {
+        String politicalFid = "0021" ;  //政治面貌
+        List<Map<String,Object>>  poMap =  statisticsMapper.selectByFId(politicalFid);
+        Map<String,Integer> politicalMap = (Map<String, Integer>) countMap.get("political");
+        return getCount(politicalMap, poMap);
+    }
+
+    /***
+     * 最高学历统计
+     */
+    private JSONObject getEducation(JSONObject countMap) {
+        String educationFid = "0042" ;  //最高学历
+        List<Map<String,Object>>  edMap =  statisticsMapper.selectByFId(educationFid);
+        Map<String,Integer> educationMap = (Map<String, Integer>) countMap.get("education");
+        return getCount(educationMap, edMap);
+    }
+    
+    
+    private JSONObject  getCount( Map<String,Integer> educationMap, List<Map<String,Object>>  edMap){
+        Map<String, Integer>  eduMap = new HashMap<>();
+        if (!CollectionUtils.isEmpty(educationMap)){
+            for(Map<String,Object> ed : edMap){
+                String id =   ed.get("ID").toString();
+                String dmmc = ed.get("DMMC").toString();
+                Integer count = 0;
+                for (String key : educationMap.keySet()){
+                    if(key.startsWith(id) || key == id){
+                        count +=  educationMap.get(key);
+                    }
+                }
+                eduMap.put(dmmc,count);
+            }
+        }
+        JSONObject  result = new JSONObject();
+        JSONArray  array = new JSONArray();
+        List<String> names = new ArrayList<>();
+        for (String key : eduMap.keySet()){
+            JSONObject resp = new JSONObject();
+            Integer num = eduMap.get(key);
+            if(num ==0){
+                continue;
+            }
+            resp.put("name",key);
+            resp.put("value",eduMap.get(key));
+            array.add(resp);
+            names.add(key);
+        }
+        result.put("list",array);
+        result.put("names",names);
+        return  result;
+    }
+
+
+    /**
+     * 封装转换
+     */
+    private JSONArray getCategoryCount(JSONObject dict, JSONObject count) {
+        Map<String,String> dictMap = (Map<String, String>) dict.get("category");
+        Map<String,Integer> countMap = (Map<String, Integer>) count.get("category");
+        JSONArray  categoryArray = new JSONArray();
+        for (String key: countMap.keySet()){
+            JSONObject  result = new JSONObject();
+               if(dictMap.containsKey(key)){
+                   result.put("name",dictMap.get(key));
+                   result.put("value",countMap.get(key));
+                   categoryArray.add(result);
+               }
+        }
+        return categoryArray;
+    }
+
+    /**
+     * 封装转换性别统计
+     */
+    private JSONArray getSexCount(JSONObject dict , JSONObject count) {
+        Map<String,String> dictMap = (Map<String, String>) dict.get("sex");
+        Map<String,Integer> countMap = (Map<String, Integer>) count.get("sex");
+        JSONArray  sexArray = new JSONArray();
+        for (String key: countMap.keySet()){
+            JSONObject  result = new JSONObject();
+            if(dictMap.containsKey(key)){
+                result.put("name",dictMap.get(key));
+                result.put("value",countMap.get(key));
+            }
+            if(key.equals("-1")){
+                result.put("name","其他");
+                result.put("value",countMap.get("-1"));
+            }
+            sexArray.add(result);
+        }
+        return sexArray;
+    }
+
+    /**
+     * 性别/类别字典封装
+     * */
+    private  JSONObject  getDictMap(){
+        JSONObject  result = new JSONObject();
+        //获取类别封装专家类别
+        List<DictData> dictDataList = dictDataDao.selectDictDataList(null);
+        //存储性别分类
+        List<DictData>  sexDateList = new ArrayList<>(2);
+        //存储专家类别分类
+        List<DictData>  categoryDateList = new ArrayList<>();
+        List<String>  categoryNamesList = new ArrayList<>();
+        if(!CollectionUtils.isEmpty(dictDataList)){
+            dictDataList.forEach(dict -> {
+                if(CheckUtil.isNotEmpty(dict.getDictType())){
+                    if(dict.getDictType().equals("sc_zjxb")){
+                        sexDateList.add(dict);
+                    }
+                    if(dict.getDictType().equals("sc_zjlb")){
+                        categoryDateList.add(dict);
+                        if (!categoryNamesList.contains(dict.getDictLabel())){
+                            categoryNamesList.add(dict.getDictLabel());
+                        }
+                    }
+                }
+            });
+        }
+        Map<String,String> sexMap = getTypeMap(sexDateList);
+        Map<String,String> categoryMap = getTypeMap(categoryDateList);
+        result.put("sex",sexMap);
+        result.put("category",categoryMap);
+        result.put("categoryNames",categoryNamesList);
+        return result;
+    }
+
+
+
+
+
+
+    /**
+     * 性别/类别数量统计
+     * */
+    private JSONObject getCountType() {
+
+        JSONObject  result = new JSONObject();
+        //查询专家信息
+       List<Map<String,Object>> pszjsList = statisticsMapper.selectAllList();
+        //性别统计存储
+        Map<String,Integer>  resSexMap = new HashMap<>();
+        //类别统计存储
+        Map<String,Integer>  resCategoryMap = new HashMap<>();
+        //学历统计存储
+        Map<String,Integer>  resEducationMap = new HashMap<>();
+        //政治面貌统计存储
+        Map<String,Integer>  resPoliticalMap = new HashMap<>();
+       if(!CollectionUtils.isEmpty(pszjsList)){
+           pszjsList.forEach(zj ->{
+               Integer  sexCount = 0;  //性别计数
+               Integer  categoryCount = 0;  // 类别计数
+               Integer  educationCount = 0;  // 学历计数
+               Integer   politicalCount = 0;  // 政治面貌计数
+               if(zj != null){
+                   String sex = zj.get("SEX") != null ? zj.get("SEX").toString():"-1";
+                   String category = zj.get("ZJLB") != null ? zj.get("ZJLB").toString() : "-1";
+                   String education = zj.get("XUEL") !=null ? zj.get("XUEL").toString(): "-1";
+                   String political = zj.get("VISAGE") != null ? zj.get("VISAGE").toString() : "-1";
+                   //性别统计
+                   if(resSexMap.containsKey(sex)){
+                       sexCount = resSexMap.get(sex);
+                   }
+                   sexCount++;
+                   resSexMap.put(sex,sexCount);
+
+                   //类别统计
+                   if(resCategoryMap.containsKey(category)){
+                       categoryCount = resCategoryMap.get(category);
+                   }
+                   categoryCount++;
+                   resCategoryMap.put(category,categoryCount);
+
+
+                   //最高学历统计
+                   if(resEducationMap.containsKey(education)){
+                       educationCount = resEducationMap.get(education);
+                   }
+                   educationCount++;
+                   resEducationMap.put(education,educationCount);
+
+
+                   //政治面貌统计
+                   if(resPoliticalMap.containsKey(political)){
+                       politicalCount = resPoliticalMap.get(political);
+                   }
+                   politicalCount++;
+                   resPoliticalMap.put(political,politicalCount);
+               }
+           });
+       }
+        result.put("sex",resSexMap);
+        result.put("category",resCategoryMap);
+        result.put("education",resEducationMap);
+        result.put("political",resPoliticalMap);
+        return result;
+    }
+
+
+    /***
+     * 封装类别
+     */
+    private  Map<String,String>  getTypeMap(List<DictData> dictDataList ){
+        Map<String,String> typeMap = new HashMap<>(dictDataList.size());
+        if(!CollectionUtils.isEmpty(dictDataList)){
+            dictDataList.forEach(dict ->{
+                typeMap.put(dict.getDictValue(),dict.getDictLabel());
+            });
+        }
+        return  typeMap;
+    }
+
+    
+}

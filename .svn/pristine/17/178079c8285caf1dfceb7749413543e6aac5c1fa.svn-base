@@ -1,0 +1,539 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.bidding.dao.JjCjjgMapper">
+    
+    <resultMap type="com.huazhou.bidding.entity.JjCjjg" id="JjCjjgResult">
+        <result property="id"    column="ID"    />
+        <result property="xmxh"    column="XMXH"    />
+        <result property="cjgysbh"    column="CJGYSBH"    />
+        <result property="bbh"    column="BBH"    />
+        <result property="cjzje"    column="CJZJE"    />
+        <result property="cjly"    column="CJLY"    />
+        <result property="cjsj"    column="CJSJ"    />
+        <result property="column8"    column="Column_8"    />
+        <result property="bmc"    column="bmc"    />
+        <result property="bms"    column="bms"    />
+        <result property="spbh"    column="spbh"    />
+        <result property="spmc"    column="spmc"    />
+        <result property="pp"    column="pp"    />
+        <result property="xh"    column="xh"    />
+        <result property="sfzd"    column="sfzd"    />
+        <result property="gysbh"    column="gysbh"    />
+        <result property="gysmc"    column="gysmc"    />
+        <result property="bj"    column="bj"    />
+        <result property="splx"    column="splx"    />
+    	<result property="xmmc"    column="xmmc"    />
+        <result property="cgdwmc"    column="cgdwmc"    />
+        <result property="zje"    column="zje"    />
+        <result property="xmbh"    column="xmbh"    />
+        <result property="bjlsid"    column="BJLSID"    />
+        <result property="userid"    column="USERID"    />
+        <result property="gyslxdh"    column="GYSLXDH"    />
+        <result property="czr"    column="CZR"    />
+        <result property="px"    column="px"    />
+        <result property="fpkssj"    column="FPKSSJ"    />
+        <result property="fpjssj"    column="FPJSSJ"    />
+        <result property="sybz"    column="SYBZ"    />
+        <result property="cgsl"    column="CGSL"    />
+        <result property="bjdx"    column="BJDX"    />
+        <result property="qsj"    column="QSJ"    />
+        <result property="cjzt"    column="CJZT"    />
+        <result property="zj"    column="ZJ"    />
+        <result property="cjlsid"    column="CJLSID"    />
+        <result property="cjjgid"    column="CJJGID"    />
+        <result property="bgq"    column="BGQ"    />
+        <result property="bgh"    column="BGH"    />
+        <result property="bgr"    column="BGR"    />
+        <result property="bgsj"    column="BGSJ"    />
+        <result property="bgly"    column="BGly"    />
+        <result property="createBy"    column="CREATE_BY"    />
+    </resultMap>
+
+
+	<!-- 管理员查询采购项目 -->
+	<select id="selectJjCjjgxm" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        select DISTINCT js.XMXH as XMXH,jc.XMMC as XMMC,jc.CGDWMC as CGDWMC,jc.ZJE as ZJE,jc.xmbh as xmbh 
+        ,jf.fpkssj,jf.fpjssj,jc.IS_CONFIRM as cjzt
+        from jj_spbj js 
+        left join jj_cgxm jc on
+        js.XMXH = jc.id
+        left join jj_fpgz jf on
+        jc.id = jf.xmxh
+        <where> 
+        	jc.SYBZ = '2'
+            <if test="xmmc != null  and xmmc != ''"> 
+            	and jc.XMMC like concat('%', #{xmmc}, '%')
+            </if>
+            <if test="userid != null  and userid != ''">
+                and jc.TBRZH = #{userid}
+            </if>
+        </where>
+        order by jf.fpjssj desc
+    </select>
+    
+    <!-- 组织者查询采购项目 -->
+	<select id="selectJjCjjgxmZzz" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        select DISTINCT js.XMXH as XMXH,jc.XMMC as XMMC,jc.CGDWMC as CGDWMC,jc.ZJE as ZJE,jc.xmbh as xmbh 
+        ,jf.fpkssj,jf.fpjssj,jc.IS_CONFIRM as cjzt
+        from jj_spbj js 
+        left join jj_cgxm jc on
+        js.XMXH = jc.id
+        left join jj_fpgz jf on
+        jc.id = jf.xmxh
+        <where>
+        jc.TBRZH = #{userid} 
+        and jc.SYBZ = '4' 
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+        </where>
+        order by jf.fpjssj desc 
+    </select>
+
+	<!-- 根据采购项目编号查询项目包以及供应商报价 -->
+	<select id="selectJjCjjgfbgysbj" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+		SELECT
+			@r :=
+		CASE
+			
+			WHEN @rank = te.bmc THEN
+			@r + 1 ELSE 1 
+			END AS px,
+			@rank := te.bmc AS TYPE,
+			te.* 
+		FROM
+			(
+			SELECT
+				js.GYSBH AS bjgysbh,
+				js.spbh AS spbh,
+				js.bbh AS bbh,
+				jx.bmc AS bmc,
+				js.xmxh AS xmxh,
+				js.gysbh AS gysbh,
+				jg.gysmc AS gysmc,
+				sum( js.BJDX ) AS cjzje,
+				js.id AS bjlsid
+			FROM
+				jj_spbj js
+				LEFT JOIN jj_gysbm jg ON js.gysbh = jg.gysbh
+				LEFT JOIN jj_xmfb jx ON js.bbh = jx.id 
+			WHERE
+				js.xmxh = #{xmxh} 
+				AND jg.shzt = '2' 
+				AND js.XMXH = jg.XMBH 
+			GROUP BY
+				bbh,
+				bjgysbh 
+			) te,
+		( SELECT @r := 0, @rank := '' ) b
+		order by te.cjzje 
+    </select>
+	
+
+	<!-- 根据采购项目编号查询项目分包 -->
+	<select id="selectJjCjjgfb" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        select DISTINCT jx.id as bbh,jx.bmc as bmc,jx.bms as bms 
+        from jj_spbj js 
+        left join jj_xmfb jx on
+        js.bbh = jx.id
+
+       <where>
+       1=1
+       <if test="xmxh != null and xmxh != '' ">
+         and  js.xmxh = #{xmxh}
+       </if>
+           <if test="cjgysbh != null and cjgysbh != '' ">
+            and   js.cjgysbh = #{cjgysbh}
+           </if>
+
+       </where>
+    </select>
+    
+    <!-- 查询包下面商品 -->
+	<select id="selectJjCjjgsp" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+		select jb.pp,jb.xh,jb.GOODS_NAME as spmc,js.cgsl,jb.bjdx,js.qsj
+		from  
+		jj_spbj jb
+		left join jj_cgsp js
+		on jb.spbh = js.id
+		where jb.bbh = #{bbh}
+		and jb.gysbh = #{gysbh}
+    </select>
+    
+    <!-- 点击包名称 查询包下面商品 -->
+	<select id="selectSpxx" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+		select jb.pp,jb.xh,jb.GOODS_NAME as spmc,js.cgsl,js.qsj
+		from  
+		jj_spbj jb
+		left join jj_cgsp js
+		on jb.spbh = js.id
+		where jb.bbh = #{bbh}
+    </select>
+    
+    <!-- 包编号查询成交理由 -->
+	<select id="selectCjly" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+		select cjly
+		from  
+		jj_cjjg
+		where bbh = #{bbh}
+    </select>
+    
+    <!-- 包编号查询成交变更记录 -->
+	<select id="selectBgck" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+		select ls.bbh,jx.bmc,ls.bgly,ls.bgsj,
+		(select user_name from sys_user where user_id=ls.bgq) As bgq,
+		(select user_name from sys_user where user_id=ls.bgh) As bgh,
+		(select user_name from sys_user where user_id=ls.bgr) As bgr
+		from jj_cjjgls ls
+		left join jj_xmfb jx on
+		ls.bbh = jx.id
+		where ls.bbh = #{bbh}
+		order by bgsj desc 
+    </select>
+    
+    <!-- 查询商品下面的供应商报价 -->
+	<select id="selectJjCjjggys" resultType="com.huazhou.bidding.entity.JjCjjg">
+			SELECT
+				js.GYSBH AS bjgysbh,
+				js.spbh AS spbh,
+				js.bbh AS bbh,
+				jx.bmc AS bmc,
+				js.xmxh AS xmxh,
+				js.gysbh AS gysbh,
+				su.user_name AS gysmc,
+				sum( js.zj ) AS cjzje,
+				js.id AS bjlsid,
+				<!-- ( CASE WHEN 
+				  jc.cjzt IS NULL THEN '0' 
+					WHEN jc.cjzt = '1' THEN '1'
+					WHEN jc.cjzt = '2' THEN '2'
+					else '3' end) AS cjzt  -->
+				(case when jc.id is null then '0' else '1' end)as cjzt,
+				jc.cjly as cjly 
+			FROM
+				jj_spbj js
+				LEFT JOIN sys_user su ON js.gysbh = su.user_id
+				LEFT JOIN jj_xmfb jx ON js.bbh = jx.id
+				left join jj_cjjg jc on jc.BBH = js.bbh and js.GYSBH = jc.CJGYSBH 
+
+			      <where>
+                       1= 1
+                       <if test="bbh != null and bbh != '' ">
+                       and     js.bbh = #{bbh}
+                       </if>
+                      <if test="gysbh != null and gysbh != '' ">
+                          and  js.GYSBH = #{gysbh}
+                      </if>
+                  </where>
+
+			GROUP BY
+            js.bbh,js.GYSBH,js.spbh,jx.bmc,js.xmxh,js.gysbh,su.user_name,js.id,jc.cjly,cjzje,jc.id
+			ORDER BY
+				cjzje
+    </select>
+    
+	<!-- 查询供应商id查询详情 -->
+	<select id="selectJjCjjgBygysId" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+       <!--  select DISTINCT js.GYSBH as bjgysbh, js.spbh as spbh,js.bbh as bbh,js.xmxh as xmxh,jg.gysbh as gysbh,jg.gysmc as gysmc,js.bj as cjzje,
+		jx.BMC as bmc
+        from jj_spbjls js 
+        left join jj_gysbm jg on
+        js.gysbh = jg.gysbh
+        LEFT JOIN jj_xmfb jx on 
+        js.BBH = jx.ID
+        where
+        jg.shzt =  '2' 
+        and
+        js.id = #{bjlsid}
+        and js.gysbh = #{gysbh} -->
+        
+        select js.xmxh,js.gysbh as gysbh,js.bbh,jg.gysmc,jg.gyslxr,jg.gyslxdh,jx.bmc,jx.bms,jc.XMMC, jc.XMBH 
+        from jj_spbj js 
+        left join jj_gysbm jg on
+        js.gysbh = jg.gysbh
+        LEFT JOIN jj_xmfb jx on 
+        js.BBH = jx.ID
+        left join jj_cgxm jc on
+		jc.id = js.xmxh
+        where  
+        jg.shzt =  '2' 
+        and
+        js.id = #{bjlsid}
+        and rownum=1
+    </select>
+    
+    <!-- 包编号查询当前成交供应商 -->
+	<select id="selectBgqgys" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+		select  su.user_name as gysmc
+		from  
+		jj_cjjg jc
+		left join sys_user su
+		on jc.cjgysbh = su.user_id
+		where jc.bbh = #{bbh}
+    </select>
+
+	<!-- 管理员成交结果查看 -->
+	<select id="selectAdminCjjg" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        <!-- select DISTINCT cm.XMMC,cm.XMBH,jx.BMC,jg.GYSMC,jg.GYSLXDH,jc.CJZJE,jc.CJLY,jc.CJSJ 
+		from 
+		jj_cjjg jc left join jj_cgxm cm
+		on jc.XMXH = cm.id
+		left join jj_xmfb jx
+		on jc.BBH = jx.id
+		left join jj_gysbm jg 
+		on jc.XMXH = jg.XMBH
+		where jg.GYSBH = jc.CJGYSBH
+		order by jc.CJSJ desc -->
+		select DISTINCT cm.id as xmxh, cm.XMMC,cm.XMBH,jf.fpkssj,jf.fpjssj,cm.sybz,jc.CJSJ
+        from
+		jj_cjjg jc 
+		left join jj_cgxm cm
+		on jc.XMXH = cm.id
+		left join jj_fpgz jf
+		on jc.xmxh = jf.xmxh
+		left join jj_gysbm jg 
+		on jc.XMXH = jg.XMBH
+		where jg.GYSBH = jc.CJGYSBH
+		order by jc.CJSJ desc
+    </select>
+    
+	<!-- 供应商成交结果查看 -->
+	<select id="selectGysCjjg" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        <!-- select DISTINCT cm.XMMC,cm.XMBH,jx.BMC,jg.GYSMC,jg.GYSLXDH,jc.CJZJE,jc.CJLY,jc.CJSJ 
+		from 
+		jj_cjjg jc left join jj_cgxm cm
+		on jc.XMXH = cm.id
+		left join jj_xmfb jx
+		on jc.BBH = jx.id
+		left join jj_gysbm jg 
+		on jc.XMXH = jg.XMBH
+		where jg.GYSBH = jc.CJGYSBH
+		and jc.CJGYSBH = #{userid}
+		order by jc.CJSJ desc -->
+		
+		select  cm.id as xmxh, cm.XMMC,cm.XMBH,jf.fpkssj,jf.fpjssj,cm.sybz
+		from 
+		jj_cjjg jc 
+		left join jj_cgxm cm
+		on jc.XMXH = cm.id
+		left join jj_fpgz jf
+		on jc.xmxh = jf.xmxh
+        where
+		 jc.CJGYSBH = #{userid}
+		order by jc.CJSJ desc
+    </select>
+
+	<!-- 组织者成交结果查看 -->
+	<select id="selectZzzCjjg" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        <!-- select DISTINCT cm.XMMC,cm.XMBH,jx.BMC,jg.GYSMC,jg.GYSLXDH,jc.CJZJE,jc.CJLY,jc.CJSJ 
+		from 
+		jj_cjjg jc left join jj_cgxm cm
+		on jc.XMXH = cm.id
+		left join jj_xmfb jx
+		on jc.BBH = jx.id
+		left join jj_gysbm jg 
+		on jc.XMXH = jg.XMBH
+		where jg.GYSBH = jc.CJGYSBH
+		and jc.czr = #{userid}
+		order by jc.CJSJ desc -->
+		
+		select DISTINCT cm.id as xmxh, cm.XMMC,cm.XMBH,jf.fpkssj,jf.fpjssj,cm.sybz
+		from 
+		jj_cjjg jc 
+		left join jj_cgxm cm
+		on jc.XMXH = cm.id
+		left join jj_fpgz jf
+		on jc.xmxh = jf.xmxh
+		left join jj_gysbm jg 
+		on jc.XMXH = jg.XMBH
+		where jg.GYSBH = jc.CJGYSBH
+		and jc.czr = #{userid}
+		order by jc.CJSJ desc
+    </select>
+	
+	<!-- 根据采购项目编号查询项目信息 -->
+	<select id="selectCjxxXmxx" parameterType="String" resultMap="JjCjjgResult">
+		<!-- select jc.XMXH,jc.bbh,jx.bmc,jx.bms,jc.cjgysbh,jc.cjzje
+		from jj_cjjg jc
+		left join jj_xmfb jx
+		on jc.BBH = jx.id
+		WHERE 
+		jc.xmxh = #{xmxh} -->
+		
+		select jc.id as xmxh,
+		jc.XMMC,
+		jc.XMBH,
+		jf.FPKSSJ,
+		jf.FPJSSJ 
+		FROM
+		jj_cgxm jc
+		LEFT JOIN jj_fpgz jf ON 
+		jc.id = jf.XMXH
+		where jc.id= #{xmxh}
+    </select>
+
+	<!-- 根据采购项目编号查询项目包 -->
+	<select id="selectCjxxBxx" parameterType="String" resultMap="JjCjjgResult">
+		select jc.XMXH,jc.bbh,jx.bmc,jx.bms,jc.cjgysbh,jc.cjzje,su.user_name as gysmc,jc.cjsj
+		from jj_cjjg jc
+		left join jj_xmfb jx
+		on jc.BBH = jx.id
+		left join sys_user su
+		on jc.CJGYSBH = su.user_id
+		WHERE 
+		jc.xmxh = #{xmxh} and jx.is_abnormal = 1
+    </select>
+    <!-- 根据项目包编号查询商品 -->
+    <select id="selectCjxxSp" parameterType="String" resultMap="JjCjjgResult">
+		select jb.GOODS_NAME as spmc,jb.xh,jb.pp,js.cgsl,jb.zj,js.qsj,jb.bjdx
+		from jj_cjjg jc
+		left join jj_cgsp js
+		on jc.bbh = js.bbh
+		left join jj_spbj jb
+		on js.id = jb.spbh
+		where jc.bbh = #{bbh}
+		and jc.CJGYSBH = jb.GYSBH
+    </select>
+    
+    
+    <sql id="selectJjCjjgVo">
+        select ID, XMXH, CJGYSBH, BBH, CJZJE,CJZT, CJLY, CJSJ,CREATE_BY from jj_cjjg
+    </sql>
+
+    <select id="selectJjCjjgList" parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        <include refid="selectJjCjjgVo"/>
+        <where>  
+            <if test="xmxh != null  and xmxh != ''"> and XMXH = #{xmxh}</if>
+            <if test="cjsj != null "> and CJSJ = #{cjsj}</if>
+            <if test="bbh != null and bbh != '' "> and bbh = #{bbh}</if>
+        </where>
+    </select>
+    
+    <select id="selectJjCjjgById" parameterType="String" resultMap="JjCjjgResult">
+        <include refid="selectJjCjjgVo"/>
+        where ID = #{id}
+    </select>
+    
+    <select id="selectJjCjjgById2"  parameterType="com.huazhou.bidding.entity.JjCjjg" resultMap="JjCjjgResult">
+        select id,cjgysbh
+        from jj_cjjg
+           where bbh = #{bbh}  and xmxh = #{xmxh}
+    </select>
+    
+    <update id="upJjCjjg" parameterType="com.huazhou.bidding.entity.JjCjjg">
+        update jj_cjjg
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="gysbh != null  and gysbh != ''">CJGYSBH = #{gysbh},</if>
+            <if test="cjzje != null ">CJZJE = #{cjzje},</if>
+            <if test="czr != null ">CZR = #{czr},</if>
+            <if test="cjly != null  and cjly != ''">CJLY = #{cjly},</if>
+            <if test="cjzt != null  and cjzt != ''">cjzt = #{cjzt},</if>
+            CJSJ = sysdate,
+        </trim>
+            <where>
+            1=1
+                <if test="bbh != null and bbh != ''">
+                  and  bbh = #{bbh}
+                </if>
+                <if test="xmxh != null and xmxh != ''">
+                    and   xmxh = #{xmxh}
+                </if>
+            </where>
+    </update>
+        
+    <insert id="insertJjCjjg" parameterType="com.huazhou.bidding.entity.JjCjjg">
+        insert into jj_cjjg
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">ID,</if>
+            <if test="xmxh != null  and xmxh != ''">XMXH,</if>
+            <if test="gysbh != null  and gysbh != ''">CJGYSBH,</if>
+            <if test="bbh != null  and bbh != ''">BBH,</if>
+            <if test="cjzje != null ">CJZJE,</if>
+            <if test="cjly != null  and cjly != ''">CJLY,</if>
+            <if test="cjsj != null ">CJSJ,</if>
+            <if test="spbh != null  and spbh != ''">SPBH,</if>
+            <if test="czr != null  and czr != ''">CZR,</if>
+            <if test="createBy != null  and createBy != ''">CREATE_BY,</if>
+
+            <!-- <if test="cjzt != null  and cjzt != ''">CJZT,</if> -->
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">#{id},</if>
+            <if test="xmxh != null  and xmxh != ''">#{xmxh},</if>
+            <if test="gysbh != null  and gysbh != ''">#{gysbh},</if>
+            <if test="bbh != null  and bbh != ''">#{bbh},</if>
+            <if test="cjzje != null ">#{cjzje},</if>
+            <if test="cjly != null  and cjly != ''">#{cjly},</if>
+            <if test="cjsj != null ">#{cjsj},</if>
+            <if test="spbh != null  and spbh != ''">#{spbh},</if>
+            <if test="czr != null  and czr != ''">#{czr},</if>
+            <if test="createBy != null  and createBy != ''">#{createBy},</if>
+            <!-- <if test="cjzt != null  and cjzt != ''">#{cjzt},</if> -->
+         </trim>
+    </insert>
+    
+    <insert id="insertJjCjjgls" parameterType="com.huazhou.bidding.entity.JjCjjg">
+        insert into jj_cjjgls
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">ID,</if>
+            <if test="xmxh != null  and xmxh != ''">xmxh,</if>
+            <if test="bbh != null  and bbh != ''">bbh,</if>
+            <if test="cjjgid != null  and cjjgid != ''">cjjgid,</if>
+            <if test="bgq != null  and bgq != ''">bgq,</if>
+            <if test="gysbh != null  and gysbh != ''">bgh,</if>
+            <if test="czr != null  and czr != ''">bgr,</if>
+            <if test="bgsj != null ">bgsj,</if>
+            <if test="cjly != null  and cjly != ''">bgly,</if>
+            <if test="createBy != null  and createBy != ''">CREATE_BY,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="cjlsid != null  and cjlsid != ''">#{cjlsid},</if>
+            <if test="xmxh != null  and xmxh != ''">#{xmxh},</if>
+            <if test="bbh != null  and bbh != ''">#{bbh},</if>
+            <if test="cjjgid != null  and cjjgid != ''">#{cjjgid},</if>
+            <if test="bgq != null  and bgq != ''">#{bgq},</if>
+            <if test="gysbh != null  and gysbh != ''">#{gysbh},</if>
+            <if test="czr != null  and czr != ''">#{czr},</if>
+            <if test="bgsj != null ">#{bgsj},</if>
+            <if test="cjly != null  and cjly != ''">#{cjly},</if>
+            <if test="createBy != null  and createBy != ''">#{createBy},</if>
+         </trim>
+    </insert>
+
+    <update id="updateJjCjjg" parameterType="com.huazhou.bidding.entity.JjCjjg">
+        update jj_cjjg
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="xmxh != null  and xmxh != ''">XMXH = #{xmxh},</if>
+            <if test="cjgysbh != null  and cjgysbh != ''">CJGYSBH = #{cjgysbh},</if>
+            <if test="bbh != null  and bbh != ''">BBH = #{bbh},</if>
+            <if test="cjzje != null ">CJZJE = #{cjzje},</if>
+            <if test="cjly != null  and cjly != ''">CJLY = #{cjly},</if>
+            <if test="cjsj != null ">CJSJ = #{cjsj},</if>
+            <if test="column8 != null  and column8 != ''">Column_8 = #{column8},</if>
+            <if test="createBy != null  and createBy != ''">CREATE_BY = #{createBy},</if>
+        </trim>
+        where ID = #{id}
+    </update>
+
+    <delete id="deleteJjCjjgById" parameterType="String">
+        delete from jj_cjjg where ID = #{id}
+    </delete>
+
+    <delete id="deleteJjCjjgByIds" parameterType="String">
+        delete from jj_cjjg where ID in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <update id="confirmStatus" parameterType="com.huazhou.bidding.entity.JjCjjg">
+         update JJ_CGXM set IS_CONFIRM = 1 ,sybz = 4 ,process_status = 4 where  id = #{xmxh}
+    </update>
+    
+    
+
+
+    
+</mapper>

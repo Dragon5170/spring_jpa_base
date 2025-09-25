@@ -1,0 +1,109 @@
+package com.huazhou.bulletin.entity;
+
+
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Map;
+
+
+/**
+ * 系统公告信息
+ */
+
+@Data
+@Entity
+@Table(name = "SYSTEM_BULLETIN")
+public class SystemBulletin extends AbstractEntity {
+
+    //公告标题
+    @Column(name = "title", nullable = false)
+    String title;
+
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name=" content")
+    String content;
+
+    //公告类型
+    @Column(name = "type",nullable = false)
+    Integer type;
+
+    //公告状态
+    @Column(name = "status",nullable = false)
+    Integer status = SystemBulletin.StatusEnum.WAIT.status;
+
+
+    private String createByName;
+
+    private String publishTime;
+
+    private String unitName;
+
+    private String unitId;
+
+    @Transient
+    private String typeInfo;
+
+
+    public SystemBulletin() {
+    }
+
+
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("title", title)
+                .append("content", content)
+                .append("type", type)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("updateBy", updateBy)
+                .append("updateBy", updateBy)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("createByName", createByName)
+                .append("publishTime", publishTime)
+                .append("unitName", unitName)
+                .append("updateTime", DateUtil.dateTime2Str(updateTime));
+    }
+
+
+
+    public enum StatusEnum {
+        DELETE(-2, "已删除"),
+        OFFILINE(-1, "已下线"),
+        WAIT(0, "待发布"),
+        ONLINE(1, "已发布");
+
+
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+
+        public static String getName(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+    }
+}

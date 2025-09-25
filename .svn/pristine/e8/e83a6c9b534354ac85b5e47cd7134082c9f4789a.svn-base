@@ -1,0 +1,354 @@
+package com.huazhou.project.asset.projectBid.service;
+
+import java.util.Date;
+import java.util.List;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.project.asset.fbxxb.domain.FBXXB;
+import com.huazhou.project.asset.fbxxb.service.IFBXXBService;
+import com.huazhou.project.asset.hTBAMX.domain.HTBAMX;
+import com.huazhou.project.asset.hTBAMX.service.IHTBAMXService;
+import com.huazhou.project.system.dept.domain.Dept;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetItems.domain.AssetItems;
+import com.huazhou.project.asset.projectBid.dao.IProjectBidDao;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.projectBid.service.IProjectBidService;
+import com.huazhou.project.asset.projectBidItem.dao.IProjectBidItemDao;
+import com.huazhou.project.asset.projectBidItem.domain.ProjectBidItem;
+import com.huazhou.project.asset.successfulBidder.dao.ISuccessfulBidderDao;
+import com.huazhou.project.asset.successfulBidder.domain.SuccessfulBidder;
+import com.huazhou.project.system.user.domain.User;
+
+/**
+ * 采购项目中标 服务层实现
+ * 
+ * @author huazhou
+ * @date 2018-11-07
+ */
+@Service
+public class ProjectBidServiceImpl implements IProjectBidService {
+	@Autowired
+	private IProjectBidDao projectBidDao;
+	@Autowired
+	private IProjectBidItemDao iProjectBidItemDao;
+	@Autowired
+	private ISuccessfulBidderDao iSuccessfulBidderDao;
+	@Autowired
+	private IHTBAMXService ihtbamxService;
+	@Autowired
+	private IFBXXBService ifbxxbService;
+	@Autowired
+	private OrganService organService;
+
+	/**
+	 * 查询采购项目中标信息
+	 * 
+	 * @param iD 采购项目中标ID
+	 * @return 采购项目中标信息
+	 */
+	@Override
+	public AssetForm selectProjectBidById(String iD) {
+		return projectBidDao.selectProjectBidById(iD);
+	}
+
+	/**
+	 * 查询采购项目中标列表
+	 * 
+	 * @param projectBid 采购项目中标信息
+	 * @return 采购项目中标集合
+	 */
+	@Override
+	public List<ProjectBid> selectProjectBidList(ProjectBid projectBid) {
+		return projectBidDao.selectProjectBidList(projectBid);
+	}
+
+	/**
+	 * 新增采购项目中标
+	 * 
+	 * @param projectBid 采购项目中标信息
+	 * @return 结果
+	 */
+	@Override
+	public int insertProjectBid(ProjectBid projectBid) {
+		return projectBidDao.insertProjectBid(projectBid);
+	}
+
+	/**
+	 * 修改采购项目中标
+	 * 
+	 * @param projectBid 采购项目中标信息
+	 * @return 结果
+	 */
+	@Override
+	public int updateProjectBid(ProjectBid projectBid) {
+		return projectBidDao.updateProjectBid(projectBid);
+	}
+
+/*	*//**
+	 * 保存采购项目中标
+	 * 
+	 * @param projectBid 采购项目中标信息
+	 * @return 结果
+	 *//*
+	@Override
+	public int saveProjectBid(ProjectBid projectBid) {
+		String id = projectBid.getId();
+		int rows = 0;
+
+		if (StringUtils.isNotNull(id)) { // 已提交状态是1
+			ProjectBid status = projectBidDao.selectProjectBidByIdThis(id);
+			if (status.getStatus().equals("0") || status.getStatus().equals("2")) {
+				projectBid.setStatus("1");
+			}
+			// 已退回状态是2
+			if (status.getStatus().equals("1")) {
+				projectBid.setStatus("2");
+			}
+			rows = projectBidDao.updateProjectBid(projectBid);
+		} else {
+			rows = projectBidDao.insertProjectBid(projectBid);
+		}
+
+		for (ProjectBidItem items : projectBid.getItems()) {
+			if (StringUtils.isNotNull(items.getId())) {
+				iProjectBidItemDao.updateProjectBidItem(items);
+
+			} else {
+				items.setId(StringUtils.uuid());
+				items.setOaProjectBidId(projectBid.getId());
+				if (projectBid.getPackageType().equals("0")) {
+					items.setSubPackage("0");
+				} else {
+					items.setSubPackage("1");
+				}
+				iProjectBidItemDao.insertProjectBidItem(items);
+			}
+		}
+		return rows;
+	}*/
+	/**
+	 * 保存采购项目中标
+	 * 
+	 * @param projectBid 采购项目中标信息
+	 * @return 结果
+	 */
+	@Override
+	public int saveProjectBid(ProjectBid projectBid) {
+		String id = projectBid.getId();
+		int rows = 0;
+
+		if (StringUtils.isNotNull(id)) {
+
+			rows = projectBidDao.updateProjectBid(projectBid);
+		} else {
+			projectBid.setId(StringUtils.uuid());
+			rows = projectBidDao.insertProjectBid(projectBid);
+		}
+
+		System.out.println("htmx.list=======>"+projectBid.getHtmxList().size());
+		for (HTBAMX mx : projectBid.getHtmxList()) {
+			if (StringUtils.isNotNull(mx.getID())) {
+				ihtbamxService.updateHTBAMX(mx);
+
+			} else {
+				mx.setID(StringUtils.uuid());
+				mx.setPurchaseForm(projectBid.getId());
+
+				ihtbamxService.insertHTBAMX(mx);
+			}
+		}
+		return rows;
+	}
+	@Override
+	public int saveZt(ProjectBid projectBid) {
+
+		if ("1".equals(projectBid.getStatus())){
+			User user = ShiroUtils.getUser();
+			Dept organ = organService.getOrgan();
+			projectBid.setBar(user.getUserId());
+			projectBid.setBarmc(user.getUserName());
+			projectBid.setBadw(organ.getDeptId());
+			projectBid.setBadwmc(organ.getDeptName());
+			projectBid.setBasj(new Date());
+		}
+		if("5".equals(projectBid.getStatus())){
+			projectBid.setQrsj(new Date());
+		}
+
+
+
+		return projectBidDao.updateProjectBid(projectBid);
+	}
+
+	@Override
+	public int updatexmbh(String xmid, String numberRule) {
+		return projectBidDao.updatexmbh(numberRule,xmid);
+	}
+
+
+	@Override
+	public List<ProjectBid> selectListGzcYs(String projectName, String cgwjZT, String dwid) {
+		return projectBidDao.selectListGzcYs(projectName,cgwjZT,dwid);
+	}
+
+	/**
+	 * 保存采购项目中标副本
+	 * 
+	 * 
+	 */
+	@Override
+	public int saveProjectBidfb(ProjectBid projectBid) {
+		String id = projectBid.getId();
+		int rows = 0;
+
+		if (StringUtils.isNotNull(id)) { // 已提交状态是1
+			ProjectBid status = projectBidDao.selectProjectBidByIdThis(id);
+			if (status.getStatus().equals("0") || status.getStatus().equals("2")) {
+				projectBid.setStatus("1");
+			}
+			// 已退回状态是2
+			if (status.getStatus().equals("1")) {
+				projectBid.setStatus("2");
+			}
+			rows = projectBidDao.updateProjectBid(projectBid);
+		} else {
+			rows = projectBidDao.insertProjectBid(projectBid);
+		}
+
+		for (ProjectBidItem items : projectBid.getItems()) {
+			if (StringUtils.isNotNull(items.getId())) {
+				iProjectBidItemDao.updateProjectBidItem(items);
+				for (SuccessfulBidder itemsZb : items.getItemsZb()) {
+					SuccessfulBidder s = iSuccessfulBidderDao.selectSuccessfulBidderByIdThis(itemsZb.getId());
+					if (s != null) {
+						iSuccessfulBidderDao.updateSuccessfulBidder(itemsZb);
+					} else {
+						itemsZb.setId(StringUtils.uuid());
+						itemsZb.setSubPackage(items.getId());
+						iSuccessfulBidderDao.insertSuccessfulBidder(itemsZb);
+					}
+				}
+
+			} else {
+				items.setId(StringUtils.uuid());
+				items.setOaProjectBidId(projectBid.getId());
+				if (projectBid.getPackageType().equals("0")) {
+					items.setSubPackage("0");
+				} else {
+					items.setSubPackage("1");
+				}
+				// 判断当投标单位不为空时 插入 避免出现空数据
+				if (StringUtils.isNotNull(items.getBidCompany())&&!"".equals(items.getBidCompany())) {
+					iProjectBidItemDao.insertProjectBidItem(items);
+				}
+				// 向插入中标单位子表信息
+				if (items.getItemsZb().size() > 0) {
+					for (SuccessfulBidder itemsZb : items.getItemsZb()) {
+						itemsZb.setId(StringUtils.uuid());
+						itemsZb.setSubPackage(items.getId());
+						if (StringUtils.isNotNull(itemsZb.getBidder())&&!"".equals(itemsZb.getBidder())) {
+							iSuccessfulBidderDao.insertSuccessfulBidder(itemsZb);
+						}
+					}
+				}
+			}
+		}
+		return rows;
+	}
+
+	/**
+	 * 删除采购项目中标信息
+	 * 
+	 * @param iD 采购项目中标ID
+	 * @return 结果
+	 */
+	@Override
+	public int deleteProjectBidById(String iD) {
+		return projectBidDao.deleteProjectBidById(iD);
+	}
+
+	/**
+	 * 批量删除采购项目中标对象
+	 * 
+	 * @param iDs 需要删除的数据ID
+	 * @return 结果
+	 */
+	@Override
+	public int batchDeleteProjectBid(String[] iDs) {
+		return projectBidDao.batchDeleteProjectBid(iDs);
+	}
+
+	/**
+	 * 当前用户所在代理机构的查询中标信息查询
+	 * 
+	 * @param
+	 * @return
+	 */
+	public List<AssetForm> selectZbList() {
+		User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();
+		List<AssetForm> listZb = projectBidDao.selectZbList(agency);
+		return listZb;
+	}
+
+	@Override
+	public ProjectBid selectProjectBidByIdThis(String id) {
+		return projectBidDao.selectProjectBidByIdThis(id);
+	}
+
+	@Override
+	public List<ProjectBid> selectListYsQr(String xmmc,String dwId) {
+		return projectBidDao.selectListYsQr(xmmc,dwId);
+	}
+
+	/**
+	 * 修改验收状态
+	 *
+	 * @param projectBid 修改验收状态
+	 * @return 结果
+	 */
+	@Override
+	public int updateYsztById(ProjectBid projectBid) {
+		return projectBidDao.updateYsztById(projectBid);
+	}
+
+	/**
+	 * 修改审批状态
+	 * @param projectBid
+	 * @return
+	 */
+	@Override
+	public int updateShztById(ProjectBid projectBid) {
+		return projectBidDao.updateShztById(projectBid);
+	}
+
+	@Override
+	public List<ProjectBid> selectListGzcSh(String projectName,String sHZT,String agency){
+		return projectBidDao.selectListGzcSh(projectName,sHZT,agency);
+	}
+
+	@Override
+	public List<ProjectBid> selectListGzcShlist(String projectName,String sHZT,String dwid){
+		return projectBidDao.selectListGzcShlist(projectName,sHZT,dwid);
+	}
+
+	@Override
+	public List<ProjectBid> selectListGzcCgwj(String projectName,String sHZT,String dwid){
+		return projectBidDao.selectListGzcCgwj(projectName,sHZT,dwid);
+	}
+
+	@Override
+	public List<ProjectBid> selectListGzcCgwj(ProjectBid projectBid){
+		return projectBidDao.selectListGzcNewCgwj(projectBid);
+	}
+
+	@Override
+	public List<ProjectBid> selectListGzcShNew(ProjectBid projectBid) {
+		return projectBidDao.selectListGzcShNew(projectBid);
+	}
+}

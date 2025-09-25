@@ -1,0 +1,134 @@
+package com.huazhou.base;
+
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.project.system.xtkz.service.IXTKZService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
+import java.io.Serializable;
+import java.util.List;
+import java.util.UUID;
+
+
+public abstract class BaseServiceImpl<T,ID extends Serializable> extends BaseBean implements BaseService<T,ID> {
+    @PersistenceContext
+    protected EntityManager em;
+    /**
+     *  hql分页功能，支持hibernate limit 分页功能
+     */
+    public Page<T> findPageByHql(Finder f){
+        try{
+            List<T> results = em.createQuery(f.getHql()).setFirstResult(f.getStartIndex()).setMaxResults(f.getPageSize()).getResultList();
+
+            //select count(*) 时候不能fetch抓取
+            String query = "select COUNT(1) "+f.getHql().substring(f.getHql().indexOf("from")).replace("fetch","");
+            List<Long> rl=(List<Long>)em.createQuery(query).getResultList();
+            //总数量
+            long totalCount=rl.stream().reduce(0l,Long::sum).longValue();
+            return new Page(results,totalCount, f.getPageSize(), f.getStartIndex());
+        }catch(IllegalArgumentException e) {
+        }
+        return null;
+    }
+
+    protected Page findPageByHql(final String hql, final int pageSize, final int startIndex) {
+        Long totalCount = 0l;
+        String query = hql;
+        //select count(*) 时候不能fetch抓取
+        query = "select COUNT(1) " + query.substring(query.indexOf("from")).replace("fetch", "");
+
+        List<Long> rl = em.createQuery(query).getResultList();
+        if (rl.size()>0) {
+            totalCount = rl.parallelStream().reduce((a,b)->a+b).orElse(0l).longValue();
+        }
+        List<?> results = em.createQuery(hql).setFirstResult(startIndex).setMaxResults(pageSize).getResultList();
+        return new Page(results, totalCount, pageSize, startIndex);
+    }
+
+    protected String getAutoId(){
+        return UUID.randomUUID().toString().trim().replaceAll("-", "");
+    }
+
+    @Autowired
+    OrganService organService;
+
+    protected User getUserById(String userId){
+        return organService.getUserById(userId);
+    }
+    protected User getUser()
+    {
+        return ShiroUtils.getUser();
+    }
+
+    protected Dept getDeptById(String id){
+        return organService.getDeptById(id);
+    }
+
+    //获取当前用户单位id
+    protected Dept getOrgan(String deptId){
+        return organService.getOrgan(deptId);
+    }
+    protected Dept getOrgan(){
+        return organService.getOrgan();
+    }
+
+    //获取当前用户角色key集合
+    protected List<String> getRolesByUserId(String userId) {
+        return organService.getRolesByUserId(userId);
+    }
+
+    //获取当前用户岗位编号集合
+    protected List<String> getPostsByUserId(String userId) {
+        return organService.getPostsByUserId(userId);
+    }
+
+
+    @Autowired
+    IXTKZMXService ixtkzmxService;
+    @Autowired
+    IXTKZService ixtkzService;
+    protected List<XTKZMX> getXtkz(String s) {
+        XTKZ xt = new XTKZ();
+        xt.setKZDM(s);
+        List<XTKZ> xtkzs = ixtkzService.selectXTKZList(xt);
+
+        XTKZ xtkz = xtkzs.stream().findAny().orElse(null);
+        if (xtkz == null) {
+            return null;
+        }
+
+        XTKZMX xtkzmx = new XTKZMX();
+        xtkzmx.setXTKZID(xtkz.getID());
+        return ixtkzmxService.selectXTKZMXList(xtkzmx);
+    }
+
+    @Autowired
+    IDictDataService dictDataService;
+
+    //字典键值转名称
+    protected String getByDict(String type, String key) {
+        DictData dictData = new DictData();
+        dictData.setDictType(type);
+        return dictDataService.selectDictDataList(dictData).stream().filter(d -> d.getDictValue().equals(key)).map(DictData::getDictLabel).findAny().orElse("");
+    }
+
+    protected void rollback(){
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+    }
+
+    //通过岗位Code查询岗位信息
+    protected String selectPostByCode(String postCode){
+        return organService.selectPostByCode(postCode);
+    }
+}

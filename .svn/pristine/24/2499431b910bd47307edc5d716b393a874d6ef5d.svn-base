@@ -1,0 +1,437 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bidding.dao.JjStatisticsDao;
+import com.huazhou.bidding.entity.StatisticsParam;
+import com.huazhou.bidding.service.JjStatisticsService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class JjStatisticsServiceImpl implements JjStatisticsService {
+
+    @Autowired
+    private JjStatisticsDao statisticsDao;
+
+
+   static DecimalFormat df = new DecimalFormat("0.00#");
+
+
+
+    /**设置起止时间;默认查询一年的数据*/
+    private static StatisticsParam getParam(StatisticsParam param){
+        LocalDate nowDate = LocalDate.now();
+        LocalDate firstDayOfYear = nowDate.with(TemporalAdjusters.firstDayOfYear());
+        LocalDateTime firstDateOfYear = LocalDateTime.of(firstDayOfYear, LocalTime.MIN);
+         Date beginTime = Date.from(firstDateOfYear.atZone(ZoneId.systemDefault()).toInstant());
+        //如果开始时间为空;设置开始时间为当年的第一天时间
+        if(param.getBeginTime() == null){
+            param.setBeginTime(beginTime);
+        }
+        if(param.getEndTime() == null){
+            param.setEndTime(new Date());
+        }
+         return  param;
+    }
+
+    /**
+     * 采购单位成交情况
+     * 页面展示： 采购单位，竞价次数，产品数量，竞价总金额，成交总金额
+     * */
+    @Override
+    public JSONObject purchase(StatisticsParam param) {
+        //采购单位统计：采购单位，竞价次数，竞价总金额
+        List<Map<String,Object>> oraList =     statisticsDao.purchaseList(param);
+        //采购单位统计：采购产品总数量,产品种类总数
+        List<Map<String,Object>>  proList=     statisticsDao.purchaseList_1(param);
+        //采购单位统计：成交总金额
+        List<Map<String,Object>> dealList =     statisticsDao.purchaseList_2(param);
+        return getPurchaseResult(oraList,proList,dealList);
+    }
+
+
+    private Map<String,Map<String,Object>> getNumberMap(List<Map<String,Object>>  proList, List<Map<String,Object>> dealList ){
+        Map<String,Map<String,Object>>  resultMap = new HashFMap<>();
+          Map<String,Object> dealMap = new HashFMap<>();
+        if(!CollectionUtils.isEmpty(dealList)){
+              for (Map<String,Object> map : dealList) {
+                  dealMap.put(map.get("CGDWMC").toString(),map.get("DEAL_AMOUNT"));
+              }
+          }
+
+        if(!CollectionUtils.isEmpty(proList)){
+            for (Map<String,Object> map : proList) {
+                if(dealMap.containsKey(map.get("CGDWMC").toString())){
+                    map.put("DEAL_AMOUNT",dealMap.get(map.get("CGDWMC").toString()));
+                }else{
+                    map.put("DEAL_AMOUNT",0);
+                }
+                resultMap.put(map.get("CGDWMC").toString(),map);
+            }
+        }
+        return  resultMap;
+    }
+
+
+
+    private JSONObject getPurchaseResult(List<Map<String, Object>> list,List<Map<String, Object>> numberList, List<Map<String,Object>> dealList) {
+        JSONObject  result = new JSONObject();
+        List<String>  dataNameList = new ArrayList<>(list.size()); //采购单位名称
+        List<String>  inquiryAmountList = new ArrayList<>(list.size()); //询价总金额
+        List<String>  offerAmountList = new ArrayList<>(list.size()); //成交总金额
+        List<Integer>   inquiryCountList = new ArrayList<>(list.size()); //询价次数
+        List<Float>   productNumberList  = new ArrayList<>(list.size()); //产品数量
+        List<BigDecimal>   subAmountList  = new ArrayList<>(list.size()); //节资
+        List<BigDecimal>   subRateList  = new ArrayList<>(list.size()); //节资率
+        Map<String,Object> totalMap = new HashFMap<>();  //合计
+        Integer countNum = 0; //询价次数合计
+        float proNum = 0; //产品数量合计
+        BigDecimal totalNum = BigDecimal.ZERO; //询价总金额合计
+        BigDecimal completeNum =BigDecimal.ZERO; //成交总金额合计
+        BigDecimal subNum = BigDecimal.ZERO; //节资合计
+        //获取成交商品
+        Map<String,Map<String,Object>> numberMap = getNumberMap(numberList,dealList);
+        int num = 1;
+        if(!CollectionUtils.isEmpty(list)){
+            for (Map<String,Object> map :list){
+                map.put("NUM",num++);
+                Map<String, Object> othMap = numberMap.get(map.get("CGDWMC").toString());
+                Integer  inquiryCount =Integer.valueOf(map.get("TOTAL_COUNT").toString()); //竞价次数
+                float  productNumber = 0;
+                BigDecimal   offerAmount = BigDecimal.ZERO;
+                if(othMap != null && othMap.get("CGDWMC").equals(map.get("CGDWMC"))){
+                    productNumber =Float.valueOf(othMap.get("TOTAL_PRO_NUM").toString()); //商品数量
+                    offerAmount = new BigDecimal(othMap.get("DEAL_AMOUNT").toString());  //成交总额
+                }
+                BigDecimal   inquiryAmount =  new BigDecimal(map.get("TOTAL_AMOUNT").toString());  //竞价总额
+
+                BigDecimal subtract = inquiryAmount.subtract(offerAmount);
+                map.put("PRODUCT_NUMBER",productNumber);
+                if(inquiryAmount.compareTo(BigDecimal.ZERO) !=0){
+                    subAmountList.add(subtract.divide(BigDecimal.valueOf(10000),4,BigDecimal.ROUND_UP));
+                    BigDecimal radio =  subtract.divide(inquiryAmount,2,BigDecimal.ROUND_UP).multiply(BigDecimal.valueOf(100));
+                    subRateList.add(radio);
+                    map.put("SUB_RATIO",radio);
+                }else{
+                    subAmountList.add(BigDecimal.ZERO);
+                    subRateList.add(BigDecimal.ZERO);
+                    map.put("SUB_RATIO",BigDecimal.ZERO);
+                }
+                String  dataName = map.get("CGDWMC")!= null?map.get("CGDWMC").toString():"未知";
+                //封装echart图数据
+                dataNameList.add(dataName);
+                inquiryAmountList.add(df.format(inquiryAmount.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+                offerAmountList.add(df.format(offerAmount.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+                inquiryCountList.add(inquiryCount);
+                productNumberList.add(productNumber);
+
+                map.put("INQUIRY_AMOUNT",df.format(inquiryAmount.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+                map.put("OFFER_AMOUNT",df.format(offerAmount.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+                map.put("SUB_AMOUNT",df.format((subtract.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP))));
+                //合计
+                countNum+=inquiryCount;
+                proNum+= productNumber;
+                totalNum= totalNum.add(inquiryAmount);
+                completeNum= completeNum.add(offerAmount);
+                subNum = subNum.add(subtract);
+            }
+        }
+        totalMap.put("NUM","");
+        totalMap.put("CGDWMC","合计");
+        totalMap.put("INQUIRY_AMOUNT",df.format(totalNum.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+        totalMap.put("TOTAL_COUNT",countNum);
+        totalMap.put("OFFER_AMOUNT",df.format(completeNum.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+        totalMap.put("PRODUCT_NUMBER",proNum);
+        totalMap.put("SUB_AMOUNT",df.format(subNum.divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+        totalMap.put("SUB_RATIO",subNum.divide(totalNum,2,BigDecimal.ROUND_UP).multiply(BigDecimal.valueOf(100)));
+        list.add(totalMap);
+        result.put("list",list);
+        result.put("nameList",dataNameList);
+        result.put("inquiryAmountList",inquiryAmountList);
+        result.put("offerAmountList",offerAmountList);
+        result.put("inquiryCountList",inquiryCountList);
+        result.put("productNumberList",productNumberList);
+        result.put("subAmountList",subAmountList);
+        result.put("subRateList",subRateList);
+        return result;
+    }
+
+
+    /**
+     * 供应商情况
+     *    供应商名称 询价成交次数 成交总金额（元） 参与询价次数 邀请次数
+     *
+     * */
+    @Override
+    public JSONObject supplier(StatisticsParam param) {
+
+        param = getParam(param);
+        //供应商 成交总金额 ,成交总次数
+        List<Map<String,Object>>  supplierList = statisticsDao.selectDealSupplier(param);
+        Map<String, Map<String, Object>> supplierDealMap = getSupplierDealMap(supplierList);
+        //供应商 供应商名称 参与次数
+        List<Map<String,Object>>  supplierCyList = statisticsDao.selectCySupplier(param);
+
+        JSONObject jsonObject = getSupplierNumber(supplierCyList);
+
+        //封装返回参数
+        return getSupplierResult(jsonObject,supplierDealMap);
+    }
+
+
+    private JSONObject getSupplierResult(JSONObject jsonObject,Map<String, Map<String, Object>> supplierDealMap){
+        JSONObject  result = new JSONObject();
+
+        Map<String,Integer> numberMap = (Map<String, Integer>) jsonObject.get("number");
+
+        Map<String,String> nameMap = (Map<String, String>) jsonObject.get("name");
+
+        List<String>  nameList = new ArrayList<>(numberMap.size());
+        List<Integer>  dealCountList = new ArrayList<>(numberMap.size()); //询价成交次数
+        List<String>  dealTotalCountList = new ArrayList<>(numberMap.size());//询价总次数
+        List<String>  dealTotalAmountList = new ArrayList<>(numberMap.size());//成交总金额
+        List<String>  radioList = new ArrayList<>(numberMap.size()); //成交率
+
+
+        Map<String,Object>  totalMap = new HashFMap<>();
+        BigDecimal  dealTotalCount = BigDecimal.ZERO;
+        BigDecimal  totalInquiryCount = BigDecimal.ZERO;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+
+        List<Map<String,Object>>  allList = new ArrayList<>();
+
+        int num = 1;
+        if(!CollectionUtils.isEmpty(numberMap)){
+            for (String  key: numberMap.keySet()) {
+                Map<String,Object>  rspMap = new HashFMap<>();
+                String supplerName = nameMap.get(key);  //供应商名称
+
+
+                rspMap.put("NUM",num++);
+                rspMap.put("SUPPLIER_NAME",supplerName);
+                 Integer total_deal_count = 0;
+                 String  totalAmout = "0";
+                if(supplierDealMap.containsKey(key)){
+                    Map<String, Object> dealSupplierMap = supplierDealMap.get(key);  //成交信息
+                     total_deal_count = Integer.valueOf(dealSupplierMap.get("TOTAL_DEAL_COUNT").toString());
+                    totalAmout = df.format(new BigDecimal(dealSupplierMap.get("TOTAL_DEAL_AMOUNT").toString()).divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP));
+                }
+                rspMap.put("TOTAL_AMOUNT",totalAmout);
+                rspMap.put("DEAL_COUNT",total_deal_count);
+                BigDecimal allCount = BigDecimal.valueOf(numberMap.get(key));
+                rspMap.put("INQUIRY_COUNT",allCount);
+
+                BigDecimal  dealCount = new BigDecimal(total_deal_count);
+                BigDecimal radio = BigDecimal.ZERO;
+                if(allCount.compareTo(BigDecimal.ZERO) == 1){
+                    radio = dealCount.divide(allCount,2,BigDecimal.ROUND_CEILING);
+                }
+                rspMap.put("RADIO",radio.multiply(BigDecimal.valueOf(100)));
+                //封装echart图数据
+                nameList.add(supplerName);
+                dealCountList.add(total_deal_count);
+                dealTotalCountList.add(allCount.stripTrailingZeros().toPlainString());
+                dealTotalAmountList.add(df.format(new BigDecimal(totalAmout)) );
+                radioList.add(radio.toPlainString());
+                //合计
+
+                dealTotalCount = dealTotalCount.add(dealCount);
+                totalInquiryCount = totalInquiryCount.add(allCount);
+                totalAmount = totalAmount.add(new BigDecimal(rspMap.get("TOTAL_AMOUNT").toString()));
+                allList.add(rspMap);
+            }
+        }
+        totalMap.put("NUM","");
+        totalMap.put("SUPPLIER_NAME","合计");
+        totalMap.put("DEAL_COUNT",dealTotalCount);
+        totalMap.put("INQUIRY_COUNT",totalInquiryCount);
+        totalMap.put("TOTAL_AMOUNT",df.format(totalAmount));
+        totalMap.put("RADIO",dealTotalCount.divide(totalInquiryCount,2,BigDecimal.ROUND_UP).multiply(BigDecimal.valueOf(100)));
+        allList.add(totalMap);
+        result.put("list",allList);
+        result.put("nameList",nameList);
+        result.put("dealCountList",dealCountList);
+        result.put("dealTotalCountList",dealTotalCountList);
+        result.put("dealTotalAmountList",dealTotalAmountList);
+        result.put("radioList",radioList);
+
+        return result;
+    }
+
+
+    private  Map<String,Map<String,Object>> getSupplierDealMap( List<Map<String,Object>>  supplierCyList ){
+        Map<String,Map<String,Object>>  supplierMap = new HashFMap<>();
+        if(!CollectionUtils.isEmpty(supplierCyList)){
+            for (Map<String,Object> map: supplierCyList){
+                String supplierNumber = map.get("CJGYSBH").toString();
+                supplierMap.put(supplierNumber,map);
+            }
+        }
+        return supplierMap;
+    }
+
+    private  JSONObject getSupplierNumber( List<Map<String,Object>>  supplierCyList ){
+        JSONObject  result = new JSONObject();
+        Map<String,Integer>  supplierMap = new HashFMap<>();
+        Map<String,String>  supplierNameMap = new HashFMap<>();
+          if(!CollectionUtils.isEmpty(supplierCyList)){
+               for (Map<String,Object> map: supplierCyList){
+                   int i = 0;
+                   String supplierNumber = map.get("GYSBH").toString();
+                    if(supplierMap.containsKey(supplierNumber)){
+                       i = supplierMap.get(supplierNumber);
+                    }
+                    i++;
+                   supplierMap.put(supplierNumber,i);
+                   supplierNameMap.put(supplierNumber,map.get("GYSMC").toString());
+               }
+          }
+        result.put("number",supplierMap);
+        result.put("name",supplierNameMap);
+          return result;
+       }
+
+
+
+    /**
+     * 品目成交情况
+     * */
+    @Override
+    public JSONObject item(StatisticsParam param) {
+       List<Map<String,Object>>  itemList =  statisticsDao.itemList(param);
+        List<Map<String,Object>>  itemSupplierOrderByList =  statisticsDao.itemSupplierOrderByList(param);
+        return  getItemReuslt(itemList,itemSupplierOrderByList,param);
+    }
+
+    private JSONObject getItemReuslt(List<Map<String, Object>> itemList, List<Map<String, Object>> supplierList, StatisticsParam param) {
+        JSONObject  result  = new JSONObject();
+        //品目统计 --> 品目成交封装 {"item_count":"成交总数量","item_amount":"成交总金额","item_list":"[{"name":"商品名称","value":"商品金额"},{"name":"商品名称","value":"商品金额"}]"}
+        result =  getItemResult(itemList,result);
+        //品目统计 --> 供应商成交封装{"supplier_count":"供应商成交总数量","supplier_amount":"供应商成交总金额","supplier_list":"[{"name":"供应商名称","value":"商品金额"},{"name":"供应商名称","value":"商品金额"}]"}
+        result = getItemSupplierResult(supplierList,result);
+        //品目统计 --> 品目成交封装
+        result = getInquiryResult(itemList,supplierList,result,param);
+        return result;
+    }
+
+    private JSONObject getItemResult(List<Map<String, Object>> itemList, JSONObject result) {
+        JSONArray itemJSONList = new JSONArray();  //品目
+        float itemTotalCount = 0;  //品目成交总数量
+        BigDecimal itemTotalAmount = BigDecimal.ZERO; //品目成交总金额
+        if(!CollectionUtils.isEmpty(itemList)){
+            if(itemList.size()>10){
+                itemList = itemList.subList(0,10);
+            }
+            for (Map<String,Object> item: itemList) {
+                JSONObject  data  = new JSONObject();
+                Float dealNumber = Float.valueOf(item.get("DEAL_NUMBER").toString());
+                BigDecimal amount = new BigDecimal(item.get("TOTAL_AMOUNT").toString()).divide(BigDecimal.valueOf(10000),4,BigDecimal.ROUND_UP);
+                String name = (String) item.get("GOODS_NAME");
+                data.put("value",df.format(amount));
+                data.put("name",name);
+                itemTotalCount+=dealNumber;
+                itemTotalAmount = itemTotalAmount.add(amount);
+                itemJSONList.add(data);
+            }
+        }
+        result.put("item_count",itemTotalCount);
+        result.put("item_amount",df.format(itemTotalAmount));
+        result.put("item_list",itemJSONList);
+        return  result;
+    }
+
+
+
+    private JSONObject getItemSupplierResult(List<Map<String, Object>> supplierList, JSONObject result) {
+        float supplierTotalCount = 0; //供应商成交总数量
+        BigDecimal supplierTotalAmount = BigDecimal.ZERO;   //供应商成交总金额
+        JSONArray suplierJSONList = new JSONArray();  //供应商
+        if(!CollectionUtils.isEmpty(supplierList)){
+            if(supplierList.size()>6){
+                //只展示前六的统计数据
+                supplierList = supplierList.subList(0,5);
+            }
+            for (Map<String,Object> item: supplierList) {
+                JSONObject  data  = new JSONObject();
+                String name = item.get("SUPPLIER_NAME").toString();
+                BigDecimal amount = new BigDecimal(item.get("TOTAL_PM_AMOUNT").toString()).divide(BigDecimal.valueOf(10000),4,BigDecimal.ROUND_UP);
+                Float dealNumber = Float.valueOf(item.get("DEAL_NUMBER").toString());
+                data.put("value",df.format(amount));
+                data.put("name",name);
+                supplierTotalCount+=dealNumber;
+                supplierTotalAmount = supplierTotalAmount.add(amount);
+                suplierJSONList.add(data);
+            }
+        }
+        result.put("supplier_count",supplierTotalCount);
+        result.put("supplier_amount",df.format(supplierTotalAmount));
+        result.put("supplier_list",suplierJSONList);
+        return result;
+    }
+    private JSONObject getInquiryResult(List<Map<String, Object>> itemList, List<Map<String, Object>> supplierList, JSONObject result, StatisticsParam param) {
+        if(!CollectionUtils.isEmpty(supplierList)){
+            //获取前三的供应商
+            Map<String,List<String>> supplierMap = new HashFMap<>();
+            if(!CollectionUtils.isEmpty(supplierList)){
+                for (Map<String,Object> sup : supplierList){
+                    List<String> supplierNames = new ArrayList<>(3);
+                    if(supplierMap.containsKey(sup.get("GOODS_NAME").toString())){
+                        supplierNames = supplierMap.get(sup.get("GOODS_NAME").toString());
+                    }
+                    if(supplierNames.size()>3){
+                        continue;
+                    }
+                    supplierNames.add(sup.get("SUPPLIER_NAME").toString());
+                    supplierMap.put(sup.get("GOODS_NAME").toString(),supplierNames);
+                }
+            }
+            int i = 1;
+            BigDecimal totalAmount = BigDecimal.ZERO;
+            float totalCount = 0;
+            for (Map<String,Object> inq: itemList) {
+                inq.put("NUM",i++);
+                inq.put("NAME_1","");
+                inq.put("NAME_2","");
+                inq.put("NAME_3","");
+                if(supplierMap.containsKey(inq.get("GOODS_NAME").toString())){
+                    List<String> organNames = supplierMap.get(inq.get("GOODS_NAME").toString());
+                    int j=1;
+                    for(String  organName : organNames)
+                        inq.put("NAME_"+ j++,organName);
+                }
+                inq.put("TOTAL_AMOUNT",df.format(new BigDecimal(inq.get("TOTAL_AMOUNT").toString()).divide(BigDecimal.valueOf(10000),2,BigDecimal.ROUND_UP)));
+                totalAmount = totalAmount.add(new BigDecimal(inq.get("TOTAL_AMOUNT").toString()));
+                totalCount+= Float.valueOf(inq.get("DEAL_NUMBER").toString());
+            }
+            Map<String,Object>  rspMap = new HashFMap<>();
+            rspMap.put("NUM","");
+            rspMap.put("GOODS_NAME","合计");
+            rspMap.put("TOTAL_AMOUNT",totalAmount);
+            rspMap.put("DEAL_NUMBER",totalCount);
+            rspMap.put("NAME_1","");
+            rspMap.put("NAME_2","");
+            rspMap.put("NAME_3","");
+            itemList.add(rspMap);
+        }
+        result.put("inquiry_list",itemList);
+        return result;
+    }
+
+}
+
+

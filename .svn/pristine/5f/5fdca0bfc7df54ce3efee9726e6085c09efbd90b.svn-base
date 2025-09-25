@@ -1,0 +1,382 @@
+package com.huazhou.util.word;
+
+import com.huazhou.base.HashFMap;
+import org.apache.poi.openxml4j.exceptions.InvalidFormatException;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.xwpf.usermodel.*;
+import org.apache.xmlbeans.XmlCursor;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.*;
+
+import java.io.*;
+import java.math.BigInteger;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * word模板内容替换工具
+ */
+public class DocxTempUtil {
+    /**
+     * 实现对word读取和修改操作
+     *
+     * @param inFile word模板路径和名称
+     * @param data   填充数据
+     * @throws InvalidFormatException
+     * @throws IOException
+     */
+    public static void readwriteWord(String inFile, String outFile, Map<String, Object> data) throws InvalidFormatException, IOException {
+        InputStream is = new FileInputStream(inFile);
+        XWPFDocument document;
+        try {
+            document = new XWPFDocument(OPCPackage.open(is));
+            // 替换段落里面的变量
+            replaceInPara(document, data);
+            // 替换表格里面的变量
+            replaceInTable(document, data);
+
+            OutputStream os = new FileOutputStream(outFile);
+            document.write(os);
+            close(os);
+            close(is);
+        } catch (Exception e) {
+
+            e.printStackTrace();
+        }
+
+    }
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param doc    要替换的文档
+     * @param params 参数
+     */
+    private static void replaceInPara(XWPFDocument doc, Map<String, Object> params) {
+        Iterator<XWPFParagraph> iterator = doc.getParagraphsIterator();
+        XWPFParagraph para;
+        while (iterator.hasNext()) {
+            para = iterator.next();
+            replaceInPara(doc,para, params);
+        }
+    }
+
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param para   要替换的段落
+     * @param params 参数
+     */
+    private static void replaceInPara(XWPFDocument doc,XWPFParagraph para, Map<String, Object> params) {
+        List<XWPFRun> runs;
+        Matcher matcher;
+        String runText = "";
+        int fsize = 0;
+        String fontFamily = "";
+
+        if (matcher(para.getParagraphText()).find()) {
+            runs = para.getRuns();
+            if (runs.size() > 0) {
+                int j = runs.size();
+                for (int i = 0; i < j; i++) {
+                    XWPFRun run = runs.get(0);
+                    fsize = run.getFontSize();//获取句中字的大小
+                    fontFamily = run.getFontFamily();//获取字体样式
+                    String i1 = run.toString();
+                    runText += i1;
+                    para.removeRun(0);
+
+                }
+            }
+
+            System.out.println("text="+runText);
+
+            matcher = matcher(runText);
+
+            if (matcher.find()) {
+                while ((matcher = matcher(runText)).find()) {
+                    String group = matcher.group(1);
+                    System.out.println("group="+group);
+                    Object o = params.get(group);
+                    if(o==null){
+                        break;
+                    }else if(group.equals("GOODS_INFO")){
+                        runText = matcher.replaceFirst("");
+                        insertTableInfo(doc, para);
+                    }else{
+                        runText = matcher.replaceFirst(o.toString());
+                    }
+                }
+                XWPFRun nrun = para.insertNewRun(0);
+                nrun.setText(runText);
+                if (fsize > 0) {
+                    nrun.setFontSize(fsize);
+                }
+                if (fontFamily != "") {
+                    nrun.setFontFamily(fontFamily);
+                }
+            }
+        }
+
+    }
+
+    private static void insertTableInfo(XWPFDocument doc, XWPFParagraph para) {
+        XmlCursor cursor= para.getCTP().newCursor();
+        XWPFTable table = doc.insertNewTbl(cursor);
+
+        XWPFTableRow row_0 = table.getRow(0);
+//        XWPFTableRow row_1 = table.createRow();
+
+        row_0.getCell(0).setText("序号");
+        row_0.addNewTableCell().setText("商品名称");
+        row_0.addNewTableCell().setText("品牌");
+        row_0.addNewTableCell().setText("型号");
+        row_0.addNewTableCell().setText("规格参数");
+        row_0.addNewTableCell().setText("数量");
+        row_0.addNewTableCell().setText("单价(元)");
+        row_0.addNewTableCell().setText("小计(元)");
+
+        for (int i=1;i<3;i++) {
+            insertRow(table, 0, i);
+            XWPFTableRow row_1 = table.getRow(i);
+            row_1.getCell(0).setText(""+i);
+            row_1.getCell(1).setText("xxx");
+            row_1.getCell(2).setText("品牌");
+            row_1.getCell(3).setText("型号");
+            row_1.getCell(4).setText("规格参数");
+            row_1.getCell(5).setText("数量");
+            row_1.getCell(6).setText("单价(元)");
+            row_1.getCell(7).setText("小计(元)");
+        }
+
+
+//        row_1.getCell(0).getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.RESTART);
+//        row_1.addNewTableCell().getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.CONTINUE);
+//        row_1.getCell(0).setText("总金额(人民币)：");
+//
+//        row_1.addNewTableCell().getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.RESTART);
+//        row_1.addNewTableCell().getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.CONTINUE);
+//        row_1.addNewTableCell().getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.CONTINUE);
+//        row_1.addNewTableCell().getCTTc().addNewTcPr().addNewHMerge().setVal(STMerge.CONTINUE);
+//        row_1.getCell(2).setText("xxxx");
+
+
+
+
+        setTableLocation(table,"center");
+        setCellLocation(table,"CENTER","center");
+//        doc.removeBodyElement(doc.getPosOfParagraph(para));
+    }
+
+
+
+    /**
+     * insertRow 在word表格中指定位置插入一行，并将某一行的样式复制到新增行
+     * @param copyrowIndex 需要复制的行位置
+     * @param newrowIndex 需要新增一行的位置
+     * */
+    public static void insertRow(XWPFTable table, int copyrowIndex, int newrowIndex) {
+        // 在表格中指定的位置新增一行
+        XWPFTableRow targetRow = table.insertNewTableRow(newrowIndex);
+        // 获取需要复制行对象
+        XWPFTableRow copyRow = table.getRow(copyrowIndex);
+        //复制行对象
+        targetRow.getCtRow().setTrPr(copyRow.getCtRow().getTrPr());
+        //或许需要复制的行的列
+        List<XWPFTableCell> copyCells = copyRow.getTableCells();
+        //复制列对象
+        XWPFTableCell targetCell = null;
+        for (int i = 0; i < copyCells.size(); i++) {
+            XWPFTableCell copyCell = copyCells.get(i);
+            targetCell = targetRow.addNewTableCell();
+            targetCell.getCTTc().setTcPr(copyCell.getCTTc().getTcPr());
+            if (copyCell.getParagraphs() != null && copyCell.getParagraphs().size() > 0) {
+                targetCell.getParagraphs().get(0).getCTP().setPPr(copyCell.getParagraphs().get(0).getCTP().getPPr());
+                if (copyCell.getParagraphs().get(0).getRuns() != null
+                        && copyCell.getParagraphs().get(0).getRuns().size() > 0) {
+                    XWPFRun cellR = targetCell.getParagraphs().get(0).createRun();
+                    cellR.setBold(copyCell.getParagraphs().get(0).getRuns().get(0).isBold());
+                }
+            }
+        }
+
+    }
+
+    /**
+     * 设置表格位置
+     *
+     * @param xwpfTable
+     * @param location 整个表格居中center,left居左，right居右，both两端对齐
+     */
+    public static void setTableLocation(XWPFTable xwpfTable, String location) {
+        CTTbl ctTbl = xwpfTable.getCTTbl();
+
+        CTTblPr tblPr = ctTbl.getTblPr()==null?ctTbl.addNewTblPr():ctTbl.getTblPr();
+        CTTblWidth tblWidth = tblPr.isSetTblW()?tblPr.getTblW(): tblPr.addNewTblW();
+        CTJc cTJc = tblPr.addNewJc();
+        cTJc.setVal(STJc.Enum.forString(location));//表格居中
+        tblWidth.setW(new BigInteger("19000"));//每个表格宽度
+        tblWidth.setType(STTblWidth.AUTO);
+    }
+    /**
+     * 设置单元格水平位置和垂直位置
+     *
+     * @param xwpfTable
+     * @param verticalLoction 单元格中内容垂直上TOP，下BOTTOM，居中CENTER，BOTH两端对齐
+     * @param horizontalLocation 单元格中内容水平居中center,left居左，right居右，both两端对齐
+     */
+    public static void setCellLocation(XWPFTable xwpfTable, String verticalLoction, String horizontalLocation) {
+        List<XWPFTableRow> rows = xwpfTable.getRows();
+        for (XWPFTableRow row : rows) {
+            List<XWPFTableCell> cells = row.getTableCells();
+            for (XWPFTableCell cell : cells) {
+                CTTc cttc = cell.getCTTc();
+                CTP ctp = cttc.getPList().get(0);
+                CTPPr ctppr = ctp.getPPr();
+                if (ctppr == null) {
+                    ctppr = ctp.addNewPPr();
+                }
+                CTJc ctjc = ctppr.getJc();
+                if (ctjc == null) {
+                    ctjc = ctppr.addNewJc();
+                }
+                ctjc.setVal(STJc.Enum.forString(horizontalLocation)); //水平居中
+                cell.setVerticalAlignment(XWPFTableCell.XWPFVertAlign.valueOf(verticalLoction));//垂直居中
+
+                CTTcPr ctTcPr = cttc.addNewTcPr();
+                CTTblWidth tblWidth = ctTcPr.addNewTcW();
+                tblWidth.setType(STTblWidth.DXA);
+                tblWidth.setW(BigInteger.valueOf(360*5));
+
+            }
+        }
+    }
+
+
+
+    /**
+     * 替换表格里面的变量
+     *
+     * @param doc    要替换的文档
+     * @param params 参数
+     */
+    private static void replaceInTable(XWPFDocument doc, Map<String, Object> params) {
+        Iterator<XWPFTable> iterator = doc.getTablesIterator();
+        XWPFTable table;
+        List<XWPFTableRow> rows;
+        List<XWPFTableCell> cells;
+        List<XWPFParagraph> paras;
+        while (iterator.hasNext()) {
+            table = iterator.next();
+            rows = table.getRows();
+            for (XWPFTableRow row : rows) {
+                cells = row.getTableCells();
+                for (XWPFTableCell cell : cells) {
+                    paras = cell.getParagraphs();
+                    for (XWPFParagraph para : paras) {
+                        replaceInPara(doc,para, params);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 正则匹配字符串
+     *
+     * @param str
+     * @return
+     */
+    private static Matcher matcher(String str) {
+        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+//        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(str);
+        return matcher;
+    }
+
+    /**
+     * 关闭输入流
+     *
+     * @param is
+     */
+    private static void close(InputStream is) {
+        if (is != null) {
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    /**
+     * 关闭输出流
+     *
+     * @param os
+     */
+    private static void close(OutputStream os) {
+        if (os != null) {
+            try {
+                os.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+
+    public static IBodyElement readTableElement(String inFile){
+        XWPFDocument document;
+        try {
+            InputStream is = new FileInputStream(inFile);
+            document = new XWPFDocument(OPCPackage.open(is));
+            is.close();
+            return document.getBodyElements().get(0);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+
+    static void test() throws IOException, InvalidFormatException {
+        String docx = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板.docx";
+        String docx1 = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板1.docx";
+        String docx2 = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板2.docx";
+        String pdf = "D:\\workspace\\henan_nongda\\doc\\农大在线询价合同模板.pdf";
+        HashFMap p = new HashFMap<>()
+                .p("INQUIRY_NO", "20222111038366")
+                .p("CONTRACT_NO", "20222111038366")
+                .p("CREATOR_NAME", "农大农学院")
+                .p("SUPPLIER_NAME", "测试供应商0088")
+                .p("BUSINESS_SERVICE", "河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司")
+                .p("ACCOUNT_BANK", "中国工商银行进水支行")
+                .p("AMOUNT", "10000000")
+                .p("ACCOUNT_NO", "2222222222222222222222222")
+                .p("CONTRACT_NAME", "河南农业大学农学院新进教师办公桌椅电脑等采购项目合同")
+                .p("GOODS_INFO", "河南农业大学农学院新进教师办公桌椅电脑等采购项目合同")
+                ;
+
+        String docx3="D:/workspace/ex_cggl/doc/招投标/协议供货合同模板1.docx";
+        String docx4="D:/workspace/ex_cggl/doc/招投标/协议供货合同模板2.docx";
+        readwriteWord(docx3, docx4, p);
+    }
+
+
+    public static void main(String[] args) throws Exception {
+//        String docxFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）1.docx";
+//        String docxFile2 = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）2.docx";
+//        readwriteWord(docxFile,docxFile2,new HashFMap<>().p("手机号","13703957387").p("联系人","xxxx").p("标题","xxxxx"));
+////        Matcher matcher = matcher("【xxxx】");
+//        System.out.println("文档生成成功");
+
+        String docx = "C:\\Users\\Lenovo\\Desktop\\郑信\\郑信审查结果.docx";
+        String pdf = "C:\\Users\\Lenovo\\Desktop\\郑信\\郑信审查结果.pdf";
+
+
+        Docx2HtmlUtil.ConvertToPDF(docx,pdf);
+    }
+}

@@ -1,0 +1,885 @@
+package com.huazhou.project.xj.xmys.controller;
+
+import java.util.*;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.SystemEntityVariables;
+import com.huazhou.project.asset.hTBAMX.domain.HTBAMX;
+import com.huazhou.project.asset.hTBAMX.service.IHTBAMXService;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.projectBid.service.IProjectBidService;
+import com.huazhou.project.asset.tBDWB.service.ITBDWBService;
+import com.huazhou.project.system.dict.domain.DictData;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import com.fasterxml.uuid.Logger;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.asset.fbxxb.domain.ContractFiling;
+import com.huazhou.project.asset.fbxxb.domain.FBXXB;
+import com.huazhou.project.asset.fbxxb.service.IContractService;
+import com.huazhou.project.asset.fbxxb.service.IFBXXBService;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.asset.tBDWB.domain.TBDWB;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.xj.xmys.domain.Xmys;
+import com.huazhou.project.xj.xmys.domain.Xmysjl;
+import com.huazhou.project.xj.xmys.service.IXmysService;
+import com.huazhou.project.xj.xmys.service.IXmysjlService;
+
+/**
+ * 项目验收 控制层处理
+ * 
+ * @author ssf
+ * @date 2021-02-23
+ */
+@Controller
+@RequestMapping("/xmys/xmys")
+public class XmysController extends BaseController
+{
+    private String prefix = "xj/xmys";
+	
+	@Autowired
+	private IXmysService xmysService;
+	@Autowired
+    private IXmysjlService xmysjlService;
+	@Autowired
+    private IFileService ifileService;
+    @Autowired
+	private IFileDao fileDao;
+    @Autowired
+	private IFileLogDao iFileLogDao;
+	
+    @Autowired
+	private IUserService userService;
+
+    @Autowired
+	private IDeptService deptService;
+    
+    @Autowired
+	private IFBXXBService fBXXBService;
+    
+    @Autowired
+	private IAgencyService agencyService;
+    
+    @Autowired
+	private IContractService contractService;
+
+	@Autowired
+	private IProjectBidService projectBidService;
+
+	@Autowired
+	private ITBDWBService itbdwbService;
+
+	@Autowired
+	private IHTBAMXService ihtbamxService;
+	@GetMapping()
+	String xmys()
+	{
+	    return prefix + "/xmys";
+	}
+	
+	@GetMapping("/xmysck")
+	String xmysck(Model model)
+	{
+		/*if("admin".equals(ShiroUtils.getUser().getLoginName())){
+			model.addAttribute("dwlx","1");
+		}else{
+			String userId = ShiroUtils.getUser().getUserId();
+			String deptId = userService.getDeptId(userId);
+			Dept dept = deptService.selectDeptById(deptId);
+			Dept dept1 = deptService.selectDeptById(dept.getParentId());
+			if("1".equals(dept1.getDwlx())){  //一级单位
+				model.addAttribute("dwlx","1");
+			}else{
+				model.addAttribute("dwlx","10");
+			}
+		}*/
+		return prefix + "/xmysck";
+	}
+
+
+	@GetMapping("/xmysckAll")
+	String xmysckAll(Model model)
+	{
+		return prefix + "/xmysckAll";
+	}
+
+    @GetMapping("/ysqr")
+    String ysqr(Model model)
+    {
+        /*if("admin".equals(ShiroUtils.getUser().getLoginName())){
+            model.addAttribute("dwlx","1");
+        }else{
+            String userId = ShiroUtils.getUser().getUserId();
+            String deptId = userService.getDeptId(userId);
+            Dept dept = deptService.selectDeptById(deptId);
+            Dept dept1 = deptService.selectDeptById(dept.getParentId());
+            if("1".equals(dept1.getDwlx())){  //一级单位
+                model.addAttribute("dwlx","1");
+            }else{
+                model.addAttribute("dwlx","10");
+            }
+        }*/
+        return prefix + "/ysqr";
+    }
+
+
+	/**
+	 * 查询项目列表
+	 */
+	/*@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(XMXX xmxx)
+	{
+		xmxx.setzT("2");
+		xmxx.setPaixu("UPDATE_DATE");
+		setPageInfo(xmxx);
+        List<XMXX> list = xmxxService.selectXMXXListys(xmxx);
+		return getDataTable(list);
+	}*/
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(ProjectBid ProjectBid){
+		if("admin".equals(ShiroUtils.getUser().getLoginName())){
+			//fBXXB.setDwId(fBXXB.getDwId());
+			ProjectBid.setDwid(ProjectBid.getDwid());
+		}else{
+			/*String userId = ShiroUtils.getUser().getUserId();
+			String deptId = userService.getDeptId(userId);
+			Dept dept = deptService.selectDeptById(deptId);
+			Dept dept1 = deptService.selectDeptById(dept.getParentId());*/
+			//单位类型（0或null.部门，1.一级单位，2.二级单位，99.顶级单位）
+			//判断当前用户是不是一级单位 如果不是一级单位 就给他当前单位的id  
+			//如果是一级单位 查询条件选择哪个单位 就查询那个单位 
+			/*if(!"1".equals(dept1.getDwlx())){
+				fBXXB.setDwId(dept.getParentId());
+			}*/
+			//fBXXB.setDwId(dept.getParentId());
+			//ProjectBid.setDwid(dept.getParentId());
+			ProjectBid.setDwid(getOrgan().getDeptId());
+		}
+		setPageInfo(ProjectBid);
+		//List<AssetForm> assetForms = fBXXBService.selectListGzcYs(fBXXB.getXmmc(),fBXXB.getFbmc(),fBXXB.getySZT(),fBXXB.getDwId());
+		List<ProjectBid> ProjectBids = projectBidService.selectListGzcYs(ProjectBid.getProjectName(),ProjectBid.getySZT(),ProjectBid.getDwid());
+		/*for (ProjectBid oa : ProjectBids) {
+			if ((oa.getAgency()) != null) {
+				Agency agency= agencyService.selectAgencyById(oa.getAgency(),"","");
+				if(agency!=null){
+					oa.setAgency(agency.getName());
+				}else{
+					Logger.logInfo(oa.getAgency());
+				}
+	
+			}
+		}*/
+		return getDataTable(ProjectBids);
+	}
+
+	/**
+	 * 验收确认
+	 * @param ProjectBid
+	 * @return
+	 */
+	@GetMapping("/qrList")
+	@ResponseBody
+	public TableDataInfo qrList(ProjectBid ProjectBid){
+		if("admin".equals(ShiroUtils.getUser().getLoginName())){
+			//fBXXB.setDwId(fBXXB.getDwId());
+			ProjectBid.setDwid(ProjectBid.getDwid());
+		}else{
+			/*String userId = ShiroUtils.getUser().getUserId();
+			String deptId = userService.getDeptId(userId);
+			Dept dept = deptService.selectDeptById(deptId);
+			Dept dept1 = deptService.selectDeptById(dept.getParentId());
+			//单位类型（0或null.部门，1.一级单位，2.二级单位，99.顶级单位）
+			//判断当前用户是不是一级单位 如果不是一级单位 就给他当前单位的id
+			//如果是一级单位 查询条件选择哪个单位 就查询那个单位
+			if(!"1".equals(dept1.getDwlx())){
+				ProjectBid.setDwid(dept.getParentId());
+			}*/
+			ProjectBid.setDwid(getOrgan().getDeptId());
+		}
+		setPageInfo(ProjectBid);
+
+		//List<AssetForm> assetForms = fBXXBService.selectListGzcYs(fBXXB.getXmmc(),fBXXB.getFbmc(),fBXXB.getySZT(),fBXXB.getDwId());
+		List<ProjectBid> ProjectBids = projectBidService.selectListYsQr(ProjectBid.getProjectName(),ProjectBid.getDwid());
+
+		return getDataTable(ProjectBids);
+	}
+
+	@GetMapping("/listAll")
+	@ResponseBody
+	public TableDataInfo listAll(ProjectBid ProjectBid){
+		/*if("admin".equals(ShiroUtils.getUser().getLoginName())){
+			fBXXB.setDwId(fBXXB.getDwId());
+		}else{
+			String userId = ShiroUtils.getUser().getUserId();
+			String deptId = userService.getDeptId(userId);
+			Dept dept = deptService.selectDeptById(deptId);
+			Dept dept1 = deptService.selectDeptById(dept.getParentId());
+
+			//单位类型（0或null.部门，1.一级单位，2.二级单位，99.顶级单位）
+			//判断当前用户是不是一级单位 如果不是一级单位 就给他当前单位的id
+			//如果是一级单位 查询条件选择哪个单位 就查询那个单位
+			if(!"1".equals(dept1.getDwlx())){
+				fBXXB.setDwId(dept.getParentId());
+			}
+		}*/
+
+		setPageInfo(ProjectBid);
+		//List<AssetForm> assetForms = fBXXBService.selectListGzcYs(fBXXB.getXmmc(),fBXXB.getFbmc(),fBXXB.getySZT(),fBXXB.getDwId());
+		List<ProjectBid> ProjectBids = projectBidService.selectListGzcYs(ProjectBid.getProjectName(),ProjectBid.getySZT(),ProjectBid.getDwid());
+
+		return getDataTable(ProjectBids);
+	}
+	
+	/**
+     * 提交验收
+     *
+     * @param id
+     * @return
+     */
+    @PostMapping("/updateYszt/{id}")
+    @ResponseBody
+    public Message updateYszt(@PathVariable("id") String id) {
+
+        /*AssetForm af = new AssetForm();
+        af.setId(id);
+        af.setySZT(SystemEntityVariables.ysjg_dqr);//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6：退回、）
+        af.setYstjsj(new Date());
+        try {
+        	assetFormService.updateYsztById(af);
+        } catch (Exception e) {
+            return Message.error();
+        }*/
+
+		ProjectBid pb = new ProjectBid();
+		pb.setId(id);
+		//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6：退回、7：已确认）
+		pb.setySZT(SystemEntityVariables.ysjg_dqr);
+		pb.setYstjsj(new Date());
+		try {
+			projectBidService.updateYsztById(pb);
+		} catch (Exception e) {
+			return Message.error();
+		}
+        return Message.ok();
+    }
+
+	/**
+	 * 退回验收
+	 *
+	 * @param id
+	 * @return
+	 */
+	@PostMapping("/thYs/{id}")
+	@ResponseBody
+	public Message thYs(@PathVariable("id") String id) {
+
+		/*AssetForm af = new AssetForm();
+		af.setId(id);
+		af.setySZT(SystemEntityVariables.ysjg_th);//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6：退回、7：已确认）
+		af.setYstjsj(new Date());
+		try {
+			assetFormService.updateYsztById(af);
+		} catch (Exception e) {
+			return Message.error();
+		}*/
+
+		ProjectBid pb = new ProjectBid();
+		pb.setId(id);
+		//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6：退回、7：已确认）
+		pb.setySZT(SystemEntityVariables.ysjg_th);
+		pb.setYstjsj(new Date());
+		try {
+			projectBidService.updateYsztById(pb);
+		} catch (Exception e) {
+			return Message.error();
+		}
+
+
+		return Message.ok();
+	}
+
+	/**
+	 * 确认验收
+	 *
+	 * @param id
+	 * @return
+	 */
+	@PostMapping("/qrYszt/{id}")
+	@ResponseBody
+	public Message qrYszt(@PathVariable("id") String id) {
+
+		/*AssetForm af = new AssetForm();
+		af.setId(id);
+		af.setySZT(SystemEntityVariables.ysjg_yqr);//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6：退回、7：已确认）
+		af.setYstjsj(new Date());
+		try {
+			assetFormService.updateYsztById(af);
+		} catch (Exception e) {
+			return Message.error();
+		}*/
+
+		ProjectBid pb = new ProjectBid();
+		pb.setId(id);
+		//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6：退回、7：已确认）
+		pb.setySZT(SystemEntityVariables.ysjg_yqr);
+		pb.setYstjsj(new Date());
+		try {
+			projectBidService.updateYsztById(pb);
+		} catch (Exception e) {
+			return Message.error();
+		}
+
+		return Message.ok();
+	}
+	
+    /**
+     * 验收
+     *//*
+    @GetMapping("/ys/{id}")
+    public String sh(@PathVariable("id") String id, Model model) {
+    	
+        Xjwj xJWJ = ixjwjService.selectXJWJById(id);
+        xJWJ.setFileList(ifileService.selectFILEByBusId(xJWJ.getId()));
+        XjwjFbxx xjwjFbxx = new XjwjFbxx();
+        xjwjFbxx.setXmxxId(xJWJ.getXmxxId());
+        xJWJ.setFbxxs(fbxxService.selectXjwjFbxxList(xjwjFbxx));
+        XMXX xmxx = new XMXX();
+        //xmxx.setiD(xJWJ.getXmxxId());
+        xmxx.setiD(id);
+        xmxx = ixmxxService.selectXjXmxxByid(xmxx);
+        //model.addAttribute("xjwj", xJWJ);
+        model.addAttribute("xmxx", xmxx);
+        return prefix + "/xmysys";
+    }*/
+    
+    /**
+     * 项目验收
+     */
+   /* @RequestMapping("/ys/{iD}")
+    public String xmys(@PathVariable("iD") String iD, Model model) {
+        XMXX xMXX = xmxxService.selectXMXXById(iD);
+        XmxxCgnr nr = new XmxxCgnr();
+        nr.setXmxxId(iD);
+        List<XmxxCgnr> cgnrs = xmxxCgnrDao.selectXmxxCgnrList(nr);
+        xMXX.setCgnrs(cgnrs);
+        model.addAttribute("xmxx", xMXX);
+        model.addAttribute("xjxmid", iD);
+
+
+        //询价问价文件信息
+        Xjwj xj = new Xjwj();
+        xj.setXmxxId(iD);
+        String id = xJWJDao.selectXJWJList(xj).get(0).getId();
+        Xjwj xJWJ = ixjwjService.selectXJWJById(id);
+        xJWJ.setFileList(ifileService.selectFILEByBusId(xJWJ.getId()));
+        XjwjFbxx xjwjFbxx = new XjwjFbxx();
+        xjwjFbxx.setXmxxId(xJWJ.getXmxxId());
+        xJWJ.setFbxxs(fbxxService.selectXjwjFbxxList(xjwjFbxx));
+        XMXX xmxx = new XMXX();
+        xmxx.setiD(xJWJ.getXmxxId());
+        model.addAttribute("xjwj", xJWJ);
+
+
+        return prefix + "/xmysys";
+    }*/
+    
+    
+    
+    
+    /**
+	 * 项目验收
+	 */
+	@GetMapping("/ys/{id}")
+	public String view2(@PathVariable("id") String id, Model model)
+	{
+		//根据项目id查询中标项目详细信息
+		/*User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();*//*
+		String id=iD;
+		
+		AssetForm assetForm = fBXXBService.selectYsProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+		//查询分包信息
+		List<ZBXX> list = fBXXBService.selectFbxxYsList(assetForm.getId());
+		//存放分包及中标信息的list
+
+
+		//组装中标信息结果集
+		for (ZBXX zb : list){
+			List<TBDWB> tbdwbs = fBXXBService.selectTbdwList(zb.getTbid());
+			List<File> files = ifileService.selectFILEByBusId(zb.getId());
+			zb.setTbdwList(tbdwbs);
+			zb.setFileList(files);
+			zb.setSize(tbdwbs.size());
+		}
+		List<ContractFiling> filings = contractService.selectContractFiling(assetForm.getId());
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("zbxx", list);
+		model.addAttribute("filing", filings);*/
+
+        Dept dept = getUser().getDept();
+        //根据项目id查询中标项目详细信息
+        ProjectBid projectBid = fBXXBService.selectProjectBidBybdw(id, dept.getParentId());
+
+        HTBAMX mx = new HTBAMX();
+        mx.setPurchaseForm(projectBid.getId());
+        //获取合同备案明细
+        projectBid.setHtmxList(ihtbamxService.selectHTBAMXList(mx));
+        //根据项目id获取项目附件
+        projectBid.setFileList(ifileService.selectFILEByBusId(projectBid.getXmid()));
+
+        //查询分包信息
+        List<FBXXB> fbxxb = fBXXBService.selectFBXXBBydlId(projectBid.getId(),projectBid.getAgency());
+
+        ArrayList<Object> list = new ArrayList<>();
+		if(SystemEntityVariables.cgfs_xygys.equals(projectBid.getCgfs()) ){
+			TBDWB tbdw = new TBDWB();
+			tbdw.setXmId(projectBid.getXmid());
+			List<TBDWB> tbdwbs = itbdwbService.selectTBDWBList(tbdw);
+			model.addAttribute("tbdw", tbdwbs);
+		}else {
+			//查询投标信息
+			for (FBXXB fb : fbxxb) {
+				List<TBDWB> tbdwbs = itbdwbService.selectTBDWBBydlId(fb.getTbid(), fb.getDljgid());
+				list.add(tbdwbs);
+			}
+		}
+        List<ContractFiling> filings = contractService.selectContractFiling(projectBid.getId());
+        model.addAttribute("projectBid", projectBid);
+        model.addAttribute("fBXXB", fbxxb);
+        model.addAttribute("size", fbxxb.size());
+        model.addAttribute("tbxx", list);
+        model.addAttribute("filing", filings);
+
+		return prefix + "/xmysys";
+	}
+    
+    
+    /**
+     * 保存验收信息
+     */
+    @ResponseBody
+    @RequestMapping("/savexmys")
+    public Message savexmys(@RequestBody Xmys xmys) {
+    	User user = getUser();
+    	Xmys ys = xmysService.selectXmysById(xmys.getxMID());
+    	if(ys == null){
+    		xmys.setiD(StringUtils.uuid());
+        	xmys.settJSJ(new Date());
+        	xmys.setcJR(ShiroUtils.getUser().getUserName());
+        	xmys.setcJRBH(ShiroUtils.getLoginName());
+        	xmysService.insertXmys(xmys);
+    	}else{
+    		xmys.setiD(ys.getiD());
+        	xmys.setxGR(ShiroUtils.getUser().getUserName());
+        	xmys.setxGRBH(ShiroUtils.getLoginName());
+			xmys.setxGSJ(new Date());
+        	xmysService.updateXmys(xmys);
+    	}
+    	
+    	Xmysjl xmysjl = new Xmysjl();
+    	xmysjl.setiD(StringUtils.uuid());
+    	xmysjl.setySID(xmys.getiD());
+    	xmysjl.setySJG(xmys.getySJG());
+    	xmysjl.setySYJ(xmys.getySYJ());
+    	xmysjl.setySSJ(xmys.getySSJ());
+    	xmysjl.setySCY(xmys.getySCY());
+    	xmysjl.setxMID(xmys.getxMID());
+    	xmysjl.settJSJ(new Date());
+    	xmysjl.setcJR(ShiroUtils.getUser().getUserName());
+    	xmysjlService.insertXmysjl(xmysjl);
+    	
+    	int i = 0;
+		for (File oafile : xmys.getFileList()) {
+			if (StringUtils.isNotEmpty(oafile.getFileName())) {
+					oafile.setId(StringUtils.uuid());
+					oafile.setCreateDate(new Date());
+					oafile.setCreateId(user.getUserId());
+					oafile.setCreateName(user.getUserName());
+					oafile.setBusinessId(xmysjl.getiD());
+					oafile.setSequence(i++);
+					oafile.setType("33");//验收
+					fileDao.insertFILE(oafile);
+					// 新增记录日志
+					FileLog fileLog = new FileLog();
+					fileLog.setId(StringUtils.uuid());
+					fileLog.setFileName(oafile.getFileName());
+					fileLog.setFilePath(oafile.getFilePath());
+					fileLog.setBusinessId(oafile.getBusinessId());
+					fileLog.setCreateId(oafile.getCreateId());
+					fileLog.setCreateDate(oafile.getCreateDate());
+					fileLog.setSequence(oafile.getSequence());
+					fileLog.setCreateName(oafile.getCreateName());
+					fileLog.setCopyUserName(user.getUserName());
+					fileLog.setCopyUserId(user.getUserId());
+					fileLog.setCopyDate(new Date());
+					fileLog.setOid(oafile.getId());
+					fileLog.setType(oafile.getType());
+					fileLog.setInfo("0");
+					iFileLogDao.insertFileLog(fileLog);
+				
+			}
+		}
+    	
+
+    	//AssetForm af = new AssetForm();
+        //af.setId(xmys.getxMID());
+        //af.setySZT(xmys.getySJG());//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交）
+        //assetFormService.updateYsztById(af);
+		ProjectBid pb = new ProjectBid();
+		pb.setId(xmys.getxMID());
+		pb.setySZT(xmys.getySJG());
+    	projectBidService.updateYsztById(pb);
+        return Message.ok();
+    }
+
+	/**
+	 * 保存验收确认信息
+	 */
+	@ResponseBody
+	@RequestMapping("/saveysqr")
+	public Message saveysqr(@RequestBody Xmys xmys) {
+		User user = getUser();
+		Xmys ys = xmysService.selectXmysById(xmys.getxMID());
+
+		xmys.setiD(ys.getiD());
+		xmys.setxGR(ShiroUtils.getUser().getUserName());
+		xmys.setxGRBH(ShiroUtils.getLoginName());
+		xmys.setxGSJ(new Date());
+		xmysService.updateXmys(xmys);
+
+
+		Xmysjl xmysjl = new Xmysjl();
+		xmysjl.setiD(StringUtils.uuid());
+		xmysjl.setySID(xmys.getiD());
+		xmysjl.setySJG(xmys.getySJG());
+		xmysjl.setySYJ(xmys.getySYJ());
+		xmysjl.setySSJ(xmys.getySSJ());
+		xmysjl.setySCY(xmys.getySCY());
+		xmysjl.setxMID(xmys.getxMID());
+		xmysjl.settJSJ(new Date());
+		xmysjl.setcJR(ShiroUtils.getUser().getUserName());
+		xmysjlService.insertXmysjl(xmysjl);
+
+		/*AssetForm af = new AssetForm();
+		af.setId(xmys.getxMID());
+		af.setySZT(xmys.getySJG());//（1：初验通过、2：终验通过、3：不通过、4：待验收、5：待提交、6退回、7确认）
+		assetFormService.updateYsztById(af);*/
+		ProjectBid pb = new ProjectBid();
+		pb.setId(xmys.getxMID());
+		pb.setySZT(xmys.getySJG());
+		projectBidService.updateYsztById(pb);
+		return Message.ok();
+	}
+    
+    /**
+     * 验收查看
+     */
+    @RequestMapping("/xmysView/{id}")
+    public String xmysView(@PathVariable("id") String id, Model model) {
+    	/*//根据项目id查询中标项目详细信息
+		*//*User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();*//*
+
+		AssetForm assetForm = fBXXBService.selectYsProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+		//查询分包信息
+		List<ZBXX> list = fBXXBService.selectFbxxYsList(assetForm.getId());
+		//存放分包及中标信息的list
+
+
+		//组装中标信息结果集
+		for (ZBXX zb : list){
+			List<TBDWB> tbdwbs = fBXXBService.selectTbdwList(zb.getTbid());
+			List<File> files = ifileService.selectFILEByBusId(zb.getId());
+			zb.setTbdwList(tbdwbs);
+			zb.setFileList(files);
+			zb.setSize(tbdwbs.size());
+		}
+		List<ContractFiling> filings = contractService.selectContractFiling(assetForm.getId());
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("zbxx", list);
+		model.addAttribute("filing", filings);*/
+//		Dept dept = getUser().getDept();
+//		//根据项目id查询中标项目详细信息
+//		ProjectBid projectBid = fBXXBService.selectProjectBidBybdw(id, dept.getParentId());
+
+		//G_ 满足管理员
+
+
+		ProjectBid projectBid;
+		//G_20230602 如果有系统管理员权限
+		if(hasRole("1")){
+			//如果没有单位
+			projectBid = fBXXBService.selectProjectBidByqb(id);
+		}else{
+			projectBid = fBXXBService.selectProjectBidBybdw(id, getOrgan().getDeptId());
+		}
+
+
+		HTBAMX mx = new HTBAMX();
+		mx.setPurchaseForm(projectBid.getId());
+		//获取合同备案明细
+		projectBid.setHtmxList(ihtbamxService.selectHTBAMXList(mx));
+		//根据项目id获取项目附件
+		projectBid.setFileList(ifileService.selectFILEByBusId(projectBid.getXmid()));
+
+		//查询分包信息
+		List<FBXXB> fbxxb = fBXXBService.selectFBXXBBydlId(projectBid.getId(),projectBid.getAgency());
+
+		ArrayList<Object> list = new ArrayList<>();
+		if(SystemEntityVariables.cgfs_xygys.equals(projectBid.getCgfs()) ){
+			TBDWB tbdw = new TBDWB();
+			tbdw.setXmId(projectBid.getXmid());
+			List<TBDWB> tbdwbs = itbdwbService.selectTBDWBList(tbdw);
+			model.addAttribute("tbdw", tbdwbs);
+		}else {
+			//查询投标信息
+			for (FBXXB fb : fbxxb) {
+				List<TBDWB> tbdwbs = itbdwbService.selectTBDWBBydlId(fb.getTbid(), fb.getDljgid());
+				list.add(tbdwbs);
+			}
+		}
+		List<ContractFiling> filings = contractService.selectContractFiling(projectBid.getId());
+		model.addAttribute("projectBid", projectBid);
+		model.addAttribute("fBXXB", fbxxb);
+		model.addAttribute("size", fbxxb.size());
+		model.addAttribute("tbxx", list);
+		model.addAttribute("filing", filings);
+
+        return prefix + "/view";
+    }
+
+	@PostMapping("/view/{id}")
+	@ResponseBody
+	public FMap xmysView(@PathVariable("id") String id) {
+		JSONObject result = new JSONObject(6);
+		ProjectBid projectBid;
+		if(hasRole("1")){
+			//如果没有单位
+			projectBid = fBXXBService.selectProjectBidByqb(id);
+		}else {
+			Dept dept = getUser().getDept();
+			//根据项目id查询中标项目详细信息
+			 projectBid = fBXXBService.selectProjectBidBybdw(id, dept.getParentId());
+		}
+		projectBid.setCgfs(super.getByDict("oa_buying_method",projectBid.getCgfs()));
+		projectBid.setSfjk(super.getByDict("isproduct",projectBid.getSfjk()));
+		projectBid.setFbzt(super.getByDict("bafbzt",projectBid.getFbzt()));
+		HTBAMX mx = new HTBAMX();
+		mx.setPurchaseForm(projectBid.getId());
+		//获取合同备案明细
+		projectBid.setHtmxList(ihtbamxService.selectHTBAMXList(mx));
+		//根据项目id获取项目附件
+		projectBid.setFileList(ifileService.selectFILEByBusId(projectBid.getXmid()));
+
+		//查询分包信息
+		List<FBXXB> fbxxb = fBXXBService.selectFBXXBBydlId(projectBid.getId(),projectBid.getAgency());
+
+		ArrayList<Object> list = new ArrayList<>();
+		if(SystemEntityVariables.cgfs_xygys.equals(projectBid.getCgfs()) ){
+			TBDWB tbdw = new TBDWB();
+			tbdw.setXmId(projectBid.getXmid());
+			List<TBDWB> tbdwbs = itbdwbService.selectTBDWBList(tbdw);
+			result.put("tbdw", tbdwbs);
+		}else {
+			//查询投标信息
+			for (FBXXB fb : fbxxb) {
+				List<TBDWB> tbdwbs = itbdwbService.selectTBDWBBydlId(fb.getTbid(), fb.getDljgid());
+				list.add(tbdwbs);
+			}
+		}
+		List<ContractFiling> filings = contractService.selectContractFiling(projectBid.getId());
+		List<DictData> dictData = super.getByDict("isorno");
+		result.put("projectBid", projectBid);
+		result.put("fBXXB", fbxxb);
+		result.put("size", fbxxb.size());
+		result.put("tbxx", list);
+		result.put("filing", filings);
+		result.put("dictData", dictData);
+		return ResultUtil.success(result);
+	}
+
+
+
+	//验收记录
+    @RequestMapping("/findYsjl")
+    @ResponseBody
+    public FMap findYsjl(@RequestBody Xmysjl xmysjl) {
+
+        //查询验收记录
+        List<Xmysjl> xmysjls = xmysjlService.selectXmysjlList(xmysjl);
+        if(xmysjls != null && xmysjls.size() > 0){
+	        for (Xmysjl xmysjl2 : xmysjls) {
+	        	if(xmysjl2.getySCY() == null){
+					xmysjl2.setySCY(xmysjl2.getcJR());
+				}
+				/*if(xmysjl2.getySSJ() == null){
+					xmysjl2.setySSJ(xmysjl2.gettJSJ());
+				}*/
+
+	        	 xmysjl2.setFileList(ifileService.selectFILEByBusId(xmysjl2.getiD()));
+	        	 String ysjg = xmysjl2.getySJG();
+	             if (ysjg.equals(SystemEntityVariables.ysjg_cytg)) {
+	            	 xmysjl2.setySJG("初验通过");
+	             } else if(ysjg.equals(SystemEntityVariables.ysjg_zytg)){
+	            	 xmysjl2.setySJG("终验通过");
+	             }else if(ysjg.equals(SystemEntityVariables.ysjg_btg)){
+	            	 xmysjl2.setySJG("不通过");
+	             }else if(ysjg.equals(SystemEntityVariables.ysjg_th)){
+					 xmysjl2.setySJG("退回");
+				 }else if(ysjg.equals(SystemEntityVariables.ysjg_yqr)){
+					 xmysjl2.setySJG("已确认");
+				 }
+			}
+        }
+        return ResultUtil.success(xmysjls);
+    }
+
+    
+    /**
+     * 项目验收查看列表   暂时不用
+     */
+    @GetMapping("/xmyscklist")
+	@ResponseBody
+	public TableDataInfo xmyscklist(FBXXB fBXXB){
+    	if("admin".equals(ShiroUtils.getUser().getLoginName())){
+			fBXXB.setDwId(fBXXB.getDwId());
+		}else{
+			String userId = ShiroUtils.getUser().getUserId();
+			String deptId = userService.getDeptId(userId);
+			Dept dept = deptService.selectDeptById(deptId);
+			Dept dept1 = deptService.selectDeptById(dept.getParentId());
+
+			//单位类型（0或null.部门，1.一级单位，2.二级单位，99.顶级单位）
+			//判断当前用户是不是一级单位 如果不是一级单位 就给他当前单位的id  
+			//如果是一级单位 查询条件选择哪个单位 就查询那个单位 
+			if(!"1".equals(dept1.getDwlx())){  
+				fBXXB.setDwId(dept.getParentId());
+			}
+		}
+		setPageInfo(fBXXB);
+		List<AssetForm> assetForms = fBXXBService.selectListGzcYs(fBXXB.getXmmc(),fBXXB.getFbmc(),fBXXB.getySZT(),fBXXB.getDwId());
+		for (AssetForm oa : assetForms) {
+			if ((oa.getAgencyId()) != null) {
+				Agency agency= agencyService.selectAgencyById(oa.getAgencyId(),"","");
+				if(agency!=null){
+					oa.setAgency(agency.getName());
+				}else{
+					Logger.logInfo(oa.getAgencyId());
+				}
+	
+			}
+		}
+		return getDataTable(assetForms);
+	}
+
+    /**
+     * 项目验收确认
+     */
+    @GetMapping("/ysqr/{id}")
+    public String ysqr(@PathVariable("id") String id, Model model)
+    {
+        //根据项目id查询中标项目详细信息
+		/*User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();*/
+        /*AssetForm assetForm = fBXXBService.selectYsProjectBidById(id);
+        assetForm.setItems(iAssetItemsService.selectAssetItemsZb(assetForm.getId()));
+        assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+        //查询分包信息
+        List<ZBXX> list = fBXXBService.selectFbxxYsList(assetForm.getId());
+        //存放分包及中标信息的list
+
+
+        //组装中标信息结果集
+        for (ZBXX zb : list){
+            List<TBDWB> tbdwbs = fBXXBService.selectTbdwList(zb.getTbid());
+            List<File> files = ifileService.selectFILEByBusId(zb.getId());
+            zb.setTbdwList(tbdwbs);
+            zb.setFileList(files);
+            zb.setSize(tbdwbs.size());
+        }
+        List<ContractFiling> filings = contractService.selectContractFiling(assetForm.getId());
+        model.addAttribute("assetForm", assetForm);
+        model.addAttribute("zbxx", list);
+        model.addAttribute("filing", filings);*/
+
+	/*
+		Dept dept = getUser().getDept();
+		//根据项目id查询中标项目详细信息
+		ProjectBid projectBid = fBXXBService.selectProjectBidBybdw(id, dept.getParentId());
+     */
+
+        ProjectBid projectBid;
+        //G_20230602 如果有系统管理员权限
+        if(hasRole("1")){
+            //如果没有单位
+            projectBid = fBXXBService.selectProjectBidByqb(id);
+        }else{
+            projectBid = fBXXBService.selectProjectBidBybdw(id, getOrgan().getDeptId());
+        }
+
+
+
+		HTBAMX mx = new HTBAMX();
+		mx.setPurchaseForm(projectBid.getId());
+		//获取合同备案明细
+		projectBid.setHtmxList(ihtbamxService.selectHTBAMXList(mx));
+		//根据项目id获取项目附件
+		projectBid.setFileList(ifileService.selectFILEByBusId(projectBid.getXmid()));
+
+		//查询分包信息
+		List<FBXXB> fbxxb = fBXXBService.selectFBXXBBydlId(projectBid.getId(),projectBid.getAgency());
+
+		ArrayList<Object> list = new ArrayList<>();
+		if(SystemEntityVariables.cgfs_xygys.equals(projectBid.getCgfs()) ){
+			TBDWB tbdw = new TBDWB();
+			tbdw.setXmId(projectBid.getXmid());
+			List<TBDWB> tbdwbs = itbdwbService.selectTBDWBList(tbdw);
+			model.addAttribute("tbdw", tbdwbs);
+		}else {
+			//查询投标信息
+			for (FBXXB fb : fbxxb) {
+				List<TBDWB> tbdwbs = itbdwbService.selectTBDWBBydlId(fb.getTbid(), fb.getDljgid());
+				list.add(tbdwbs);
+			}
+		}
+		List<ContractFiling> filings = contractService.selectContractFiling(projectBid.getId());
+		model.addAttribute("projectBid", projectBid);
+		model.addAttribute("fBXXB", fbxxb);
+		model.addAttribute("size", fbxxb.size());
+		model.addAttribute("tbxx", list);
+		model.addAttribute("filing", filings);
+        return prefix + "/xmysqr";
+    }
+	
+}

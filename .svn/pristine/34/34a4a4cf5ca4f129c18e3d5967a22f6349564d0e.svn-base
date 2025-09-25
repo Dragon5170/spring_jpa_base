@@ -1,0 +1,349 @@
+package com.huazhou.project.asset.entrust.controller;
+
+
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+
+
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.entrust.entity.ProjectFile;
+import com.huazhou.project.asset.entrust.service.ProjectFileService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+
+/**
+ * 接受委托-待接收项目
+ * */
+@RestController
+@RequestMapping("/entrust")
+public class ProjectInforController extends BaseController {
+
+    @Autowired
+    INdAssetFormService  assetFormService;
+
+    @Autowired
+    ProjectFileService projectFileService;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+
+    @GetMapping("/list")
+    public TableDataInfo list(NdAssetForm  assetForm){
+        if(!SecurityUtils.getSubject().hasRole("1")){
+            assetForm.setAgency(getUser().getDeptId());
+        }
+        startPage();
+        List<NdAssetForm> page = assetFormService.entrustList(assetForm);
+        List<DictData> dictDataList = getByDict("oa_buying_method");
+        if(CheckUtil.isNotEmpty(page)){
+            page = page.stream().map(item -> {
+                DictData dictData = dictDataList.stream().filter(d -> d.getDictValue().equals(item.getPurchaseMethod())).findFirst().orElse(null);
+                if(CheckUtil.isNotEmpty(dictData)){
+                    item.setPurchaseMethod(dictData.getDictLabel());
+                }
+             return item;
+            }).collect(Collectors.toList());
+        }
+        return getDataTable(page);
+    }
+
+//    List<NdAssetForm>  resultList(List<NdAssetForm> page ){
+//        List<DictData> dictDataList = getByDict("oa_buying_method");
+//        Map<String,String>  obj = new HashMap<>();
+//        dictDataList.stream().forEach(item -> obj.put(item.getDictValue(),item.getDictLabel()));
+//        for (NdAssetForm item: page) {
+//            item.setPurchaseMethod(obj.get(item.getPurchaseMethod()));
+//        }
+//        return page;
+//    }
+
+
+//    List<Map<String,Object>>  resultList1( List<Map<String,Object>>  page ){
+//        List<DictData> dictDataList = getByDict("oa_buying_method");
+//        Map<String,String>  obj = new HashMap<>();
+//        dictDataList.stream().forEach(item -> obj.put(item.getDictValue(),item.getDictLabel()));
+//        for (Map item: page) {
+//            item.put("purchaseMethod",obj.get(item.get("PURCHASE_METHOD").toString()));
+//        }
+//        return page;
+//    }
+
+
+    @GetMapping("/projectFileAllList")
+    public TableDataInfo projectFileAllList(NdAssetForm  assetForm){
+        if(!SecurityUtils.getSubject().hasRole("1")){
+            //如果是采购经办人
+            if(SecurityUtils.getSubject().hasRole("buyingUnitNd")){
+                assetForm.setCzy(ShiroUtils.getUserId());
+            }
+            if(SecurityUtils.getSubject().hasRole("daili")){
+                assetForm.setAgency(getUser().getDeptId());
+            }
+        }
+        List<DictData> dictDataList = getByDict("oa_buying_method");
+        startPage();
+        List<Map<String,Object>>  page = assetFormService.projectFileAllList(assetForm);
+        if(CheckUtil.isNotEmpty(page)){
+            page = page.stream().map(item -> {
+                if(CheckUtil.isNotEmpty(item.get("PURCHASE_METHOD"))){
+                    DictData dictData = dictDataList.stream().filter(d -> d.getDictValue().equals(item.get("PURCHASE_METHOD").toString())).findFirst().orElse(null);
+                    if(CheckUtil.isNotEmpty(dictData)){
+                        item.put("PURCHASE_METHOD",dictData.getDictLabel());
+                    }
+                }
+                return item;
+            }).collect(Collectors.toList());
+        }
+        return getDataTable(page);
+    }
+
+
+
+    @GetMapping("/projectFinalFileAllList")
+    public TableDataInfo projectFinalFileAllList(NdAssetForm  assetForm){
+        if(!SecurityUtils.getSubject().hasRole("1")){
+            //如果是采购经办人
+            if(SecurityUtils.getSubject().hasRole("buyingUnitNd")){
+                assetForm.setCzy(ShiroUtils.getUserId());
+            }
+            if(SecurityUtils.getSubject().hasRole("daili")){
+                assetForm.setAgency(getUser().getDeptId());
+            }
+        }
+//       List<Integer>  statusList = new ArrayList<>();
+//        statusList.add(ProjectFile.Status.终版待上传.status);
+//        statusList.add(ProjectFile.Status.待确认.status);
+//        statusList.add(ProjectFile.Status.确认不通过.status);
+//        assetForm.setStatusList(statusList);
+        List<DictData> dictDataList = getByDict("oa_buying_method");
+        startPage();
+        List<Map<String,Object>>  page = assetFormService.projectFileAllList(assetForm);
+        if(CheckUtil.isNotEmpty(page)){
+            page = page.stream().map(item -> {
+                DictData dictData = dictDataList.stream().filter(d -> d.getDictValue().equals(item.get("PURCHASE_METHOD").toString())).findFirst().orElse(null);
+                if(CheckUtil.isNotEmpty(dictData)){
+                    item.put("PURCHASE_METHOD",dictData.getDictLabel());
+                }
+                return item;
+            }).collect(Collectors.toList());
+        }
+        return getDataTable(page);
+    }
+
+    @GetMapping("/auditAllList")
+    public TableDataInfo auditAllList(NdAssetForm assetForm){
+        Map<String,String>  taskIdMap = new HashMap<>();
+        List<Map<String,Object>>  page = new ArrayList<>();
+        if(!getUserId().equals("1")){
+            User user = getUser();
+            List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.FILE_REVIEW_DEFKEY, user.getUserId());
+            if(CheckUtil.isEmpty(waitList)){
+                return getDataTable(page);
+            }
+            if(CheckUtil.isNotEmpty(waitList)){
+                List<String>  ids = new ArrayList<>(waitList.size());
+                waitList.stream().forEach(item -> {
+                    ids.add(item.getInstanceId());
+                    taskIdMap.put(item.getInstanceId(),item.getTaskId());
+                });
+                assetForm.setProFileIds(ids);
+            }
+        }
+        startPage();
+        page = assetFormService.projectFileNewAllList(assetForm);
+        for(Map<String,Object> p :page){
+            p.put("taskId",taskIdMap.get(p.get("PROCINSID")));
+        }
+        return getDataTable(setMethodType(page));
+    }
+
+    List<Map<String,Object>>  setMethodType(List<Map<String,Object>> page){
+        List<DictData> methodList = super.getByDict("oa_buying_method");
+        Map<String,Object>  methodMap = new HashMap<>();
+        methodList.stream().forEach(item -> {methodMap.put(item.getDictValue(),item.getDictLabel());});
+        if(CheckUtil.isNotEmpty(page)){
+            for(Map<String,Object> item:page){
+                item.put("PURCHASE_METHOD",methodMap.get(item.get("PURCHASE_METHOD")));
+            }
+        }
+        return  page;
+    }
+
+    /**
+     * @Description :   接受委托
+     */
+    @PostMapping("/accept")
+    public  Map  accept(@RequestBody NdAssetForm assetForm){
+        if(CheckUtil.isEmpty(assetForm.getId())){
+            return ResultUtil.error("信息不全");
+        }
+        if(CheckUtil.isEmpty(assetForm.getFileList())){
+            return ResultUtil.error("请上传委托协议书");
+        }
+        assetFormService.accept(assetForm);
+        if(assetForm.getIsReceive() == 1){
+            ProjectFile projectFile = projectFileService.save(assetForm);
+        }
+        return ResultUtil.success();
+    }
+
+
+    @PostMapping("/getProjectFile/{assetFormId}")
+    public  Map  getProjectFile(@PathVariable("assetFormId") String assetFormId){
+        ProjectFile projectFile = projectFileService.findByAssetFormId(assetFormId);
+        return ResultUtil.success(projectFile);
+    }
+
+
+
+    /**
+     * @Description :   采购单位上传审签版采购文件
+     */
+    @PostMapping("/save")
+    public  Map  save(@RequestBody ProjectFile projectFile){
+        if(CheckUtil.isEmpty(projectFile.getId()) || CheckUtil.isEmpty(projectFile.getAssetFormId())){
+            return ResultUtil.error("信息不全");
+        }
+        if(CheckUtil.isEmpty(projectFile.getFileList())){
+            return ResultUtil.error("请上传采购文件");
+        }
+        projectFileService.saveProjectFile(projectFile);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :   代理机构上传终版采购文件
+     */
+    @PostMapping("/saveFinalFile")
+    public  Map  saveFinalFile(@RequestBody ProjectFile projectFile){
+        if( CheckUtil.isEmpty(projectFile.getAssetFormId())
+                || CheckUtil.isEmpty(projectFile.getFileAcquisitionAddress())
+                || CheckUtil.isEmpty(projectFile.getFileAcquisitionEndTime())
+                || CheckUtil.isEmpty(projectFile.getFileAcquisitionStartTime())
+                || CheckUtil.isEmpty(projectFile.getFileAcquisitionType())
+                || CheckUtil.isEmpty(projectFile.getFileOpenTime())){
+            return ResultUtil.error("信息不全");
+        }
+
+        if(projectFile.getFileAcquisitionEndTime().before(projectFile.getFileAcquisitionStartTime())){
+            return ResultUtil.error("文件递交截止时间不能早于获取时间");
+        }
+
+        if(projectFile.getFileOpenTime().before(projectFile.getFileAcquisitionEndTime())){
+            return ResultUtil.error("开标时间不能早于文件递交截止时间");
+        }
+
+        if(CheckUtil.isEmpty(projectFile.getFileList())){
+            return ResultUtil.error("请上传采购文件");
+        }
+        projectFileService.saveFinalFile(projectFile);
+        return ResultUtil.success();
+    }
+
+
+
+    @PostMapping("/getById/{id}")
+    public  Map  getById(@PathVariable("id") String id){
+        ProjectFile projectFile =  projectFileService.findById(id);
+        return ResultUtil.success(projectFile);
+    }
+
+    @PostMapping("/getByAssetFormId/{id}")
+    public  Map  getByAssetFormId(@PathVariable("id") String id){
+        ProjectFile projectFile =  projectFileService.findByAssetFormId(id);
+        return ResultUtil.success(projectFile);
+    }
+
+
+
+//    @PostMapping("/audit")
+//    public  Map  audit(@RequestBody ProjectFile projectFile){
+//         if(CheckUtil.isEmpty(projectFile.getId())){
+//             return  ResultUtil.error("信息不全！");
+//         }
+//        if(projectFile.getStatus() == ProjectFile.Status.审核不通过.status && CheckUtil.isEmpty(projectFile.getComment())){
+//            return  ResultUtil.error("请填写审核不通过原因！");
+//        }
+//         projectFileService.audit(projectFile);
+//        return ResultUtil.success(projectFile);
+//    }
+
+
+
+    @PostMapping("/auditFinalFile")
+    public  Map  auditFinalFile(@RequestBody ProjectFile projectFile){
+         if(CheckUtil.isEmpty(projectFile.getId())){
+             return  ResultUtil.error("信息不全！");
+         }
+        if(projectFile.getStatus() == ProjectFile.Status.审核不通过.status && CheckUtil.isEmpty(projectFile.getComment())){
+            return  ResultUtil.error("请填写审核不通过原因！");
+        }
+         projectFileService.audit(projectFile);
+        return ResultUtil.success(projectFile);
+    }
+
+    /**
+     * 审核
+     */
+    @ResponseBody
+    @PostMapping("/audit")
+    public Map auditFile(@RequestBody Approve approve)
+    {
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        if(CheckUtil.isNotEmpty(approve.getIsNext())){
+            approve.getParams().put("isSchool",approve.getIsNext());
+            ProjectFile projectFile = projectFileService.findById(approve.getInstanceId());
+            projectFile.setIsSchool(approve.getIsNext());
+            projectFileService.update(projectFile);
+        }
+
+        //执行审批
+        Map resultMap = wfTaskService.complete(approve);
+
+
+        return resultMap;
+    }
+}

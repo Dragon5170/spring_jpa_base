@@ -1,0 +1,573 @@
+package com.huazhou.inquiry.service;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.inquiry.dao.BidQuotationDao;
+import com.huazhou.inquiry.dao.BidQuotationItemDao;
+import com.huazhou.inquiry.dao.BidRegistrationDao;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.dto.InquiryResult;
+import com.huazhou.inquiry.entity.BidQuotation;
+import com.huazhou.inquiry.entity.BidQuotationItem;
+import com.huazhou.inquiry.entity.BidRegistration;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class BidServImpl extends BaseServiceImpl<BidQuotation, String> implements BidServ {
+    @Autowired
+    BidQuotationDao bidQuotationDao;
+    @Autowired
+    BidQuotationItemDao bidQuotationItemDao;
+
+    @Autowired
+    BidRegistrationDao bidRegistrationDao;
+
+    @Autowired
+    InquiryServ inquiryServ;
+
+
+    @Override
+    @Transactional
+    public int saveBidQuotation(BidQuotation bidQuotation) {
+        BidRegistration bidReg = bidRegistrationDao.findOne(bidQuotation.getBidRegId());
+        if (CheckUtil.isEmpty(bidReg)) {
+            return 1;
+        }
+
+        if (!bidReg.getStatus().equals(BidRegistration.StatusEnum.PASSED.status)) {
+            return 2;
+        }
+
+
+        //删除已报价信息
+        deleteBidQuot(bidQuotation);
+
+        //同步报名信息
+        bidQuotation.setSupplierName(bidReg.getSupplierName());
+        bidQuotation.setOrganizationCode(bidReg.getOrganizationCode());
+        bidQuotation.setInquiryId(bidReg.getInquiryId());
+        bidQuotation.setSupplierId(bidReg.getSupplierId());
+        bidQuotation.setSupplierAddress(bidReg.getSupplierAddress());
+
+
+        User user = getUser();
+        bidQuotation.setId(getAutoId());
+        bidQuotation.setCreateBy(user.getUserId());
+        bidQuotation.setCreateTime(DateUtil.now());
+        bidQuotation.setUpdateBy(user.getUserId());
+        bidQuotation.setUpdateTime(DateUtil.now());
+
+        //前端确认状态(暂存还是提交)
+//        bidQuotation.setStatus(BidQuotation.StatusEnum.QUOTED.status);
+
+        //保存报名附件
+        if (!CheckUtil.isEmpty(bidQuotation.getFileList())) {
+            bidQuotation.setAttaches(JSONArray.parseArray(JSON.toJSONString(bidQuotation.getFileList())).toJSONString());
+        }
+
+        //保存报价信息
+        bidQuotationDao.save(bidQuotation);
+
+
+        //保存报价详情(货物类的询价不为空)
+        if (!CheckUtil.isEmpty(bidQuotation.getBidQuotationItemList())) {
+            bidQuotation.getBidQuotationItemList().forEach(bidQuotationItem -> {
+                bidQuotationItem.setId(getAutoId());
+                bidQuotationItem.setCreateBy(user.getUserId());
+                bidQuotationItem.setCreateTime(DateUtil.now());
+                bidQuotationItem.setUpdateBy(user.getUserId());
+                bidQuotationItem.setUpdateTime(DateUtil.now());
+                bidQuotationItem.setBidQuotationId(bidQuotation.getId());
+            });
+            bidQuotationItemDao.save(bidQuotation.getBidQuotationItemList());
+        }
+
+
+        //更新报名信息
+        if (bidQuotation.getStatus().equals(BidQuotation.StatusEnum.WAIT_DECRYPT.status)) {
+            bidReg.setQuotStatus(BidRegistration.QuotStatusEnum.WAIT_DECRYPT.status);
+            bidReg.setUpdateTime(DateUtil.now());
+            bidReg.setUpdateBy(user.getUserId());
+            bidRegistrationDao.save(bidReg);
+        }
+
+        return 0;
+    }
+
+    //删除已报价信息
+    void deleteBidQuot(BidQuotation bidQuotation) {
+        //如果已存在则删除
+        if (!CheckUtil.isEmpty(bidQuotation.getId())) {
+            bidQuotationDao.delete(bidQuotation);
+            bidQuotationItemDao.deleteByPid(bidQuotation.getId());
+            return;
+        }
+
+        List<BidQuotation> list = bidQuotationDao.findBySupplierIdAndBidRegId(getUser().getDeptId(), bidQuotation.getBidRegId());
+        if (list.size() > 0)
+            list.forEach(b -> {
+                bidQuotationItemDao.deleteByPid(b.getId());
+                bidQuotationDao.delete(b);
+            });
+    }
+
+    @Override
+    @Transactional
+    public int cancelBidQuotation(String id) {
+        return 0;
+    }
+
+
+    @Override
+    public BidQuotation findQuotById(String id) {
+        BidQuotation one = bidQuotationDao.findOne(id);
+
+        //获取对应询价单
+        Inquiry inquiry = inquiryServ.findById(one.getInquiryId());
+        one.setInquiry(inquiry);
+
+        //获取对应的报价单
+        BidRegistration reg = bidRegistrationDao.findOne(one.getBidRegId());
+        one.setBidRegistration(reg);
+
+        //获取对应的报价明细
+        List<BidQuotationItem> list = bidQuotationItemDao.findByPid(id);
+        one.setBidQuotationItemList(list);
+
+
+        return one;
+    }
+
+    @Override
+    public BidQuotation findBySupplierAndRegId(String supplierId, String regId) {
+        List<BidQuotation> list = bidQuotationDao.findBySupplierIdAndBidRegId(supplierId, regId);
+        if (list.size() < 1) {
+            return null;
+        }
+
+        BidQuotation quot = list.get(0);
+
+        List<BidQuotationItem> items = bidQuotationItemDao.findByPid(quot.getId());
+        quot.setBidQuotationItemList(items);
+
+        return quot;
+    }
+
+
+
+
+
+    /**
+     * 返回可确认的
+     *
+     * @param finder
+     * @return
+     */
+
+    @Override
+    public Page<BidQuotation> findQuotSubmit(InquiryFinder finder) {
+
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //已报价未出最终结果
+            predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("resultStatus"), BidQuotation.ResultStatusEnum.WAIT.status));
+
+
+            //不包含已撤回
+            predicates.add(criteriaBuilder.notEqual(root.get("status"), BidQuotation.StatusEnum.WITHDRAW.status));
+
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In inquiryId = criteriaBuilder.in(root.get("inquiryId"));
+            finder.getInquiryIds().forEach(id -> inquiryId.value(id));
+            predicates.add(inquiryId);
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return bidQuotationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+//    @Override
+//    public Page<BidQuotation> findQuotDecrypt(InquiryFinder finder) {
+//
+//        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+//            List<Predicate> predicates = new ArrayList<>();
+//
+//            //已报价未出最终结果
+//            predicates.add(
+//                    criteriaBuilder.or(
+//                            criteriaBuilder.notEqual(root.get("status"), BidQuotation.StatusEnum.DECRYPTED.status),
+//                            criteriaBuilder.notEqual(root.get("status"), BidQuotation.StatusEnum.FAILURE.status)
+//                    )
+//            );
+//
+//            //按询价名称搜索
+//            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+//                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+//            }
+//
+//            //按询价单号搜索
+//            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+//                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+//            }
+//
+//
+//            //添加满足供应商绑定条件的信息
+//            CriteriaBuilder.In inquiryId = criteriaBuilder.in(root.get("inquiryId"));
+//            finder.getInquiryIds().forEach(id -> inquiryId.value(id));
+//            predicates.add(inquiryId);
+//
+//            return criteriaQuery
+//                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+//                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+//                    .getRestriction();
+//        };
+//
+//        return bidQuotationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+//    }
+
+
+    @Override
+    public Page<BidQuotation> findQuotDecrypt(InquiryFinder finder) {
+
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //已报价=状态包含[已解密|预成交|未成交]
+            predicates.add(criteriaBuilder.or(
+                    criteriaBuilder.equal(root.get("status"), BidQuotation.StatusEnum.DECRYPTED.status),
+                    criteriaBuilder.equal(root.get("status"), BidQuotation.StatusEnum.PREWINING.status),
+                    criteriaBuilder.equal(root.get("status"), BidQuotation.StatusEnum.FAILURE.status)
+                    )
+            );
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In inquiryId = criteriaBuilder.in(root.get("inquiryId"));
+            finder.getInquiryIds().forEach(id -> inquiryId.value(id));
+            predicates.add(inquiryId);
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return bidQuotationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Page<BidQuotation> findQuotFinish(InquiryFinder finder) {
+
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //已报价未出最终结果
+            predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("resultStatus"), BidQuotation.ResultStatusEnum.DONE.status));
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In inquiryId = criteriaBuilder.in(root.get("inquiryId"));
+            finder.getInquiryIds().forEach(id -> inquiryId.value(id));
+            predicates.add(inquiryId);
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return bidQuotationDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+
+    @Override
+    @Transactional
+    public int saveResult(InquiryResult result) {
+        //获取全部投标报价
+        List<BidQuotation> list = bidQuotationDao.findByInquiryId(result.getInquiryId());
+
+        //查询成交的id是否在询价报价集合中
+        Optional<BidQuotation> first = list.stream().filter(b -> b.getId().equals(result.getBidQuotId())).findFirst();
+        if (!first.isPresent()) {
+            return 1;
+        }
+
+        //没有填写非最低价成交原因
+        if(CheckUtil.isEmpty(result.getRemarks()) && checkIfLowest(result)==1){
+            return 2;
+        }
+//        if (CheckUtil.isEmpty(result.getRemarks())) {
+//            BidQuotation old = first.get();
+//            //且是非最低价成交
+//            if (list.stream()
+//                    .filter(b -> !b.getId().equals(old.getId()))
+//                    .filter(b -> b.getResultStatus().equals(BidQuotation.ResultStatusEnum.WAIT.status))
+//                    .anyMatch(b -> old.getAmount().compareTo(b.getAmount()) > 0))
+//
+//        }
+
+
+        //更新成交的结果
+        BidQuotation bidQuotation = first.get();
+        bidQuotation.setStatus(BidQuotation.StatusEnum.PREWINING.status);
+        bidQuotation.setUpdateTime(DateUtil.now());
+        bidQuotation.setUpdateBy(getUser().getUserId());
+        bidQuotation.setResultRemarks(result.getRemarks());
+        bidQuotation.setResultStatus(BidQuotation.ResultStatusEnum.WAIT.status);
+        bidQuotationDao.save(bidQuotation);
+
+
+        //获取未成交的更新状态
+        list.stream()
+                .filter(b -> !b.getId().equals(result.getBidQuotId()))    //不包括成交的
+                .filter(b -> !b.getStatus().equals(BidQuotation.ResultStatusEnum.DONE.status))  //不包括已出局的
+                .forEach(b -> {
+            //如果是待解密的状态则不更新
+            if (!b.getStatus().equals(BidQuotation.StatusEnum.WAIT_DECRYPT.status)) {
+                b.setStatus(BidQuotation.StatusEnum.FAILURE.status);
+            }
+            b.setUpdateTime(DateUtil.now());
+            b.setUpdateBy(getUser().getUserId());
+            b.setResultStatus(BidQuotation.ResultStatusEnum.WAIT.status);
+            b.setResultRemarks("");
+            bidQuotationDao.save(b);
+        });
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int confirmResult(String inquiryId) throws Exception {
+        //获取全部投标报价
+        List<BidQuotation> list = bidQuotationDao.findByInquiryId(inquiryId);
+
+        //找不到到预成交的
+        Optional<BidQuotation> first = list.stream().filter(b -> BidQuotation.StatusEnum.PREWINING.status.equals(b.getStatus())).findFirst();
+        if (!first.isPresent()) {
+            return 1;
+        }
+
+        //设置预成交的为正式成交
+        BidQuotation bidQuotation = first.get();
+        bidQuotation.setUpdateTime(DateUtil.now());
+        bidQuotation.setUpdateBy(getUser().getUserId());
+        bidQuotation.setStatus(BidQuotation.StatusEnum.WON.status);
+        bidQuotation.setResultStatus(BidQuotation.ResultStatusEnum.DONE.status);
+        bidQuotationDao.save(bidQuotation);
+
+        //更新未成交的最终结果
+        list.stream()
+                .filter(b -> !b.getId().equals(bidQuotation.getId()))
+                .filter(b -> !BidQuotation.StatusEnum.PREWINING.status.equals(b.getStatus()))
+                .forEach(b -> {
+                    b.setUpdateTime(DateUtil.now());
+                    b.setUpdateBy(getUser().getUserId());
+                    //全部未成交
+                    b.setStatus(BidQuotation.StatusEnum.FAILURE.status);
+                    //确认最终结果
+                    b.setResultStatus(BidQuotation.ResultStatusEnum.DONE.status);
+                    bidQuotationDao.save(b);
+                });
+
+        //更新询价单结果
+        int r = inquiryServ.finish(inquiryId);
+        if (r != 0) {
+            throw new Exception("更新询价单错误");
+        }
+        return 0;
+    }
+
+    /**
+     * 供应商执行撤回报价操作
+     *
+     * @param quot
+     * @return
+     */
+    @Override
+    @Transactional
+    public int withdraw(BidQuotation quot) {
+        User user = getUser();
+        quot.setUpdateBy(user.getUserId());
+        quot.setUpdateTime(DateUtil.now());
+        quot.setStatus(BidQuotation.StatusEnum.WITHDRAW.status);
+        bidQuotationDao.save(quot);
+
+        BidRegistration bidReg = bidRegistrationDao.findOne(quot.getBidRegId());
+        //更新报名信息
+        bidReg.setQuotStatus(BidRegistration.QuotStatusEnum.REVOKED.status);
+        bidReg.setUpdateTime(DateUtil.now());
+        bidReg.setUpdateBy(user.getUserId());
+        bidRegistrationDao.save(bidReg);
+
+        return 0;
+    }
+
+
+    @Override
+    @Transactional
+    public int supplierDecrypt(BidQuotation quot) {
+        User user = getUser();
+
+        BidRegistration bidReg = bidRegistrationDao.findOne(quot.getBidRegId());
+        //更新报名信息
+        bidReg.setQuotStatus(BidRegistration.QuotStatusEnum.DECRYPTED.status);
+        bidReg.setUpdateTime(DateUtil.now());
+        bidReg.setUpdateBy(user.getUserId());
+        bidRegistrationDao.save(bidReg);
+
+
+        quot.setUpdateBy(user.getUserId());
+        quot.setUpdateTime(DateUtil.now());
+        quot.setStatus(BidQuotation.StatusEnum.DECRYPTED.status);
+        bidQuotationDao.save(quot);
+        return 0;
+    }
+
+    /**
+     * 采购单位通过询价解密
+     * 1.询价单下面的报名、报价解密状态如果是未被供应商解密的：
+     * 报价状态改为未成交,
+     * 报名的报价状态改为未成交
+     * 2.供应商已解密的报价状态修改为待确认
+     *
+     * @param inquiryId
+     * @return
+     */
+    @Override
+    public int inquiryDecrypt(String inquiryId) {
+        User user = getUser();
+        List<BidRegistration> list = bidRegistrationDao.findByInquiryIds(Arrays.asList(inquiryId));
+        //1.报名未解密改为未成交
+        list
+                .stream()
+                .filter(b -> !b.getQuotStatus().equals(BidRegistration.QuotStatusEnum.DECRYPTED.status))
+                .forEach(b -> {
+                    b.setQuotStatus(BidRegistration.QuotStatusEnum.FAILURE.status);
+                    b.setUpdateBy(user.getUserId());
+                    b.setUpdateTime(DateUtil.now());
+                    bidRegistrationDao.save(b);
+                });
+
+        //1.报价未解密改为未成交
+        List<BidQuotation> quotations = bidQuotationDao.findByInquiryId(inquiryId);
+        quotations
+                .stream()
+                .filter(b -> !b.getStatus().equals(BidQuotation.StatusEnum.DECRYPTED.status))
+                .forEach(b -> {
+                    //已确认已出局
+                    b.setResultStatus(BidQuotation.ResultStatusEnum.DONE.status);
+                    //状态停留在待解密
+//                    b.setStatus(BidQuotation.StatusEnum.FAILURE.status);
+
+                    b.setUpdateBy(user.getUserId());
+                    b.setUpdateTime(DateUtil.now());
+                    bidQuotationDao.save(b);
+                });
+
+        //2.报价已解密改为待确认
+        quotations
+                .stream()
+                .filter(b -> b.getStatus().equals(BidQuotation.StatusEnum.DECRYPTED))
+                .forEach(b -> {
+                    //待确认
+                    b.setResultStatus(BidQuotation.ResultStatusEnum.WAIT.status);
+                    b.setUpdateBy(user.getUserId());
+                    b.setUpdateTime(DateUtil.now());
+                    bidQuotationDao.save(b);
+                });
+
+        return 0;
+    }
+
+    @Override
+    public BidQuotation findWonByInquiryId(String inquiryId) {
+        List<BidQuotation> quotations = bidQuotationDao.findByInquiryId(inquiryId);
+        return quotations
+                .stream()
+                .filter(b -> b.getResultStatus().equals(BidQuotation.ResultStatusEnum.DONE.status))
+                .filter(b -> b.getStatus().equals(BidQuotation.StatusEnum.WON.status))
+                .findFirst()
+                .orElse(null);
+    }
+
+    @Override
+    public int checkIfLowest(InquiryResult result) {
+        //查询成交的id是否在询价报价集合中
+        List<BidQuotation> list = bidQuotationDao.findByInquiryId(result.getInquiryId());
+
+        //查询成交的id是否在询价报价集合中
+        Optional<BidQuotation> first = list.stream().filter(b -> b.getId().equals(result.getBidQuotId())).findFirst();
+        if (!first.isPresent()) {
+            //错误数据
+            return 2;
+        }
+
+        BidQuotation old = first.get();
+        //是否最低价
+        if (list.stream()
+                .filter(b -> !b.getId().equals(old.getId()))
+                .filter(b -> b.getResultStatus().equals(BidQuotation.ResultStatusEnum.WAIT.status))
+                .anyMatch(b -> old.getAmount().compareTo(b.getAmount()) > 0)) {
+            //不是最低价
+            return 1;
+        }
+        //是最低价
+        return 0;
+    }
+
+}

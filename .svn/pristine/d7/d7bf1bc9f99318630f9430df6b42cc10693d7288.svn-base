@@ -1,0 +1,134 @@
+package com.huazhou.acceptance.task;
+
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.acceptance.service.AcceptanceSrv;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.service.ContractServ;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 验收审批工作流启动监听器
+ * 验收审核分为三种类型
+ * 1. level参数设置    1,2,3
+ * 2. level=2需要归口管理员及部门负责人审核
+ * 3. level=3需要国资处一级采管员及负责人审核
+ *
+ * <p>
+ * 启动监听器名称         ${acceptanceFlowStart}
+ * <p>
+ * 1. 部门负责人审核           ${managerLeader}
+ * 2. 二级采管员              ${projectHandledbyLeader}      如果无则跳过此环节，审核结束
+ * 3. 归口管理部门负责人        ${projectLeader}               如果level<3，审核结束
+ * 4. 资产管理处一级采管员       1stAssetManager
+ * 5. 资产管理处负责人          assetLeader
+ */
+@Service
+public class AcceptanceFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    AcceptanceSrv acceptanceSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    ContractServ contractServ;
+    @Autowired
+    INdAssetFormService assetFormService;
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //获取验收信息
+        Acceptance acceptance = acceptanceSrv.getById(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //获取项目信息
+        if (!CheckUtil.isEmpty(acceptance.getProjectId())) {
+            //根据项目获取归口部门信息
+            NdAssetForm assetForm = assetFormService.selectNdAssetFormById(acceptance.getProjectId());
+            //归口管理部门负责人
+            if (!CheckUtil.isEmpty(assetForm.getDirector())) {
+                List<User> users2 = organService.getDeptLeader("projectHandledbyLeader", assetForm.getDirector());
+                List<User> users3 = organService.getDeptLeader("projectLeader", assetForm.getDirector());
+                setVars("projectHandledbyLeader", map, users2);
+                setVars("projectLeader", map, users3);
+            }
+
+            /**
+             * 获取验收级别
+             * assetForm.getAcceptanceLevel()里面的验收级别取的是字典键值，{'1':'三级验收','2':'二级验收'，'3':'一级验收','4':'第三方验收'}
+             * 工作流中定义的level参数等于验收级别，3表示三级验收，2表示二级验收，1表示一级验收
+             * 第三方验收单独走流程，不在此流程中
+             */
+            map.p("level", "3".equals(assetForm.getAcceptanceLevel()) ? 1 : "2".equals(assetForm.getAcceptanceLevel()) ? 2 : 3);
+
+        } else if (!CheckUtil.isEmpty(acceptance.getContractId())) {
+            //获取合同信息
+            //根据合同获取归口部门信息
+            Contract contract = contractServ.get(acceptance.getContractId());
+            //归口管理部门负责人
+            if (!CheckUtil.isEmpty(contract.getDirector())) {
+                List<User> users2 = organService.getDeptLeader("projectHandledbyLeader", contract.getDirector());
+                List<User> users3 = organService.getDeptLeader("projectLeader", contract.getDirector());
+                setVars("projectHandledbyLeader", map, users2);
+                setVars("projectLeader", map, users3);
+            }
+        }
+
+        //从organService中获取当前用户部门负责人
+        List<User> users1 = organService.getDeptLeader("managerLeader", acceptance.getDeptId());
+
+        setVars("managerLeader", map, users1);
+
+        //如果归口部门没有设置
+        if (CheckUtil.isEmpty(map.get("projectHandledbyLeader"))
+                || CheckUtil.isEmpty(map.get("projectLeader"))
+        ) {
+            map.p("projectHandledbyLeader", null);
+            map.p("projectLeader", null);
+        }
+
+        //如果验收级别没有设置
+  /*
+        if(CheckUtil.isEmpty(map.get("level"))){
+            map.p("level", "三级验收".equals(acceptance.getLevelName()) ? 3
+                    : "二级验收".equals(acceptance.getLevelName()) ? 2 : 1);
+        }
+ */
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+        //设置流程启动
+        acceptanceSrv.submit(acceptance.getId());
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+}

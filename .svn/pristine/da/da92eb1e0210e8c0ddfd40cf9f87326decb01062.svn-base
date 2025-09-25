@@ -1,0 +1,214 @@
+package com.huazhou.project.system.xtkz.service;
+
+import com.huazhou.common.utils.StringUtils;
+
+import com.huazhou.common.utils.SystemEntityVariables;
+import com.huazhou.project.system.lsbh.domain.LSBH;
+import com.huazhou.project.system.lsbh.service.ILSBHService;
+import com.huazhou.project.system.xtkz.dao.IXTKZDao;
+import com.huazhou.project.system.xtkz.dao.IXTKZMXDao;
+import com.huazhou.project.system.xtkz.domain.XTKZ;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.util.CheckUtil;
+import org.apache.velocity.runtime.directive.Foreach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+
+
+/**
+ * 系统控制明细 服务层实现
+ * 
+ * @author huazhou
+ * @date 2021-04-22
+ */
+@Service
+public class XTKZMXServiceImpl implements IXTKZMXService 
+{
+	@Autowired
+	private IXTKZMXDao xTKZMXDao;
+
+
+	@Autowired
+	private IXTKZDao xTKZDao;
+
+	@Autowired
+	private ILSBHService ilsbhService;
+	/**
+     * 查询系统控制明细信息
+     * 
+     * @param iD 系统控制明细ID
+     * @return 系统控制明细信息
+     */
+	 @Override
+	public XTKZMX selectXTKZMXById(String iD)
+	{
+	    return xTKZMXDao.selectXTKZMXById(iD);
+	}
+	
+	/**
+     * 查询系统控制明细列表
+     * 
+     * @param xTKZMX 系统控制明细信息
+     * @return 系统控制明细集合
+     */
+	 @Override
+	public List<XTKZMX> selectXTKZMXList(XTKZMX xTKZMX)
+	{
+	    return xTKZMXDao.selectXTKZMXList(xTKZMX);
+	}
+	
+    /**
+     * 新增系统控制明细
+     * 
+     * @param xTKZMX 系统控制明细信息
+     * @return 结果
+     */
+	 @Override
+	public int insertXTKZMX(XTKZMX xTKZMX)
+	{
+	    return xTKZMXDao.insertXTKZMX(xTKZMX);
+	}
+	
+	/**
+     * 修改系统控制明细
+     * 
+     * @param xTKZMX 系统控制明细信息
+     * @return 结果
+     */
+	 @Override
+	public int updateXTKZMX(XTKZMX xTKZMX)
+	{
+	    return xTKZMXDao.updateXTKZMX(xTKZMX);
+	}
+	
+	/**
+     * 保存系统控制明细
+     * 
+     * @param xTKZMX 系统控制明细信息
+     * @return 结果
+     */
+	 @Override
+	public int saveXTKZMX(XTKZMX xTKZMX)
+	{
+	    String iD = xTKZMX.getID();
+		int rows = 0;
+		if (StringUtils.isNotNull(iD))
+        {
+        	xTKZMX.setUpdateTime(new Date());
+		    rows = xTKZMXDao.updateXTKZMX(xTKZMX);
+		}
+		else
+        {
+
+        	xTKZMX.setID(StringUtils.uuid());
+        	xTKZMX.setCreateTime(new Date());
+		    rows = xTKZMXDao.insertXTKZMX(xTKZMX);
+		}
+		return rows;
+	}
+	
+	/**
+     * 删除系统控制明细信息
+     * 
+     * @param iD 系统控制明细ID
+     * @return 结果
+     */
+	 @Override
+	public int deleteXTKZMXById(String iD)
+	{
+	    return xTKZMXDao.deleteXTKZMXById(iD);
+	}
+	
+	/**
+     * 批量删除系统控制明细对象
+     * 
+     * @param iDs 需要删除的数据ID
+     * @return 结果
+     */
+	 @Override
+	public int batchDeleteXTKZMX(String[] iDs)
+	{
+		return xTKZMXDao.batchDeleteXTKZMX(iDs);
+	}
+
+	@Override
+	public List<XTKZMX> selectXTKZMXListByDept(String deptId,String kzdm) {
+		return xTKZMXDao.selectXTKZMXListByDept(deptId,kzdm);
+	}
+
+	@Override
+	public String selectBhListByDept(String deptId, String purchaseMethod,double xmje) {
+	 	String xmbh = "";
+	 	int cgfslsbh = 0;
+		Calendar date = Calendar.getInstance();
+		String year = String.valueOf(date.get(Calendar.YEAR));
+		String month = String.valueOf(date.get(Calendar.MONTH )+ 1);
+		List<XTKZMX> cgfsbh = selectXTKZMXListByDept(deptId, "cgfsbh");
+		List<XTKZMX> gkzbxe = selectXTKZMXListByDept(deptId, "gkzbxe");
+		LSBH lsbh = ilsbhService.selectLsbhByCgfs(deptId, purchaseMethod);
+		if(StringUtils.isNotNull(lsbh)){
+			cgfslsbh = Integer.parseInt(lsbh.getLSBH());
+		}
+
+		if(!CheckUtil.isEmpty(gkzbxe) && (xmje > Double.parseDouble(gkzbxe.get(0).getSZ()) || xmje == Double.parseDouble(gkzbxe.get(0).getSZ())) ){
+			return xmbh;
+		}
+
+
+		//G_20210518 判断集合是否为空
+		if(CheckUtil.isEmpty(cgfsbh)
+				|| !cgfsbh.stream().filter(c->c.getKey().equals(purchaseMethod)).findAny().isPresent()){
+			xmbh = xmbh  + year+"-"+month+"-"+ (cgfslsbh + 1);
+			return xmbh;
+		}
+
+
+		for (XTKZMX mx : cgfsbh) {
+			if (mx.getKey().equals(purchaseMethod)) {
+				xmbh = xmbh + mx.getSZ() + year +"-"+month+ "-" + (cgfslsbh + 1);
+			}
+		}
+
+        return xmbh;
+
+	}
+
+
+	@Override
+	public String selectNdBhListByDept(String deptId,String moneyScope,String purchaseMethod) {
+		String xmbh = "";
+
+		List<XTKZMX> cgfsbh = selectXTKZMXListByDept(deptId, "HNND-"+moneyScope);
+		for (XTKZMX c : cgfsbh) {
+			if (c.getKey().equals(purchaseMethod)) {
+				xmbh = c.getSZ();
+			}
+		}
+		return xmbh;
+
+	}
+
+	@Override
+	public int selectBidding() {
+		XTKZ xtkz = new XTKZ();
+		xtkz.setKZDM("bidding");
+		List<XTKZ> xtkzs = xTKZDao.selectXTKZList(xtkz);
+		if(!CollectionUtils.isEmpty(xtkzs)){
+		  String xtkzId = xtkzs.get(0).getID();
+			XTKZMX  mx = new XTKZMX();
+			mx.setXTKZID(xtkzId);
+			mx.setZT("1");
+			List<XTKZMX> xtkzmxes = xTKZMXDao.selectXTKZMXList(mx);
+			if(!CollectionUtils.isEmpty(xtkzmxes)){
+				return 1;
+			}
+		}
+		return 0;
+	}
+
+}

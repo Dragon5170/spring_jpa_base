@@ -1,0 +1,321 @@
+package com.huazhou.demand.service;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.demand.dao.ReviewPlanDao;
+import com.huazhou.demand.dto.DpFinder;
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.entity.ReviewPlan;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class ReviewPlanSrvImpl extends BaseSrvImpl<ReviewPlan, String> implements ReviewPlanSrv {
+    @Autowired
+    ReviewPlanDao reviewPlanDao;
+
+    @Autowired
+    ReviewResultSrv reviewResultSrv;
+    @Autowired
+    ReviewJudgeSrv reviewJudgeSrv;
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+
+    @Override
+    @Transactional
+    public int save(ReviewPlan reviewPlan) {
+        ReviewPlan old = reviewPlanDao.findByDemandProjectIdAndType(reviewPlan.getDemandProjectId(), reviewPlan.getType());
+
+        reviewPlan.setProjectName(old.getProjectName());
+        reviewPlan.setUnitName(old.getUnitName());
+        reviewPlan.setAmount(old.getAmount());
+
+        setBaseInfo(reviewPlan, old);
+
+        reviewPlanDao.save(reviewPlan);
+
+        //初审计划时生成
+        if(ReviewTypeEnum.一般审查.type.equals(reviewPlan.getType()) && !CheckUtil.isEmpty(reviewPlan.getImplementPlanMap())){
+            DemandProject project = demandProjectSrv.getById(reviewPlan.getDemandProjectId());
+            project.setImplementPlanMap(reviewPlan.getImplementPlanMap());
+            project.setTypeSurvey(reviewPlan.getTypeSurvey());
+            demandProjectSrv.save(project);
+        }
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int submit(String id) {
+        ReviewPlan one = reviewPlanDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        //设置状态
+        one.setStatus(ReviewPlan.StatusEnum.待审查.status);
+        //设置审查开始时间
+        one.setReviewTime(DateUtil.now());
+
+        setUpdateInfo(one);
+
+        reviewPlanDao.save(one);
+
+        return 0;
+    }
+
+/*
+    @Override
+    @Transactional
+    public void createByDemandProject(DemandProject demandProject) {
+        //获取审查类型集合
+        List<Integer> types = getType(demandProject);
+
+        types.forEach(type->{
+            ReviewPlan old = reviewPlanDao.findByDemandProjectIdAndType(demandProject.getId(),type);
+            if (null == old) {
+                //审核通过后，默认由审核人创建
+                ReviewPlan reviewPlan = new ReviewPlan();
+                reviewPlan.setDemandProject(demandProject);
+
+                setBaseInfo(reviewPlan, null);
+
+                reviewPlan.setType(type);
+
+                reviewPlanDao.save(reviewPlan);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public int createByDemandProject(String demandProjectId) {
+        DemandProject demandProject = demandProjectSrv.getById(demandProjectId);
+        if(CheckUtil.isEmpty(demandProject)){
+            return 1;
+        }
+
+        //获取审查类型集合
+        List<Integer> types = getType(demandProject);
+
+        types.forEach(type->{
+            ReviewPlan old = reviewPlanDao.findByDemandProjectIdAndType(demandProject.getId(),type);
+            if (null == old) {
+                //审核通过后，默认由审核人创建
+                ReviewPlan reviewPlan = new ReviewPlan();
+
+                reviewPlan.setDemandProjectId(demandProject.getId());
+                reviewPlan.setProjectName(demandProject.getProjectName());
+                reviewPlan.setUnitName(demandProject.getUnitName());
+                reviewPlan.setAmount(demandProject.getAmount());
+
+                setBaseInfo(reviewPlan, null);
+
+                reviewPlan.setType(type);
+
+                reviewPlanDao.save(reviewPlan);
+            }else {
+                old.setDemandProjectId(demandProject.getId());
+                old.setProjectName(demandProject.getProjectName());
+                old.setUnitName(demandProject.getUnitName());
+                old.setAmount(demandProject.getAmount());
+
+                setUpdateInfo(old);
+
+                old.setType(type);
+                reviewPlanDao.save(old);
+            }
+        });
+
+        //需求项目状态变更
+        demandProjectSrv.setWaitReview(demandProject);
+
+        return 0;
+    }
+
+    List<Integer> getType(DemandProject demandProject) {
+        List<Integer> list = new ArrayList<>();
+        list.add(ReviewPlan.ReviewTypeEnum.一般审查.type);
+        //如果超限添加重点审查项
+        if(ReviewPlan.ReviewTypeEnum.重点审查.type.equals(demandProject.getReviewType())){
+            list.add(ReviewPlan.ReviewTypeEnum.重点审查.type);
+        }
+        return list;
+    }
+*/
+
+    @Override
+    @Transactional
+    public int createByDemandProjectId(String demandProjectId,Integer type) {
+        DemandProject demandProject = demandProjectSrv.getById(demandProjectId);
+        if(CheckUtil.isEmpty(demandProject)){
+            return 1;
+        }
+
+        ReviewPlan reviewPlan = reviewPlanDao.findByDemandProjectIdAndType(demandProject.getId(),type);
+        if (null == reviewPlan) {
+            //审核通过后，默认由审核人创建
+            reviewPlan = new ReviewPlan();
+
+            reviewPlan.setDemandProjectId(demandProject.getId());
+            reviewPlan.setProjectName(demandProject.getProjectName());
+            reviewPlan.setUnitName(demandProject.getUnitName());
+            reviewPlan.setAmount(demandProject.getAmount());
+
+            setBaseInfo(reviewPlan, null);
+
+            reviewPlan.setType(type);
+
+            reviewPlanDao.save(reviewPlan);
+        }else {
+            reviewPlan.setDemandProjectId(demandProject.getId());
+            reviewPlan.setProjectName(demandProject.getProjectName());
+            reviewPlan.setUnitName(demandProject.getUnitName());
+            reviewPlan.setAmount(demandProject.getAmount());
+
+            setUpdateInfo(reviewPlan);
+
+            reviewPlan.setType(type);
+            reviewPlanDao.save(reviewPlan);
+        }
+
+        //如果是一般审查(每个项目必经审查)
+        if(ReviewTypeEnum.一般审查.type.equals(type)){
+            //需求项目状态变更
+            demandProjectSrv.setWaitReview(demandProject);
+        }else{
+            //如果是重点审查，复制一般审查的评委 => 重点审查的评委
+            ReviewPlan common = reviewPlanDao.findByDemandProjectIdAndType(demandProject.getId(),ReviewTypeEnum.一般审查.type);
+            reviewJudgeSrv.copyCommonJudge(common.getId(),reviewPlan.getId());
+        }
+
+        return 0;
+    }
+
+
+    @Override
+    public ReviewPlan findById(String id) {
+        return reviewPlanDao.findOne(id);
+    }
+
+    @Override
+    public Page<ReviewPlan> find(DpFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //状态筛选
+            CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                status.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> status.value(s));
+            } else {
+                ReviewPlan.StatusEnum.getAllStatus().forEach(s -> status.value(s));
+            }
+            predicates.add(status);
+
+            //审查计划id
+            if (!CheckUtil.isEmpty(finder.getReviewPlanIds())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("id"));
+                finder.getReviewPlanIds().forEach(id -> ids.value(id));
+                predicates.add(ids);
+            }
+
+            //采购需求项目id
+            if (!CheckUtil.isEmpty(finder.getDemandProjectIds())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("demandProjectId"));
+                finder.getDemandProjectIds().forEach(id -> ids.value(id));
+                predicates.add(ids);
+            }
+
+            //筛选审查类型
+            if(!CheckUtil.isEmpty(finder.getReviewType())){
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getReviewType()));
+            }
+
+/*            //根据角色筛选
+            if(!CheckUtil.isEmpty(finder.getUserId())){
+                predicates.add(criteriaBuilder.equal(root.get("demandProject").get("createBy"), finder.getUserId()));
+            }else if(!CheckUtil.isEmpty(finder.getDeptId())){
+                predicates.add(criteriaBuilder.equal(root.get("demandProject").get("deptId"), finder.getDeptId()));
+            }*/
+
+            /*if (!CheckUtil.isEmpty(finder.getUnitName())) {
+                predicates.add(criteriaBuilder.like(root.get("demandProject").get("unitName"), "%" + finder.getUnitName() + "%"));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getProjectType())) {
+                predicates.add(criteriaBuilder.equal(root.get("demandProject").get("projectType"), finder.getProjectType()));
+            }*/
+
+            if (!CheckUtil.isEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+
+            //查创建时间
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            //查归档时间
+            if (!CheckUtil.isEmpty(finder.getStartTime1()) && !CheckUtil.isEmpty(finder.getEndTime1())) {
+                predicates.add(criteriaBuilder.between(root.get("endTime"), DateUtil.str2Date(finder.getStartTime1()), DateUtil.str2DateTime(finder.getEndTime1())));
+            }
+
+            //金额区间
+           /* if (!CheckUtil.isEmpty(finder.getMinAmount()) && !CheckUtil.isEmpty(finder.getMaxAmount())) {
+                predicates.add(criteriaBuilder.between(root.get("demandProject").get("amount"), finder.getMinAmount(), finder.getMaxAmount()));
+            }*/
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return reviewPlanDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public ReviewPlan summary(String id, String opinion, Integer status) {
+        ReviewPlan reviewPlan = reviewPlanDao.findOne(id);
+
+        reviewPlan.setOpinion(opinion);
+        reviewPlan.setStatus(status);
+
+        reviewPlan.setEndTime(DateUtil.now());
+
+        setUpdateInfo(reviewPlan);
+
+        reviewPlanDao.save(reviewPlan);
+
+        return reviewPlan;
+    }
+
+    @Override
+    public List<ReviewPlan> findByDemandProjectId(String demandProjectId) {
+        return reviewPlanDao.findByDemandProjectId(demandProjectId);
+    }
+
+    @Override
+    public List<ReviewPlan> findByDemandProjectIds(List<String> demandProjectIds) {
+        return reviewPlanDao.findByDemandProjectIds(demandProjectIds);
+    }
+}

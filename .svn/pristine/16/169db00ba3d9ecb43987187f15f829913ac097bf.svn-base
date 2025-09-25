@@ -1,0 +1,547 @@
+package com.huazhou.asset.api;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.asset.dto.AssetClaimCheck;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.dto.AssetCardExcel;
+import com.huazhou.asset.entity.AssetClaim;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.AssetClaimSrv;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.apache.commons.beanutils.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetClaimApi extends BaseController {
+    @Autowired
+    AssetClaimSrv assetClaimSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    ApproveServ approveServ;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    //录入领用申请
+    @RequestMapping("/asset/claim/save")
+    public Map save(@RequestBody AssetClaim assetClaim) {
+        AssetClaimCheck assetClaimCheck = new AssetClaimCheck(assetClaim);
+        if (assetClaimCheck.hasErrors()) {
+            return ResultUtil.error(assetClaimCheck.getMsg());
+        }
+
+        AssetClaim claim = assetClaimSrv.save(assetClaim);
+        if (CheckUtil.isEmpty(claim)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    //提交领用申请
+    @RequestMapping("/asset/claim/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetClaim assetClaim = assetClaimSrv.get(id);
+        if (CheckUtil.isEmpty(assetClaim)) {
+            return ResultUtil.error();
+        }
+
+        List<AssetCard> cards = assetClaim.getCardsAttach();
+        //todo: 如果已经分配过资产要清空
+        if (!CheckUtil.isEmpty(cards)) {
+            assetClaim.setCardsAttach(Arrays.asList());
+        }
+
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(id);
+        t.setInstanceLink("/html/asset/claimReview.html?id=" + id);
+        t.setTitle(assetClaim.getDeptName() + "资产领用审批");
+        t.setNum(assetClaim.getNum());
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.ASSET_REG_USE_DEFKEY);
+        t.setDefinitionName(WorkFlowUtil.TaskType.ASSET_REG_USE_DEFKEY.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.ASSET_REG_USE_DEFKEY);
+        t.setSponsorLink("/html/asset/claimView.html?id=" + id);
+
+        //启动工作流审批流程
+        return wfTaskService.startTask1(t);
+    }
+
+
+    /**
+     * 资产领用分配
+     * asset_distribute
+     * 1.归口部门负责人审核通过后，
+     * 2.二级资产管理员分配资产
+     */
+    @RequestMapping("/asset/claim/allocation/save")
+    public Map allocationSave(@RequestBody AssetClaim assetClaim) {
+        if (CheckUtil.isEmpty(assetClaim.getCardsAttach())) {
+            return ResultUtil.error("资产未分配！");
+        }
+
+        //保存领用信息
+        AssetClaim claim = assetClaimSrv.allocationSave(assetClaim);
+        if (CheckUtil.isEmpty(claim)) {
+            return ResultUtil.error();
+        }
+
+        //资产数量未分配
+        if (claim.getCardsAttach().size() < 1) {
+            return ResultUtil.error("资产未分配！");
+        }
+
+        //资产数量大于申请数量
+        if (claim.getCardsAttach().size() > claim.getQuantity()) {
+            return ResultUtil.error("资产数量不能大于申请数量！");
+        }
+
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 二级资产管理员分配资产完成确认提交
+     */
+    @RequestMapping("/asset/claim/allocation/confirm")
+    public Map confirm(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if(check.hasErrors()){
+            return ResultUtil.error(check.getMsg());
+        }
+
+        if(CheckUtil.isEmpty(approve.getInstanceId())){
+            return ResultUtil.error();
+        }
+
+        if(Approve.AgreeStatus.AGREE.status.equals(approve.getAgree())){
+            int r = assetClaimSrv.allocationConfirm(approve.getInstanceId());
+            if (r == 1) {
+                return ResultUtil.error();
+            }
+
+            if (r == 2) {
+                return ResultUtil.error("资产未分配！");
+            }
+            if (r == 3) {
+                return ResultUtil.error("资产数量不能大于申请数量！");
+            }
+
+            //默认分配资产，审核通过
+            if(CheckUtil.isEmpty(approve.getComment())){
+                approve.setComment("资产已分配");
+            }
+        }
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        return wfTaskService.complete(approve);
+    }
+
+    /**
+     * todo: 暂时没用
+     * 二级资产管理员已确认发货(生成校内调拨记录，资产状态为销账)
+     */
+    @RequestMapping("/asset/claim/shipment/confirm")
+    public Map shipmentConfirm(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetClaim claim = assetClaimSrv.shipmentConfirm(id);
+        if (CheckUtil.isEmpty(claim)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 三级资产管理员确认收货(克隆资产明细,生成新的资产登记信息)
+     */
+    @RequestMapping("/asset/claim/receipt/confirm")
+    public Map receiptConfirm(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetClaim claim = assetClaimSrv.receiptConfirm(id);
+        if (CheckUtil.isEmpty(claim)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/asset/claim/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetClaimSrv.delete(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/claim/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetClaim assetClaim = assetClaimSrv.get(id);
+        if (CheckUtil.isEmpty(assetClaim)) {
+            return ResultUtil.error();
+        }
+        List<AssetCard> cardsAttachs = assetClaim.getCardsAttach();
+
+        if (CheckUtil.isNotEmpty(cardsAttachs)) {
+            List<String> cardIds = new ArrayList<>(cardsAttachs.size());
+            cardsAttachs.stream().forEach(item -> cardIds.add(item.getId()));
+            List<AssetCard> assetCards = assetCardSrv.findByIds(cardIds);
+            Map<String, AssetCard> map = new HashMap<>(cardsAttachs.size());
+            assetCards.stream().forEach(item -> map.put(item.getId(), item));
+            for (AssetCard ac : cardsAttachs) {
+                ac.setLabelImages(map.get(ac.getId()).getLabelImages());
+                ac.setLocation(map.get(ac.getId()).getLocation());
+            }
+            assetClaim.setLocation(assetCards.stream().findFirst().get().getLocation());
+            assetClaim.setCardsAttach(cardsAttachs);
+        }
+
+        return ResultUtil.success(assetClaim);
+    }
+
+    @RequestMapping("/asset/claim/find")
+    public Map findByCreate(AssetFinder finder) {
+        finder.setUserId(ShiroUtils.getUserId());
+        Page page = assetClaimSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 领用查询
+     * 1.支持申请单位查询，通过deptId
+     * 2.支持归口部门查询，通过当前用户 deptId = director
+     * 3.支持一级资产管理员查询，不限部门id
+     */
+    @RequestMapping("/asset/claim/findSearch")
+    public Map findSearch(AssetFinder finder) {
+
+        finder.setStatusList(AssetClaim.StatusEnum.getReviewStatus());
+
+        //是否归口部门
+        if (hasPost("projectHandledbyLeader") || hasPost("projectLeader")) {
+            finder.setDirector(getUser().getDeptId());
+        } else if (!hasRole("1")
+                && !hasRole("11")
+                && !hasRole("xbgyl")
+                && !hasRole("stateAuditNd")
+                && !hasRole("yjzcyly")
+                && !hasRole("xjzcyly")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page page = assetClaimSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 查找待分配领用资产的信息
+     * 1.查找需要本归口部门分配资产的领用申请
+     */
+    @RequestMapping("/asset/claim/allocation/find")
+    public Map findByAllocation(AssetFinder finder) {
+
+        //本归口部门
+        finder.setDirector(getUser().getDeptId());
+        finder.setStatusList(AssetClaim.StatusEnum.getReviewStatus());
+
+        Page<AssetClaim> page = assetClaimSrv.find(finder);
+
+        List<AssetClaim> collect = page.getContent().stream().map(c -> {
+            WfTask task = wfTaskService.findByInstanceIdAndDefinitionKey(c.getId(), WorkFlowUtil.ASSET_REG_USE_DEFKEY);
+            c.setTaskName(task.getTaskName());
+            return c;
+        }).collect(Collectors.toList());
+
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+    @RequestMapping("/asset/claim/review/find")
+    public Map findByReview(AssetFinder finder) {
+
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.ASSET_REG_USE_DEFKEY, getUser().getUserId());
+
+        if (CheckUtil.isEmpty(waitList)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        finder.setInstanceIdList(ids);
+        finder.setStatusList(AssetClaim.StatusEnum.getReviewStatus());
+
+        Page page = assetClaimSrv.find(finder);
+
+        List<AssetClaim> contentList = page.getContent();
+        if (CheckUtil.isNotEmpty(contentList)) {
+            contentList = contentList.stream().map(item -> {
+                WfTask wt = waitList.stream().filter(w -> w.getInstanceId().equals(item.getId())).findFirst().orElse(null);
+                item.setTaskName(wt.getTaskName());
+                item.setTaskId(wt.getTaskId());
+                return item;
+            }).collect(Collectors.toList());
+        }
+        return ResultUtil.success(page.getTotalElements(), contentList);
+    }
+
+
+/*
+    @RequestMapping("/asset/claim/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        assetClaimSrv.approve(approve);
+        return ResultUtil.success();
+    }
+*/
+    @RequestMapping("/asset/claim/complete")
+    public Map complete(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        WfTask task = wfTaskService.findByInstanceId(approve.getInstanceId());
+        if (!CheckUtil.isEmpty(task) && "一级资产管理员审核".equals(task.getTaskName())) {
+            AssetClaim assetClaim = assetClaimSrv.get(approve.getInstanceId());
+            if (CheckUtil.isEmpty(assetClaim)
+                    || !AssetClaim.StatusEnum.资产已分配.status.equals(assetClaim.getStatus())
+                    || CheckUtil.isEmpty(assetClaim.getCardsAttach())) {
+                return ResultUtil.error("资产尚未分配！");
+            }
+        }
+
+        return wfTaskService.complete(approve);
+    }
+
+
+    @RequestMapping("/asset/claim/getView/{id}")
+    public Map getView(@PathVariable("id") String id) {
+        AssetClaim assetClaim = assetClaimSrv.get(id);
+        return ResultUtil.success(assetClaim);
+    }
+
+
+    @RequestMapping("/asset/claim/saveClaimImages")
+    public Map saveClaimImages(@RequestBody AssetClaim assetClaim) {
+        if (CheckUtil.isEmpty(assetClaim.getClaimImages())) {
+            return ResultUtil.error("图片不能为空！");
+        }
+        //保存领用信息
+        return assetClaimSrv.saveClaimImages(assetClaim);
+    }
+
+
+    @RequestMapping("/asset/claim/claimImages/submit")
+    public Map claimImagesSubmit(@RequestBody AssetClaim assetClaim) {
+        //保存领用信息
+
+        return assetClaimSrv.claimImagesSubmit(assetClaim);
+    }
+
+
+    /**
+     * 单位查询领用出库的资产明细
+     */
+    @RequestMapping("/asset/claim/card/out/find")
+    public Map findClaimOut(AssetFinder finder) {
+        User user = getUser();
+
+        //查询资产领用归口部门等于当前用户部门id
+        List<AssetClaim> list = assetClaimSrv.findByDirectorAndPassed(finder.getClaimNum(),user.getDeptId());
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.success(0, new ArrayList<>());
+        }
+
+        //取出分配的id信息
+        List<String> cardIds = list.parallelStream()
+                .flatMap(ac -> ac.getCardsAttach().parallelStream())
+                .map(ac -> ac.getId())
+                .collect(Collectors.toList());
+
+        //仅匹配领用的资产id
+        finder.setIds(cardIds);
+        //状态是已出库的
+        finder.setStatus(AssetCard.StatusEnum.出库.status);
+        //管理单位是自己单位
+        finder.setDeptId(user.getDeptId());
+        Page<AssetCard> page = assetCardSrv.find(finder);
+
+        List<AssetCard> collect = page.getContent()
+                .parallelStream()
+                .map(ac -> {
+                    Optional<AssetClaim> first = list.parallelStream().filter(acl -> acl.getCardsAttach().parallelStream().anyMatch(c -> c.getId().equals(ac.getId()))).findFirst();
+                    if (first.isPresent()) {
+                        ac.setClaimNum(first.get().getNum());
+                    }
+                    return ac;
+                }).collect(Collectors.toList());
+
+
+        return ResultUtil.success(page.getTotalElements(),collect);
+
+
+/*
+        List<AssetCard> collect = list
+                .parallelStream()
+                .filter(ac -> CheckUtil.isEmpty(finder.getNum()) ? true : ac.getNum().equals(finder.getNum()))
+                .flatMap(ac -> ac.getCardsAttach().parallelStream())
+                .collect(Collectors.toList());
+
+        List<AssetCard> collect1 = collect.parallelStream().skip(finder.getStartIndex())
+                .limit(finder.getPageSize()).collect(Collectors.toList());
+
+        return ResultUtil.success(collect.size(), collect1);
+        */
+    }
+
+    @RequestMapping("/asset/claim/card/out/exportExcel")
+    public Map exportExcel(AssetFinder finder) {
+        User user = getUser();
+
+        //查询资产领用归口部门等于当前用户部门id
+        List<AssetClaim> list = assetClaimSrv.findByDirectorAndPassed(finder.getClaimNum(),user.getDeptId());
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.success(0, new ArrayList<>());
+        }
+
+        //取出分配的id信息
+        List<String> cardIds = list.parallelStream()
+                .flatMap(ac -> ac.getCardsAttach().parallelStream())
+                .map(ac -> ac.getId())
+                .collect(Collectors.toList());
+
+        //仅匹配领用的资产id
+        finder.setIds(cardIds);
+        //状态是已出库的
+        finder.setStatus(AssetCard.StatusEnum.出库.status);
+        //管理单位是自己单位
+        finder.setDeptId(user.getDeptId());
+        Page<AssetCard> page = assetCardSrv.find(finder);
+
+        //结果集合转换成导出excel数据集合
+        List<AssetCardExcel> assetCardExcelList =
+                page.getContent()
+                        .stream()
+                        .map(item -> trans(item))
+                        .collect(Collectors.toList());
+
+        //调用导出工具
+        ExcelUtil<AssetCardExcel> util = new ExcelUtil(AssetCardExcel.class);
+        //导出到excel文件中
+        AjaxResult result = util.exportExcel(assetCardExcelList, "Sheet1");
+
+        return ResultUtil.success(HuazhouConfig.getStaticAccess() + "/" + result.get("msg"));
+    }
+
+    AssetCardExcel trans(AssetCard card) {
+        try {
+            AssetCardExcel excel = new AssetCardExcel();
+            BeanUtils.copyProperties(excel, card);
+
+            excel.setProjectNumber(card.getAssetReg().getProjectNumber());
+            excel.setUnit(card.getAssetReg().getUnit());
+            excel.setAcceptanceNo(card.getAssetReg().getAcceptanceNo());
+            excel.setPrice(Optional.ofNullable(card.getAssetReg().getPrice()).orElse(BigDecimal.ZERO));
+            excel.setAssetCategory(card.getAssetReg().getAssetCategory());
+            excel.setDeptName(card.getAssetReg().getDeptName());
+            excel.setManager(card.getAssetReg().getManager());
+            excel.setContractNo(card.getAssetReg().getContractNo());
+
+            JSONObject p1 = card.getAssetReg().getAstParamAttach();
+            if (CheckUtil.isNotEmpty(p1)) {
+                if (CheckUtil.isNotEmpty(p1)) {
+                    excel.setManufacturer(CheckUtil.isEmpty(p1.get("manufacturer")) ? "" : p1.getString("manufacturer"));
+                    excel.setBrand(CheckUtil.isEmpty(p1.get("brand")) ? "" : p1.getString("brand"));
+                    excel.setSpecification(CheckUtil.isEmpty(p1.get("specification")) ? "" : p1.getString("specification"));
+
+                    excel.setDepreciationType(CheckUtil.isEmpty(p1.get("depreciationType")) ? "" : p1.getString("depreciationType"));
+                    excel.setDepreciationMonths(CheckUtil.isEmpty(p1.get("depreciationMonths")) ? "" : p1.getString("depreciationMonths"));
+                }
+            }
+
+            return excel;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+}

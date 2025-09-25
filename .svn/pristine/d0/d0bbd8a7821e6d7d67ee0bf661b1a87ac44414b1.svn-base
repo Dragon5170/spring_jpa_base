@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <!--    <link href="../../css/styleList.css" rel="stylesheet">-->
+
+    <link rel="stylesheet" href="https://cdn.bootcss.com/jquery-treegrid/0.2.0/css/jquery.treegrid.min.css">
+    <script src="https://cdn.bootcss.com/bootstrap-table/1.12.0/extensions/treegrid/bootstrap-table-treegrid.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+    <script>
+        function toggle() {
+            $('.toggle-content').toggle()
+        }
+
+        let data = parent.getMenu()
+        let dataList = []
+        $(function () {
+            loadMenu()
+        });
+
+        function getData(){
+            let title = $('[name="title"]').val()
+            let data = []
+            if(title.length>0){
+                parent.getMenu().forEach(item=>{
+                    if(item.title.indexOf(title)>-1){
+                        data.push(item)
+                    }
+                })
+            }else{
+                data = parent.getMenu()
+            }
+
+            return data
+        }
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                pagination:true,
+                sidePagination: "client",
+                onCheck: function (row) {
+                    addData(row)
+                },
+                onUncheck: function (row, $element) {
+                    removeData(row)
+                },
+                onCheckAll:function (rows){
+                    for (let i in rows) {
+                        addData(rows[i])
+                    }
+                },
+                onUncheckAll:function (rows){
+                    for(let i in rows){
+                        removeData(rows[i])
+                    }
+                },
+                columns: [
+                    {
+                        title: '序号',
+                        width: 60,
+                        align: 'center',
+                        formatter: function (value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'check',
+                        checkbox: 'true',
+                        width: 60,
+                        formatter: function (v, row) {
+                            if (checkDataList(row)) {
+                                return {checked: true}
+                            }
+                            return {checked: false}
+                        }
+                    },{
+                        field: 'title',
+                        title: '菜单名称',
+                        align: 'left',
+                    }],
+                data:getData()
+            })
+
+            $('#search').on('click', function () {
+                reload();
+            })
+        }
+
+        function removeData(row){
+            dataList.forEach((item,idx)=>{
+                if(row.title==item.title && row.href==item.href){
+                    dataList.splice(idx,1)
+                }
+            })
+        }
+
+        function addData(row){
+            if(!checkDataList(row)){
+                dataList.push(row)
+            }
+        }
+
+        function checkData(row){
+            let c = false
+            data.forEach(item=>{
+                if(row.title==item.title && row.href==item.href){
+                    c = true
+                }
+            })
+            return c
+        }
+        function checkDataList(row){
+            let c = false
+            dataList.forEach(item=>{
+                if(row.title==item.title && row.href==item.href){
+                    c = true
+                }
+            })
+            return c
+        }
+
+        function reload(){
+            $('#table').bootstrapTable('load', getData());
+        }
+
+        function reset_form() {
+            //重置名称
+            $('[name="title"]').val('');
+            reload()
+        }
+
+        function loadMenu(){
+            loadData('/exmenu/get',function (item) {
+                if (!item.data) {
+                    return
+                }
+                item.data.forEach(d=>{
+                    d.title = d.title.replace('&gt;','>')
+                    d.title = d.title.replace('&gt;','>')
+                    //如果存在当前菜单则添加供选择
+                    if(checkData(d)){
+                        dataList.push(d)
+                    }
+                })
+
+                showPage();
+            })
+        }
+        function save() {
+            let data = {}
+            data.list = dataList
+            postFormData('/exmenu/save',JSON.stringify(data),function (){
+                closeWin('保存成功!',1000)
+            })
+        }
+    </script>
+</head>
+
+
+<body class="white-bg">
+<!--查询表头-->
+<form id="gYSXX_search_form">
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6">
+                    <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                    查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                    展开更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none">
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">名称：</label>
+                    <div class="layui-input-block ml_100">
+                        <input  type="text" name="title" required  lay-verify="required"  autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs2 layui-col-md-offset1"  style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" class="layui-btn layui-btn-sm layui-btn-radius" id="search">
+                            <i class="layui-icon layui-icon-search"></i>搜索</button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"></i>重置</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<!--项目列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s">
+            <i class="layui-icon layui-icon-list c_e01f1f"></i>
+            菜单选择
+        </div>
+        <div class="layui-col-xs6 text-right">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"><i class="layui-icon layui-icon-add-1"></i> 保存
+            </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <table id="table" class="bootstrap-table table-striped"></table>
+    </div>
+
+</div>
+
+</body>
+</html>

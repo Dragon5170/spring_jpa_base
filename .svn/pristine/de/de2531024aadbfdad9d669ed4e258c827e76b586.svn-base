@@ -1,0 +1,150 @@
+package com.huazhou.bidding.controller;
+
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bidding.entity.Jj_cgsp;
+import com.huazhou.bidding.service.IJj_cgspService;
+import com.huazhou.common.domain.ZtreeCommon;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.domain.ScDmnr;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * 商品明细Controller
+ * 
+ * @author 小蒜苗
+ * @date 2020-08-13
+ */
+@Controller
+@RequestMapping("/cgsp/cgsp")
+public class Jj_cgspController extends BaseController
+{
+    private String prefix = "bidding/cgsp";
+
+    @Autowired
+    private IJj_cgspService jj_cgspService;
+
+    @RequiresPermissions("cgsp:cgsp:view")
+    @GetMapping()
+    public String cgsp()
+    {
+        return prefix + "/cgsp";
+    }
+
+    /**
+     * 查询商品明细列表
+     */
+    //@RequiresPermissions("cgsp:cgsp:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(Jj_cgsp jj_cgsp)
+    {
+        startPage();
+        List<Jj_cgsp> list = jj_cgspService.selectJj_cgspList(jj_cgsp);
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出商品明细列表
+     */
+    @RequiresPermissions("cgsp:cgsp:export")
+    @Log(title = "商品明细", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(Jj_cgsp jj_cgsp)
+    {
+        List<Jj_cgsp> list = jj_cgspService.selectJj_cgspList(jj_cgsp);
+        ExcelUtil<Jj_cgsp> util = new ExcelUtil<Jj_cgsp>(Jj_cgsp.class);
+        return util.exportExcel(list, "cgsp");
+    }
+
+    /**
+     * 新增商品明细
+     */
+    @GetMapping("/add/{bid}")
+    public String add(@PathVariable("bid") String id, ModelMap mmap)
+    {
+        mmap.put("bbh",id);
+        return prefix + "/add";
+    }
+
+    /**
+     * 新增保存商品明细
+     */
+    @RequiresPermissions("cgsp:cgsp:add")
+    @Log(title = "商品明细", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(Jj_cgsp jj_cgsp)
+    {
+        return toAjax(jj_cgspService.insertJj_cgsp(jj_cgsp));
+    }
+
+    /**
+     * 修改商品明细
+     */
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, ModelMap mmap)
+    {
+        Jj_cgsp jj_cgsp = jj_cgspService.selectJj_cgspById(id);
+        mmap.put("jj_cgsp", jj_cgsp);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 修改保存商品明细
+     */
+    @RequiresPermissions("cgsp:cgsp:edit")
+    @Log(title = "商品明细", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(Jj_cgsp jj_cgsp)
+    {
+        return toAjax(jj_cgspService.updateJj_cgsp(jj_cgsp));
+    }
+
+    /**
+     * 删除商品明细
+     */
+  //  @RequiresPermissions("cgsp:cgsp:remove")
+    @Log(title = "商品明细", businessType = BusinessType.DELETE)
+    @PostMapping( "/remove")
+    @ResponseBody
+    public AjaxResult remove(String ids)
+    {
+        return toAjax(jj_cgspService.deleteJj_cgspByIds(ids));
+    }
+
+
+    /**
+     * 选择品目树
+     */
+    @GetMapping("/selectPmTree")
+    public String selectDeptTree()
+    {
+        return prefix + "/tree";
+    }
+
+    /**
+     * 加载部门列表树
+     */
+    @GetMapping("/treeData")
+    @ResponseBody
+    public List<ZtreeCommon> treeData()
+    {
+        List<ZtreeCommon> ztrees = jj_cgspService.selectPmTree(new ScDmnr());
+        return ztrees;
+    }
+}

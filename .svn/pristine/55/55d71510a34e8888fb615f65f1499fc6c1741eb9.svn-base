@@ -1,0 +1,199 @@
+package com.huazhou.project.zj.service;
+
+import cn.hutool.core.convert.Convert;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.zj.dao.ScCqgzMapper;
+import com.huazhou.project.zj.dao.ScCqhdMapper;
+import com.huazhou.project.zj.dao.ScPszjMapper;
+import com.huazhou.project.zj.dao.ScZjcqcjrMapper;
+import com.huazhou.project.zj.domain.ScCqgz;
+import com.huazhou.project.zj.domain.ScCqhd;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.service.IScCqgzService;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.subject.Subject;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+/**
+ * 抽取规则Service业务层处理
+ *
+ * @author ruoyi
+ * @date 2020-02-13
+ */
+@Service
+public class ScCqgzServiceImpl implements IScCqgzService {
+    @Autowired
+    private ScCqgzMapper scCqgzMapper;
+
+    @Autowired
+    private ScPszjMapper scPszjMapper;
+    @Autowired
+    private ScZjcqcjrMapper scZjcqcjrMapper;
+
+    @Autowired
+    private ScCqhdMapper scCqhdMapper;
+    /**
+     * 查询抽取规则
+     *
+     * @param id 抽取规则ID
+     * @return 抽取规则
+     */
+    @Override
+    public ScCqgz selectScCqgzById(String id) {
+        return scCqgzMapper.selectScCqgzById(id);
+    }
+
+    /**
+     * 查询抽取规则列表
+     *
+     * @param scCqgz 抽取规则
+     * @return 抽取规则
+     */
+    @Override
+    public List<ScCqgz> selectScCqgzList(ScCqgz scCqgz) {
+        return scCqgzMapper.selectScCqgzList(scCqgz);
+    }
+
+    /**
+     * 新增抽取规则
+     *
+     * @param scCqgz 抽取规则
+     * @return 结果
+     */
+    @Override
+    public int insertScCqgz(ScCqgz scCqgz) {
+        scCqgz.setId(StringUtils.uuid());
+        //符合数量（从事专业跟专家类）
+        ScPszj scPszj = new ScPszj();
+
+        ScCqhd hd = scCqhdMapper.selectScCqhdById(scCqgz.getHdid());
+        Calendar calendar = Calendar.getInstance();
+        //活动开始时间
+        Date pbkssj = hd.getPbkssj();
+        calendar.setTime(pbkssj);
+        SimpleDateFormat smt = new SimpleDateFormat("yyyyMMdd");
+        String ksStr = smt.format(calendar.getTime());
+        Integer kssj = Integer.valueOf(ksStr);
+
+        String pbsj = hd.getPbsj();
+        int pysj=0;
+        if ("1".equals(pbsj)){
+            pysj=1;
+        }else if ("2".equals(pbsj)){
+            pysj=1;
+        }else if ("3".equals(pbsj)){
+            pysj=2;
+        }else if ("4".equals(pbsj)){
+            pysj=2;
+        }else if ("5".equals(pbsj)){
+            pysj=3;
+        }else if ("6".equals(pbsj)){
+            pysj=3;
+        }else if ("7".equals(pbsj)){
+            pysj=4;
+        }
+        //活动结束时间
+        calendar.add(Calendar.DAY_OF_MONTH,pysj);
+        String jsStr = smt.format(calendar.getTime());
+        Integer jssj = Integer.valueOf(jsStr);
+
+
+
+        String[] zyStr = (scCqgz.getQttj().length() == 0 ? null : scCqgz.getQttj().split(","));
+        String[] hyStr = (scCqgz.getHyqttj().length() == 0 ? null : scCqgz.getHyqttj().split(","));
+        String[] pmStr = (scCqgz.getPmqttj().length() == 0 ? null : scCqgz.getPmqttj().split(","));
+
+        List<String> zyList = new ArrayList<String>();
+        if (zyStr != null) {
+            zyList = new ArrayList<String>(Arrays.asList(zyStr));
+        }
+
+        List<String> hyList = new ArrayList<String>();
+        if (hyStr != null) {
+            hyList = new ArrayList<String>(Arrays.asList(hyStr));
+        }
+
+        List<String> pmList = new ArrayList<String>();
+        if (pmStr!=null){
+            pmList = new ArrayList<String>(Arrays.asList(pmStr));
+        }
+        //专业条件
+        scPszj.setZys(zyList);
+        //行业条件
+        scPszj.setHys(hyList);
+        //品目条件
+        scPszj.setPms(pmList);
+         //现从事专业
+        scPszj.setCszy(scCqgz.getQttj());
+        //从事行业
+        scPszj.setCshy(scCqgz.getHyqttj());
+        //专家类别
+        scPszj.setZjlb(scCqgz.getRylb().toString());
+
+
+        //排除今天已经抽取过的专家;
+        //提出今天已经参与的专家
+        Date da = new Date();
+        SimpleDateFormat sm = new SimpleDateFormat("yyyyMMdd");
+        String format = sm.format(da);
+        Integer integer = Integer.valueOf(format);
+        //获取今天抽取过的专家id
+        List<String> ycqZjIds = scZjcqcjrMapper.selectScZjcqcjrIdsByGo(integer,kssj,jssj);
+        scPszj.setPbzj(ycqZjIds);
+        scPszj.setSourceType(scCqgz.getSourceType());
+        Long aLong = scPszjMapper.countPszjByCszyAndZjlb(scPszj);
+
+        //符合数量
+        scCqgz.setFhsl(aLong);
+        scCqgz.setZjids("");
+
+        //判断时候有人工选择有则存入xzids中
+        Subject subject = SecurityUtils.getSubject();
+        String xzzjidsStr = String.valueOf(subject.getSession().getAttribute(scCqgz.getHdid()) == null ? "" : subject.getSession().getAttribute(scCqgz.getHdid()));
+        if (xzzjidsStr != null && xzzjidsStr.length() > 7) {
+            scCqgz.setXzids(xzzjidsStr);
+            //清除session
+            subject.getSession().removeAttribute(scCqgz.getHdid());
+        }
+
+
+        return scCqgzMapper.insertScCqgz(scCqgz);
+    }
+
+    /**
+     * 修改抽取规则
+     *
+     * @param scCqgz 抽取规则
+     * @return 结果
+     */
+    @Override
+    public int updateScCqgz(ScCqgz scCqgz) {
+        return scCqgzMapper.updateScCqgz(scCqgz);
+    }
+
+    /**
+     * 删除抽取规则对象
+     *
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteScCqgzByIds(String ids) {
+        return scCqgzMapper.deleteScCqgzByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除抽取规则信息
+     *
+     * @param id 抽取规则ID
+     * @return 结果
+     */
+    @Override
+    public int deleteScCqgzById(String id) {
+        return scCqgzMapper.deleteScCqgzById(id);
+    }
+}

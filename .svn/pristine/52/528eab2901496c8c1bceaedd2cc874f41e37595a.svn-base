@@ -1,0 +1,228 @@
+package com.huazhou.bid.project.util;
+
+import com.huazhou.bid.project.domain.*;
+import com.huazhou.common.msg.Data;
+import com.huazhou.util.DateUtil;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.select.Elements;
+
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.StringJoiner;
+
+public class ResultBulletinUtil {
+
+    SimpleDateFormat sdf=new SimpleDateFormat("yyyy年MM月dd日");
+
+    Rounds rounds;
+    List<PackageInformation> packageInformation;
+    List<BidEvaluationReport> bidEvaluationReport;
+    Charge charge;
+    List<ChargeDetails> chargeDetails;
+    Date zbgg;
+    String ps;
+//    String publishHtml = "<!DOCTYPE html><html lang=\"zh_CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge,chrome=1\"><meta name=\"renderer\" content=\"webkit\"><title></title><meta name=\"keywords\" content=\"\"><meta name=\"description\" content=\"\"><link rel=\"shortcut icon\" href=\"favicon.ico\"><link href=\"../../../css/bootstrap.min.css\" rel=\"stylesheet\"><link href=\"../../../css/font-awesome.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/bootstrap-table/bootstrap-table.min.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/jqTreeGrid/jquery.treegrid.css\" rel=\"stylesheet\"><link href=\"../../../css/animate.css\" rel=\"stylesheet\"><link href=\"../../../css/style.css\" rel=\"stylesheet\"><link href=\"../../../css/checkbox.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/layui/css/layui.css\" rel=\"stylesheet\"><link href=\"../../../huazhou/css/huazhou.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/select/select2.css\" rel=\"stylesheet\"><link rel=\"stylesheet\" href=\"./wwgg.css\"><script src=\"../../../js/echarts/echarts.min.js\"></script><style>.txt-in2{text-indent:2em}.txt-cen{text-align:center}a{color:#333}a:hover{color:#333}h3{margin:5px 0}.mt10{margin-top:10px}</style></head><body class=\"bgf2\"><div class=\"comment-box clearfix\" style=\"\"><div class=\"detailBox\"><div style=\"text-align:center;margin:15px 0 20px;border-bottom:1px solid #d8d5d5\"><h2>(项目名称)采购项目询价公告</h2><div style=\"font-size:12px;color:#999;margin:10px 0;display:flex;justify-content:center\"><span>发布时间：(发布时间) </span><span class=\"ml_25\">来源：采购管理平台</span></div></div><div style=\"line-height:30px;padding:0 10px\"><h3>项目概况</h3><p>(询价单名称) 的潜在供应商应在(询价开始时间)前登录 (供应商报价系统)获取采购文件，并于(询价结束时间)前提交报价文件。</p><h3>一、项目基本情况</h3><p>项目编号：(项目编号)</p><p>项目名称：(项目名称)</p><p>采购方式：询价</p><p>预算总金额(元)：(预算总金额)</p><p>采购需求：</p><table border=\"1\" style=\"width:100%\" id=\"_items\"><colgroup><col width=\"5%\"><col width=\"30%\"><col width=\"20%\"><col width=\"15%\"><col width=\"15%\"><col width=\"15%\"></colgroup><thead><tr><th class=\"txt-cen\">序号</th><th class=\"txt-cen\">询价内容</th><th class=\"txt-cen\">规格/参数</th><th class=\"txt-cen\">数量</th><th class=\"txt-cen\">单价(元)</th><th class=\"txt-cen\">小计(元)</th></tr></thead><tbody><tr><td class=\"txt-cen\">1</td><td class=\"txt-cen\"></td><td class=\"txt-cen\"></td><td class=\"txt-cen\"></td><td class=\"txt-cen\"></td><td class=\"txt-cen\"></td></tr></tbody></table><h3>二、申请人的资格要求：</h3><p>1.满足《中华人民共和国政府采购法》第二十二条规定</p><p>2.落实政府采购政策需满足的资格要求：(供应商资质要求)</p><p>3.本项目的特定资格要求：(商务服务要求)</p><h3>三、获取采购文件</h3><p>(询价开始时间)前登录 (供应商报价系统)获取采购文件</p><h3>四、响应文件提交</h3><p>截止时间：(询价结束时间)前登录 (供应商报价系统)提交报价文件。</p><h3>五、其他补充事宜</h3><p>1.文件发放时间：(报名时间段) (节假日除外)</p><p>2.文件发放地点：(文件发放地点)</p><p>3.文件售价：人民币(文件售价)元/本，售后不退。</p><p>4.其它有关事项：报名时需携带营业执照副本原件、税务登记证副本原件、组织机构代码证副本原件、法人代表身份证复印件、法人授权书及被授权人身份证(所携带证件需提供复印件并加盖公章，按顺序装订，原件审核后退回)。</p><h3>六、凡对本次采购提出询问，请按以下方式联系</h3><p>1.采购人信息</p><p>单位名称：(单位名称)</p><p>联 系 人：(联系人)</p><p>联系电话：(联系电话)</p><p>2.组织单位信息</p><p>单位名称：(代理机构名称)</p><p>联 系 人：(代理机构联系人)</p><p>联系电话：(代理机构联系电话)</p><p class=\"mt10\">附件：</p></div></div></div></body></html>";
+    String publishHtml = "<body><div class=\"form_div\"style=\"background: none; padding: 0px 30px;\"><div class=\"table-form-width\"><div class=\" layui-row toggle-content\"><div class=\"layui-col-xs12\"><h2 style=\"text-align: center;line-height: 2;margin-bottom: 5px; font-weight:bold;   border-bottom: 1.5px #ccc solid;\">(项目名称)成交结果公告</h2></div><div class=\"layui-col-xs12\"><h3>一、项目基本情况</h3><p>1、采购项目编号：(项目编号)</p><p>2、采购项目名称：(项目名称)</p><p>3、采购方式：(采购方式)</p><p>4、招标公告发布日期：(招标公告)</p><p>5、评审日期：(评审日期)</p><h3>二、采购项目用途、数量、简要技术要求、合同履行日期</h3><p>(项目名称)，详见招标文件技术要求。</p></div><h3>三、中标情况</h3><table id=\"zbqk\" class=\"table table-bordered\" style=\"margin-top: 10px;\"><thead><tr><th scope=\"col\" style=\"text-align: center;\">包号</th><th scope=\"col\" style=\"text-align: center;\">包名称</th><th scope=\"col\" style=\"text-align: center;\">供应商名称</th><th scope=\"col\" style=\"text-align: center;\">地址</th><th scope=\"col\" style=\"text-align: center;\">中标金额(元)</th></tr></thead><tbody style=\"text-align: center;\"><tr><td></td><td></td><td></td><td></td><td></td></tr></tbody></table><div class=\"layui-col-xs12\"><h3>四、评审专家名单</h3><p>(评审专家)</p><h3>五、代理服务收费标准及金额：</h3><p>收费标准：(收费标准)</p><p>收费金额：(收费金额)</p><h3>六、中标公告发布的媒介及中标公告期限：</h3><p>(公告期限)</p><h3>七、其他补充事宜</h3><p>(补充事宜)</p><h3>八、凡对本次公告内容提出询问，请按以下方式联系</h3><p>1. 采购人信息</p><p>名称：(单位名称)</p><p>地址：(单位地址)</p><p>联系人：(联系人)</p><p>联系方式：(联系人电话)</p><p>2.采购代理机构信息</p><p>名称：(组织单位)</p><p>地址：(组织单位地址)</p><p>联系人：(项目联系人)</p><p>联系方式：(项目联系电话)</p><p>3.项目联系方式</p><p>项目联系人：(项目联系人)</p><p>联系方式：(项目联系电话)</p><p>附件：(附件)</p></div><br class=\"clear\"></div></div></div></body>";
+//    String resultHtml = "<!DOCTYPE html><html lang=\"zh_CN\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge,chrome=1\"><meta name=\"renderer\" content=\"webkit\"><title></title><meta name=\"keywords\" content=\"\"><meta name=\"description\" content=\"\"><link rel=\"shortcut icon\" href=\"favicon.ico\"><link href=\"../../../css/bootstrap.min.css\" rel=\"stylesheet\"><link href=\"../../../css/font-awesome.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/bootstrap-table/bootstrap-table.min.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/jqTreeGrid/jquery.treegrid.css\" rel=\"stylesheet\"><link href=\"../../../css/animate.css\" rel=\"stylesheet\"><link href=\"../../../css/style.css\" rel=\"stylesheet\"><link href=\"../../../css/checkbox.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/layui/css/layui.css\" rel=\"stylesheet\"><link href=\"../../../huazhou/css/huazhou.css\" rel=\"stylesheet\"><link href=\"../../../ajax/libs/select/select2.css\" rel=\"stylesheet\"><link rel=\"stylesheet\" href=\"./wwgg.css\"><script src=\"../../../js/echarts/echarts.min.js\"></script><style>.txt-in2{text-indent:2em}.txt-cen{text-align:center}a{color:#333}a:hover{color:#333}h3{margin:5px 0}.mt10{margin-top:10px}.comment-box{width:1200px;margin:0 auto}</style></head><body class=\"bgf2\"><div class=\"comment-box clearfix\" style=\"\"><div class=\"detailBox\"><div style=\"text-align:center;margin:15px 0 20px;border-bottom:1px solid #d8d5d5\"><h2>(项目名称)采购项目询价结果公告</h2><div style=\"font-size:12px;color:#999;margin:10px 0;display:flex;justify-content:center\"><span>发布时间：(发布时间) </span><span class=\"ml_25\">来源：采购管理平台</span></div></div><div style=\"line-height:30px;padding:0 10px\"><h3>一、询价单编号：(询价单编号)</h3><h3>二、询价单名称：(询价单名称)</h3><h3>三、中标(成交)信息</h3><p>供应商名称： (成交供应商)</p><p>供应商地址：(供应商地址)</p><p>中标(成交)金额：(成交金额)</p><h3>四、询价明细</h3><p>项目类别：(项目类别)</p><table border=\"1\" style=\"width:100%\"><colgroup><col width=\"5%\"><col width=\"30%\"><col width=\"20%\"><col width=\"15%\"><col width=\"15%\"><col width=\"15%\"></colgroup><thead><tr><th class=\"txt-cen\">序号</th><th class=\"txt-cen\">询价内容</th><th class=\"txt-cen\">规格/参数</th><th class=\"txt-cen\">数量</th><th class=\"txt-cen\">单价(元)</th><th class=\"txt-cen\">小计(元)</th></tr></thead><tbody></tbody></table><h3>五、凡对本次公告内容提出询问，请按以下方式联系</h3><p>1.采购人信息</p><p>单位名称：(采购单位)</p><p>联 系 人：(联系人)</p><p>联系电话：(联系电话)</p><p>2.组织单位信息</p><p>单位名称：(代理机构名称)</p><p>联 系 人：(代理机构联系人)</p><p>联系电话：(代理机构联系电话)</p></div></div></div></body></html>";
+    //String resultHtml = "<body class=\"bgf2\"><div class=\"comment-box clearfix\" style=\"width:1200px;margin:10px auto\"><div class=\"detailBox\"><div style=\"text-align:center;margin:15px 0 20px;border-bottom:1px solid #d8d5d5\"><h2>(项目名称)采购项目询价结果公告</h2><div style=\"font-size:12px;color:#999;margin:10px 0;display:flex;justify-content:center\"><span>发布时间：(发布时间) </span><span class=\"ml_25\">来源：采购管理平台</span></div></div><div style=\"line-height:30px;padding:0 10px\"><h3>一、询价单编号：(询价单编号)</h3><h3>二、询价单名称：(询价单名称)</h3><h3>三、中标(成交)信息</h3><p>供应商名称： (成交供应商)</p><p>供应商地址：(供应商地址)</p><p>中标(成交)金额：(成交金额)</p><h3>四、询价明细</h3><p>项目类别：(项目类别)</p><table border=\"1\" style=\"width:100%\"><colgroup><col width=\"5%\"><col width=\"30%\"><col width=\"20%\"><col width=\"15%\"><col width=\"15%\"><col width=\"15%\"></colgroup><thead><tr><th class=\"txt-cen\">序号</th><th class=\"txt-cen\">询价内容</th><th class=\"txt-cen\">规格/参数</th><th class=\"txt-cen\">数量</th><th class=\"txt-cen\">单价(元)</th><th class=\"txt-cen\">小计(元)</th></tr></thead><tbody></tbody></table><h3>五、凡对本次公告内容提出询问，请按以下方式联系</h3><p>1.采购人信息</p><p>单位名称：(采购单位)</p><p>联 系 人：(联系人)</p><p>联系电话：(联系电话)</p><p>2.组织单位信息</p><p>单位名称：(代理机构名称)</p><p>联 系 人：(代理机构联系人)</p><p>联系电话：(代理机构联系电话)</p></div></div></div></body>";
+    public ResultBulletinUtil(Rounds rounds, List<BidEvaluationReport> bidEvaluationReport, List<PackageInformation> packageInformation, Charge charge, List<ChargeDetails> chargeDetails, Date zbgg, String ps) {
+        this.rounds = rounds;
+        this.packageInformation = packageInformation;
+        this.bidEvaluationReport = bidEvaluationReport;
+        this.charge = charge;
+        this.chargeDetails = chargeDetails;
+        this.zbgg = zbgg;
+        this.ps = ps;
+    }
+
+    public String getPublish(){
+        String xmmc = rounds.getBuyingUnit()+rounds.getEntryName();
+        publishHtml=publishHtml.replace("(项目编号)",Optional.ofNullable(rounds.getNumberRule()).orElse(""));
+        publishHtml=publishHtml.replace("(项目名称)",Optional.ofNullable(xmmc).orElse(rounds.getBuyingUnit()));
+        publishHtml=publishHtml.replace("(采购方式)",Optional.ofNullable(rounds.getPurchaseWayName()).orElse(""));
+        publishHtml=publishHtml.replace("(招标公告)", Optional.ofNullable(sdf.format(zbgg)).orElse(""));
+        publishHtml=publishHtml.replace("(评审日期)",Optional.ofNullable(sdf.format(rounds.getTransactionTime())).orElse(""));
+        publishHtml=publishHtml.replace("(评审专家)",Optional.ofNullable(ps).orElse(""));
+        publishHtml=publishHtml.replace("(收费标准)",Optional.ofNullable("").orElse(""));
+        /*publishHtml=publishHtml.replace("(收费金额)",Optional.ofNullable().orElse(""));*/
+        publishHtml=publishHtml.replace("(公告期限)",Optional.ofNullable("本次中标公告在《河南省政府采购网》《河南省公共资源交易中心网》上发布，中标公告期限为1个工作日 。").orElse(""));
+        publishHtml=publishHtml.replace("(补充事宜)",Optional.ofNullable("各有关当事人对结果有异议的，可以在中标公告截止之日起七个工作日内，按中华人民共和国财政部令第94号《政府采购质疑和投诉办法》的相关规定，以书面形式同时向采购人和采购代理机构提出质疑(加盖单位公章且法人签字)，由其授权代表携带法人授权书及本人身份证件提交（邮寄、传真件不予受理）。逾期未提交或未按照要求提交的质疑函将不予受理。").orElse(""));
+        publishHtml=publishHtml.replace("(单位名称)",Optional.ofNullable(rounds.getBuyingUnit()).orElse(""));
+        publishHtml=publishHtml.replace("(单位地址)",Optional.ofNullable(rounds.getBuyingUnit()).orElse(""));
+        publishHtml=publishHtml.replace("(联系人)",Optional.ofNullable(rounds.getOperatorName()).orElse(""));
+        publishHtml=publishHtml.replace("(联系人电话)",Optional.ofNullable(rounds.getOperatorTel()).orElse(""));
+        publishHtml=publishHtml.replace("(组织单位)",Optional.ofNullable(rounds.getOrganizationalUnits()).orElse(""));
+        publishHtml=publishHtml.replace("(组织单位地址)","");
+        publishHtml=publishHtml.replace("(项目联系人)",Optional.ofNullable(rounds.getContacts()).orElse(""));
+        publishHtml=publishHtml.replace("(项目联系电话)",Optional.ofNullable(rounds.getContactTel()).orElse(""));
+
+        //publishHtml=transItems(publishHtml);
+        //中标服务费是否收取 1、是 2、否
+        if("1".equals(rounds.getBsfChargeOrNot())){
+            //中标服务费：1、按项目  2、按包
+            if("1".equals(rounds.getBsfCollectMode())){
+                //中标服务费计算方式：1、定额  2、比例  3、按国家规定
+                if("1".equals(rounds.getBsfCalculationMethod())){
+                    publishHtml=publishHtml.replace("(收费金额)",Optional.ofNullable(charge.getBsfChargeAmount().toString()+"元").orElse(""));
+                }else {
+                    BigDecimal roundsMoney = new BigDecimal(rounds.getRoundsMoney().toString());
+                    BigDecimal aa = new BigDecimal(charge.getBsfChargeAmount().toString());
+                    BigDecimal sfje = roundsMoney.multiply(aa);
+                    publishHtml=publishHtml.replace("(收费金额)",Optional.ofNullable(sfje+"元").orElse(""));
+                }
+
+            }else{
+                //添加包收费明细 因为要在html页面放两个table 怎么能定位到第二个table
+                //publishHtml=transDetails(publishHtml);
+                //中标服务费计算方式：1、定额  2、比例  3、按国家规定
+                if("1".equals(rounds.getBsfCalculationMethod())){
+                    StringBuilder  bsf = new StringBuilder();
+                    for (ChargeDetails c:chargeDetails) {
+                        bsf.append(c.getPackageNumber()+"："+c.getChargeAmount()+"元、");
+                    }
+                    publishHtml=publishHtml.replace("(收费金额)",Optional.ofNullable(bsf.deleteCharAt(bsf.length() -1).toString()+"元").orElse(""));
+                }else {
+                    StringBuilder  bsf = new StringBuilder();
+                    for (ChargeDetails c:chargeDetails) {
+                        for (PackageInformation p:packageInformation) {
+                            if(c.getPackageInformationId().equals(p.getId())){
+                                BigDecimal pMoney = new BigDecimal(p.getAmount().toString());
+                                BigDecimal aa = new BigDecimal(c.getChargeAmount().toString());
+                                BigDecimal sfje = pMoney.multiply(aa);
+
+                                bsf.append(c.getPackageNumber()+"："+sfje+"元、");
+                            }
+                        }
+
+                    }
+
+                    publishHtml=publishHtml.replace("(收费金额)",Optional.ofNullable(bsf.deleteCharAt(bsf.length() -1).toString()+"元").orElse(""));
+                }
+
+
+                /*StringBuilder  bsf = new StringBuilder();
+                for (ChargeDetails c:chargeDetails) {
+                    bsf.append(c.getPackageNumber()+"："+c.getTfChargeAmount()+"元、");
+                }
+                publishHtml=publishHtml.replace("(收费金额)",Optional.ofNullable(bsf.deleteCharAt(bsf.length() -1).toString()).orElse(""));*/
+            }
+        }else{
+            publishHtml=publishHtml.replace("(收费金额)","0元");
+        }
+        return transItems(publishHtml);
+        //return transAttaches(publishHtml);
+
+    }
+
+    /*public String getResult(BidQuotation bidQuotation){
+        resultHtml=resultHtml.replace("(项目名称)",Optional.ofNullable(inquiry.getProjectName()).orElse(inquiry.getTitle()));
+        resultHtml=resultHtml.replace("(发布时间)", DateUtil.dateTime2ChnMinuteStr(inquiry.getCreateTime()));
+        resultHtml=resultHtml.replace("(询价单名称)",inquiry.getTitle());
+        resultHtml=resultHtml.replace("(询价开始时间)",DateUtil.dateTime2ChnMinuteStr(inquiry.getStartTime()));
+        resultHtml=resultHtml.replace("(供应商报价系统)","<a href=''>河南省科学院采购管理平台</a>");
+        resultHtml=resultHtml.replace("(询价结束时间)",DateUtil.dateTime2ChnMinuteStr(inquiry.getEndTime()));
+        resultHtml=resultHtml.replace("(询价单编号)",inquiry.getInquiryNo());
+        resultHtml=resultHtml.replace("(预算总金额)",inquiry.getAmount().toString());
+        resultHtml=resultHtml.replace("(成交供应商)",Optional.ofNullable(bidQuotation.getSupplierName()).orElse(""));
+        resultHtml=resultHtml.replace("(供应商地址)",Optional.ofNullable(bidQuotation.getSupplierAddress()).orElse(""));
+        resultHtml=resultHtml.replace("(成交金额)",bidQuotation.getAmount().toString());
+        resultHtml=resultHtml.replace("(采购单位)",inquiry.getOrganName());
+        resultHtml=resultHtml.replace("(联系人)",inquiry.getContacts());
+        resultHtml=resultHtml.replace("(联系电话)",inquiry.getPhone());
+        resultHtml=resultHtml.replace("(代理机构名称)",inquiry.getOrganName());
+        resultHtml=resultHtml.replace("(代理机构联系人)",inquiry.getContacts());
+        resultHtml=resultHtml.replace("(代理机构联系电话)",inquiry.getPhone());
+
+        return transItems(resultHtml);
+    }*/
+
+    //公告内添加项目
+    String transItems(String html){
+        StringJoiner items = new StringJoiner("");
+
+        //List<PackageInformation> goods = rounds.getPackageInformations();
+        //List<PackageInformation> goods =
+
+        if(bidEvaluationReport.size()<1){
+            return html;
+        }
+
+        bidEvaluationReport.forEach(o -> {
+            String item ="<tr>" +
+                    "<td class=\"txt-cen\">"+o.getPackageNumber()+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getPackageName()+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getGysMc()+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getGysDz()+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getTransactionAmount()+"</td>" +
+                    "</tr>";
+            items.add(item);
+        });
+
+        Document doc = Jsoup.parse(html);
+        Elements html1 = doc.body().select("table").select("tbody").html(items.toString());
+        doc.wrap(html1.html());
+
+        return doc.html();
+
+    }
+
+    //公告内添加收费明细
+    String transDetails(String html){
+        StringJoiner items = new StringJoiner("");
+
+        //List<PackageInformation> goods = rounds.getPackageInformations();
+        //List<PackageInformation> goods =
+
+        if(chargeDetails.size()<1){
+            return html;
+        }
+
+        chargeDetails.forEach(o -> {
+            String item ="<tr>" +
+                    "<td class=\"txt-cen\">"+(chargeDetails.indexOf(o)+1)+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getPackageNumber()+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getPackageName()+"</td>" +
+                    "<td class=\"txt-cen\">"+o.getTfChargeAmount()+"</td>" +
+                    /*"<td class=\"txt-cen\">"+o.getDescription()+"</td>" +*/
+                    "</tr>";
+            items.add(item);
+        });
+
+        Document doc = Jsoup.parse(html);
+        Elements html2 = doc.body().select("table").select("tbody").html(items.toString());
+        doc.wrap(html2.html());
+
+        return doc.html();
+
+    }
+
+    //公告内添加附件
+    /*String transAttaches(String html){
+        if(CheckUtil.isEmpty(inquiry.getAttachArray())){
+            html=html.replace("(附件)","");
+            return html;
+        }
+
+        //[{"fileName":"清单.txt","filePath":"/profile/uploadfile/204ef0cb79cfa1eaffb302b463adcafc.txt"}]
+        StringJoiner items = new StringJoiner("");
+        JSONArray attaches = JSONArray.parseArray(inquiry.getAttachArray());
+
+        if(attaches.size()<1){
+            return html;
+        }
+
+        attaches.forEach(o -> {
+            JSONObject g = JSON.parseObject(o.toString());
+            String item ="<a href=\""+g.get("filePath")+"\">"+g.get("fileName")+"</a><br>";
+            items.add(item);
+        });
+
+        html=html.replace("(附件)",items.toString());
+        return html;
+    }*/
+
+}

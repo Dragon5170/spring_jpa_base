@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>采购需求申请</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+</head>
+
+<body class="white-bg">
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6">
+                    <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                    查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                    展开更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none">
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">资产品目：</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" id="name" name="name" required lay-verify="required" placeholder="请输入资产品目"
+                                   autocomplete="off"  class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search"></i>搜索</button>
+                        <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</form>
+<!--供应商列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s">
+            <i class="layui-icon layui-icon-list c_e01f1f"></i>
+            资产列表
+        </div>
+        <div class="layui-col-xs6 text-right">
+            <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+                    type="button" onclick="add()">
+                <i class="layui-icon layui-icon-add-1" style=""></i>新增
+            </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <table id="table" class="bootstrap-table table-striped"></table>
+    </div>
+</div>
+
+
+<script>
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+    //启动加载数据
+    $(function () {
+        $('#search').click(function () {
+            reload();
+        });
+
+        $('#keyword').keyup(function (event) {
+            if (event.keyCode == '13') {
+                reload();
+            }
+        });
+
+        showPage();
+    });
+
+    //添加
+    function add() {
+      //  showLayerTopWin("", "/html/zc/pzadd.html", 900, 600, false);
+        layer_showAuto('新增资产配置',"/html/zc/pzadd.html",1100,700,true);
+    }
+    //查看
+    function ck(id) {
+      //  showLayerTopWin("", "/html/zc/pzview.html", 900, 600, false);
+     //   showLayerTopWin("", "/asset/assetsAllocation/view/" + id, 900, 600, false);
+        layer_showAuto('查看资产配置',"/html/zc/pzview.html?id="+id,1100,700,true);
+    }
+    //编辑
+    function edit(id) {
+     //   showLayerTopWin("", "/html/zc/pzedit.html", 900, 600, false);
+        // showLayerTopWin("", "/asset/assetsAllocation/edit/" + id, 900, 600, false);
+        layer_showAuto('修改资产配置',"/html/zc/pzedit.html?id="+id,1100,700,true);
+    }
+
+    // 提交
+    function submit(id) {
+        doConfirm("确定要提交该条数据吗？", function () {
+           // _ajax("/asset/assetsAllocation/submit/" + id, "", "get",table_refresh);
+            postFormData("/asset/assetsAllocation/submit/" + id,{},function (index,item){
+                successAlert(item.msg)
+                reload();
+            })
+        });
+    }
+
+    //删除数据
+    function remove(id) {
+        doConfirm("确定要删除选中文件吗？", function () {
+           // _ajax("/asset/assetsAllocation/remove/" + id, "", "get",table_refresh);
+            postFormData("/asset/assetsAllocation/remove/" + id,{},function (index,item){
+                successAlert(item.msg);
+                reload();
+            })
+        });
+    }
+
+
+
+    //加载分页
+    function showPage() {
+        $('#table').bootstrapTable({
+            method: 'GET',
+            url: '/asset/assetsAllocation/list',
+            cache: false,
+            contentType: "application/json",
+            pagination: true, //是否显示分页（*）
+            sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+            detailView: false, //是否显示父子表
+            sortable: true, //是否启用排序
+            sortOrder: "desc", //排序方式
+            queryParamsType: '',
+            dataField:'data',
+            queryParams: function (params) {
+                return {
+                    name: $('#name').val(),
+                    status: $('#status').val(),
+                    pageNo: params.pageNumber -1,
+                    pageSize: params.pageSize   //每页多少条数据
+                }
+            },
+            columns: [
+                {
+                    title: '序号',
+                    width: 60,
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        return index + 1;
+                    }
+                },/* {
+                    field: 'zcfl',
+                    title: '资产分类',
+                    align: 'center',
+                },*/ {
+                    field: 'name',
+                    title: '资产品目',
+                    align: 'center',
+                }, {
+                    field: 'maxPrice',
+                    title: '价格上限(元)',
+                    align: 'center',
+                }, {
+                    field: 'minYears',
+                    title: '使用年限(年)',
+                    align: 'center',
+                },  {
+                    field: 'createTime',
+                    title: '创建时间',
+                    align: 'center',
+                    width:160
+                }, {
+                    field: 'cz',
+                    title: '操作',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        var actions = [];
+                         // actions.push('<button class="btn btn-primary btn-sm"  title="查看" onclick="ck(\''+row.id+'\')" ><i class="fa fa-eye" aria-hidden="true"></i>&nbsp;查看</button> ');
+                       // if(row.status == '0'){
+                            actions.push('<button class="btn btn-primary btn-sm eind" title="编辑" onclick="edit(\''+row.id+'\')" ><i class="fa fa-pencil-square-o" aria-hidden="true"></i>&nbsp;编辑</button> ');
+                            actions.push('<a class="btn btn-primary btn-sm delend" href="javascript:;" title="删除" onclick="remove(\''+row.id+'\')" ><i class="fa fa-times" aria-hidden="true"></i>&nbsp;删除</a> ');
+                            // actions.push('<button class="btn btn-primary btn-sm delend" href="javascript:;" style="color: #ff9800" onclick="submit(\''+row.id+'\') " ><i class="layui-icon layui-icon-ok-circle"></i> 提交</button> ');
+                     //   }
+                     return actions.join('');
+                    }
+                }]
+        })
+    }
+
+    function reset_form() {
+        $("#sbdj_form")[0].reset();
+        $("#status").trigger("change");
+        $('.bootstrap-table').bootstrapTable('refresh', {
+            query: {
+                "pageNo": 0,
+                "status":$("#status").val(),
+                "name":$("#name").val()
+            }
+        });
+    }
+
+
+    //刷新数据
+    function reload() {
+        $('#table').bootstrapTable('refresh');
+    }
+    //搜索
+    $("#search").click(function (){
+        reload();
+    })
+
+</script>
+</body>
+</html>

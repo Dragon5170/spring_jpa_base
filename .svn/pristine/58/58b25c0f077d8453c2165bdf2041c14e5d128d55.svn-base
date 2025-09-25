@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        let roundsId = getUrlPara('roundsId')
+        let packageNumber
+
+        let planedList = []
+        let judgeList = []
+        let judgeSelect = []
+
+        function loadJudgePlan(roundsId) {
+            loadData('/judge/rounds/plan/find?roundsId=' + roundsId, function (item) {
+                item.data.forEach(function (data) {
+                    judgeList.push(data)
+                })
+            })
+        }
+
+        function loadJudgePlaned(roundsId, packageNumber, callback) {
+            loadData('/rounds/scoreJudge/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                callback(true)
+                item.data.forEach(function (data) {
+                    planedList.push(data)
+                })
+            })
+        }
+
+        function showPackageNumbersTree() {
+            loadData('/roundsSteps/view?roundsId=' + roundsId, function (item) {
+                $('#projectName').text(item.data.projectName)
+                let html = ''
+                item.data.packageNumbers.split(",").forEach(function (value, index) {
+                    if (index == 0) {
+                        showContent(value)
+                        html += '<li class="active"><a data-toggle="pill" href="javascript:void(0)" onclick="showContent(\'' + value + '\')"> <span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;' + value + '</a></li>\n'
+                    } else {
+                        html += '<li><a data-toggle="pill" href="javascript:void(0)"  onclick="showContent(\'' + value + '\')"><span class="glyphicon glyphicon-modal-window" aria-hidden="true"></span>&nbsp;&nbsp;' + value + '</a></li>\n'
+                    }
+                })
+                $('#packageNumbers_tree').append(html)
+
+                //渲染复用标段
+                reuseSection(item.data.packageNumbers.split(","));
+            })
+        }
+
+        function showContent(number) {
+            $('#table > tbody').html('')
+
+            let param = {}
+            param.roundsId = roundsId
+            param.packageNumber = number
+            packageNumber = param.packageNumber
+
+            loadJudgePlaned(roundsId, number, function () {
+                loadData('/roundsScoreConfig/findScore?' + $.param(param), function (item) {
+                    let html = ''
+                    let count = 0
+                    item.data.forEach(function (score, index) {
+                        let d = getScoreItems(score, count)
+                        html += d.html
+                        count = d.count
+                    })
+                    $('#table > tbody').html(html)
+
+                    updateChecked()
+                })
+            })
+
+        }
+
+        function updateChecked() {
+            planedList.forEach(function (value) {
+                if (value.judgeSelects != null)
+                    value.judgeSelects.forEach(function (u) {
+                        $('#' + value.scoreItemId + u.userId).prop("checked", u.checked);
+                    })
+            })
+        }
+
+        function getScoreItems(score, count) {
+            let html = ''
+            score.scoreItems.forEach(function (items) {
+                html += '<tr>\n' +
+                    '<input type="hidden" name="judgeSelect[' + count + '].scoreItemId" value="' + items.id + '">' +
+                    '<input type="hidden" name="judgeSelect[' + count + '].scoreItemName" value="' + items.subItem + '">' +
+                    '<input type="hidden" name="judgeSelect[' + count + '].scoreName" value="' + score.mainItem + '">' +
+                    '<td>' + (++count) + '</td>\n' +
+                    '<td>' + score.mainItem + '</td>\n' +
+                    '<td>' + items.subItem + '</td>\n' +
+                    '<td>' + (score.type == 0 ? '审查项' : score.type == 1 ? '报价项' : '评分项') + '</td>\n' +
+                    '<td>' +
+                    getJudgeSelect(items.id) +
+                    '</td>\n' +
+                    '</tr>'
+            })
+
+            return {'html': html, 'count': count}
+        }
+
+
+        function getJudgeSelect(itemsId) {
+            let html = ''
+            judgeList.forEach(function (judge, index) {
+                html += '<input type="checkbox" class="form-check-input" id="' + (itemsId + judge.userId) + '" name="' + itemsId + '[' + index + '].userId" value="' + judge.userId + '">\n' +
+                    '<span style="margin-right:8px;">' + judge.userName + '</span>\n'
+            })
+            return html
+        }
+
+        function save() {
+            let formData = $('#add_form').toJson(1)
+            judgeSelect = formData.judgeSelect
+            judgeSelect.forEach(function (item) {
+                for (let k in formData) {
+                    if (k == item.scoreItemId) {
+                        item['judgeSelects'] = getItemJudgeSelects(formData[k])
+                    }
+                }
+            })
+
+            let data = {}
+            data.roundsId = roundsId
+            data.packageNumber = packageNumber
+            data.scoreXJudges = judgeSelect
+            console.log(data)
+            postFormData('/rounds/scoreJudge/save', JSON.stringify(data), function (item) {
+                showAlert('保存成功！',1)
+            })
+        }
+
+        function submitTaskPlan() {
+            loadData("/roundsSteps/judge/task/planed?roundsId=" + roundsId, function (item) {
+                closeWin('提交成功')
+            })
+        }
+
+        function getItemJudgeSelects(list) {
+            let selects = []
+            judgeList.forEach(function (value) {
+                let data = {}
+                data.userId = value.userId
+                data.userName = value.userName
+                data.checked = false
+                list.forEach(function (s) {
+                    if (value.userId == s.userId) {
+                        data.checked = true
+                    }
+                })
+                selects.push(data)
+            })
+
+            return selects
+        }
+
+        function reuseSection(packageNumbers) {
+            let html = '<span style="color: #333;font-size: 14px;">复用标段:&nbsp;&nbsp;\n'
+            packageNumbers.forEach((pn) => {
+                html += '<input type="checkbox" class="form-check-input" name="packageNumbers" value="' + pn + '">\n' +
+                    '<span style="margin-right: 6px;">' + pn + '</span>\n'
+            })
+
+            html += '<button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal btnsm" type="button" onclick="reuse()" style="background:#f8ac59">\n' +
+                '应用\n' +
+                '</button>'
+
+            $('#reuse_section').prepend(html)
+        }
+
+        function selectAll() {
+            // $(':checkbox').prop('checked', 'checked')
+            $(':checkbox').not('#reuse_section :checkbox').prop('checked', 'checked')
+        }
+
+        function reuse() {
+            let pn0 = packageNumber
+
+            //1.先保存当前分包信息
+            reuseSave(function () {
+                //2.当前分包评委规划保存成功后：
+
+                //获取选中的需要复制的分包编号
+                let cs = $('#reuse_section :checkbox:checked')
+                //添加到集合
+                let pns = cs.map(function () {
+                    //排除当前分包
+                    if (this.value != pn0) {
+                        return this.value
+                    }
+                }).get();
+
+                //遍历分包编号
+                copyPackNumberJudges(pn0,pns)
+            },pn0)
+        }
+
+        function reuseSave(callback,packageNumber,judgeSelects) {
+            let formData = $('#add_form').toJson(1)
+
+            //如果不传
+            if (!judgeSelects) {
+                judgeSelects = formData.judgeSelect
+                judgeSelects.forEach(function (item) {
+                    for (let k in formData) {
+                        if (k == item.scoreItemId) {
+                            item['judgeSelects'] = getItemJudgeSelects(formData[k])
+                        }
+                    }
+                })
+            }
+
+            let data = {}
+            data.roundsId = roundsId
+            data.packageNumber = packageNumber
+            data.scoreXJudges = judgeSelects
+            console.log(data)
+            postFormData('/rounds/scoreJudge/save', JSON.stringify(data), function (item) {
+                callback()
+            })
+        }
+
+        function copyPackNumberJudges(pn0,pns) {
+            let pn = pns.shift()
+            if(pn){
+                let param = {}
+                param.roundsId = roundsId
+                param.packageNumber = pn0
+                param.packageNumbers = pn
+                loadData('/rounds/scoreJudge/copy?'+$.param(param),function (item) {
+                    // console.log(item.data[pn])
+                    reuseSave(function () {
+                        copyPackNumberJudges(pn0,pns)
+                    },pn,item.data[pn])
+                })
+            }else{
+                showAlert('保存成功！',1)
+            }
+        }
+
+
+        $(function () {
+
+            loadJudgePlan(roundsId)
+
+            showPackageNumbersTree()
+        })
+    </script>
+</head>
+<body>
+
+<form id="add_form" class="form-horizontal m" onsubmit="return false;">
+    <div class="form_div">
+        <div class="layui-card-body">
+            <div class="table-form-width">
+                <div class=" layui-row toggle-content">
+                    <div class="col-md-2 borderboxa" style="height: 700px">
+                        <ul id="packageNumbers_tree" class="nav nav-pills nav-stacked">
+                            <li style="text-align: left;line-height: 2;font-size: 18px;"><span
+                                    class="glyphicon glyphicon-file" aria-hidden="true"></span>&nbsp;标段
+                            </li>
+                        </ul>
+                    </div>
+                    <div class="col-md-10 borderboxb" style="height: 700px">
+                        <div class="tab-content">
+                            <div id="label1" class="tab-pane fade in active">
+                                <div class="table-form-width">
+                                    <div class="table-form-title">
+                                        <div class="layui-col-xs6 text-left">
+                                            <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp; 评委任务分派
+                                        </div>
+                                        <div class="layui-col-xs6 text-right" id="reuse_section">
+                                            <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal btnsm"
+                                                    type="button" onclick="selectAll()" style="background:#ed5565">
+                                                全选
+                                            </button>
+                                        </div>
+                                        <br class="clear">
+                                    </div>
+                                    <table class="table table-bordered" style="margin: 0px;">
+                                        <thead>
+                                        <tr>
+                                            <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                            <th scope="col" style="text-align: center;width: 160px;">评分项</th>
+                                            <th scope="col" style="text-align: center;width: 160px;">评审因素</th>
+                                            <th scope="col" style="text-align: center;width: 80px;">类型</th>
+                                            <th scope="col" style="text-align: center;">评委姓名</th>
+                                        </tr>
+                                        </thead>
+                                    </table>
+                                    <div class="table_mine3">
+                                        <table id="table" class="table table-bordered"
+                                               style="margin-top: -45px;margin-bottom: 0px;">
+                                            <thead style="opacity: 0;">
+                                            <tr>
+                                                <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                                <th scope="col" style="text-align: center;width: 160px;">评分项</th>
+                                                <th scope="col" style="text-align: center;width: 160px;">评审因素</th>
+                                                <th scope="col" style="text-align: center;width: 80px;">类型</th>
+                                                <th scope="col" style="text-align: center;">评委姓名</th>
+                                            </tr>
+                                            </thead>
+                                            <tbody style="text-align: center;">
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background: #f8ac59;" type="button">保存
+            </button>
+            <button onclick="submitTaskPlan()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e;margin: 0px 20px" type="button">提交
+            </button>
+            <button onclick="closeWin()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button">
+                关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+</html>

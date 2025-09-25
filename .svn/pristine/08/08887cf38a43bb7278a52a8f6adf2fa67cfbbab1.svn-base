@@ -1,0 +1,51 @@
+package com.huazhou.demand.aop;
+
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.entity.ReviewPlan;
+import com.huazhou.demand.service.DemandProjectSrv;
+import com.huazhou.demand.service.ReviewPlanSrv;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * 需求项目审核通过后创建实施计划
+ */
+
+@Component
+@Aspect
+public class SetReviewResult {
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+
+    @Around("execution(* com.huazhou.demand.service.DemandProjectSrv.finish(..))")
+    public Object creatContract(ProceedingJoinPoint joinPoint) throws Throwable {
+        String demandProjectId = null;
+        ReviewPlan reviewPlan = null;
+        //获取询价信息
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 1) {
+            demandProjectId = (String) args[0];
+            reviewPlan = (ReviewPlan) args[1];
+        }
+
+        //动态修改其参数
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        if (r == 0 && demandProjectId != null && null != reviewPlan) {
+            updateAssetForm(reviewPlan);
+        }
+
+        //如果这里不返回result，则目标对象实际返回值会被置为null
+        return result;
+    }
+
+    private void updateAssetForm(ReviewPlan reviewPlan) {
+        DemandProject project = demandProjectSrv.getById(reviewPlan.getDemandProjectId());
+        demandProjectSrv.updateAssetForm(project,reviewPlan);
+    }
+}

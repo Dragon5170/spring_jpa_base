@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产入库登记</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+
+    <script>
+        function toggle() {
+            $('.toggle-content').toggle()
+        }
+    </script>
+
+    <script>
+        //启动加载数据
+        $(function () {
+            showPage();
+        });
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/asset/reg/maintenance/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                pageSize: 5,
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        name: $('[name="name"]').val(),
+                        sn: $('[name="sn"]').val(),
+                        status: $('[name="status"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'sn',
+                        align: 'center',
+                        title: '批次号'
+                    }, {
+                        field: 'name',
+                        align: 'center',
+                        title: '资产名称'
+                    }, {
+                        field: 'assetCategory',
+                        align: 'center',
+                        title: '资产分类'
+                    }, {
+                        field: 'acceptanceNo',
+                        align: 'center',
+                        title: '验收单号'
+                    }, {
+                        field: 'quantity',
+                        align: 'center',
+                        title: '数量'
+                    }, {
+                        field: 'amount',
+                        align: 'center',
+                        title: '总金额(元)',
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '资产状态'
+                    }, {
+                        field: 'amStatus',
+                        align: 'center',
+                        title: '维护状态',
+                        formatter(val, row, index) {
+                            ppp('val', val)
+                            if (val == 0) {
+                                return '维护待提交';
+                            } else if (val == 1) {
+                                return '维护待审核';
+                            } else if (val == 3) {
+                                return '待上传标签';
+                            } else if (val == -1) {
+                                return '审核不通过';
+                            } else if (val == 2) {
+                                return '审核通过';
+                            } else if (val == 4) {
+                                return '标签审核中';
+                            } else {
+                                return '';
+                            }
+                        }
+                    }, {
+                        field: 'createTime',
+                        align: 'center',
+                        title: '创建时间'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.id + '\')" style="color: #0d0eff;"><i class="fa fa-eye" aria-hidden="true"></i>资产信息</button>\n');
+                            if (row.amId) {
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="viewAM(\'' + row.amId + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>维护信息</button>\n');
+                            }
+
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="uploadLabel(\'' + row.id + '\')" style="color: #ff0000;"><i class="fa fa-eye" aria-hidden="true"></i>上传标签</button>\n');
+
+                            if (row.amStatus != 1 && row.amStatus != 3 && row.amStatus != 4) {
+                                if (row.amId){
+                                    actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit(\'' + row.id + '\',\'' + row.amId + '\')" style="color:#7a05b9;"><i class="fa fa-edit"></i> 维护</button>\n');
+                                }else {
+                                    actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit(\'' + row.id + '\')" style="color:#7a05b9;"><i class="fa fa-edit"></i> 维护</button>\n');
+                                }
+                            }
+
+                            if (row.amStatus == 0 || row.amStatus == -1) {
+                                actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:;" onclick="submit(\'' + row.id + '\')" style="color:#ffb400;"><i class="layui-icon layui-icon-ok-circle"></i>&nbsp;提交 </button>\n');
+                                actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:;" onclick="remove(\'' + row.id + '\')" style="color:#f80812;"><i class="layui-icon layui-icon-ok-circle"></i>&nbsp;删除 </button>\n');
+                            }
+
+
+                            return actions.join('')
+
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status"]').val('')
+            $('[name="name"]').val('')
+            $('[name="sn"]').val('');
+
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+        function submit(id) {
+            doConfirm('是否确定提交？', function () {
+                loadData('/asset/maintenance/submit?id=' + id, function (item) {
+                    ppp('item', item)
+                    if (item.next) {
+                        showMsg(item.next, 20000, 1, function () {
+                            reload();
+                        });
+                    } else {
+                        reload()
+                    }
+                })
+            })
+        }
+
+        function remove(id) {
+            doConfirm('是否确定删除？', function () {
+                loadData('/asset/maintenance/remove?id=' + id, function (item) {
+                    reload()
+                })
+            })
+        }
+
+        function view(id) {
+            showLayerTopWin("资产查看", "/html/asset/regView.html?id=" + id, 0, 0, 1)
+        }
+        function viewAM(id) {
+            showLayerTopWin("资产维护查看", "/html/asset/maintenanceView.html?id="+id, 0, 0, 1)
+        }
+
+        function edit(regId, id) {
+            showLayerTopWin("资产维护编辑", "/html/asset/maintenanceEdit.html?regId=" + regId + "&id=" + id, 0, 0, 1, 1)
+        }
+
+        function uploadLabel(id) {
+            showLayerTopWin1("上传标签", "/html/asset/regLabelUpload.html?id="+id, 90, 90, 0,1)
+        }
+
+    </script>
+
+</head>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right"
+                     style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">批次号:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="sn" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">资产名称:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="name" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">维护状态:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <!--审核不通过(-1),待提交(0),待审核(1),审核通过(2),待上传标签(3),标签审核中(4);-->
+                            <select class="form-contro2" name="status">
+                                <option value="">全部</option>
+                                <option value="0">待提交</option>
+                                <option value="1">待审核</option>
+                                <option value="2">审核通过</option>
+                                <option value="-1">审核不通过</option>
+                                <option value="3">待上传标签</option>
+                                <option value="4">标签审核中</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50"  style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"
+                                                          style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产维护列表
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+</html>

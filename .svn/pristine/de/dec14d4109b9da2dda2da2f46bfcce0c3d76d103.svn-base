@@ -1,0 +1,60 @@
+package com.huazhou.handSign.service;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.handSign.dao.SignImageDao;
+import com.huazhou.handSign.entity.SignImage;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+public class SignImageSrvImpl extends BaseSrvImpl implements SignImageSrv {
+    @Autowired
+    SignImageDao imageDao;
+    @Override
+    @Transactional
+    public int save(SignImage signImage) {
+        SignImage old = imageDao.findByTaskIdAndUserId(signImage.getTaskId(), signImage.getUserId());
+
+        if (null == old) {
+            signImage.setId(getAutoId());
+            signImage.setCreateBy(signImage.getUserId());
+            signImage.setCreateTime(DateUtil.now());
+        } else {
+            signImage.setId(old.getId());
+            signImage.setCreateBy(old.getCreateBy());
+            signImage.setCreateTime(old.getCreateTime());
+        }
+
+        signImage.setUpdateBy(signImage.getUserId());
+        signImage.setUpdateTime(DateUtil.now());
+
+        imageDao.save(signImage);
+
+        return 0;
+    }
+
+    @Override
+    public List<SignImage> findByTaskId(String taskId) {
+        return imageDao.findByTaskId(taskId);
+    }
+
+    @Override
+    public SignImage findByTaskIdAndUserId(String taskId, String userId) {
+        return imageDao.findByTaskIdAndUserId(taskId,userId);
+    }
+
+    @Override
+    @Transactional
+    public void remove(String taskId, String userId) {
+        SignImage old = imageDao.findByTaskIdAndUserId(taskId, userId);
+        if(CheckUtil.isEmpty(old)){
+            return;
+        }
+        imageDao.delete(old.getId());
+    }
+}

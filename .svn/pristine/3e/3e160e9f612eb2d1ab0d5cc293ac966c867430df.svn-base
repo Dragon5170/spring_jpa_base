@@ -1,0 +1,479 @@
+package com.huazhou.consumption.pdf;
+
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.consumption.entity.ConsumptionGoods;
+import com.huazhou.consumption.entity.WarehouseEntry;
+import com.huazhou.inquiry.entity.BidQuotation;
+import com.huazhou.inquiry.entity.BidQuotationItem;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.WfTask;
+import com.itextpdf.text.*;
+import com.itextpdf.text.pdf.*;
+import org.apache.commons.lang.time.DateFormatUtils;
+import org.apache.commons.text.StringEscapeUtils;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.text.NumberFormat;
+import java.util.Date;
+import java.util.List;
+
+public class PrintWarehouseEntryPdf {
+
+    WarehouseEntry warehouseEntry;
+    List<ConsumptionGoods> consumptionGoodsList;
+    NumberFormat nf;
+    Font font;
+    Font fontBold,fontBig,fontBigBold;
+
+    public PrintWarehouseEntryPdf(WarehouseEntry warehouseEntry,List<ConsumptionGoods> consumptionGoodsList) {
+        this.warehouseEntry = warehouseEntry;
+        this.consumptionGoodsList = consumptionGoodsList;
+        setPdf();
+    }
+
+    void setPdf(){
+
+        nf = NumberFormat.getNumberInstance();
+        //中文字体,解决中文不能显示问题
+        BaseFont bfChinese = null;
+        try {
+            bfChinese = BaseFont.createFont("STSong-Light", "UniGB-UCS2-H", BaseFont.NOT_EMBEDDED);
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        font = new Font(bfChinese);//正常字体
+        fontBold = new Font(bfChinese, 12, Font.BOLD);//正常加粗字体
+        fontBig = new Font(bfChinese, 20);//大字体
+        fontBigBold = new Font(bfChinese, 20, Font.BOLD);//加粗大字体
+    }
+
+    public File print(String uploadPath,String fileName) {
+        try {
+            //创建文件
+//            Document document = new Document(PageSize.A4);
+            //A4横向展示
+            Document document = new Document(new RectangleReadOnly(842F, 595F));
+            //文件存储位置
+            File file = FileUploadUtils.getAbsoluteFile(uploadPath, fileName);
+
+
+            //写盘工具
+            PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+
+            //打开文件
+            document.open();
+
+            //G添加标题
+             addTitle(document);
+            //加入空行
+
+            //Paragraph blankRow = new Paragraph(18f, " ");
+            //document.add(blankRow);
+            //确定table有几列
+            PdfPTable table = new PdfPTable(10);
+            
+            table.setWidthPercentage(96); // 宽度100%填充
+            table.setSpacingBefore(10f); // 前间距
+            //table0.setSpacingAfter(5f); // 后间距
+            //设置列宽
+            float[] columnWidths0 = {2f, 2f, 3f, 2f, 2f, 2f, 2f, 2f, 2f, 2f};
+            table.setWidths(columnWidths0);
+
+
+            List<PdfPRow> rows = table.getRows();
+
+            addTableTr(rows);
+
+            //添加表头->>入库类型
+            addTableTr0(rows);
+
+            //添加第一行-》管理部门
+            addTableTr1(rows);
+
+            //添加第二行-》物品数量
+            addTableTr2(rows);
+
+            //添加第三行-》录入人员
+            addTableTr3(rows);
+
+            //物品清单
+            addTableTr4(rows);
+
+            //物品清单表头
+            addTableTr5(rows);
+
+            //物品清单明细
+            addTableTr6(rows);
+
+            //把表格添加到文件中
+            document.add(table);
+
+            System.out.println("成功");
+            //关闭文档
+            document.close();
+            //关闭书写器
+            writer.close();
+
+            return file;
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return null;
+        }
+    }
+
+    private void addTableTr(List<PdfPRow> tableRows) {
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("基本信息", fontBold));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(35f);
+        cells[0].setColspan(10);
+        tableRows.add(row);
+    }
+
+
+
+
+    //采购商品名称
+    private void addTableTr6(List<PdfPRow> tableRows) {
+
+        int  serialNumber = 1;
+        for (ConsumptionGoods item : consumptionGoodsList) {
+            int index = -1;
+
+            PdfPCell[] cells = new PdfPCell[10];
+            PdfPRow row = new PdfPRow(cells);
+
+            cells[index+1] = new PdfPCell(new Paragraph(String.valueOf(serialNumber), font));
+            cells[index+1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+            cells[index+1].setMinimumHeight(25f);
+
+            cells[index+2] = new PdfPCell(new Paragraph(String.valueOf(item.getGoodsName()), font));
+            cells[index+2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+            cells[index+3] = new PdfPCell(new Paragraph(item.getCategoryName(), font));
+            cells[index+3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+            cells[index+4] = new PdfPCell(new Paragraph(item.getBrand(), font));
+            cells[index+4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+            cells[index+5] = new PdfPCell(new Paragraph(item.getSpecifications(), font));
+            cells[index+5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+            cells[index+6] = new PdfPCell(new Paragraph(nf.format(item.getQuantity()), font));
+            cells[index+6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+
+            cells[index+7] = new PdfPCell(new Paragraph(item.getUnit(), font));
+            cells[index+7].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+7].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+
+            cells[index+8] = new PdfPCell(new Paragraph(nf.format(item.getPrice()), font));
+            cells[index+8].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+8].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+
+            cells[index+9] = new PdfPCell(new Paragraph(nf.format(item.getAmount()), font));
+            cells[index+9].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+9].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+
+            cells[index+10] = new PdfPCell(new Paragraph(item.getRecipient(), font));
+            cells[index+10].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+            cells[index+10].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+            //把第单元格添加到集合（行）
+            tableRows.add(row);
+            serialNumber++;
+        }
+    }
+
+    //物品清单表头
+    private void addTableTr5(List<PdfPRow> tableRows) {
+        //行5
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("序号", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[1] = new PdfPCell(new Paragraph("物品名称", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[2] = new PdfPCell(new Paragraph("品目", font));
+        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[2].setFixedHeight(40f);
+
+        cells[3] = new PdfPCell(new Paragraph("品牌", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[4] = new PdfPCell(new Paragraph("规格参数", font));
+        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[5] = new PdfPCell(new Paragraph("数量", font));
+        cells[5].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[5].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[6] = new PdfPCell(new Paragraph("计量单位", font));
+        cells[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[7] = new PdfPCell(new Paragraph("单价（元）", font));
+        cells[7].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[7].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[8] = new PdfPCell(new Paragraph("金额（元）", font));
+        cells[8].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[8].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[9] = new PdfPCell(new Paragraph("领用人", font));
+        cells[9].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[9].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        tableRows.add(row);
+    }
+
+    //物品清单
+    private void addTableTr4(List<PdfPRow> tableRows) {
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("物品清单", fontBold));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setFixedHeight(35f);
+        cells[0].setColspan(10);
+        tableRows.add(row);
+    }
+
+    //录入人员
+    private void addTableTr3(List<PdfPRow> tableRows) {
+        //行
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("录入人员", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setMinimumHeight(25f);
+
+        cells[1] = new PdfPCell(new Paragraph(warehouseEntry.getCreateName(), font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[1].setColspan(2);
+
+        cells[3] = new PdfPCell(new Paragraph("录入时间", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[4] = new PdfPCell(new Paragraph(DateUtil.dateTime2Str(warehouseEntry.getCreateTime()), font));
+        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[4].setColspan(2);
+
+        cells[6] = new PdfPCell(new Paragraph("", font));
+        cells[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[7] = new PdfPCell(new Paragraph("", font));
+        cells[7].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[7].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[7].setColspan(3);
+
+        tableRows.add(row);
+    }
+
+    //物品数量
+    private void addTableTr2(List<PdfPRow> tableRows) {
+        //行2
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("供应商", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setMinimumHeight(25f);
+
+        cells[1] = new PdfPCell(new Paragraph(StringEscapeUtils.unescapeHtml4(warehouseEntry.getSupplierName()), font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[1].setColspan(2);
+
+        cells[3] = new PdfPCell(new Paragraph("总金额(元)", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[4] = new PdfPCell(new Paragraph(warehouseEntry.getTotalAmount().toPlainString(), font));
+        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[4].setColspan(2);
+
+        cells[6] = new PdfPCell(new Paragraph("资产数量", font));
+        cells[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[7] = new PdfPCell(new Paragraph(warehouseEntry.getQuantity().toPlainString(), font));
+        cells[7].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[7].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[7].setColspan(3);
+        tableRows.add(row);
+    }
+
+    //管理部门
+    private void addTableTr1(List<PdfPRow> tableRows) {
+        //行3
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow rowXmjb3 = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("管理部门", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setMinimumHeight(25f);
+
+        cells[1] = new PdfPCell(new Paragraph(warehouseEntry.getDeptName(), font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[1].setColspan(2);
+
+        cells[3] = new PdfPCell(new Paragraph("入库日期", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[4] = new PdfPCell(new Paragraph(DateUtils.dateTime(warehouseEntry.getAcceptanceDate()), font));
+        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[4].setColspan(2);
+
+        cells[6] = new PdfPCell(new Paragraph("入库编号", font));
+        cells[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[7] = new PdfPCell(new Paragraph(warehouseEntry.getNumberNo(), font));
+        cells[7].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[7].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[7].setColspan(3);
+        tableRows.add(rowXmjb3);
+    }
+
+
+    //入库类型
+    private void addTableTr0(List<PdfPRow> tableRows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[10];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("入库类型", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[0].setMinimumHeight(25f);
+
+        cells[1] = new PdfPCell(new Paragraph(warehouseEntry.getType() == 1 ? "计划内":"计划外", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[1].setColspan(2);
+
+        cells[3] = new PdfPCell(new Paragraph("合同名称", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[4] = new PdfPCell(new Paragraph("/", font));
+        cells[4].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[4].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[4].setColspan(2);
+
+        cells[6] = new PdfPCell(new Paragraph("项目名称", font));
+        cells[6].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[6].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+
+        cells[7] = new PdfPCell(new Paragraph(StringEscapeUtils.unescapeHtml4(warehouseEntry.getContractName()), font));
+        cells[7].setHorizontalAlignment(Element.ALIGN_CENTER);//水平居中
+        cells[7].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells[7].setColspan(3);
+
+        tableRows.add(row);
+    }
+
+    private void addTitle(Document document) throws DocumentException {
+        //添加主题
+        String title = "河南医学高等专科学校入账申请单";
+        Paragraph theme = new Paragraph(title, fontBigBold);
+        theme.setAlignment(Element.ALIGN_CENTER);
+        document.add(theme);
+    }
+
+
+    /**
+     * 加水印（图片）
+     * @param inputFile  需要加水印的PDF路径
+     * @param imageFile  水印图片路径
+     */
+    public String imageWaterMark(String inputFile, String imageFile) {
+        String path = "";
+        try {
+            String[] spe = separatePath(inputFile);
+            File file = new File(inputFile);
+            String outputFile = spe[0] + new Date().getTime() + "." + spe[1];
+            path = outputFile;
+            PdfReader reader = new PdfReader(inputFile);
+            PdfStamper stamper = new PdfStamper(reader, new FileOutputStream(outputFile));
+
+            int total = reader.getNumberOfPages() + 1;
+
+            Image image = Image.getInstance(imageFile);
+            image.setAbsolutePosition(0, 0);//坐标
+            image.scaleAbsolute(600, 900);//自定义大小
+            //image.setRotation(-20);//旋转 弧度
+            //image.setRotationDegrees(-45);//旋转 角度
+            //image.scalePercent(50);//依照比例缩放
+
+            PdfGState gs = new PdfGState();
+            //gs.setFillOpacity(0.2f);// 设置透明度为0.2
+
+
+            PdfContentByte under;
+            //给每一页加水印
+            for (int i = 1; i < total; i++) {
+                under = stamper.getUnderContent(i);
+                under.beginText();
+                // 添加水印图片
+                under.addImage(image);
+                under.setGState(gs);
+            }
+            stamper.close();
+            reader.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        File file1 = new File(inputFile);
+        if (file1.exists()) {
+            boolean a = file1.delete();
+            System.out.println(a);
+        }
+        return path;
+    }
+
+    /**
+     * 分割路径
+     *
+     * @param path
+     * @return 返回分割后的路径
+     */
+    public String[] separatePath(String path) {
+        if (org.apache.commons.lang.StringUtils.isBlank(path)) {
+            return null;
+        }
+        String[] sep = path.split("\\.");
+        return new String[]{sep[0], sep[1]};
+    }
+}

@@ -1,0 +1,441 @@
+$("#nomal_audit").validate({
+    rules: {
+        purchaseMethod: {
+            required: true,
+        }
+    },
+    submitHandler: function (form) {
+        var numberRule=$('#numberRule').val();
+        var id=$('#id').val();
+        if(numberRule!=null && numberRule!=''){
+            var code;
+            $.ajax({
+                url: ctx+'ndasset/assetFlow/isExist',
+                type: "post",
+                dataType: "json",
+                data:{'numberRule':numberRule,"id":id},
+                success: function (result) {
+                    code=result.code
+                    if(code=='-1' && $("#moneyScope").val() != "4"){
+                        layer.alert('项目编号已存在', {
+                            icon: 2,
+                            title: '温馨提示',
+                        },function (index){
+                            layer.close(index);
+                            purchaseMethodChange();
+                        }
+
+                        );
+                        return false;
+
+                    }else{
+                        audit();
+                    }
+                }
+            })
+        }else{
+            audit();
+        }
+    }
+});
+
+function edit() {
+    _ajax_save(ctx + "ndasset/assetFlow/save", $('#form-assetFlow-edit').serialize());
+}
+
+function  check(){
+
+    layer.alert('项目编号已存在', {
+        icon: 2,
+        title: '温馨提示',
+        btnAlign: 'center',
+
+    },function(index){
+        count();
+
+    });
+    return false;
+}
+
+function audit() {
+	
+    var check = $('input:radio[name="assetLeader"]:checked').val();
+    var iswssc = $("#iszcsc").html();
+    
+    //审批结果 0、不通过   1、通过 2、补充相关材料 3、退回上一步 
+    var spjg = $('input:radio[name="act.agree"]:checked').val();
+    if(spjg =="1"){
+    	if(iswssc == "是"){
+        	var cgfssc = $("#purchaseMethod").val();
+        	if(cgfssc == "undefined" || cgfssc == null){
+        		if(check != null && check == "0"){
+    		        layer.alert("您尚未选择校领导审批，是否继续？",{icon:0,shade: [0.1,'#fff']},function(){
+    		            _ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    		        });
+    		    }else{
+    		    	_ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    		    }
+        	}else
+        	if(cgfssc != "00380008"){
+        		layer.alert("计划采购方式为网上商城采购，您确定要更改采购方式吗？",{icon:0,shade: [0.1,'#fff']},function(){
+        			if(check != null && check == "0"){
+        		        layer.alert("您尚未选择校领导审批，是否继续？",{icon:0,shade: [0.1,'#fff']},function(){
+        		            _ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+        		        });
+        		    }else{
+        		    	_ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+        		    }
+                });
+        	}else{
+        		if(check != null && check == "0"){
+    		        layer.alert("您尚未选择校领导审批，是否继续？",{icon:0,shade: [0.1,'#fff']},function(){
+    		            _ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    		        });
+    		    }else{
+    		    	_ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    		    }
+        	}
+        }else{
+        	if(check != null && check == "0"){
+    	        layer.alert("您尚未选择校领导审批，是否继续？",{icon:0,shade: [0.1,'#fff']},function(){
+    	            _ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    	        });
+    	    }else{
+    	    	_ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    	    }
+        }
+    }else{
+    	_ajax_save(ctx + "ndasset/assetFlow/submitAudit", $('#nomal_audit').serialize(), layer_close);
+    }
+
+}
+
+
+$(document).ready(function () {
+    $('.comment').val('同意');
+
+});
+
+function show() {
+    $('#numberRule').prop('required',true);
+    $('.comment').val('同意');
+};
+
+function remove() {
+    $('#numberRule').prop('required',false);
+    $('.comment').val('');
+}
+
+function supplement() {
+    $('#numberRule').prop('required',false);
+    $('.comment').val('');
+    $('.comment').val('补充相关材料');
+}
+
+$(function () {
+    //count();
+});
+
+function count() {
+    var moneyScope = $("#moneyScope").val();
+    //网上商城采购方式
+    if($("#purchaseMethod").val() == "00380008"){
+        $.post(ctx + "ndasset/assetForm/selectWsscCount", "moneyScope=" + moneyScope, function (data) {
+        	$("#assetFormCount").val(data);
+            context = 'HNND-WSSC' + "-" + data;
+            $("#numberRule").val(context);
+        }, "text");
+        //设置编号
+        return false;
+    }
+
+
+    if(moneyScope == "4"){
+        $("#numberRule").removeAttr('required');
+        return false;
+    }
+    if(moneyScope == "1" ||  moneyScope==undefined){
+        return false;
+    }
+    var numberFormat = $("#numberFormat").val();
+    var context = "";
+    var numberRule = $("#numberRule").val();
+    $.post(ctx + "ndasset/assetForm/selectAssetFormCount", "moneyScope=" + moneyScope, function (data) {
+        $("#assetFormCount").val(data);
+
+       if ($("#numberRule").val() == null || $("#numberRule").val() == '') {
+            context = numberFormat + "-" + data;
+            $("#numberRule").val(context);
+       }
+        /*context = numberFormat + "-" + data;
+        $("#numberRule").val(context);*/
+    }, "text");
+}
+var bianhao = $("#numberRuleaa").val();
+var fangshi = $("#purchaseMethodaa").val();
+
+function purchaseMethodChange() {
+    
+    var pm = $("#purchaseMethod").val();
+    if(pm == "00380008"){
+        //非空校验
+        //设置编号
+        $.post(ctx + "ndasset/assetForm/selectWsscCount", "moneyScope=" + moneyScope, function (data) {
+        	$("#assetFormCount").val(data);
+            context = 'HNND-WSSC' + "-" + data;
+            $("#numberRule").val(context);
+        }, "text");
+        return false;
+    }
+    if(fangshi == $("#purchaseMethod").val() && bianhao != ""){
+        //一审 切换
+        $("#numberRule").val(bianhao);
+        return false;
+    }
+    if($("#moneyScope").val() == "3"){
+        return false;
+    //}else if($("#moneyScope").val() == "2"){
+    }else if($("#moneyScope").val() == "1"){
+        /* 项目区间为10-20 万之间的 */
+        var moneyScope = $("#moneyScope").val();
+        /*if(moneyScope == "1" || moneyScope==undefined){
+            return false;
+        }*/
+        var numberFormat = $("#numberFormat").val();
+        var context = "";
+
+        if($("#purchaseMethod").val() == "00380016"){
+            $.ajax({
+                type: 'POST',
+                url: ctx + "ndasset/assetForm/selectAssetFormCount",
+                data: {
+                    "moneyScope":moneyScope,
+                    "numberRule":$("#purchaseMethod option:selected").text()
+                },
+                success: function (data) {
+                    numberFormat = "HNND-校内单一";
+                    context = numberFormat + "-" + data;
+                    $("#numberRule").val(context);
+
+                },
+            });
+        }else{
+            $.post(ctx + "ndasset/assetForm/selectAssetFormCount", "moneyScope=" + moneyScope, function (data) {
+                $("#assetFormCount").val(data);
+                //context = numberFormat + "-" + data;
+                	if(pm == "00380002"){
+                    	context = "HNND-公开-"+ data;
+                    }
+                    if(pm == "00380003"){
+                    	context = "HNND-邀请-"+ data;
+                    }
+                    if(pm == "00380004"){
+                    	context = "HNND-竞谈-"+ data;
+                    }
+                    if(pm == "00380011"){
+                    	context = "HNND-磋商-"+ data;
+                    }
+                    if(pm == "00380006"){
+                    	context = "HNND-单一来源-"+ data;
+                    }
+                    if(pm == "00380008"){
+                    	context = "HNND-WSSC-"+ data;
+                    }
+                    if(pm == "1"){
+                    	context = "HNND-询价-"+ data;
+                    }
+                $("#numberRule").val(context);
+            }, "text");
+        }
+
+
+        return false;
+        
+    }
+    /*else if($("#moneyScope").val() == "2"){
+        
+        var moneyScope = $("#moneyScope").val();
+        var numberFormat = $("#numberFormat").val();
+        var context = "";
+            $.post(ctx + "asset/assetForm/selectAssetFormCount", "moneyScope=" + moneyScope, function (data) {
+                $("#assetFormCount").val(data);
+                 context = "NDLX-"+ data;
+                $("#numberRule").val(context);
+            }, "text");
+        return false;
+    }*/
+
+
+
+
+    var moneyScope = $("#moneyScope").val();  //金额区间
+    var purchaseMethod = $("#purchaseMethod").val(); //采购方式
+    var numberRule = $("#numberRule").val();//编号
+    var role = $("#purchaseMethod option:selected").text();
+    if(purchaseMethod != "857857") {
+        if (moneyScope == "1") {
+            var context = "HNND-";
+            //var context = "";
+            /*if (purchaseMethod == "0") {
+                context = context + "磋商-";
+            } else if (purchaseMethod == "1") {
+                context = context + "询价-";
+            } else if (purchaseMethod == "2") {
+                context = context + "竞谈-";
+            }
+            else if (purchaseMethod == "00380002") {
+                context = context + "招标-";
+            }*/
+            	if(pm == "00380002"){
+                	context = context +"公开-";
+                }
+                if(pm == "00380003"){
+                	context = context +"邀请-";
+                }
+                if(pm == "00380004"){
+                	context = context +"竞谈-";
+                }
+                if(pm == "00380011"){
+                	context = context +"磋商-";
+                }
+                if(pm == "00380006"){
+                	context = "HNND-单一来源-";
+                }
+                if(pm == "00380008"){
+                	context = "HNND-WSSC-";
+                }
+                if(pm == "1"){
+                	context = context +"询价-";
+                }
+            var assetFormCount = $("#assetFormCount").val();
+            context = context + assetFormCount;
+            $("#numberRule").val(context);
+        }
+    }
+
+    if(role == "公开招标"){
+        role="招标";
+    }
+    
+    if(moneyScope == "2"){
+        var numberRule = $("#numberRule").val();
+        $.post(ctx + "ndasset/assetForm/selectAssetFormCount", "moneyScope=" + moneyScope, function (data) {
+            //context = "HNNDZX-" + data;
+            context = "HNNDLX-" + data;
+            $("#numberRule").val(context);
+           
+        }, "text");
+        return false;
+    }
+
+    $.ajax({
+        type: 'POST',
+        url: ctx + "ndasset/assetForm/selectAssetFormCount",
+        data: {
+            "moneyScope":moneyScope,
+            "numberRule":role
+        },
+        success: function (data) {
+            if (moneyScope == 1) {
+                if(purchaseMethod != "857857"){
+                    $("#numberRule").val($("#numberRule").val().substr(0, 8) + data);
+                }
+            }else {
+                context = numberFormat + "-" + data;
+                $("#numberRule").val(context);
+            }
+        },
+    });
+
+    /*
+       var te = "";
+       if (numberRule == null || numberRule == '') {
+           if (moneyScope == "1") {
+               var context = "HNND-";
+               if (purchaseMethod == "0") {
+                   context = context + "磋商-";
+               } else if (purchaseMethod == "1") {
+                   context = context + "询价-";
+               } else if (purchaseMethod == "2") {
+                   context = context + "竞谈-";
+               }
+               var assetFormCount = $("#assetFormCount").val();
+               context = context + assetFormCount;
+               $("#numberRule").val(context);
+           }
+       } else {
+           var contenxt = "";
+           if (moneyScope == "1") {
+               if (purchaseMethod == "0") {
+                   context = numberRule.substr(0, 5) + "磋商" + numberRule.substr(7, 15);
+               } else if (purchaseMethod == "1") {
+                   context = numberRule.substr(0, 5) + "询价" + numberRule.substr(7, 15);
+               } else if (purchaseMethod == "2") {
+                   context = numberRule.substr(0, 5) + "竞谈" + numberRule.substr(7, 15);
+               }
+               $("#numberRule").val(context);
+           }
+       }*/
+
+}
+
+//查看项目名称变更记录
+function projectLog(projectId) {
+    var url = ctx + 'ndasset/projectnameLog/projectnameLogProjectList/' + projectId;
+    /* alert(url); */
+    layer_showAuto("项目名称变更", url, '800', '550', false);
+}
+
+//查看文件变更记录
+function fileLog(id) {
+    var url = ctx + 'ndasset/fileLog/logList/' + id;
+    /* alert(url); */
+    layer_showAuto("文件变更", url, '1300', '550', false);
+}
+
+function conner() {
+    $(".cen").mouseenter(function () {
+        var ent = $(this).find(".content").text()
+        var en = $(this).find(".content").text().length;
+        if (en >= 10) {
+            $(this).css({position: "relative"})
+            $(this).find(".content").after("<div class='addent'>" + ent + "</div")
+        }
+    });
+    $(".cen").mouseleave(function () {
+        $(".addent").remove();
+    })
+};
+/*$(document).ready(function(){
+	 //为select2赋初始值,其中mate与name是前台传入的内容
+	    $("#agency").select2({
+	            placeholder :"请输入...",
+	            allowClear : true,
+	            ajax : {
+	                url : ctx + "asset/aGENCY/selectAgencyName",
+	                dataType : 'json',
+	                delay : 250,
+	                method:"post",
+	                data : function(params) {//这里可以将sql的定位标签与查询输入内容、其它参数，以json形式传入后台
+	                	return {"name": params.term  };     // data : JSON.stringify(pjson) // search term
+	                },
+	                processResults : function(data, params) {
+	                    var options = new Array();
+	                    $(data).each(function(i, o) {
+	                        options.push({//获取select2个必要的字段，id与text
+	                            id : o.name,
+	                            text : o.name
+	                        });
+	                    });
+	                    return {
+	                        results : options    //获取查询后的结果
+	                    };
+	                },
+	                cache : true//开启缓存
+	            },
+	            language : "zh-CN",
+	            minimumInputLength : 2      //最少2个字符，select2才显示查询的内容
+	    
+	        });
+	
+})*/

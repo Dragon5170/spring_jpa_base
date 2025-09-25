@@ -1,0 +1,880 @@
+package com.huazhou.demand.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.demand.dto.DpFinder;
+import com.huazhou.demand.entity.*;
+import com.huazhou.demand.pojo.ReviewTerms;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.demand.service.*;
+import com.huazhou.demand.util.DemandProjectReviewPdfUtil;
+import com.huazhou.demand.util.ReviewPlanCheck;
+import com.huazhou.docTemplate.service.DocTemplateServ;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.ImageAnd64Binary;
+import com.huazhou.util.word.AsposeUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import java.io.File;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class ReviewPlanApi extends BaseController {
+
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+
+    @Autowired
+    PurchasePlanSrv purchasePlanSrv;
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+
+    @Autowired
+    ReviewJudgeSrv reviewJudgeSrv;
+    @Autowired
+    ReviewResultSrv reviewResultSrv;
+
+    @RequestMapping("/demand/project/reviewPlan/save")
+    public Map saveReviewPlan(@RequestBody ReviewPlan reviewPlan) {
+        ReviewPlanCheck check = new ReviewPlanCheck(reviewPlan);
+        if(check.hasErrors()){
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //保存审查计划
+        int r = reviewPlanSrv.save(reviewPlan);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        //设置评委审查项目，保证项目id一致
+        reviewPlan.getJudgeList().forEach(judge -> judge.setReviewPlanId(reviewPlan.getId()));
+
+        //保存项目评委信息
+        r = reviewJudgeSrv.save(reviewPlan.getJudgeList());
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 提交审查
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/create")
+    public Map submitCommonReview(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = reviewPlanSrv.createByDemandProjectId(id, ReviewTypeEnum.一般审查.type);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/demand/project/reviewPlan/create_important")
+    public Map submitImportantReview(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = reviewPlanSrv.createByDemandProjectId(id, ReviewTypeEnum.重点审查.type);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 审查组织查询审查计划数据
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/find")
+    public Map findReviewPlan(DpFinder f) {
+
+        User user = getUser();
+        //todo: 审查组织目前是经办人操作
+//        List<DemandProject> demandProjects = demandProjectSrv.findByUserId(user.getUserId());
+        List<DemandProject> demandProjects;
+        if(CheckUtil.isEmpty(f.getType())){
+            demandProjects = demandProjectSrv.findAll();
+        }else{
+            demandProjects = demandProjectSrv.findByReviewType(f.getType());
+        }
+
+        if (CheckUtil.isEmpty(demandProjects)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        //审查组织环节 前端传递的状态，是{待组织:0、已组织:1}
+        //获取流程对应的状态集
+        f.setStatusList(ReviewPlan.StatusEnum.getJudgePlanStatus(f.getStatus()));
+
+        //按项目id查询
+        f.setDemandProjectIds(demandProjects.stream().map(DemandProject::getId).collect(Collectors.toList()));
+
+        Page<ReviewPlan> page = reviewPlanSrv.find(f);
+
+        List<ReviewPlan> collect = page.getContent()
+                .stream()
+                .map(reviewPlan -> {
+                    PurchasePlan purchasePlan = purchasePlanSrv.findByDemandProjectId(reviewPlan.getDemandProjectId());
+                    Optional<DemandProject> op = demandProjects.stream().filter(demandProject -> reviewPlan.getDemandProjectId().equals(demandProject.getId())).findFirst();
+                    if (op.isPresent()) {
+                        DemandProject demandProject = op.get();
+                        demandProject.setPurchasePlan(purchasePlan);
+                        reviewPlan.setDemandProject(demandProject);
+                    }
+                    return reviewPlan;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+    /**
+     * 查询审查规划完成的
+     * 作为审查人员的列表页面
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/judged/find")
+    public Map findReviewPlanJudged(DpFinder f) {
+
+        //todo: 暂时由客户端分页
+        f.setPageSize(1000);
+
+        //当前要查询的状态
+        Integer status = f.getStatus();
+
+        //查找整个计划的带审查(待汇总)
+        f.setStatusList(Arrays.asList(ReviewPlan.StatusEnum.待审查.status, ReviewPlan.StatusEnum.审查通过.status, ReviewPlan.StatusEnum.审查不通过.status));
+
+        //当前用户的账号
+        String loginName = getUser().getLoginName();
+
+        Page<ReviewPlan> page = reviewPlanSrv.find(f);
+        if (page.getTotalElements() < 1) {
+            return ResultUtil.success(page.getTotalElements(), page.getContent());
+        }
+
+        List<String> reviewPlanIds = page.getContent().stream().map(ReviewPlan::getId).collect(Collectors.toList());
+        //获取已存的评分结果
+        List<ReviewResult> results = reviewResultSrv.findByReviewPlanIds(reviewPlanIds);
+        //获取评委集合
+        Map<String, List<ReviewJudge>> map = reviewJudgeSrv.findByReviewPlanIds(reviewPlanIds);
+
+        //根据审查计划获取需求项目
+        List<DemandProject> demandProjects = demandProjectSrv.findByIds(page.getContent().stream().map(ReviewPlan::getDemandProjectId).collect(Collectors.toList()));
+
+        List<ReviewPlan> collect = page
+                .getContent()
+                .stream()
+                .filter(p -> {
+                    List<ReviewJudge> reviewJudges = map.get(p.getId());
+                    //不能为空
+                    if (CheckUtil.isEmpty(reviewJudges)) {
+                        return false;
+                    }
+
+                    //当前计划的评委集合
+                    return reviewJudges.stream().filter(judge -> judge.getLoginName().equals(loginName)).findAny().isPresent();
+
+                })
+                .map(p -> {
+
+                    DemandProject demandProject = demandProjects.stream().filter(dp -> p.getDemandProjectId().equals(dp.getId())).findAny().orElse(null);
+                    p.setDemandProject(demandProject);
+
+                    //获取当前评委的已打分记录，重置状态
+                    List<ReviewResult> collect1 = results
+                            .stream()
+                            .filter(reviewResult -> reviewResult.getReviewPlanId().equals(p.getId()))
+                            .filter(reviewResult -> reviewResult.getLoginName().equals(loginName))
+                            .collect(Collectors.toList());
+
+                    ReviewResult r1 = collect1.stream().findAny().orElse(null);
+
+                    //当前评委已确认
+                    if (null != r1 && ReviewResult.StatusEnum.已确认.status.equals(r1.getStatus())) {
+                        if (ReviewResult.AgreeEnum.通过.agree.equals(r1.getAgree())) {
+                            p.setStatus(ReviewPlan.StatusEnum.审查通过.status);
+                        } else if (ReviewResult.AgreeEnum.不通过.agree.equals(r1.getAgree())) {
+                            p.setStatus(ReviewPlan.StatusEnum.审查不通过.status);
+                        }
+                    }
+                    p.setHasRights(true);
+                    return p;
+                })
+                .filter(p -> CheckUtil.isEmpty(status) ? true : p.getStatus().equals(status))
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+    @RequestMapping("/demand/project/reviewPlan/view")
+    public Map getReviewPlan(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        ReviewPlan reviewPlan = reviewPlanSrv.findById(id);
+        if (CheckUtil.isEmpty(reviewPlan)) {
+            return ResultUtil.error();
+        }
+
+        DemandProject project = demandProjectSrv.getById(reviewPlan.getDemandProjectId());
+        if (CheckUtil.isEmpty(project)) {
+            return ResultUtil.error();
+        }
+
+        PurchasePlan plan = purchasePlanSrv.findByDemandProjectId(project.getId());
+        if (!CheckUtil.isEmpty(plan)) {
+            project.setPurchasePlan(plan);
+        }
+
+        reviewPlan.setDemandProject(project);
+
+        return ResultUtil.success(reviewPlan);
+    }
+
+    @RequestMapping("/demand/project/reviewPlan/get")
+    public Map getReviewPlanByDemandProject(String demandProjectId) {
+        if (CheckUtil.isEmpty(demandProjectId)) {
+            return ResultUtil.error();
+        }
+
+        List<ReviewPlan> list = reviewPlanSrv.findByDemandProjectId(demandProjectId);
+
+        return ResultUtil.success(list);
+    }
+
+    /**
+     * 重点审查之前先校验是否通过一般性审查
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/important/check")
+    public Map getReviewPlanImportCheck(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        ReviewPlan reviewPlan = reviewPlanSrv.findById(id);
+        if (CheckUtil.isEmpty(reviewPlan)) {
+            return ResultUtil.error();
+        }
+
+        //获取项目的全部审查计划
+        List<ReviewPlan> list = reviewPlanSrv.findByDemandProjectId(reviewPlan.getDemandProjectId());
+        if (CheckUtil.isEmpty(list)
+                || !list.stream().noneMatch(p -> ReviewTypeEnum.一般审查.equals(p.getType()))) {
+            return ResultUtil.error("请先完成一般性审查");
+        }
+
+        //判断是否通过一般性审查
+        ReviewPlan reviewPlan1 = list.stream().filter(p -> ReviewTypeEnum.一般审查.type.equals(p.getType())).findAny().orElse(null);
+        if (null == reviewPlan1 || !ReviewPlan.StatusEnum.审查通过.status.equals(reviewPlan1.getStatus())) {
+            return ResultUtil.error("尚未通过一般性审查");
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/demand/project/reviewPlan/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //获取审查计划
+        ReviewPlan reviewPlan = reviewPlanSrv.findById(id);
+
+        //获取审查计划下面的评委
+        List<ReviewJudge> list = reviewJudgeSrv.list(id);
+
+        //设置评委
+        reviewPlan.setJudgeList(list);
+
+        //验证审查计划
+        ReviewPlanCheck check = new ReviewPlanCheck(reviewPlan);
+        if(check.hasErrors()){
+            return ResultUtil.error(check.getMsg());
+        }
+
+        int r = reviewPlanSrv.submit(id);
+
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 审查汇总
+     *
+     * @param id
+     * @param opinion
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/summary")
+    public Map summary(String id, String opinion) {
+        if (CheckUtil.isEmpty(id) || CheckUtil.isEmpty(opinion)) {
+            return ResultUtil.error("请填写审查意见");
+        }
+
+
+        //获取评委信息
+        List<ReviewJudge> list = reviewJudgeSrv.list(id);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.error();
+        }
+
+
+        //判断是审查组长
+        boolean isLeader = list
+                .stream()
+                .filter(judge -> judge.getJudgeType().equals(ReviewJudge.JudgeType.汇总人员.type))
+                .filter(judge -> judge.getLoginName().equals(getUser().getLoginName()))
+                .findAny()
+                .isPresent();
+        if (!isLeader) {
+            return ResultUtil.error("当前用户不是审查组长！");
+        }
+
+
+        //获取评委的评分集合
+        List<Map> resultMap = reviewResultSrv.findProgressByReviewPlanId(id);
+        if (CheckUtil.isEmpty(resultMap)) {
+            return ResultUtil.error();
+        }
+
+
+        //评委关联评分集合
+        List<Map> collect = list.stream().map(judge -> {
+            Map result = resultMap.stream().filter(m -> m.get("judgeId").equals(judge.getId())).findAny().orElse(null);
+            Map map = judge.toMap();
+            map.put("result", result);
+            return map;
+        }).collect(Collectors.toList());
+
+
+        //找到没有审查的或者未确认的
+        Optional<Map> wait = collect
+                .stream()
+                .filter(judge -> CheckUtil.isEmpty(judge.get("result"))
+                        || (!CheckUtil.isEmpty(judge.get("result")) && ((Map) judge.get("result")).get("status").equals(ReviewResult.StatusEnum.未确认.status)))
+                .findAny();
+        if (wait.isPresent()) {
+            return ResultUtil.error("审查未完成！");
+        }
+
+        //如果找到不通过的则不通过
+        Optional<Map> failed = collect
+                .stream()
+                .filter(judge -> {
+                    Map reviewResult = (Map) judge.get("result");
+                    //找到不通过的
+                    if (reviewResult.get("agree").equals(ReviewResult.AgreeEnum.不通过.agree)) {
+                        return true;
+                    } else {
+                        return false;
+                    }
+                })
+                .findAny();
+
+
+        //执行汇总
+        ReviewPlan reviewPlan = reviewPlanSrv.summary(id, opinion, failed.isPresent() ? ReviewPlan.StatusEnum.审查不通过.status : ReviewPlan.StatusEnum.审查通过.status);
+        if (CheckUtil.isEmpty(reviewPlan)) {
+            return ResultUtil.error();
+        }
+
+
+        //设置需求项目审查结果
+        int r = demandProjectSrv.finish(reviewPlan.getDemandProjectId(), reviewPlan);
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+
+        //如果审查通过了且是一般审查
+        if (ReviewPlan.StatusEnum.审查通过.status.equals(reviewPlan.getStatus())                        //审查通过
+                && ReviewTypeEnum.一般审查.type.equals(reviewPlan.getType())) {              //一般审查
+
+            //调取需求项目信息
+            DemandProject dp = demandProjectSrv.getById(reviewPlan.getDemandProjectId());
+
+            //如果采购需求需要重点审查
+            if (ReviewTypeEnum.重点审查.type.equals(dp.getReviewType())) {
+                //根据一般审查生成重点审查
+                reviewPlanSrv.createByDemandProjectId(reviewPlan.getDemandProjectId(), ReviewTypeEnum.重点审查.type);
+            }
+        }
+
+        return ResultUtil.success();
+    }
+
+    void createResultPdf(String id, ReviewPlan reviewPlan) {
+
+        //获取已存的评分结果
+        List<ReviewResult> reviewResults = reviewResultSrv.findByReviewPlanId(id);
+        if (CheckUtil.isEmpty(reviewResults)) {
+            System.out.println("生成pdf时，获取评分结果失败");
+            return;
+        }
+
+        //获取评委信息
+        List<ReviewJudge> list = reviewJudgeSrv.list(id);
+        if (CheckUtil.isEmpty(list)) {
+            System.out.println("生成pdf时，获取评委信息失败");
+            return;
+        }
+
+        //根据reviewPlan获取需求项目
+        DemandProject project = demandProjectSrv.getById(reviewPlan.getDemandProjectId());
+        if (CheckUtil.isEmpty(project)) {
+            System.out.println("生成pdf时，获取采购需求项目信息失败");
+            return;
+        }
+
+
+        //多个评委的审查结果汇总到一个集合
+        List<ReviewItem> reviewItems = getReviewItemList(reviewPlan, reviewResults, list);
+
+        //签名图片转成图片文件集合
+        List<File> resultImageList = new ArrayList<>();
+        reviewResults.forEach(reviewResult -> {
+            String imgStr = reviewResult.getSignImage();
+            String picPath = HuazhouConfig.getProfile() + "/upload/" + Math.abs(reviewResult.getJudgeId().hashCode()) + ".png";
+            boolean r = ImageAnd64Binary.generateImage(imgStr, picPath);
+            if (r) {
+                resultImageList.add(new File(picPath));
+            }
+        });
+
+
+        //生成审查意见结果=> .docx 格式文件
+        String docx2 = "/upload/" + Math.abs(project.getProjectName().hashCode()) + "_" + Math.abs(reviewPlan.getType().hashCode()) + ".docx";
+        String pdf = "/upload/" + Math.abs(project.getProjectName().hashCode()) + "_" + Math.abs(reviewPlan.getType().hashCode()) + ".pdf";
+
+        String docx;
+        if (ReviewTypeEnum.一般审查.type.equals(reviewPlan.getType())) {
+            //一般审查意见模板
+            docx = getCommonDocx();
+        } else {
+            //重点审查意见模板
+            docx = getImportantDocx();
+        }
+
+        DemandProjectReviewPdfUtil u = new DemandProjectReviewPdfUtil(reviewPlan, reviewItems, resultImageList);
+        u.replaceAndSave(docx, HuazhouConfig.getProfile() + docx2, reviewPlan.toPdfMap());
+
+
+        //docx格式转换pdf格式
+        File docxFile = FileUtil.getFileBySavePath(HuazhouConfig.getProfile() + docx2);
+        File pfPdfPath = FileUtil.createFileOrFolder(HuazhouConfig.getProfile() + pdf);
+
+        if (CheckUtil.isEmpty(docxFile) || CheckUtil.isEmpty(pfPdfPath)) {
+            System.out.println("生成pdf时，生成docx及pdf格式失败");
+            return;
+        }
+
+        //使用poi转换
+//        Docx2HtmlUtil.ConvertToPDF(docxFile.getAbsolutePath(), pfPdfPath.getAbsolutePath());
+        AsposeUtil.wordToPdf(docxFile.getAbsolutePath(), pfPdfPath.getAbsolutePath());
+
+        //生成以后的意见文件直接保存
+        UploadFile uploadFile = new UploadFile();
+        uploadFile.setFileName(project.getProjectName() + "_" + reviewPlan.getTypeTips() + ".pdf");
+        uploadFile.setFilePath(HuazhouConfig.getStaticAccess() + pdf);
+        reviewPlan.setOpinionFile(uploadFile);
+        reviewPlanSrv.save(reviewPlan);
+    }
+
+    /**
+     * 汇总查询
+     * 1.只有组长才能显示
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/summary/find")
+    public Map findReviewPlanSummary(DpFinder f) {
+        //要查看已汇总的
+        if (!CheckUtil.isEmpty(f.getStatus()) && f.getStatus().equals(2)) {
+            f.setStatusList(Arrays.asList(ReviewPlan.StatusEnum.审查通过.status, ReviewPlan.StatusEnum.审查不通过.status));
+        }
+
+        //按照评委登录账号及组长身份类型查找reviewPlanId集合
+        List<String> ids = reviewJudgeSrv.findByLoginNameAndJudgeType(getUser().getLoginName(), ReviewJudge.JudgeType.汇总人员.type);
+        if (ids.size() < 1) {
+            return ResultUtil.success(0, ids);
+        }
+        //传递reviewPlanId集合
+        f.setReviewPlanIds(ids);
+
+        //限制评委可见的审查集合
+        Page<ReviewPlan> page = reviewPlanSrv.find(f);
+        if (CheckUtil.isEmpty(page.getContent())) {
+            return ResultUtil.success(page.getTotalElements(), page.getContent());
+        }
+
+        List<String> projectIds = page.getContent().stream().map(ReviewPlan::getDemandProjectId).collect(Collectors.toList());
+        //查找相关联的项目
+        List<DemandProject> projects = demandProjectSrv.findByIdsAndReviewType(projectIds,f.getType());
+        if(CheckUtil.isEmpty(projects)){
+            //如果项目为空则返回
+            return ResultUtil.success(0, new ArrayList<>());
+        }
+
+
+        //查询筛选后的审查计划id集合
+        List<String> reviewPlanIds = page.getContent().stream().map(ReviewPlan::getId).collect(Collectors.toList());
+        //获取已存的评分结果
+        List<ReviewResult> results = reviewResultSrv.findByReviewPlanIds(reviewPlanIds);
+
+        Map<String, List<ReviewJudge>> judgeMap = reviewJudgeSrv.findByReviewPlanIds(reviewPlanIds);
+
+        List<ReviewPlan> collect = page
+                .getContent()
+                .stream()
+                .map(p -> {
+                    //获取当前审查计划的全部已评价信息
+                    List<ReviewResult> resultList = results
+                            .stream()
+                            .filter(reviewResult -> reviewResult.getReviewPlanId().equals(p.getId()))
+                            .collect(Collectors.toList());
+
+                    if (CheckUtil.isEmpty(resultList)) {
+                        p.setProgress(BigDecimal.ZERO);
+                    } else {
+                        p.setProgress(calcProgress(resultList, judgeMap.get(p.getId()).size()));
+                    }
+
+                    p.setDemandProject(projects.stream().filter(pt->pt.getId().equals(p.getDemandProjectId())).findFirst().get());
+
+                    return p;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+    /**
+     * 计算审查计划进度
+     *
+     * @param results    某一个审查计划的所有评委评分集合
+     * @param judgeCount
+     * @return
+     */
+    BigDecimal calcProgress(List<ReviewResult> results, Integer judgeCount) {
+        if(CheckUtil.isEmpty(results.get(0)) || CheckUtil.isEmpty(results.get(0).getReviewItemArray())){
+            return BigDecimal.ZERO;
+        }
+
+        //任取一个评委的评分项
+        List<ReviewItem> reviewItem = results.get(0).getReviewItemArray();
+        //计算出一个评委的评分总数
+        BigDecimal total = new BigDecimal(reviewItem.stream().map(item -> item.getTermsArray().size()).reduce((a, b) -> a + b).orElse(0));
+
+        //计算出所有评委应完成的评分总数
+        total = total.multiply(new BigDecimal(judgeCount));
+
+        //所有评委的评分项集合
+        List<ReviewItem> reviewItems = results.stream().flatMap(reviewResult -> reviewResult.getReviewItemArray().stream()).collect(Collectors.toList());
+
+        //获取已评分数量
+        BigDecimal ready = new BigDecimal(reviewItems.stream().map(item -> item.getTermsArray().stream().filter(reviewTerms -> !reviewTerms.getScore().equals(0)).collect(Collectors.toList()).size()).reduce((a, b) -> a + b).orElse(0));
+
+        return ready.divide(total, 2, BigDecimal.ROUND_FLOOR).multiply(new BigDecimal(100));
+    }
+
+    @RequestMapping("/demand/project/reviewPlan/types")
+    public Map reviewPlanTypes() {
+        return ResultUtil.success(ReviewTypeEnum.getAll());
+    }
+
+    /**
+     * 采购查询
+     * 1.申请人只能看自己的
+     * 2.部门只能看部门的
+     * 3.国资能看全部的
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/query")
+    public Map reviewPlanQuery(DpFinder f) {
+/*
+        //按角色查询
+        User user = getUser();
+        Set<String> roleList = getRoleList(user.getUserId());
+        if (roleList.stream().anyMatch(r -> r.equals("ROLE_ORGAN_NORMAL_AUDIT"))) {
+            //2.是部门审核人
+            f.setDeptId(user.getDeptId());
+        }else if (roleList.stream().anyMatch(r -> r.equals("ROLE_ORGAN_PURCHASE_DEPT"))) {
+            //1.如果是经办人
+            f.setUserId(user.getUserId());
+        }
+        //3.是管理员权限
+*/
+
+        //按采购方式查找
+        if (!CheckUtil.isEmpty(f.getPurchaseMethod())) {
+            //查找采购计划中包含采购方式的采购需求id集合
+            List<String> demandProjectIds = purchasePlanSrv.findByPurchaseMethod(f.getPurchaseMethod());
+            if (demandProjectIds.size() > 0) {
+                //采购需求id集合取交集
+                f.setDemandProjectIds(demandProjectIds);
+            } else {
+                f.setDemandProjectIds(Arrays.asList("-1"));
+            }
+        }
+
+        //按照问卷调查方式查询
+        if (!CheckUtil.isEmpty(f.getWaySurvey())) {
+            List<String> demandProjectIds = demandProjectSrv.findDemandProjectIdsByWaySurvey(f.getWaySurvey());
+            if (demandProjectIds.size() > 0) {
+                //采购需求id集合取交集
+                f.setDemandProjectIds(demandProjectIds);
+            } else {
+                f.setDemandProjectIds(Arrays.asList("-1"));
+            }
+        }
+
+        /*
+        //按照问卷调查方式查询
+        if (!CheckUtil.isEmpty(f.getDeptId())) {
+            List<String> demandProjectIds = demandProjectSrv.findDemandProjectIdsByDeptId(f.getDeptId());
+            if (demandProjectIds.size() > 0) {
+                //采购需求id集合取交集
+                f.setDemandProjectIds(demandProjectIds);
+            } else {
+                f.setDemandProjectIds(Arrays.asList("-1"));
+            }
+        } else if (!CheckUtil.isEmpty(f.getUserId())) {
+            List<String> demandProjectIds = demandProjectSrv.findDemandProjectIdsByUserId(f.getUserId());
+            if (demandProjectIds.size() > 0) {
+                //采购需求id集合取交集
+                f.setDemandProjectIds(demandProjectIds);
+            } else {
+                f.setDemandProjectIds(Arrays.asList("-1"));
+            }
+        }
+*/
+        //限制评委可见的审查集合
+        Page<ReviewPlan> page = reviewPlanSrv.find(f);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    @Autowired
+    DocTemplateServ docTemplateServ;
+
+    /**
+     * 打印审查意见书
+     */
+    @RequestMapping("/demand/project/reviewPlan/summary/print")
+    public Map printPdf(String id) {
+
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        ReviewPlan reviewPlan = reviewPlanSrv.findById(id);
+        if (CheckUtil.isEmpty(reviewPlan)) {
+            return ResultUtil.error();
+        }
+
+ /*       //如果已经生成了，直接返回
+        if (!CheckUtil.isEmpty(reviewPlan.getOpinionFile())) {
+            //检测物理路径是否存在
+            File file = FileUtil.getFileBySavePath(reviewPlan.getOpinionFile().getLocalPath());
+            if ((null != file))
+                return ResultUtil.success().p("url", reviewPlan.getOpinionFile().getFilePath());
+        }
+*/
+
+
+        //否则重新生成
+        createResultPdf(id, reviewPlan);
+
+        //如果生成
+        if (!CheckUtil.isEmpty(reviewPlan.getOpinionFile())) {
+            return ResultUtil.success().p("url", reviewPlan.getOpinionFile().getFilePath());
+        }
+
+        //如果不能生成
+        return ResultUtil.error("审查意见暂未生成！");
+
+    }
+
+
+    //从硬盘上获取重点审查意见书模板
+    private String getImportantDocx() {
+        return getClass().getResource("/").getPath() + "PURCHASE_DEMAND_IMPORTANT.docx";
+    }
+
+    //从硬盘上获取一般审查意见书模板
+    private String getCommonDocx() {
+        return getClass().getResource("/").getPath() + "PURCHASE_DEMAND_COMMON.docx";
+    }
+
+    /**
+     * 打印一般审查意见书
+     * @param demandProjectId
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/summary/print1")
+    public Map printPdf1(String demandProjectId) {
+
+        if (CheckUtil.isEmpty(demandProjectId)) {
+            return ResultUtil.error();
+        }
+
+        //根据项目id取审查信息
+        List<ReviewPlan> reviewPlanList = reviewPlanSrv.findByDemandProjectId(demandProjectId);
+        if (CheckUtil.isEmpty(reviewPlanList)) {
+            return ResultUtil.error();
+        }
+
+        //取一般性审查
+        ReviewPlan reviewPlan = reviewPlanList.stream().filter(p -> p.getType().equals(ReviewTypeEnum.一般审查.type)).findFirst().orElse(null);
+
+        //如果已经生成了，直接返回
+        /*
+        if (!CheckUtil.isEmpty(reviewPlan.getOpinionFile())) {
+            //检测物理路径是否存在
+            File file = FileUtil.getFileBySavePath(reviewPlan.getOpinionFile().getLocalPath());
+            if (null != file){
+                return ResultUtil.success().p("url", reviewPlan.getOpinionFile().getFilePath());
+            }
+        }
+*/
+
+
+        //否则重新生成
+        createResultPdf(reviewPlan.getId(), reviewPlan);
+
+        //如果生成
+        if (!CheckUtil.isEmpty(reviewPlan.getOpinionFile())) {
+            return ResultUtil.success().p("url", reviewPlan.getOpinionFile().getFilePath());
+        }
+
+        //如果不能生成
+        return ResultUtil.error("审查意见暂未生成！");
+
+    }
+    /**
+     * 打印重点审查意见书
+     * @param demandProjectId
+     * @return
+     */
+    @RequestMapping("/demand/project/reviewPlan/summary/print2")
+    public Map printPdf2(String demandProjectId) {
+
+        if (CheckUtil.isEmpty(demandProjectId)) {
+            return ResultUtil.error();
+        }
+
+        //根据项目id取审查信息
+        List<ReviewPlan> reviewPlanList = reviewPlanSrv.findByDemandProjectId(demandProjectId);
+        if (CheckUtil.isEmpty(reviewPlanList)) {
+            return ResultUtil.error();
+        }
+
+        //取重点性审查
+        ReviewPlan reviewPlan = reviewPlanList.stream().filter(p -> p.getType().equals(ReviewTypeEnum.重点审查.type)).findFirst().orElse(null);
+        if(CheckUtil.isEmpty(reviewPlan)){
+            return ResultUtil.error("审查意见暂未生成！");
+        }
+
+        //如果已经生成了，直接返回
+        /*
+        if (!CheckUtil.isEmpty(reviewPlan.getOpinionFile())) {
+            //检测物理路径是否存在
+            File file = FileUtil.getFileBySavePath(reviewPlan.getOpinionFile().getLocalPath());
+            if (null != file){
+                return ResultUtil.success().p("url", reviewPlan.getOpinionFile().getFilePath());
+            }
+        }
+*/
+
+        //获取一般审查意见书模板
+        String common = getCommonDocx();
+        //获取重点审查意见书模板
+        String important = getImportantDocx();
+
+        //否则重新生成
+        createResultPdf(reviewPlan.getId(), reviewPlan);
+
+        //如果生成
+        if (!CheckUtil.isEmpty(reviewPlan.getOpinionFile())) {
+            return ResultUtil.success().p("url", reviewPlan.getOpinionFile().getFilePath());
+        }
+
+        //如果不能生成
+        return ResultUtil.error("审查意见暂未生成！");
+
+    }
+
+    //多个评委的审查结果汇总到一个集合
+    List<ReviewItem> getReviewItemList(ReviewPlan reviewPlan, List<ReviewResult> reviewResults, List<ReviewJudge> list) {
+        //添加评委信息
+        reviewPlan.setJudgeList(list);
+        //多人的reviewResults.reviewItems => 汇总成一个reviewItems
+        List<ReviewTerms> collect = reviewResults
+                .stream()
+                .flatMap(reviewResult -> reviewResult.getReviewItemArray().stream())
+                .flatMap(reviewItem -> reviewItem.getTermsArray().stream())
+                .collect(Collectors.toList());
+
+        //归并到第一个审查项中
+        List<ReviewItem> reviewItems = reviewResults.get(0).getReviewItemArray();
+
+        //如果有一个评委不同意则改为不同
+        reviewItems
+                .forEach(reviewItem -> {
+
+                    List<ReviewTerms> collect1 = reviewItem.getTermsArray().stream().map(t -> {
+                        if (t.getScore() > 0 && collect.stream().filter(tt -> t.getTitle().equals(tt.getTitle())).filter(tt -> tt.getScore() < 1).findFirst().isPresent()) {
+                            t.setScore(-1);
+                        }
+                        return t;
+                    }).collect(Collectors.toList());
+
+                    reviewItem.setTermsArray(collect1);
+
+                });
+        return reviewItems;
+    }
+
+}

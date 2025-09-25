@@ -1,0 +1,85 @@
+package com.huazhou.framework.config;
+
+import com.huazhou.framework.factory.YamlAndPropertySourceFactory;
+import lombok.Data;
+import org.jasig.cas.client.authentication.AuthenticationFilter;
+import org.jasig.cas.client.session.SingleSignOutFilter;
+import org.jasig.cas.client.session.SingleSignOutHttpSessionListener;
+import org.jasig.cas.client.util.HttpServletRequestWrapperFilter;
+import org.jasig.cas.client.validation.Cas20ProxyReceivingTicketValidationFilter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.web.servlet.ServletContextInitializer;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.PropertySource;
+import org.springframework.stereotype.Component;
+
+import javax.servlet.FilterRegistration;
+import javax.servlet.ServletContext;
+import javax.servlet.ServletException;
+
+/**
+ * @Description
+ **/
+@Data
+@Component
+@Configuration
+@PropertySource(factory = YamlAndPropertySourceFactory.class,value = "classpath:cas.yml")
+@ConfigurationProperties(prefix = "cas")
+public class SsoWebApplicationInitializer implements ServletContextInitializer {
+
+    private  String  clientHostUrl;
+    private  String  serverUrlPrefix;
+    private  String  serverLoginUrl;
+    private  String  serverLogoutUrl;
+    private  String  clientAuthPattern;
+
+    @Override
+    public void onStartup(ServletContext sc) throws ServletException {
+
+        //单点登出
+        FilterRegistration.Dynamic cASLogoutFilter = sc.addFilter("CAS Single Sign Out Filter", SingleSignOutFilter.class);
+        cASLogoutFilter.setInitParameter("casServerLogoutUrl",serverLogoutUrl);
+        cASLogoutFilter.addMappingForUrlPatterns(null, false, "/*");
+        sc.addListener(SingleSignOutHttpSessionListener.class);
+
+        //单点登录
+        FilterRegistration.Dynamic cASLoginFilter = sc.addFilter("CASFilter", AuthenticationFilter.class);
+        //CAS login 服务地址
+        cASLoginFilter.setInitParameter("casServerLoginUrl", serverLoginUrl);
+//        cASLoginFilter.setInitParameter("renew", "false");
+//        cASLoginFilter.setInitParameter("gateway", "false");
+        //客户端应用服务地址
+        cASLoginFilter.setInitParameter("serverName", clientHostUrl);
+        //cASLoginFilter.setInitParameter("ignoreInterface", "xxx/xxx/xxx");
+        //此处修改成XX系统新增的跳转页面
+        cASLoginFilter.addMappingForUrlPatterns(null, false, clientAuthPattern);
+
+        //负责Ticket校验
+        FilterRegistration.Dynamic cASValidationFilter = sc.addFilter("CAS Validation Filter", Cas20ProxyReceivingTicketValidationFilter.class);
+
+        cASValidationFilter.setInitParameter("casServerUrlPrefix", serverUrlPrefix);
+        cASValidationFilter.setInitParameter("serverName", clientHostUrl);
+        cASValidationFilter.setInitParameter("encoding","UTF-8");
+
+//        cASValidationFilter.setInitParameter("useSession", "true");
+//        cASValidationFilter.setInitParameter("redirectAfterValidation", "true");
+        //此处修改成XX系统新增的跳转页面
+        cASValidationFilter.addMappingForUrlPatterns(null, false, "/*");
+
+        FilterRegistration.Dynamic cASWrapperFilter = sc.addFilter("CAS HttpServletRequest Wrapper Filter", HttpServletRequestWrapperFilter.class);
+        //此处修改成XX系统新增的跳转页面
+        cASWrapperFilter.addMappingForUrlPatterns(null, false, "/*");
+
+//        FilterRegistration.Dynamic cASThreadLocalFilter = sc.addFilter("CAS Assertion Thread Local Filter", AssertionThreadLocalFilter.class);
+//        //此处修改成XX系统新增的跳转页面
+//        cASThreadLocalFilter.addMappingForUrlPatterns(null, false, clientAuthPattern);
+
+        //负责Ticket校验
+//        FilterRegistration.Dynamic cASSetName = sc.addFilter("setnameFilter", ClientFilter.class);
+//        cASSetName.setInitParameter("uumsServiceUrl", casServer+"/UUMS/services/UUMSService");
+//        cASSetName.setInitParameter("appName", "xxx");
+//        cASSetName.setInitParameter("setSessionClass", "xxx.xxx.xxx.xxx.LoginSetSession");
+//        //此处修改成XX系统新增的跳转页面
+//        cASSetName.addMappingForUrlPatterns(null, false, mp);
+    }
+}

@@ -1,0 +1,231 @@
+package com.huazhou.bid.judge.util;
+
+import java.io.*;
+import java.math.BigDecimal;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * 压缩工具
+ */
+public class ZipUtil {
+	
+	private static final int  BUFFER_SIZE = 2 * 1024;
+	
+	/**
+	 * 压缩成ZIP 方法1
+	 * @param srcDir 压缩文件夹路径 
+	 * @param out    压缩文件输出流
+	 * @param KeepDirStructure  是否保留原来的目录结构,true:保留目录结构; 
+	 * 							false:所有文件跑到压缩包根目录下(注意：不保留目录结构可能会出现同名文件,会压缩失败)
+	 * @throws RuntimeException 压缩失败会抛出运行时异常
+	 */
+	public static void toZip(String srcDir, OutputStream out, boolean KeepDirStructure){
+		ZipOutputStream zos = null ;
+		try {
+			zos = new ZipOutputStream(out);
+			File sourceFile = new File(srcDir);
+			compress(sourceFile,zos,sourceFile.getName(),KeepDirStructure);
+		} catch (Exception e) {
+			e.printStackTrace();
+		}finally{
+			if(zos != null){
+				try {
+					zos.close();
+				} catch (IOException e) {
+					e.printStackTrace();
+				}
+			}
+		}
+		
+	}
+	
+	/**
+	 * 压缩成ZIP 方法2
+	 * @param srcFiles 需要压缩的文件列表
+	 * @param out 	        压缩文件输出流
+	 * @throws RuntimeException 压缩失败会抛出运行时异常
+	 */
+	public static void toZip(List<File> srcFiles , OutputStream out)throws RuntimeException {
+		long start = System.currentTimeMillis();
+		ZipOutputStream zos = null ;
+		try {
+			zos = new ZipOutputStream(out);
+			for (File srcFile : srcFiles) {
+				byte[] buf = new byte[BUFFER_SIZE];
+				zos.putNextEntry(new ZipEntry(srcFile.getName()));
+				int len;
+				FileInputStream in = new FileInputStream(srcFile);
+				while ((len = in.read(buf)) != -1){
+					zos.write(buf, 0, len);
+				}
+				zos.closeEntry();
+				in.close();
+			}
+			long end = System.currentTimeMillis();
+			System.out.println("压缩完成，耗时：" + (end - start) +" ms");
+		} catch (Exception e) {
+			throw new RuntimeException("zip error from ZipUtils",e);
+		}finally{
+			if(zos != null){
+				try {
+					zos.close();
+				} catch (IOException e) {
+					e.printStackTrace();
+				}
+			}
+		}
+	}
+
+	public static void unZip2Dir(File zipFile,String destDir)throws IOException{
+		File pathFile = new File(destDir);
+		if(!pathFile.exists()){
+			pathFile.mkdirs();
+		}
+
+		ZipFile zip = new ZipFile(zipFile);
+		for(Enumeration entries = zip.entries(); entries.hasMoreElements();){
+			ZipEntry entry = (ZipEntry)entries.nextElement();
+			//获取压缩目录名称
+			String zipEntryName = entry.getName();
+			InputStream in = zip.getInputStream(entry);
+			String outPath = (destDir+"//"+zipEntryName).replaceAll("\\*", "/");;
+			//判断路径是否存在,不存在则创建文件路径
+			File file = new File(outPath.substring(0, outPath.lastIndexOf('/')));
+			if(!file.exists()){
+				file.mkdirs();
+			}
+			//判断文件全路径是否为文件夹,如果是上面已经上传,不需要解压
+			if(new File(outPath).isDirectory()){
+				continue;
+			}
+			OutputStream out = new FileOutputStream(outPath);
+			byte[] buf1 = new byte[1024];
+			int len;
+			while((len=in.read(buf1))>0){
+				out.write(buf1,0,len);
+			}
+			in.close();
+			out.close();
+		}
+		zip.close();
+	}
+
+	/**
+	 * 递归压缩方法
+	 * @param sourceFile 源文件
+	 * @param zos		 zip输出流
+	 * @param name		 压缩后的名称
+	 * @param KeepDirStructure  是否保留原来的目录结构,true:保留目录结构; 
+	 * 							false:所有文件跑到压缩包根目录下(注意：不保留目录结构可能会出现同名文件,会压缩失败)
+	 * @throws Exception
+	 */
+	static void compress(File sourceFile, ZipOutputStream zos, String name,
+			boolean KeepDirStructure) throws Exception{
+		byte[] buf = new byte[BUFFER_SIZE];
+		if(sourceFile.isFile()){
+			// 向zip输出流中添加一个zip实体，构造器中name为zip实体的文件的名字
+			zos.putNextEntry(new ZipEntry(name));
+			// copy文件到zip输出流中
+			int len;
+			FileInputStream in = new FileInputStream(sourceFile);
+			while ((len = in.read(buf)) != -1){
+				zos.write(buf, 0, len);
+			}
+			// Complete the entry
+			zos.closeEntry();
+			in.close();
+		} else {
+			File[] listFiles = sourceFile.listFiles();
+			if(listFiles == null || listFiles.length == 0){
+				// 需要保留原来的文件结构时,需要对空文件夹进行处理
+				if(KeepDirStructure){
+					// 空文件夹的处理
+					zos.putNextEntry(new ZipEntry(name + "/"));
+					// 没有文件，不需要文件的copy
+					zos.closeEntry();
+				}
+				
+			}else {
+				for (File file : listFiles) {
+					// 判断是否需要保留原来的文件结构
+					if (KeepDirStructure) {
+						// 注意：file.getName()前面需要带上父文件夹的名字加一斜杠,
+						// 不然最后压缩包中就不能保留原来的文件结构,即：所有文件都跑到压缩包根目录下了
+						compress(file, zos, name + "/" + file.getName(),KeepDirStructure);
+					} else {
+						compress(file, zos, file.getName(),KeepDirStructure);
+					}
+					
+				}
+			}
+		}
+	}
+
+	public void addToTemp(){
+//		/** 下面为下载zip压缩包相关流程 */
+//		HttpServletRequest request = ServletActionContext.getRequest();
+//		FileWriter writer;
+//		/** 1.创建临时文件夹  */
+//		String rootPath = request.getSession().getServletContext().getRealPath("/");
+//		File temDir = new File(rootPath + "/" + UUID.randomUUID().toString().replaceAll("-", ""));
+//		if(!temDir.exists()){
+//			temDir.mkdirs();
+//		}
+//
+//		/** 2.生成需要下载的文件，存放在临时文件夹内 */
+//		// 这里我们直接来10个内容相同的文件为例，但这个10个文件名不可以相同
+//		for (int i = 0; i < 10; i++) {
+//			dataMap.put("userList", userList);
+//			Map<String, String> endMap = new HashMap<>();
+//			endMap.put("user", "老王");
+//			endMap.put("time", "2017-10-10 10:50:55");
+//			dataMap.put("endMap", endMap);
+//			Configuration cfg = new Configuration(Configuration.VERSION_2_3_22);
+//			cfg.setServletContextForTemplateLoading(ServletActionContext.getServletContext(), "/ftl");
+//			Template template = cfg.getTemplate("exportExcel.ftl");
+//			writer = new FileWriter(temDir.getPath()+"/excel"+ i +".xls");
+//			template.process(dataMap, writer);
+//			writer.flush();
+//			writer.close();
+//		}
+//
+//		/** 3.设置response的header */
+//		HttpServletResponse response = ServletActionContext.getResponse();
+//		response.setContentType("application/zip");
+//		response.setHeader("Content-Disposition", "attachment; filename=excel.zip");
+//
+//		/** 4.调用工具类，下载zip压缩包 */
+//		// 这里我们不需要保留目录结构
+//		ZipUtils.toZip(temDir.getPath(), response.getOutputStream(),false);
+//
+//		/** 5.删除临时文件和文件夹 */
+//		// 这里我没写递归，直接就这样删除了
+//		File[] listFiles = temDir.listFiles();
+//		for (int i = 0; i < listFiles.length; i++) {
+//			listFiles[i].delete();
+//		}
+//		temDir.delete();
+	}
+	
+	public static void main(String[] args) throws Exception {
+		/** 测试压缩方法1  */
+		String docFile = "D:\\workspace\\ex_cggl\\doc\\询价管理\\pdf测试文档.doc";
+
+//		FileOutputStream fos1 = new FileOutputStream(new File("d:/mytest01.zip"));
+//		ZipUtils.toZip("D:\\workspace\\ex_cggl\\doc\\招投标\\", fos1,true);
+
+//		ZipUtil.unZip2Dir(new File("d:/mytest01.zip"),"d:/zzz");
+
+		/** 测试压缩方法2  */
+//		List<File> files = FileUtil.findByDirectory("d:/zzz/招投标");
+//		FileOutputStream fos2 = new FileOutputStream(new File("d:/mytest01.zip"));
+//		ZipUtils.toZip(files, fos2);
+
+		System.out.println(new BigDecimal("56").divide(new BigDecimal("3"), 2, BigDecimal.ROUND_HALF_UP));
+
+	}
+}

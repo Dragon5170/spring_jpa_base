@@ -1,0 +1,38 @@
+package com.huazhou.equipment.task;
+
+import com.huazhou.equipment.service.EquipmentRegService;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 设备登记审核完成后更新设备登记信息
+ * <p>
+ * 工作流中定义的监听器
+ * 工作流结束后调用的方法用于执行审核后的一些操作
+ */
+
+@Service
+public class EquRegTaskEnd implements ExecutionListener {
+    @Autowired
+    EquipmentRegService equipmentRegService;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //完成任务修改状态
+        WfTask wt = wfTaskService.endTask(delegateExecution.getProcessInstanceId());
+        boolean success=false;
+        if (delegateExecution.getVariable("agree").equals("1")) {
+            success=true;
+        }
+
+        //完成审核任务修改状态
+        equipmentRegService.endWorkflow(wt.getInstanceId(),success);
+    }
+
+}

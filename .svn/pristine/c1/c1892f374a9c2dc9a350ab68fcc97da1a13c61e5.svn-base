@@ -1,0 +1,213 @@
+package com.huazhou.project.asset.entrust.service;
+
+import com.huazhou.base.BaseServiceImpl;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.common.utils.spring.SpringUtils;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.entrust.dao.ProjectFileDao;
+import com.huazhou.project.asset.entrust.dao.ProjectFileLogDao;
+import com.huazhou.project.asset.entrust.entity.ProjectFile;
+import com.huazhou.project.asset.entrust.entity.ProjectFileLog;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+import java.util.List;
+
+/**
+ * @Description
+ **/
+@Service
+public class ProjectFileServiceImpl extends BaseServiceImpl<ProjectFile,String> implements ProjectFileService {
+
+    @Autowired
+    private ProjectFileDao projectFileDao;
+
+
+    @Autowired
+    private ProjectFileLogDao projectFileLogDao;
+
+    @Autowired
+    IFileService fileService;
+
+    @Autowired
+    INdAssetFormService  assetFormService;
+
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    IPostService postService;
+
+    @Override
+    public ProjectFile save(NdAssetForm assetForm) {
+        ProjectFile  pf = new ProjectFile();
+        pf.setAssetFormId(assetForm.getId());
+        List<ProjectFile> projectFileList = projectFileDao.findByAssetFormId(assetForm.getId());
+        if(CheckUtil.isNotEmpty(projectFileList)){
+            pf.setId(projectFileList.stream().findFirst().get().getId());
+        }else{
+            pf.setId(StringUtils.uuid());
+        }
+        pf.setStatus(ProjectFile.Status.待审核.status);
+        projectFileDao.save(pf);
+        startTask(pf.getAssetFormId(),pf.getId());
+        return pf;
+    }
+
+    private  void  startTask(String assetFormId,String instanceId){
+        NdAssetForm assetForm = assetFormService.selectNdAssetFormById(assetFormId);
+
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(instanceId);
+      //  t.setInstanceLink("/html/entrust/view.html?id=" + instanceId);
+        t.setInstanceLink("/html/entrust/fileConfirm.html?id="+assetFormId+"&projectFileId="+instanceId);
+        t.setSponsorLink("/html/entrust/uploadView.html?id=" + instanceId);
+        t.setTitle(assetForm.getProgramName()+"采购文件");
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.FILE_REVIEW_DEFKEY);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.FILE_REVIEW_DEFKEY);
+
+        t.setNum(assetForm.getNum());
+     //   t.
+        //   ("初版采购文件上传");
+        //启动工作流审批流程
+        int r = wfTaskService.startTask(t);
+    }
+
+    @Override
+    public void saveProjectFile(ProjectFile projectFile) {
+       if(1== projectFile.getIsUpload()){
+           projectFile.setUploadTime(new Date());
+           projectFile.setStatus(ProjectFile.Status.终版待上传.status);
+       }
+        projectFile.setPurchaserUserId(ShiroUtils.getUserId());
+        projectFileDao.save(projectFile);
+         saveFile(projectFile.getFileList(),projectFile.getAssetFormId());
+    }
+
+    @Override
+    public ProjectFile findById(String id) {
+        ProjectFile projectFile = projectFileDao.findOne(id);
+        List<Approve> logs = approveServ.findByInstanceId(id);
+        projectFile.setApproveLogs(logs);
+        List<ProjectFileLog> proLogs = projectFileLogDao.findByProjectFileId(id);
+        projectFile.setLogList(proLogs);
+        return projectFile;
+    }
+
+    @Override
+    public void saveFinalFile(ProjectFile projectFile) {
+        //20240611 修改
+        //========================
+        if(CheckUtil.isEmpty(projectFile.getId())){
+            projectFile.setId(StringUtils.uuid());
+        }
+        projectFile.setStatus(ProjectFile.Status.终版待上传.status);
+       //========================
+        if(1==projectFile.getIsUploadFinalFile()){
+            projectFile.setFinalFileTime(new Date());
+            projectFile.setStatus(ProjectFile.Status.待确认.status);
+        }
+        projectFile.setFinalUserId(ShiroUtils.getUserId());
+        projectFileDao.save(projectFile);
+        saveFile(projectFile.getFileList(),projectFile.getAssetFormId());
+    }
+
+    @Override
+    public void audit(ProjectFile projectFile) {
+        projectFileDao.audit(projectFile.getStatus(),projectFile.getId());
+        creaeLog(projectFile);
+    }
+
+    @Override
+    public void passedReview(ProjectFile projectFile) {
+        projectFile.setAuditTime(new Date());
+        projectFile.setStatus(ProjectFile.Status.终版待上传.status);
+        projectFileDao.save(projectFile);
+    }
+
+    @Override
+    public void failedReview(ProjectFile projectFile) {
+        projectFile.setStatus(ProjectFile.Status.审核不通过.status);
+        projectFile.setAuditTime(new Date());
+        projectFileDao.save(projectFile);
+        NdAssetForm assetForm = assetFormService.selectNdAssetFormById(projectFile.getAssetFormId());
+        assetForm.setIsReceive(ProjectFile.Status.审核不通过.status);
+        assetFormService.updateNdAssetForm(assetForm);
+    }
+
+    @Override
+    public void update(ProjectFile projectFile) {
+        projectFileDao.save(projectFile);
+    }
+
+    @Override
+    public ProjectFile findByAssetFormId(String id) {
+        List<ProjectFile> projectFileList =   projectFileDao.findByAssetFormId(id);
+        ProjectFile projectFile = new ProjectFile();
+        if(CheckUtil.isNotEmpty(projectFileList)){
+            projectFile = projectFileList.stream().findFirst().get();
+          //  List<Approve> logs = approveServ.findByInstanceId(projectFile.getId());
+          //  projectFile.setApproveLogs(logs);
+            List<ProjectFileLog> proLogs = projectFileLogDao.findByProjectFileId(id);
+            projectFile.setLogList(proLogs);
+        }
+        return projectFile;
+    }
+
+    private void creaeLog(ProjectFile projectFile) {
+        List<Post> posts = postService.selectPostsByUserId(ShiroUtils.getUserId());
+        String link = "审核";
+        if(CheckUtil.isNotEmpty(posts)){
+            Post post = posts.stream().filter(item -> item.isFlag() == true).findFirst().get();
+            link  = post.getPostName()+"确认";
+        }
+        ProjectFileLog log = new ProjectFileLog();
+        log.setProjectFileId(projectFile.getId());
+        log.setId(StringUtils.uuid());
+        log.setInfo(projectFile.getComment());
+        log.setLink(link);
+        log.setStatus(projectFile.getStatus());
+        log.setCreateBy(ShiroUtils.getUserId());
+        log.setCreateTime(new Date());
+        log.setCreateByName(ShiroUtils.getUser().getUserName());
+        projectFileLogDao.save(log);
+    }
+
+
+    void  saveFile(List<File> fileList,String businessId){
+
+         fileList.forEach(item -> {
+             fileService.deleteFILEBybussidAndType(businessId,item.getType());
+         });
+
+        fileList.forEach(item -> {
+            item.setBusinessId(businessId);
+            item.setCreateId(ShiroUtils.getUserId());
+            item.setCreateName(ShiroUtils.getUser().getUserName());
+            item.setFlag("0");
+            item.setId(StringUtils.uuid());
+            fileService.insertFILE(item);
+        });
+    }
+}

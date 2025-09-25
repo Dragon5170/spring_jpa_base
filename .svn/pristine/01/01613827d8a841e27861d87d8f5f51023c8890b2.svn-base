@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+  <th:block th:include="include :: header"/>
+  <link th:href="@{/css/clock.css}" rel="stylesheet"/>
+<style>
+  .navbar-default {
+    background: rgb(8 121 195);
+    border: none;
+    height:110px;
+    border-radius: 0px;
+  }
+  .btn-warning {
+    margin: 20px;
+    font-size: 18px;
+    line-height: 2;
+    border-radius: 6px;
+  }
+  .navbar-text {
+    color: #fff;
+    font-size: 18px;
+    line-height: 1.5;
+    text-align: left;
+  }
+  .thumbnail {
+    background-image: linear-gradient(-20deg, #0879c3 0%, #19a4ff 100%);
+    border: none;
+    text-align: left;
+    border-left: 5px #eb5434 solid;
+    border-radius: 0px;
+  }
+  .caption h4 {
+    font-size: 20px;
+    color: #FFFFFF;
+  }
+  .nav-pills>li.active>a, .nav-pills>li.active>a:focus, .nav-pills>li.active>a:hover {
+    background: #eb5434;
+    color: #FFFFFF
+  }
+  .nav-pills>li.active>a .glyphicon, .nav-pills>li.active>a .glyphicon:focus, .nav-pills>li.active>a .glyphicon:hover {
+    background: #eb5434;
+    color: #FFFFFF
+  }
+  .nav-pills>li.active>span, .nav-pills>li.active>span:focus, .nav-pills>li.active>span:hover {
+    background: #eb5434;
+    color: #FFFFFF
+  }
+  .nav-pills>li.active>span .glyphicon, .nav-pills>li.active>span .glyphicon:focus, .nav-pills>li.active>span .glyphicon:hover {
+    background: #eb5434;
+    color: #FFFFFF
+  }
+  .nav-pills>li>span {
+    border-radius: 4px;
+  }
+  .nav>li>span {
+    position: relative;
+    display: block;
+    padding: 10px 15px;
+    cursor: pointer;
+    color: #eb5434;
+    font-size: 18px;
+  }
+  .glyphicon {
+    color: #eb5434;
+  }
+  .c_ea3c14 {
+    color: #ea3c14;
+  }
+  .table-form-width{
+  box-shadow: none;
+    background: none;
+  }
+  .table-form-title {
+    margin: 0;
+    line-height: 32px;
+    color: #333;
+    font-size:20px;
+    font-weight: 600;
+    border: none;
+    text-shadow: none;
+    border-bottom: 1px #AAAAAA solid;
+    padding-bottom: 5px;
+    margin-bottom: 10px;
+  }
+  .alert h4 {
+    font-size: 18px;
+}
+  .table tr th {
+    text-align: center;
+  }
+  .table tr {
+    text-align: center;
+  }
+  .text-warning {
+    color:#eb5434;
+    font-size: 16px;
+  }
+  .alert-success {
+    color: #333333;
+    background-color: #ffffff;
+  }
+  .alert {
+    margin-bottom: 6px;
+    border-radius: 4px;
+  }
+  .nav > li.active {
+    border-left:none;
+  }
+  .table-bordered > thead > tr > th, .table-bordered > thead > tr > td {
+    background-color: #19a4ff;
+  }
+  .btn.focus, .btn:focus, .btn:hover {
+    color: #ffffff;
+    text-decoration: none;
+    background: #19a4ff;
+  }
+  .btn-warning:hover {
+    color: #ffffff!important;
+}
+  .modal-footer {
+    text-align: center !important;
+  }
+
+  .table-bordered > thead > tr > th, .table-bordered > tbody > tr > th, .table-bordered > tfoot > tr > th, .table-bordered > thead > tr > td, .table-bordered > tbody > tr > td, .table-bordered > tfoot > tr > td {
+    border: 2px solid #ccc;
+  }
+</style>
+  <script>
+    $(function () {
+      $('#myTab li:last-child a').tab('show')
+    })
+  </script>
+  <div th:include="include :: footer"></div>
+  <script th:src="@{/js/clock.js}"></script>
+  <script>
+    $(".clock-place").CodehimClock();
+    function toggle() {
+      $('.toggle-content').toggle()
+    }
+
+
+    //启动加载数据
+    $(function () {
+      var  xmxh = $("#xmxh").val();
+      showCurrentTime();
+      $('#myTab li:last-child a').tab('show')
+      var  id =  $(".fb_li").attr('id');
+
+      supplierList(id,xmxh);
+    });
+
+    function reset_form() {
+      $("#sbdj_form")[0].reset();
+      $("#status").trigger("change");
+      $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {
+          "pageNo": 0
+        }
+      });
+    }
+    //刷新数据
+    function reload() {
+      $('#table').bootstrapTable('refresh');
+    }
+
+    function  fb_item(id){
+      $("#myTab").html("");
+      classActive(id)
+      historyLog(id)
+    }
+    function  classActive(id){
+      $(".fb_li").each(function (){
+        var thisId = $(this).attr('id');
+        if(thisId == id){
+          $(this).parent().parent().addClass('active');
+        }else{
+          $(this).parent().parent().removeClass('active')
+        }
+      })
+    }
+    var array;
+    function  lsbj() {
+      var bbh = $("#bbh").val();
+      var xmxh = $("#xmxh").val();
+      var url = "/spbj/spbj/bjls/" + bbh + "/" + xmxh+"/0";
+      $.get(url, function (result) {
+        $("#myTab").html("");
+        $("#hository_item").html("");
+        if (result.code == 0) {
+          array = result.data;
+          for (var i in result.data) {
+            $("#myTab").append('<li className="nav-item" onclick="ls_item(' + i + ')"><span className="nav-link" id="home-tab" data-toggle="tab" href="#home"\n' +
+                    '            role="tab" aria-controls="home" aria-selected="true"><span\n' +
+                    '           className="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;第<span>' + i + '</span>轮报价</span></li>');
+          }
+          ls_item(1);
+          $('#myTab li').first().addClass('active')
+        }
+      });
+
+    }
+
+
+   function ls_item(key){
+      var ls_total_qs = 0;
+      var this_total_qs = 0;
+      $("#hository_item").html("");
+      var index = 1;
+      $.each(array[key],function (i,item){
+        history_item(index,item);
+        index++;
+      });
+
+      $(".ls_total_qs").each(function(){
+        ls_total_qs += parseFloat($(this).text());
+      })
+
+      $(".this_total_qs").each(function(){
+        this_total_qs += parseFloat($(this).text());
+      })
+      var row =  array[key].length + 1;
+      $("#hository_item").append('<tr>\n' +
+              '                       <th scope="row">'+ row +'</th>\n' +
+              '                       <td>合计</td>\n' +
+              '                       <td></td>\n' +
+              '                       <td></td>\n' +
+              '                       <td></td>\n' +
+              '                       <td></td>\n' +
+              '                       <td>'+ls_total_qs+'</td>\n' +
+              '                       <td></td>\n' +
+              '                       <td>'+this_total_qs+'</td>\n' +
+              '                   </tr>');
+
+
+    }
+
+    function supplierList(bid,xmxh){
+        xmxh = $("#xmxh").val();
+        $("#bbh").val(bid);
+      $("#myTab").html("");
+      classActive(bid)
+      $("#supplier_detail").html('');
+      $.get('/spbj/spbj/supplierInfoView/'+bid+'/'+xmxh,function (result){
+        if(result.code == 0){
+          let row = 1;
+          $.each(result.data,function (index,item){
+            $("#bjsj").text(new Date(item.bjsj).format('yyyy-MM-dd hh:mm:ss'))
+            $("#supplier_detail").append('<tr>\n' +
+                    '                 <td style="text-align: center">'+row+'</td>\n' +
+                    '                    <td style="text-align: center">'+item.goodsName+'</td>\n' +
+                    '                    <td style="text-align: center" >'+item.pp+'</td>\n' +
+                    '                    <td style="text-align: center">'+item.xh+'</td>\n' +
+                    '                    <td style="text-align: center">'+item.specParam+'</td>\n' +
+                    '                    <td style="text-align: center">'+item.cgsl.toFixed(2)+'</td>\n' +
+                    /* '                    <td style="text-align: center">'+item.qsj+'</td>\n' +*/
+                    '                    <td style="text-align: center">'+item.bcbj.toFixed(2)+'</td>\n' +
+                    '                    <td style="text-align: center" class="total_price">'+item.zj.toFixed(2)+'</td>\n' +
+                    '                </tr>')
+            row++;
+          });
+          var  total = 0;
+          $(".total_price").each(function (){
+            total+=parseFloat($(this).text())
+          })
+
+
+          $("#supplier_detail").append('<tr>\n' +
+                  '                 <td style="text-align: center"></td>\n' +
+                  '                    <td style="text-align: center">合计</td>\n' +
+                  '                    <td style="text-align: center" ></td>\n' +
+                  '                    <td style="text-align: center"></td>\n' +
+                  '                    <td style="text-align: center"></td>\n' +
+             /*     '                    <td style="text-align: center"></td>\n' +*/
+                  '                    <td style="text-align: center"></td>\n' +
+                  '                    <td style="text-align: center"></td>\n' +
+                  '                    <td style="text-align: center">'+total.toFixed(2)+'</td>\n' +
+                  '                </tr>')
+        }
+      });
+    }
+
+    function  history_item(index,item){
+      $("#history_bjsj").text(new Date(item.bjsj).format('yyyy-MM-dd hh:mm:ss'))
+      $("#hository_item").append('<tr>\n' +
+              '                                                                <th scope="row">'+index+'</th>\n' +
+              '                                                                <td>'+item.goodsName+'</td>\n' +
+              '                                                                <td>'+item.mypp+'</td>\n' +
+              '                                                                <td>'+item.myxh+'</td>\n' +
+              '                                                                <td>'+item.cgsl.toFixed(2)+'</td>\n' +
+              '                                                                <td>'+ item.scbj.toFixed(2) +'</td>\n' +
+              '                                                                <td class="ls_total_qs">'+(item.cgsl * item.scbj).toFixed(2)+'</td>\n' +
+              '                                                                <td>'+item.bj+'</td>\n' +
+              '                                                                <td class="this_total_qs">'+(item.cgsl * item.bj).toFixed(2)+'</td>\n' +
+              '                                                            </tr>')
+    }
+
+    function showCurrentTime() {
+      var index = setInterval(function () {
+        $('#currentTime').text(new Date().format("yyyy-MM-dd hh:mm:ss"))
+      }, 1000);
+    }
+
+
+    function btn_proView(){
+      var id =   $("#xmxh").val();
+      var url = '/cgxm/cgxm/bjdt_view/' + id;
+      layer_showAuto("<i class='fa fa-navicon'></i>&nbsp;查看", url,'1100','700',true);
+    }
+
+  </script>
+</head>
+<body class="white-bg" style="background-image: linear-gradient(-225deg, #5D9FFF 0%, #B8DCFF 48%, #6BBBFF 100%);margin: 0 !important;">
+<nav class="navbar navbar-default">
+  <div class="container-fluid">
+    <div class="navbar-header" style="width: 60%"> <a class="navbar-brand" href="#"> <img th:src="${logo}" width="50%" alt=""> </a> </div>
+    <div class="navbar-text" style="color: #fff;">
+      <p style="text-align: center;">当前时间</p>
+      <p style="font-size: 20px;" id="currentTime">2022-03-02  10:33:27</p>
+    </div>
+    <button type="button" onclick="closeWin()" class="btn btn-warning navbar-right" style="margin-right: 0;background: #eb5434 !important;color:#ffffff;"><span class="glyphicon glyphicon-share" aria-hidden="true" style="color: #FFFFFF"></span>关闭</button>
+  </div>
+</nav>
+<div class="layui-card layui-border-title" style="height:78%;margin: 0;padding: 0 20px;background-image: linear-gradient(-225deg, #5D9FFF 0%, #B8DCFF 48%, #6BBBFF 100%);box-shadow: none;border: none;">
+  <!--table-->
+  <div class="row" style="height:100%">
+    <div class="col-md-2" style="border-right:2px #eb5434 solid;">
+      <div class="thumbnail">
+        <div class="caption">
+          <h4>项目信息</h4>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      <div class="thumbnail">
+        <div class="caption">
+          <div class="row">
+            <div class="col-md-7 text-right">
+              <h4 ><span class="glyphicon glyphicon-list-alt" aria-hidden="true" style="font-size: 14px;"></span>&nbsp;<span  th:text="${xm.xmmc}"></span></h4>
+            </div>
+            <div class="col-md-5 text-right">
+              <h4><span class="glyphicon glyphicon-time" aria-hidden="true" style="font-size: 14px;"></span>&nbsp;竞价已结束</h4>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-2" style="border-left:2px #eb5434 solid;">
+      <div class="thumbnail">
+        <div class="caption">
+          <h4>竞价规则</h4>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-2" style="border-right:2px #eb5434 solid;height:100%;">
+      <ul>
+        <li onclick="btn_proView()" style="padding: 10px 0px;font-size: 16px;"><span class="glyphicon glyphicon-folder-open" aria-hidden="true" style="display: inline-block;background-image: linear-gradient(135deg, #00fcff 0%, #ffb400 100%);color: transparent;-webkit-background-clip: text;animation: ran 10s linear infinite;"><span th:text="${xm.xmmc}" style="margin:0px 10px;color: #ffffff;"></span><span class="glyphicon glyphicon-eye-open" aria-hidden="true" style="color: #ffb400;"></span></span>&nbsp;</li>
+      </ul>
+
+      <ul class="nav nav-pills nav-stacked" th:each="fb , fbStart: ${fbList}">
+        <li th:onclick="@{'supplierList(\''+${fb.id}+'\',\''+${fb.xmxh}+'\')'}"><span data-toggle="pill"><span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span><span class="fb_li"  th:id="${fb.id}" th:text="${fb.bmc}" style="margin-left: 10px;"></span></span></li>
+      </ul>
+    </div>
+    <div class="col-md-8">
+      <div class="tab-content" >
+        <div id="bag1" class="tab-pane fade in active">
+          <div class="table-form-width">
+            <div class="table-form-title" style="color: #ffffff;">
+              <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;报价列表
+              <button type="button" class="btn btn-primary"  onclick="lsbj()" data-toggle="modal" data-target="#exampleModalCenter" style="float: right;background: #eb5434 !important;color: #fff;text-align: center;border-radius: 8px;font-size:16px;border: none;">历史报价</button>
+              <span style="float: right;margin-right: 26px;color: #333;">报价时间:&nbsp;&nbsp;<span id="bjsj"></span></span>
+            </div>
+            <div class="modal fade" id="exampleModalCenter" tabindex="-1" role="dialog" aria-labelledby="exampleModalCenterTitle" aria-hidden="true">
+              <div class="modal-dialog modal-dialog-centered" role="document" style="width: 70%;margin-top: 120px;">
+                <div class="modal-content" style="height: 650px;background: #edf8ff;">
+                  <div class="modal-header" style="border-bottom: 2px solid #aaaaaa;background: #19a4ff5c;font-size: 18px;">
+                    <h5 class="modal-title" id="exampleModalCenterTitle"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;历史报价<button type="button" class="close" data-dismiss="modal" aria-label="Close"> <span aria-hidden="true">&times;</span> </button></h5>
+
+                  </div>
+                  <div class="modal-body">
+                    <div class="row">
+                      <div class="col-md-2">
+                        <ul class="nav nav-pills mb-3" id="myTab" role="tablist" style="margin-bottom: 10px;">
+                        </ul>
+                      </div>
+                      <div class="col-md-10" style="border-left: 2px #ffb400 solid;">
+                        <div class="tab-content" style="font-size:16px">
+                          <div class="tab-pane active" id="home" role="tabpanel" aria-labelledby="home-tab">
+                            <p style="text-align: right;margin-bottom: 18px;">报价时间：<span id="history_bjsj"></span></p>
+                            <table class="table table-hover table-bordered">
+                              <thead>
+                              <tr style="background: #19a4ff; color: #fff;">
+                                <th scope="col" style="width:60px">序号</th>
+                                <th scope="col" style="width: 11%">商品名称</th>
+                                <th scope="col" style="width: 11%">品牌</th>
+                                <th scope="col" style="width: 120px">型号</th>
+                                <th scope="col" style="width: 11%">采购数量</th>
+                                <th scope="col" style="width:11%">上轮单价（元）</th>
+                                <th scope="col" style="width: 11%">上轮小计（元）</th>
+                                <th scope="col" style="width:11%">本轮单价（元）</th>
+                                <th scope="col" style="width:11%">本轮小计（元）</th>
+                              </tr>
+                              </thead>
+                              <tbody  id="hository_item">
+
+                              </tbody>
+                            </table>
+                          </div>
+
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">关闭</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <table class="table table-hover table-bordered" style="font-size:16px;background: #fff;">
+              <thead>
+              <tr style="background: #19a4ff; color: #fff;">
+                <th scope="col" style="width:90px">序号</th>
+                <th scope="col" style="width:200px">商品名称</th>
+                <th scope="col" style="width: 10%">品牌</th>
+                <th scope="col" style="width:10%">型号</th>
+                <th scope="col" style="width:200px">规格参数</th>
+                <th scope="col" style="width: 10%">采购数量</th>
+            <!--    <th scope="col" style="width: 10%">起拍单价（元）</th>-->
+                <th scope="col" style="width: 10%">本次报价（元）</th>
+                <th scope="col" style="width: 120px">本次小计（元）</th>
+              </tr>
+              </thead>
+              <tbody id="supplier_detail">
+
+              </tbody>
+            </table>
+              <input type="hidden" id="xmxh" th:value="${xm.id}">
+            <input type="hidden" id="bbh" >
+
+          </div>
+
+
+        </div>
+      </div>
+    </div>
+    <div class="col-md-2" style="border-left:2px #eb5434 solid;height:100%;">
+      <div class="alert alert-success" role="alert">
+        <h4 class="alert-heading"><span class="glyphicon glyphicon-bookmark" aria-hidden="true"></span>&nbsp;&nbsp;竞价开始时间</h4>
+        <hr>
+        <p class="mb-0 text-warning text-left" th:text="${#dates.format(gz.fpkssj,'yyyy-MM-dd HH:mm:ss')}"></p>
+      </div>
+      <div class="alert alert-success" role="alert">
+        <h4 class="alert-heading"><span class="glyphicon glyphicon-bookmark" aria-hidden="true"></span>&nbsp;&nbsp;竞价结束时间</h4>
+        <hr>
+        <p class="mb-0 text-warning text-left" th:text="${#dates.format(gz.fpjssj,'yyyy-MM-dd HH:mm:ss')}"></p>
+      </div>
+      <div class="alert alert-success" role="alert">
+        <h4 class="alert-heading"><span class="glyphicon glyphicon-bookmark" aria-hidden="true"></span>&nbsp;&nbsp;报价次数</h4>
+        <hr>
+        <p class="mb-0 text-warning text-left" th:if="${gz.bjcs eq '0' }">一次报价</p>
+        <p class="mb-0 text-warning text-left" th:if="${gz.bjcs eq '1' }">不限次数</p>
+      </div>
+      <div class="alert alert-success" role="alert">
+        <h4 class="alert-heading"><span class="glyphicon glyphicon-bookmark" aria-hidden="true"></span>&nbsp;&nbsp;报价规则</h4>
+        <hr>
+        <p class="mb-0 text-warning text-left">低于上轮报价</p>
+      </div>
+ <!--     <div class="alert alert-success" role="alert">
+        <h4 class="alert-heading"><span class="glyphicon glyphicon-bookmark" aria-hidden="true"></span>&nbsp;&nbsp;成交须知</h4>
+        <hr>
+        <p class="mb-0 text-warning text-left">报价相同的按报价时间先后顺序成交。</p>
+      </div>-->
+<!--      <div class="alert alert-danger" role="alert" style="margin-top: 30px">消息提醒：包一的报价非最低报价，请合理调整报价！</div>-->
+    </div>
+  <div class="layui-card-body"> </div>
+    <div class="clock-place" style=" width: 250px;height: 250px;position: absolute;top: 26px;right: 35px;transform: scale(0.6)"></div>
+  </div>
+
+</div>
+<!--<div class="huazhou_footer">
+  <span>技术支持：</span>
+  <img height="20px" src="http://222.143.21.205:8081/static/os/images/enxilogo.png" alt="">
+  <span>河南恩熙信息技术有限公司</span>&nbsp;&nbsp;&nbsp;
+  <span>联系电话：0371-86677068</span>
+
+</div>-->
+</body>
+</html>

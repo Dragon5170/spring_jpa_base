@@ -1,0 +1,201 @@
+package com.huazhou.contract.service;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.contract.dao.ApplyPaymentDao;
+import com.huazhou.contract.dto.ContractFinder;
+import com.huazhou.contract.entity.ApplyPayment;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class ApplyPaymentSrvImpl extends BaseSrvImpl implements ApplyPaymentSrv {
+    @Autowired
+    ApplyPaymentDao applyPaymentDao;
+    @Autowired
+    ApproveServ approveServ;
+
+    @Autowired
+    ContractServ contractServ;
+
+    @Override
+    @Transactional
+    public int save(ApplyPayment applyPayment) {
+        ApplyPayment old = null;
+        //查询是否是编辑
+        if (!CheckUtil.isEmpty(applyPayment.getId())) {
+            old = applyPaymentDao.findOne(applyPayment.getId());
+        }
+
+        //设置部门id
+        applyPayment.setDeptId(getUser().getDeptId());
+
+        //设置基本信息
+        setBaseInfo(applyPayment, old);
+
+        //编辑时不保存申请状态
+        if (!CheckUtil.isEmpty(old)) {
+            applyPayment.setStatus(old.getStatus());
+        }
+
+        //保存
+        applyPaymentDao.save(applyPayment);
+
+        return 0;
+    }
+
+    @Override
+    public ApplyPayment getById(String id) {
+        return applyPaymentDao.findOne(id);
+    }
+
+    @Override
+    public Page<ApplyPayment> find(ContractFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                ApplyPayment.StatusEnum.getNoDelStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+            //按收款单位查询
+            if (!CheckUtil.isEmpty(finder.getSupplierName())) {
+                predicates.add(criteriaBuilder.like(root.get("payeeName"), "%" + finder.getSupplierName() + "%"));
+            }
+
+            //按合同编号查询
+            if (!CheckUtil.isEmpty(finder.getContractNo())) {
+                predicates.add(criteriaBuilder.like(root.get("contractNo"), "%" + finder.getContractNo() + "%"));
+            }
+
+            //按合同名称查询
+            if (!CheckUtil.isEmpty(finder.getContractName())) {
+                predicates.add(criteriaBuilder.like(root.get("contractName"), "%" + finder.getContractName() + "%"));
+            }
+
+            //按申请时间段查询
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return applyPaymentDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int remove(String id) {
+        ApplyPayment one = applyPaymentDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        one.setStatus(ApplyPayment.StatusEnum.已删除.status);
+
+        setUpdateInfo(one);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public ApplyPayment submit(String id) {
+        ApplyPayment one = applyPaymentDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return null;
+        }
+        one.setStatus(ApplyPayment.StatusEnum.待审核.status);
+
+        setUpdateInfo(one);
+
+        return one;
+    }
+
+    @Override
+    @Transactional
+    public ApplyPayment review(Approve approve) {
+        ApplyPayment one = applyPaymentDao.findOne(approve.getTaskId());
+        if (CheckUtil.isEmpty(one)) {
+            return null;
+        }
+
+
+        //如果不同意
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            //更新状态为审核不通过
+            one.setStatus(ApplyPayment.StatusEnum.不通过.status);
+        } else {
+            one.setStatus(ApplyPayment.StatusEnum.已通过.status);
+        }
+
+        approve.setTaskName(one.getContractName());
+        approve.setApproveLink("采购需求审核");
+        approveServ.save(approve);
+
+        setUpdateInfo(one);
+
+        return one;
+
+    }
+
+    @Override
+    public BigDecimal getResidualAmount(String contractNo, String id) {
+        Contract contract = contractServ.findByContractNo(contractNo);
+        //如果合同不存在，返回零
+        if (CheckUtil.isEmpty(contract)) {
+            return BigDecimal.ZERO;
+        }
+
+        //根据合同编号查询已支付信息
+        List<ApplyPayment> list = applyPaymentDao.findByContractNo(contractNo);
+        if (CheckUtil.isEmpty(list)) {
+            return contract.getAmount();
+        }
+
+        //G_20230610 计算剩余金额仅排除支付状态为已删除的支付申请
+        BigDecimal paidAmount = list
+                .stream()
+                .filter(applyPayment -> !ApplyPayment.StatusEnum.已删除.status.equals(applyPayment.getStatus()))
+                .filter(applyPayment -> CheckUtil.isEmpty(id) ? true : !applyPayment.getId().equals(id))
+                .map(ApplyPayment::getPayAmount)
+                .reduce((a, b) -> a.add(b))
+                .orElse(BigDecimal.ZERO);
+
+
+        return contract.getAmount().subtract(paidAmount);
+    }
+}

@@ -1,0 +1,105 @@
+package com.huazhou.inquiry.dto;
+
+import com.huazhou.base.Goods;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+
+import java.math.BigDecimal;
+
+/**
+ * 询价项目校验器
+ */
+public class InquiryCheck extends DtoCheckUtil<Inquiry> {
+    public InquiryCheck(Inquiry inquiry) {
+        super(inquiry);
+        check();
+    }
+
+    @Override
+    protected void check() {
+//        if (isEmpty(t.getProjectName())) {
+//            setErrors("项目名称{projectName} 不能为空");
+//            return;
+//        }
+        if (isEmpty(t.getContacts())) {
+            setErrors("联系人{contacts} 不能为空");
+            return;
+        }
+        if (isEmpty(t.getPhone())) {
+            setErrors("联系电话{phone} 不能为空");
+            return;
+        }
+        if (isEmpty(t.getAmount())) {
+            setErrors("预算总额{amount} 不能为空");
+            return;
+        }
+
+        if (isEmpty(t.getStartTime())) {
+            setErrors("询价开始时间{startTime} 不能为空");
+            return;
+        }
+        if (isEmpty(t.getEndTime())) {
+            setErrors("询价结束时间{endTime} 不能为空");
+            return;
+        }
+//        if (isEmpty(t.getSupplierRequirement())) {
+//            setErrors("供应商资质要求不能为空");
+//            return;
+//        }
+
+        if (isEmpty(t.getBusinessService())) {
+            setErrors("商务服务要求不能为空");
+            return;
+        }
+
+        if (isEmpty(t.getProjectType())) {
+            setErrors("询价类别不能为空");
+            return;
+        }
+
+//        if (isEmpty(t.getFileList())) {
+//            setErrors("附件不能为空");
+//            return;
+//        }
+
+        if (isEmpty(t.getGoodsList())) {
+            setErrors("询价明细不能为空");
+            return;
+        }
+
+        if(t.getGoodsList()
+                .stream()
+                .anyMatch(t-> CheckUtil.isEmpty(t.getName())
+                        || CheckUtil.isEmpty(t.getSpecification())
+                        || CheckUtil.isEmpty(t.getQuantity()))
+                        || CheckUtil.isEmpty(t.getAmount())
+                        || t.getAmount().compareTo(BigDecimal.ZERO)<1) {
+            setErrors("请核对询价明细信息");
+            return;
+        }
+
+        if (t.getGoodsList().stream().map(Goods::getAmount).reduce((a, b)->a.add(b)).get().compareTo(t.getAmount())>0) {
+            setErrors("请核对预算总额");
+            return;
+        }
+
+        if(t.getGoodsList().stream().map(Goods::getAmount).reduce((a, b)->a.add(b)).get().compareTo(t.getAmount())>0) {
+            setErrors("询价明细合计金额不能超过预算总金额");
+            return;
+        }
+
+        if (t.getIsCharge().equals(1)
+                && isEmpty(t.getChargeAmount())) {
+            setErrors("收费金额不能为空");
+            return;
+        }
+
+        if(t.getSupplierLimit()>0
+                && t.getSupplierLimit() != t.getSupplierList().size()){
+            setErrors("供应商数量不一致");
+            return;
+        }
+
+    }
+}

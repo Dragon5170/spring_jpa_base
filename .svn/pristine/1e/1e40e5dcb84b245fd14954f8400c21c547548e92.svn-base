@@ -1,0 +1,54 @@
+package com.huazhou.equipment.task;
+
+import com.huazhou.equipment.entity.ChangeApply;
+import com.huazhou.equipment.service.ChangeApplyService;
+import com.huazhou.equipment.service.EquipmentAttachService;
+import com.huazhou.equipment.service.EquipmentCardService;
+import com.huazhou.util.SpringUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+
+/**
+ * 工作流正常结束
+ * 对应工作流key=equipment_lost
+ */
+@Service
+public class EquLostTaskEnd implements ExecutionListener {
+    @Autowired
+    EquipmentCardService equipmentCardService;
+    @Autowired
+    ChangeApplyService changeApplyService;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+
+        //获取变动申请单
+        ChangeApply changeApply = changeApplyService.findById(delegateExecution.getProcessBusinessKey());
+
+        boolean success = false;
+        //审核结果设置
+        if(delegateExecution.getVariable("agree").equals("1")){
+            changeApply.setZt("2");
+            success=true;
+        }else {
+            changeApply.setZt("3");
+        }
+        //更新变动申请状态
+        changeApplyService.updateZt(changeApply);
+
+
+        //更新审核结果
+        equipmentCardService.endChangeWorkflow(changeApply.getEquipmentCard().getId(),success);
+
+
+        //完成任务修改状态
+        wfTaskService.endTask(delegateExecution.getProcessInstanceId());
+
+    }
+}

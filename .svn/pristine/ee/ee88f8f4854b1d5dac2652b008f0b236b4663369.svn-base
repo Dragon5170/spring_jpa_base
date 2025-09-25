@@ -1,0 +1,79 @@
+package com.huazhou.project.system.tools;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.CollectionUtils;
+
+import java.util.Date;
+import java.util.List;
+
+/**
+ * @Description
+ **/
+public class FileSave {
+
+    @Autowired
+    private IFileDao fileDao;
+
+    @Autowired
+    private IFileLogDao iFileLogDao;
+
+    public  void  save(List<File> fileList,String businessId){
+        if(!CollectionUtils.isEmpty(fileList)){
+            int i = 0;
+            for (File oafile : fileList) {
+                if (StringUtils.isNotEmpty(oafile.getFileName())) {
+                    if (StringUtils.isNotEmpty(oafile.getId())) {
+                        if ("1".equals(oafile.getFlag())) {
+                            fileDao.updateFILE(oafile);
+                            File file = fileDao.selectFILEById(oafile.getId());
+                            saveFileLog(file,file.getFlag());
+                        }
+                    } else {
+                        oafile =  saveFileLog(oafile,businessId,i++);
+                        // 新增记录日志
+                        saveFileLog(oafile,"0");
+                    }
+
+                }
+            }
+        }
+    }
+
+    public  File  saveFileLog(File oafile,String businessId,int num){
+        oafile.setId(StringUtils.uuid());
+        oafile.setCreateDate(new Date());
+        oafile.setCreateId(ShiroUtils.getUserId());
+        oafile.setCreateName(ShiroUtils.getUser().getUserName());
+        oafile.setBusinessId(businessId);
+        oafile.setSequence(num);
+        fileDao.insertFILE(oafile);
+        return  oafile;
+    }
+
+    public  void  saveFileLog(File oafile,String info){
+        FileLog fileLog = new FileLog();
+        fileLog.setId(StringUtils.uuid());
+        fileLog.setFileName(oafile.getFileName());
+        fileLog.setFilePath(oafile.getFilePath());
+        fileLog.setBusinessId(oafile.getBusinessId());
+        fileLog.setCreateId(oafile.getCreateId());
+        fileLog.setCreateDate(oafile.getCreateDate());
+        fileLog.setSequence(oafile.getSequence());
+        fileLog.setCreateName(oafile.getCreateName());
+        fileLog.setCopyUserName(ShiroUtils.getUser().getUserName());
+        fileLog.setCopyUserId(ShiroUtils.getUserId());
+        fileLog.setCopyDate(new Date());
+        fileLog.setOid(oafile.getId());
+        fileLog.setType(oafile.getType());
+        fileLog.setInfo(info);
+        iFileLogDao.insertFileLog(fileLog);
+    }
+
+
+}

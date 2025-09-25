@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.w3.org/1999/xhtml">
+<meta charset="utf-8">
+<head>
+    <th:block th:include="include :: header('抽取规则列表')" />
+</head>
+<body class="gray-bg">
+     <div class="container-div">
+        <div class="row">
+            <div class="col-sm-12 search-collapse">
+                <form id="formId">
+                    <div class="select-list">
+                        <ul>
+                            <li>
+                                <p>抽取活动id：</p>
+                                <input type="text" name="hdid"/>
+                            </li>
+                            <li>
+                                <p>需抽数量：</p>
+                                <input type="text" name="xcsl"/>
+                            </li>
+                            <li>
+                                <p>符合条件数量：</p>
+                                <input type="text" name="fhsl"/>
+                            </li>
+                            <li>
+                                <p>已抽取数量：</p>
+                                <input type="text" name="ycsl"/>
+                            </li>
+                            <li>
+                                <p>使用标志(0-初始化 1-已抽取,2-已抽取成功,3-已抽取但数量不够, 4-人数不够抽取)：</p>
+                                <input type="text" name="sybz"/>
+                            </li>
+                            <li>
+                                <p>类别(0-经济类专家、1-法律类专家、2-技术类专家，3-采购人代表，4-监督员)：</p>
+                                <input type="text" name="rylb"/>
+                            </li>
+                            <li>
+                                <p>抽取方式：</p>
+                                <input type="text" name="cqfs"/>
+                            </li>
+                            <li>
+                                <p>地域范围：</p>
+                                <input type="text" name="cqqy"/>
+                            </li>
+                            <li>
+                                <p>专家id：</p>
+                                <input type="text" name="zjxh"/>
+                            </li>
+                            <li>
+                                <p>通知方式(0-人工通知 1-自动语音通知)：</p>
+                                <input type="text" name="tzfs"/>
+                            </li>
+                            <li>
+                                <p>0 显示 1不显示：</p>
+                                <input type="text" name="xsmd"/>
+                            </li>
+                            <li>
+                                <a class="btn btn-primary btn-rounded btn-sm" onclick="$.table.search()"><i class="fa fa-search"></i>&nbsp;搜索</a>
+                                <a class="btn btn-warning btn-rounded btn-sm" onclick="$.form.reset()"><i class="fa fa-refresh"></i>&nbsp;重置</a>
+                            </li>
+                        </ul>
+                    </div>
+                </form>
+            </div>
+
+            <div class="btn-group-sm" id="toolbar" role="group">
+                <a class="btn btn-success" onclick="$.operate.add()" shiro:hasPermission="system:cqgz:add">
+                    <i class="fa fa-plus"></i> 添加
+                </a>
+                <a class="btn btn-primary single disabled" onclick="$.operate.edit()" shiro:hasPermission="system:cqgz:edit">
+                    <i class="fa fa-edit"></i> 修改
+                </a>
+                <a class="btn btn-danger multiple disabled" onclick="$.operate.removeAll()" shiro:hasPermission="system:cqgz:remove">
+                    <i class="fa fa-remove"></i> 删除
+                </a>
+                <a class="btn btn-warning" onclick="$.table.exportExcel()" shiro:hasPermission="system:cqgz:export">
+                    <i class="fa fa-download"></i> 导出
+                 </a>
+            </div>
+            <div class="col-sm-12 select-table table-striped">
+                <table id="bootstrap-table"></table>
+            </div>
+        </div>
+    </div>
+    <th:block th:include="include :: footer" />
+    <script th:inline="javascript">
+        var editFlag = [[${@permission.hasPermi('system:cqgz:edit')}]];
+        var removeFlag = [[${@permission.hasPermi('system:cqgz:remove')}]];
+        var prefix = ctx + "system/cqgz";
+
+        $(function() {
+            var options = {
+                url: prefix + "/list",
+                createUrl: prefix + "/add",
+                updateUrl: prefix + "/edit/{id}",
+                removeUrl: prefix + "/remove",
+                exportUrl: prefix + "/export",
+                modalName: "抽取规则",
+                columns: [{
+                    checkbox: true
+                },
+                {
+                    field : 'id', 
+                    title : '编号',
+                    visible: false
+                },
+                {
+                    field : 'hdid', 
+                    title : '抽取活动id'
+                },
+                {
+                    field : 'xcsl', 
+                    title : '需抽数量'
+                },
+                {
+                    field : 'fhsl', 
+                    title : '符合条件数量'
+                },
+                {
+                    field : 'ycsl', 
+                    title : '已抽取数量'
+                },
+                {
+                    field : 'sybz', 
+                    title : '使用标志(0-初始化 1-已抽取,2-已抽取成功,3-已抽取但数量不够, 4-人数不够抽取)'
+                },
+                {
+                    field : 'rylb', 
+                    title : '类别(0-经济类专家、1-法律类专家、2-技术类专家，3-采购人代表，4-监督员)'
+                },
+                {
+                    field : 'cqfs', 
+                    title : '抽取方式'
+                },
+                {
+                    field : 'bz', 
+                    title : '备注'
+                },
+                {
+                    field : 'cqqy', 
+                    title : '地域范围'
+                },
+                {
+                    field : 'zjxh', 
+                    title : '专家id'
+                },
+                {
+                    field : 'tzfs', 
+                    title : '通知方式(0-人工通知 1-自动语音通知)'
+                },
+                {
+                    field : 'xsmd', 
+                    title : '0 显示 1不显示'
+                },
+                {
+                    title: '操作',
+                    align: 'center',
+                    formatter: function(value, row, index) {
+                        var actions = [];
+                        actions.push('<a class="btn btn-success btn-xs ' + editFlag + '" href="javascript:void(0)" onclick="$.operate.edit(\'' + row.id + '\')"><i class="fa fa-edit"></i>编辑</a> ');
+                        actions.push('<a class="btn btn-danger btn-xs ' + removeFlag + '" href="javascript:void(0)" onclick="$.operate.remove(\'' + row.id + '\')"><i class="fa fa-remove"></i>删除</a>');
+                        return actions.join('');
+                    }
+                }]
+            };
+            $.table.init(options);
+        });
+    </script>
+</body>
+</html>

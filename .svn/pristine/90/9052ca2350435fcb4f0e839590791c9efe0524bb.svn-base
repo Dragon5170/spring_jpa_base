@@ -1,0 +1,193 @@
+var prefix = ctx + "xj/ps"
+
+
+function form_search_refresh(){
+	
+	var psList_search_value ={};
+	var  search_form =$("#psList_search_form").serializeArray();
+	  $.each(search_form, function(i, field){
+		  psList_search_value[field.name] = field.value  ;
+	  });
+	
+	var opt = { query : psList_search_value };
+	$('.bootstrap-table').bootstrapTable('refresh', opt);
+	
+}
+$(function() {
+	var columns = [/*{
+            checkbox: true
+        },*/
+		{
+			title: '序号',
+			align: 'center',
+			formatter: function (value, row, index) {
+				return index + 1;
+			}
+		},{
+			field : 'xmbh',
+			align: 'center',
+			title : '编号'
+		},{
+			field : '',
+			align: 'center',
+			title : '询价单号'
+		},{
+			field : 'xmmc',
+			align: 'center',
+			title : '项目名称'
+		},{
+			field : '',
+			align: 'center',
+			title : '询价单位'
+		},{
+			field : '',
+			align: 'center',
+			title : '联系人'
+		},{
+			field : '',
+			align: 'center',
+			title : '联系电话'
+		},{
+			field : '',
+			align: 'center',
+			title : '状态'
+		},{
+			field : 'kbsj',
+			align: 'center',
+			title : '工单到达时间',
+			/*format: 'yyyy-MM-dd HH:mm:ss'*/
+			formatter:function (value,row,index) {
+				var  d =value;
+				if (d.indexOf(".")){
+				return 	d.substring(0,d.indexOf("."));
+				}
+				return d;
+
+			}
+		}, {
+            title: '操作',
+            align: 'center',
+            formatter: function(value, row, index) {
+            	var actions = [];
+						actions.push('<a class="btn  btn-primary" href="javascript:;" title="查看"  onclick="view(\'' + row.id + '\')"><i class="fa fa-eye"></i>&nbsp;查看</a> ');
+						//actions.push('<a class="btn  btn-primary" href="javascript:;" title="开标大厅" style="color: #0d47a1"  onclick="kaibiao(\'' + row.xjwjId + '\',\'' + row.id + '\',\'' + row.zt + '\')"><i class="fa fa-desktop"></i>&nbsp;开标大厅</a> ');
+				if(row.zt == 6 || row.zt == 10){
+					    actions.push('<a class="btn  btn-primary" href="javascript:;" title="评审" style="color: #ff9800"  onclick="pingshen(\'' + row.xjwjId + '\',\'' + row.id + '\')"><i class="fa fa-check-circle-o"></i>&nbsp;结果确认</a> ');
+				}
+				return actions.join('');
+            }
+        }];
+	var url = prefix + "/psList";
+	$.initTable(columns, url);
+});
+
+
+
+function tijiao(id){
+	$.modalConfirm("确定提交已保存文件?", function() {
+		_ajax(prefix + "/updateZtById/" + id, "", "post"),layer_close()
+	});}
+
+/*询价文件-新增*/
+function add() {
+    var url = prefix + '/add';
+    layer_showAuto("新增询价文件", url);
+}
+
+/*开标大厅页面
+* */
+function kaibiao(xjwjid,id,zt) {
+  /*alert(zt+"    当前状态为")*/
+	if(zt == "2"){
+		var url = prefix + '/kaibiao/' + xjwjid+'/'+id;
+		layer_showmin("",url,"","",true,false);
+	}else{
+		if (zt == "6" || zt == "10"){
+			var url = prefix + '/pingshen1/' + xjwjid+'/'+id;
+			layer_show("项目评审",url,"","",true);
+		}else if (zt == "9"){
+			var url = prefix + '/pingshen2/' + xjwjid+'/'+id;
+			layer_show("项目评审",url,"","",true);
+		}
+
+	}
+}
+
+/*
+* 评审页面
+* */
+
+function pingshen(xjwjid,id) {
+
+	var url = prefix + '/pingshen/' + xjwjid+'/'+id;
+	layer_show("项目评审",url,"","",true);
+}
+/*询价文件-撤回*/
+function chehui(xjwjid,id) {
+
+	var url = prefix + '/chehui/' + xjwjid+'/'+id;
+	layer_show("项目文件编辑",url,"","",true);
+}
+/*询价文件-查看*/
+function view(id) {
+
+	var url = prefix + '/view/' +id;
+	layer_show("项目文件查看",url,"","",true);
+}
+/*询价文件-修改*/
+function bianji1(xjwjid,id) {
+
+	var url = prefix + '/bianji1/' + xjwjid+'/'+id;
+	layer_show("项目文件编辑",url,"","",true);
+}
+/*询价文件-审核*/
+function sh(id) {
+	var url = prefix + '/sh/' + id;
+	layer_show("项目文件修改",url,"","",true);
+}
+
+/*询价文件-审批*/
+function sp(id) {
+	var url = prefix + '/sp/' + id;
+	layer_show("项目文件修改",url,"","",true);
+}
+
+
+/*询价文件-查看*/
+function view(id) {
+    var url = prefix + '/view/' + id;
+	layer_show("项目文件查看",url,"","",true);
+}
+
+
+// 单条删除
+function remove(id) {
+	$.modalConfirm("确定要删除选中询价文件吗？", function() {
+		_ajax(prefix + "/remove/" + id, "", "post");
+    })
+}
+
+// 批量删除
+function batchRemove() {
+	var rows = $.getSelections("id");
+	if (rows.length == 0) {
+		$.modalMsg("请选择要删除的数据", "warning");
+		return;
+	}
+	$.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function() {
+		_ajax(prefix + '/batchRemove', { "ids": rows }, "post");
+	});
+}
+
+
+
+
+function table_refresh(){
+ 	$('.bootstrap-table').bootstrapTable('refresh', {query :{}});
+ }
+
+ function addXmFile(){
+	 layer_show("项目文件新增",prefix+"/add","","",true);
+ }
+
+

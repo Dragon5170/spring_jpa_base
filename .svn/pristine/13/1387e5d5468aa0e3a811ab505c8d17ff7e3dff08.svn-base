@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns="http://www.w3.org/1999/html">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        $(function () {
+            getUserInfo()
+            loadDepreciationType()
+            loadNational()
+            loadUsageDirection()
+            loadFiscal()
+            loadLocation()
+            loadSourceType()
+            loadFundsType()
+            loadPurchaseWay()
+            setParam('A')
+            setAmountListener()
+        })
+
+        function loadNational() {
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sys_country',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    //debugger
+                    $('[name="astParamAttach.national"]').append(html);
+                },
+
+            });
+        }
+
+        function loadUsageDirection() {
+            loadData('/asset/reg/usageDirection/list',function (item){
+                let html = '<option value="">请选择</option>';
+                item.data.forEach((data)=>{
+                    html += "<option value='" + data.name + "' >" + data.name + "</option>";
+                })
+                $('[name="usageDirection"]').html(html);
+            })
+        }
+
+        function loadFiscal() {
+            //财政分类
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_czfl',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $("#financeType").append(html);
+                },
+
+            });
+        }
+
+        function loadLocation() {
+            // 获取存放地
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_cfdz',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    let html = '';
+                    $.each(r.rows, function (i, item) {
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="location"]').append(html);
+                },
+
+            });
+        }
+
+        function loadSourceType() {
+            //设备来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_sbly',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="sourceType"]').append(html);
+                },
+
+            });
+        }
+
+        function loadFundsType() {
+            // 从字典中获取经费来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_jfly',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="fundsType"]').append(html);
+                },
+
+            });
+        }
+
+        function loadPurchaseWay() {
+            //  从字典中获取到采购方式
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=oa_buying_method',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+                    $.each(r.rows, function (i, item) {
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="purchaseWay"]').append(html);
+                },
+
+            });
+        }
+
+        function loadDepreciationType() {
+            //折旧类型
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_zjlx',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="astParamAttach.depreciationType"]').append(html);
+                },
+
+            });
+        }
+
+        function getUserInfo() {
+            loadData('/system/organ/current_user/info', (item) => {
+                $('[name="deptId"]').val(item.data.deptId)
+                $('[name="deptName"]').val(item.data.deptName)
+                $('[name="handler"]').val(item.data.userName)
+                $('[name="manager"]').val(item.data.userName)
+                $('[name="phone"]').val(item.data.phone ? item.data.phone : '')
+            })
+        }
+
+        function addInvoiceAttach(data) {
+            let index = $("#invoiceAttach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="invoiceAttach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="invoiceAttach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#invoiceAttach_files").append(v_li);
+        }
+
+        function addAssetAttach(data) {
+            let index = $("#assetAttach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="assetAttach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="assetAttach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#assetAttach_files").append(v_li);
+        }
+
+        function addAssetImage(data) {
+            let index = $("#assetImage_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="assetImage[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="assetImage[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#assetImage_files").append(v_li);
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        function save() {
+            let data = $('#form').toJson(1)
+
+            if(!data.acceptanceNo){
+                showAlert('验收单号不能为空！');
+                return;
+            }
+
+            if(!data.contractNo){
+                showAlert('合同编号不能为空！');
+                return;
+            }
+
+            if(!data.invoiceNum){
+                showAlert('发票号不能为空！');
+                return;
+            }
+
+            let r = checkParam(data)
+            if (r.length > 0) {
+                showAlert(r);
+                return;
+            }
+
+            postFormData('/asset/reg/save', JSON.stringify(data), function () {
+                closeWin('保存成功！')
+            })
+        }
+
+        function selectAcceptance() {
+            let url = '/html/acceptance/selectOne.html';
+            showLayerWin('选择验收单明细', url, 1280, 680, 0)
+        }
+
+        function resetAcceptance() {
+            let data = {}
+
+            $('[name="name"]').val('')
+            $('[name="contractNo"]').val('')
+
+
+            $('[name="category"]').val('')
+            $('[name="categoryNo"]').val('')
+            $('[name="assetCategory"]').val('')
+            $('[name="assetCategoryNo"]').val('')
+
+
+            $('[name="acceptanceNo"]').val('')
+            $('[name="purchaseWay"]').val('')
+            $('[name="projectName"]').val('')
+            $('[name="projectNumbe"]').val('')
+
+            addGoods(data);
+        }
+
+        function setAcceptanceData(data) {
+            ppp('acceptance', data)
+            findAssetFormImportedProduct(data.projectNumber)
+            setAcceptanceForm(data)
+        }
+
+        function findAssetFormImportedProduct(projectNum){
+            if(projectNum){
+                loadData('/ndasset/assetForm/findByProjectNum?projectNum='+projectNum,function (item){
+                    ppp(item)
+                    if(item.data){
+                        if(item.data.impotredProduct == 1){
+                            $('[name="importedProduct"][value="1"]').click()
+                        }else if(item.data.impotredProduct == 0){
+                            $('[name="importedProduct"][value="0"]').click()
+                        }
+                    }
+                })
+            }
+        }
+
+        function setAcceptanceForm(data) {
+
+            $('#form').toForm(data.contract)
+            $('#form').toForm(data)
+
+            ppp('data.goods',data.goods)
+
+            if (!data.goods.categoryNo) {
+                $('[name="assetCategory"]').val('')
+                $('[name="assetCategoryNo"]').val('')
+
+                addGoods(data.goods)
+                return
+            }
+
+            //根据采购目录分类匹配资产目录分类，调用后台接口匹配一下资产目录如果匹配成功，设置资产目录
+            let url = '/asset/cATEGORY/findByCategoryNo?categoryNo=' + data.goods.categoryNo
+            loadData(url, function (item) {
+                ppp('item',item)
+                if (item.data != null && item.data.id && item.data.dmmc) {
+                    setAssetCategoryValue(item.data.id, item.data.dmmc)
+
+                    addGoods(data.goods)
+                } else {
+                    $('[name="assetCategory"]').val('')
+                    $('[name="assetCategoryNo"]').val('')
+                    addGoods(data.goods)
+                }
+            })
+
+        }
+
+        function addGoods(data) {
+            $('[name="name"]').val(data.name ? data.name : '')
+            $('[name="quantity"]').val(data.quantity ? data.quantity : '')
+            $('[name="price"]').val(data.price ? data.price : '')
+            $('[name="amount"]').val(data.amount ? data.amount : '')
+            $('[name="unit"]').val(data.unit ? data.unit : '')
+
+            $('[name="astParamAttach.brand"]').val(data.brand ? data.brand : '')
+            $('[name="astParamAttach.manufacturer"]').val(data.brand ? data.brand : '')
+            $('[name="astParamAttach.model"]').val(data.model ? data.model : '')
+            $('[name="astParamAttach.specification"]').val(data.specification ? data.specification : '')
+        }
+
+        function selectCategoryTree(obj) {
+            let id = "A";
+            let url = "/asset/cATEGORY/selectAssetCategoryTree/" + id;
+            tree_layer_show_proB("选择资产目录", url, '880', '680');
+        }
+
+        function setAssetCategoryValue(assetCategoryNo, assetCategory) {
+            $('[name="assetCategory"]').val(assetCategory)
+            $('[name="assetCategoryNo"]').val(assetCategoryNo)
+            setParam(assetCategoryNo)
+            setDepreciationType()
+        }
+
+        function setParam(assetCategoryNo) {
+            let matchType = getMatchType(assetCategoryNo)
+
+            $('[name="type"]').val(matchType)
+
+            if (matchType == 'A') {
+                $('#param_div').html($('#param1').html())
+            } else if (matchType == 'B') {
+                $('#param_div').html($('#param2').html())
+            } else if (matchType == 'C') {
+                $('#param_div').html($('#param3').html())
+            } else if (matchType == 'D') {
+                $('#param_div').html($('#param4').html())
+            } else if (matchType == 'E') {
+                $('#param_div').html($('#param5').html())
+            } else if (matchType == 'F') {
+                $('#param_div').html($('#param6').html())
+            } else if (matchType == 'G') {
+                $('#param_div').html($('#param7').html())
+            }
+
+            if(matchType == 'A' || matchType == 'C'){
+                showStar()
+            }else{
+                hideStar()
+            }
+        }
+
+        //A.设备、B.陈列品/动植物、C.交通运输车辆、D.图书、E.房屋、F.专利商标、G.软件/无形资产
+        function getMatchType(assetCategoryNo) {
+            if (assetCategoryNo.indexOf("A0806") > -1) {
+                return 'G';
+            } else if (assetCategoryNo.indexOf("A08") > -1) {
+                return 'F';
+            } else if (assetCategoryNo.indexOf("A0203") > -1) {
+                return 'C';
+            } else if (assetCategoryNo.indexOf("A04") > -1) {
+                return 'D';
+            } else if (assetCategoryNo.indexOf("A01") > -1) {
+                return 'E';
+            } else if (assetCategoryNo.indexOf("A03") > -1 || assetCategoryNo.indexOf("A06") > -1) {
+                return 'B';
+            } else {
+                return 'A';
+            }
+        }
+
+        function selectUser() {
+            let url = '/html/asset/userSelect.html'
+            layer.open({
+                type: 2,
+                area: [970 + 'px', 580 + 'px'],
+                fix: false,
+                shade: 0.4,
+                title: title('选择领用人'),
+                content: url,
+
+                btnAlign: 'c',
+                btn: ['确定', '关闭'],
+                yes: function (index, layero) {
+                    let user = layero.find('iframe')[0].contentWindow.result();
+                    if (user) {
+                        addReceiver(user)
+                    }
+                    layer.close(index);
+                },
+                no: function () {
+                    layer.close(index);
+                }
+            });
+        }
+
+        function addReceiver(user) {
+            $('[name="receiverId"]').val(user.userId)
+            $('[name="receiver"]').val(user.userName)
+        }
+
+        function checkParam(data) {
+            let matchType = getMatchType(data.assetCategoryNo)
+            ppp('matchType', matchType)
+
+            let r = ''
+            if (matchType == 'A') {
+                r = checkParamA(data)
+            } else if (matchType == 'B') {
+                r = checkParamB(data)
+            } else if (matchType == 'C') {
+                r = checkParamC(data)
+            } else if (matchType == 'D') {
+                r = checkParamD(data)
+            } else if (matchType == 'E') {
+                r = checkParamE(data)
+            } else if (matchType == 'F') {
+                r = checkParamF(data)
+            } else if (matchType == 'G') {
+                r = checkParamG(data)
+            }
+
+            ppp('r', r, r.length)
+
+            return r;
+        }
+
+        function checkParamA(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'model' && !param[k]) {
+                    r = '型号不能为空'
+                    break
+                } else if (k == 'specification' && !param[k]) {
+                    r = '规格不能为空'
+                    break
+                } else if (k == 'brand' && !param[k]) {
+                    r = '品牌不能为空'
+                    break
+                } else if (k == 'supplier' && !param[k]) {
+                    r = '供应商不能为空'
+                    break
+                } else if (k == 'national' && !param[k]) {
+                    r = '国别不能为空'
+                    break
+                } else if (k == 'depreciationType' && !param[k]) {
+                    r = '折旧类型不能为空'
+                    break
+                } else if (k == 'depreciationMonths' && !param[k]) {
+                    r = '折旧年限不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+        function checkParamB(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'model' && !param[k]) {
+                    r = '型号不能为空'
+                    break
+                } else if (k == 'specification' && !param[k]) {
+                    r = '规格不能为空'
+                    break
+                } else if (k == 'national' && !param[k]) {
+                    r = '国别不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+        function checkParamC(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'model' && !param[k]) {
+                    r = '型号不能为空'
+                    break
+                } else if (k == 'specification' && !param[k]) {
+                    r = '规格不能为空'
+                    break
+                } else if (k == 'national' && !param[k]) {
+                    r = '国别不能为空'
+                    break
+                } else if (k == 'depreciationType' && !param[k]) {
+                    r = '折旧类型不能为空'
+                    break
+                } else if (k == 'depreciationMonths' && !param[k]) {
+                    r = '折旧年限不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+        function checkParamD(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'publisher' && !param[k]) {
+                    r = '出版商不能为空'
+                    break
+                } else if (k == 'supplier' && !param[k]) {
+                    r = '供应商不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+        function checkParamE(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'upNo' && !param[k]) {
+                    r = '地上层数不能为空'
+                    break
+                } else if (k == 'downNo' && !param[k]) {
+                    r = '地下层数不能为空'
+                    break
+                } else if (k == 'useArea' && !param[k]) {
+                    r = '使用面积不能为空'
+                    break
+                } else if (k == 'floorArea' && !param[k]) {
+                    r = '建筑面积不能为空'
+                    break
+                } else if (k == 'address' && !param[k]) {
+                    r = '坐落地址不能为空'
+                    break
+                } else if (k == 'depreciationType' && !param[k]) {
+                    r = '折旧类型不能为空'
+                    break
+                } else if (k == 'depreciationMonths' && !param[k]) {
+                    r = '折旧年限不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+        function checkParamF(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'regOrgan' && !param[k]) {
+                    r = '登记机关不能为空'
+                    break
+                } else if (k == 'certNo' && !param[k]) {
+                    r = '证书号不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+        function checkParamG(data) {
+            let r = ''
+            let param = data.astParamAttach
+            for (let k in param) {
+                if (k == 'developer' && !param[k]) {
+                    r = '开发商不能为空'
+                    break
+                } else if (k == 'opsProvider' && !param[k]) {
+                    r = '运维商不能为空'
+                    break
+                }
+            }
+            return r
+        }
+
+
+
+        function setAmountListener() {
+            $('[name="quantity"]').on('change',function () {
+                count()
+            })
+            $('[name="price"]').on('change',function () {
+                count()
+            })
+        }
+
+        function count() {
+            let quantity = $('[name="quantity"]').val()
+            let price = $('[name="price"]').val()
+            $('[name="amount"]').val((Number(quantity)*Number(price)).toFixed(2))
+        }
+
+        function showStar() {
+            $('#receiver_star').show()
+            $('#location_star').show()
+            $('#receiveTime_star').show()
+        }
+        function hideStar() {
+            $('#receiver_star').hide()
+            $('#location_star').hide()
+            $('#receiveTime_star').hide()
+        }
+
+        function setDepreciationType(){
+            let assetCategoryNo = $('[name="assetCategoryNo"]').val()
+            ppp('assetCategoryNo',assetCategoryNo)
+
+            let url ='/asset/depreciationCategorySett/assetCategoryNo/get?assetCategoryNo='+assetCategoryNo
+            loadData(url,function (item){
+                ppp('depreciation',item.data)
+                if(item.data && item.data.depreciationTypeTips){
+                    $('[name="astParamAttach.depreciationType"]').val(item.data.depreciationTypeTips).trigger('change')
+                    $('[name="astParamAttach.depreciationMonths"]').val(item.data.depreciationMonths)
+                }else{
+                    $('[name="astParamAttach.depreciationType"]').val('').trigger('change')
+                    $('[name="astParamAttach.depreciationMonths"]').val('')
+                }
+            })
+        }
+
+    </script>
+</head>
+
+<body>
+
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <input type="hidden" name="type" class="form-control" value="" readonly>
+    <input type="hidden" name="category" class="form-control" readonly>
+    <input type="hidden" name="categoryNo" class="form-control" value="" readonly>
+    <input type="hidden" name="inType"  class="form-control" value="1" readonly>
+
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资产信息
+                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal flowPath" type="button"
+                        style="float: right;height: 30px;width: 70px;font-size: 14px;margin-left: 5px;"><i
+                        class="layui-icon layui-icon"></i> 流程说明
+                </button>
+                <br class="clear">
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>验收单号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="display: flex;">
+                        <input type="text" name="acceptanceNo" required="" class="form-control" placeholder="" readonly>
+                        <a onclick="selectAcceptance()" style="margin-left: 25px"><i
+                                class="layui-icon layui-icon-search"></i></a>
+                        <a onclick="resetAcceptance()" style="margin-left: 25px"><i
+                                class="layui-icon layui-icon-refresh"></i></a>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购项目:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="projectId" required="" class="form-control" placeholder="">
+                        <input type="hidden" name="projectNumber" required="" class="form-control" placeholder="">
+                        <input type="text" name="projectName" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购方式:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <select class="form-contro2" name="purchaseWay">
+                            <option value="">请选择</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="name" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产分类:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="assetCategory" class="form-control" readonly
+                               onclick="selectCategoryTree(this)">
+                        <input type="hidden" name="assetCategoryNo" class="form-control" value="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>批次编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="sn" required="" class="form-control noreadonly"
+                               placeholder="" readonly>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产数量:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="number" name="quantity" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>单价(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="price" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>计量单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="unit" class="form-control" placeholder="" autocomplete="off">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>总金额(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="amount" required="" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产来源:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <select class="form-contro2" name="sourceType">
+                            <option value="">请选择</option>
+                            <!--<option value="">请选择</option>
+                            <option value="1">新购</option>
+                            <option value="2">调拨</option>
+                            <option value="3">接受捐赠</option>
+                            <option value="4">置换</option>
+                            <option value="5">盘营</option>
+                            <option value="6">其他</option>-->
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>使用方向:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <select class="form-contro2" name="usageDirection">
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>到货日期:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="arrivalDate" onclick="laydate({format: 'YYYY-MM-DD'});"
+                               class="form-control" placeholder="" autocomplete="off">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>是否进口产品:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input class="form-check-input" type="radio" name="importedProduct" value="1">
+                        是
+                        <input class="form-check-input" type="radio" name="importedProduct" value="0" style="margin-left: 7px;">
+                        否
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span style="width: 74%;line-height: 1.5;">备注说明:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="remarks" required="" class="form-control"
+                                  style="resize: none"></textarea>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;管理信息</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>管理单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input name="deptId" type="hidden">
+                        <input class="form-control" type="text" name="deptName" readonly="true">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>管理人员:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="manager" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>录入人员:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="handler" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+<!--                <div class="layui-col-xs4">-->
+<!--                    <label class="huazhou_text-justify"><span><span id="receiver_star" style="color: #FF0004;width: 5px;">*</span>领用人:&nbsp;&nbsp;&nbsp;</span></label>-->
+<!--                    <div class="input-box">-->
+<!--                        <input type="hidden" name="receiverId">-->
+<!--                        <input type="text" name="receiver" onclick="selectUser()" class="form-control"-->
+<!--                               placeholder="点击选择" readonly>-->
+<!--                    </div>-->
+<!--                </div>-->
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span id="location_star" style="color: #FF0004;width: 5px;">*</span>存放地:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="location" value="虚拟库" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+<!--                <div class="layui-col-xs4">-->
+<!--                    <label class="huazhou_text-justify"><span><span id="receiveTime_star"  style="color: #FF0004;width: 5px;">*</span>领用日期:&nbsp;&nbsp;&nbsp;</span></label>-->
+<!--                    <div class="input-box">-->
+<!--                        <input type="text" name="receiveTime"-->
+<!--                               onclick="laydate({istime: true,format: 'YYYY-MM-DD hh:mm:ss'})"-->
+<!--                               class="form-control" autocomplete="off">-->
+<!--                    </div>-->
+<!--                </div>-->
+                <br class="clear">
+            </div>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;参数信息</div>
+            <div class=" layui-row toggle-content" id="param_div">
+
+            </div>
+        </div>
+
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;附件信息</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>合同编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="contractNo" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>发票号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="invoiceNum" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+<!--
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>资产图片:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="assetImage_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addAssetImage)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#assetImage_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+
+                        <ul class="access adjunct col-md-0" id="assetImage_files" style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+                -->
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="assetAttach_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addAssetAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#assetAttach_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+
+                        <ul class="access adjunct col-md-0" id="assetAttach_files"
+                            style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>发票附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="invoiceAttach_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addInvoiceAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#invoiceAttach_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+
+                        <ul class="access adjunct col-md-0" id="invoiceAttach_files"
+                            style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#19a4ff;" type="button">保存
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin-left: 20px" type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+
+
+<!--设备类型-->
+<div id="param1" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>品牌:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.brand" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>型号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.model" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>规格:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.specification" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产国别:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <select class="form-contro2" name="astParamAttach.national">
+                <option value="">请选择</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>厂商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.manufacturer" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>出厂编号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.factoryNum" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>出厂日期:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.factoryDate" onclick="laydate({format: 'YYYY-MM-DD'});"
+                   class="form-control" placeholder="" autocomplete="off">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>供应商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.supplier" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧类型:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <select class="form-contro2" name="astParamAttach.depreciationType">
+                <option value="">请选择</option>
+                <!-- <option value="1">平均年限法</option>
+                 <option value="2">工作量法</option>
+                 <option value="3">加速折旧法</option>
+                 <option value="4">不提折旧法</option>-->
+            </select>
+        </div>
+    </div>
+   <!--
+   <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧年限:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.depreciationYears" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    -->
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧年限(月):&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.depreciationMonths" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <br class="clear">
+</div>
+<!--动植物-->
+<div id="param2" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>品牌:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.brand" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>型号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.model" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>规格:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.specification" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产国别:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <select class="form-contro2" name="astParamAttach.national">
+                <option value="">请选择</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>厂商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.manufacturer" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>供应商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.supplier" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>出厂编号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.factoryNum" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>出厂日期:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.factoryDate" onclick="laydate({format: 'YYYY-MM-DD'});" class="form-control" placeholder="" autocomplete="off">
+        </div>
+    </div>
+    <br class="clear">
+</div>
+<!--交通运输车辆-->
+<div id="param3" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>品牌:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.brand" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>型号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.model" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>规格:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.specification" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产国别:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <select class="form-contro2" name="astParamAttach.national">
+                <option value="">请选择</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>厂商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.manufacturer" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>出厂日期:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.factoryDate" onclick="laydate({format: 'YYYY-MM-DD'});" class="form-control" autocomplete="off">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧类型:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <select class="form-contro2" name="astParamAttach.depreciationType">
+                <option value="">请选择</option>
+            </select>
+        </div>
+    </div>
+    <!--
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧年限:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.depreciationYears" min="1" class="form-control" placeholder="">
+        </div>
+    </div>-->
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧年限(月):&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.depreciationMonths" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>车牌号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.plateNo" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>发动机号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.engineNo" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>车架号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.vin" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>座位数:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="numer" name="astParamAttach.seatNo" min="1" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>排气量:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.vehicleDisplacement" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>车牌颜色:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.plateColor" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>车辆颜色:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.vehicleColor" class="form-control" placeholder="">
+        </div>
+    </div>
+
+
+    <br class="clear">
+</div>
+<!--图书-->
+<div id="param4" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>出版商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.publisher" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>供应商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.supplier" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>图书编码:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.bookId" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>出版日期:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.publishDate" onclick="laydate({format: 'YYYY-MM-DD'});" class="form-control" placeholder="" autocomplete="off">
+        </div>
+    </div>
+    <br class="clear">
+</div>
+
+<!--房屋-->
+<div id="param5" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>使用面积:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.useArea" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>建筑面积:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.floorArea" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>坐落地址:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.address" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>地上层数:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.upNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>地下层数:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.downNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>建筑结构:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.buildStruct" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>产权证号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.certNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>发证日期:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.certDate" onclick="laydate({format: 'YYYY-MM-DD'});" class="form-control" placeholder="" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>产权人:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.owner" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>设计单位:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.designUnit" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>施工单位:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.tenderUnit" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>规划用途:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.plannedUse" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧类型:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <select class="form-contro2" name="astParamAttach.depreciationType">
+                <option value="">请选择</option>
+                <!-- <option value="1">平均年限法</option>
+                 <option value="2">工作量法</option>
+                 <option value="3">加速折旧法</option>
+                 <option value="4">不提折旧法</option>-->
+            </select>
+        </div>
+    </div>
+
+    <!--
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧年限:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.depreciationYears" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    -->
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>折旧年限(月):&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="number" name="astParamAttach.depreciationMonths" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <br class="clear">
+</div>
+
+<!--专利商标-->
+<div id="param6" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>登记机关:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.regOrgan" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>授权日期:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.authorDate" onclick="laydate({format: 'YYYY-MM-DD'});" class="form-control" placeholder="" autocomplete="off">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>证书号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.certNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>著作人:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.author" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>专利号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.patentNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>批准文号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.approvalNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+
+    <br class="clear">
+</div>
+<!--软件/无形资产-->
+<div id="param7" style="display: none">
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>开发商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.developer" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>运维商:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.opsProvider" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <div class="layui-col-xs4">
+        <label class="huazhou_text-justify"><span>版本号:&nbsp;&nbsp;&nbsp;</span></label>
+        <div class="input-box">
+            <input type="text" name="astParamAttach.versionNo" required="" class="form-control" placeholder="">
+        </div>
+    </div>
+
+    <br class="clear">
+</div>
+<script>
+    $(".flowPath").click(function (){
+    window.open("/img/virtualLibraryAccountingProcess.png");
+})
+</script>
+</html>

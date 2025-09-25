@@ -1,0 +1,212 @@
+package com.huazhou.asset.util;
+
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.InventoryCards;
+import com.huazhou.base.FMap;
+import com.huazhou.base.Result;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.ExcelUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.springframework.util.StringUtils;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.List;
+import java.util.StringJoiner;
+
+/**
+ * 构件导入工具类
+ */
+public class AssetExcelUtil extends ExcelUtil {
+
+    public void read(String path, List<AssetCard> assetCardList, FMap tips) {
+        try {
+            //创建excel文件对象
+            File excelFile = new File(path);
+            //创建输入流对象
+            InputStream is = new FileInputStream(excelFile);
+
+            Workbook workbook = getWorkBook(is, excelFile);
+
+            //获取sheet
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                tips.p("code", "1").p("msg", "文件为空");
+                return;
+            }
+
+            /**
+             * 读取excel中的标题
+             */
+            Row hrow = getTitleRow(sheet, "固定资产");
+
+            //判断文件是否可用(标题行必须有序号)
+            if (null == hrow) {
+                tips.p("code", "2").p("msg", "文件不合法");
+                return;
+            }
+
+            //如果当前行没有数据跳出循环,第二层循环sheet表中所有行
+            for (int rowIndex = hrow.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+                Row row = sheet.getRow(rowIndex);
+//                根据文件头可以控制从哪一行读取,在下面if中进行控制
+                if (null == row
+                        || null == row.getCell(2)
+                        || CheckUtil.isEmpty(row.getCell(2).toString())) {
+                    continue;
+                }
+
+                AssetCard assetCard = getByRow(hrow, row);
+
+                String msg = validate(assetCardList, assetCard);
+                if (!CheckUtil.isEmpty(msg)) {
+                    tips.p("code", "5").p("msg", "导入的文件中，第" + (row.getRowNum() - 1) + "条记录有错误，原因：" + msg);
+                    return;
+                }
+
+                //添加到集合
+                assetCardList.add(assetCard);
+            }
+
+            is.close();
+
+            tips.put("code", "0");
+            tips.put("msg", "导入成功: 共计[" + assetCardList.size() + "] 条记录数");
+        } catch (Exception e) {
+            e.printStackTrace();
+            tips.put("code", "4");
+            tips.put("msg", "exception is=" + e.toString());
+        }
+    }
+
+    //逐行读取excel文件
+    AssetCard getByRow(Row hrow, Row row) {
+        AssetCard AssetCard = new AssetCard();
+
+        //按excel中的列标题读取某一行的字段
+        int index = getIndexByTitle(hrow, "单位");
+
+        String oname = getCellValue(row.getCell(index));
+
+       /*
+        organ.setName(oname);
+        AssetCard.setOrgan(organ);
+
+        index = getIndexByTitle(hrow, "姓名");
+        if (index > -1)
+            AssetCard.setName(getCellValue(row.getCell(index)));
+
+        index = getIndexByTitle(hrow, "联系方式");
+        if (index > -1)
+            AssetCard.setPhone(getCellValue(row.getCell(index)));
+
+        */
+
+        return AssetCard;
+    }
+
+    //校验导入数据
+    String validate(List<AssetCard> assetCards, AssetCard assetCard) {
+        StringJoiner msg = new StringJoiner(",");
+
+        if (StringUtils.isEmpty(assetCard.getName())) {
+            msg.add("名称错误");
+        }
+
+        return msg.toString();
+    }
+
+    public Result write(String path, List<AssetCard> dtoList) {
+        try {
+            File excelFile = FileUtil.createFileOrFolder(path);
+
+            getWorkBook(excelFile);
+
+            //获取sheet
+            Sheet sheet = workbook.createSheet();
+            if (sheet == null) {
+                return Result.error("文件为空");
+            }
+
+//            setHead(sheet);
+
+            setTitle(sheet, 0);
+
+            dtoList.stream().forEach(e -> {
+                addToExcel(sheet, dtoList.indexOf(e), e);
+            });
+
+
+            outputExcel(workbook, path);
+
+            return Result.success("导出成功");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("导出失败");
+        }
+    }
+
+    void setTitle(Sheet sheet, Integer index) {
+        int cindex = 0;
+        Row row = sheet.createRow(index);
+
+        Cell cell0 = row.createCell(cindex++);
+        cell0.setCellValue(getRichTitleStr("序号"));
+        Cell cell21 = row.createCell(cindex++);
+        cell21.setCellValue(getRichTitleStr("资产编号"));
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue(getRichTitleStr("资产名称"));
+        Cell cell23 = row.createCell(cindex++);
+        cell23.setCellValue(getRichTitleStr("使用单位"));
+        Cell cell22 = row.createCell(cindex++);
+        cell22.setCellValue(getRichTitleStr("领用人"));
+        Cell cell2 = row.createCell(cindex++);
+        cell2.setCellValue(getRichTitleStr("存放地"));
+        Cell cell3 = row.createCell(cindex++);
+        cell3.setCellValue(getRichTitleStr("资产状态"));
+
+
+        //资产编号列宽
+        sheet.setColumnWidth(1,6000);
+        //资产名称
+        sheet.setColumnWidth(2,6000);
+        //使用单位
+        sheet.setColumnWidth(3,6000);
+        //存放地列宽
+        sheet.setColumnWidth(5,10000);
+        //设置异常说明列宽度
+        sheet.setColumnWidth(8,8000);
+    }
+
+    void addToExcel(Sheet sheet, Integer index,AssetCard card) {
+        int cindex = 0;
+        Row row = sheet.createRow(index + 1);
+        Cell cell0 = row.createCell(cindex++);
+        cell0.setCellValue(getRichCotentStr("" + (index+1)));
+
+        Cell cell21 = row.createCell(cindex++);
+        cell21.setCellValue(getRichCotentStr(card.getNum()));
+
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue(getRichCotentStr(card.getName()));
+
+        Cell cell23 = row.createCell(cindex++);
+        cell23.setCellValue(getRichCotentStr(card.getDeptName()));
+
+        Cell cell22 = row.createCell(cindex++);
+        cell22.setCellValue(getRichCotentStr(card.getReceiver()));
+
+        Cell cell2 = row.createCell(cindex++);
+        cell2.setCellValue(getRichCotentStr(card.getLocation()));
+
+        //资产状态
+        Cell cell3 = row.createCell(cindex++);
+        cell3.setCellValue(getRichCotentStr(card.getStatusTips()));
+
+    }
+}

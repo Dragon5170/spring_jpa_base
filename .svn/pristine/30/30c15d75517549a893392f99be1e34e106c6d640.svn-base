@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+
+        function fold(project) {
+            if ($('.' + project).is(":hidden")) {
+                $('.' + project).show()
+            } else
+                $('.' + project).hide()
+        }
+
+
+        let roundsId = getUrlPara('roundsId')
+        let packageNumber = getUrlPara('packageNumber')
+        let status = 0
+        let scores = []
+        let scoreDetails = []
+        let judgeList = []
+        //评委确认情况{userId:'xxx',}
+        let judgeScoreSteps = []
+
+
+        function loadJudgePlaned(roundsId, packageNumber) {
+            loadData('/rounds/scoreJudge/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                item.data.forEach(function (data) {
+                    judgeList.push(data)
+                })
+            })
+        }
+
+        function loadJudgeScoreSteps(roundsId, packageNumber) {
+            let param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            param.type = '0,1,2'
+            loadData('/judgeScoreSteps/list?' + $.param(param), function (item) {
+                item.data.forEach(function (s) {
+
+                    let data = {}
+                    data.userId = s.userId
+                    data.status = s.status
+                    data.type = s.type
+                    data.count = s.count
+                    judgeScoreSteps.push(data)
+                })
+            })
+        }
+
+        function loadScoreDetails(roundsId, packageNumber) {
+            let param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            loadData('/scoreDetails/find?' + $.param(param), function (item) {
+                item.data.forEach(function (s) {
+
+                    let data = {}
+                    data.scoreItemId = s.scoreItemId
+                    data.userId = s.judge.userId
+                    data.judgeName = s.judge.userName
+                    data.status = s.status
+                    data.scoreXSuppliers = s.scoreXSuppliers
+                    data.scoringTime = s.scoringTime
+                    data.termsSn = s.termsSn
+                    scoreDetails.push(data)
+                })
+            })
+        }
+
+
+        function showPackage(roundsId, packageNumber) {
+            loadData('/packageSteps/view?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                let html = '投标文件【' +
+                    item.data.roundsSteps.purchaseWay + '】' +
+                    item.data.roundsSteps.projectName +
+                    '--' +
+                    item.data.packageName + '【' +
+                    item.data.packageNumber + '】'
+
+                $('#packageInfo').html(html)
+
+                $('#roundsId').val(roundsId)
+                $('#packageNumber').val(packageNumber)
+
+                status = item.data.status
+                $('#scoreStatus').text(item.data.statusTips)
+            })
+        }
+
+        function showJudge(roundsId) {
+            loadData('/judge/rounds/findByRoundsId?roundsId=' + roundsId, function (item) {
+                let html = ''
+                let leaderName = ''
+                item.data.forEach(function (data) {
+                    if (data.judgeType == 1) {
+                        leaderName = data.userName
+                    }
+                })
+                html += '<p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">' + leaderName + '</span></p>'
+                $('#judge_show').html(html)
+            })
+        }
+
+        function showScoreProgress(roundsId, packageNumber) {
+            let html = ''
+            loadData('/scoreDetails/progress/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                let value = Number(item.data.progress * 100).toFixed()
+                html = '<div class="layui-progress layui-progress-big" lay-showpercent="true">' +
+                    '<div class="layui-progress-bar" lay-percent="' + value + '%" style="width: ' + value + '%;">' +
+                    '<span class="layui-progress-text">' + value + '%</span>' +
+                    '</div>' +
+                    '</div>'
+
+                $('#scoreProgress').html(html)
+            })
+        }
+
+        function loadScoreConfig(roundsId, packageNumber) {
+            let param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            loadData('/roundsScoreConfig/findScore?types=1,2&' + $.param(param), function (item) {
+                item.data.forEach(function (score) {
+                    scores.push(score)
+                })
+
+
+                let index = setTimeout(function () {
+                    showScore()
+                    clearTimeout(index)
+                }, 600)
+            })
+
+        }
+
+        function showScore() {
+            let html = ''
+            let index = 0
+            scores.forEach(function (score) {
+                score.scoreItems.forEach(function (item) {
+                    html += '<tr>\n' +
+                        // '<td><a class="detail-icon active"\n' +
+                        // 'href="javascript:fold(\'' + item.id + '\')"><i\n' +
+                        // ' class="glyphicon  glyphicon-plus icon-plus"\n' +
+                        // ' style="background-image: linear-gradient(to right, #ed5565 0%, #ed5565 100%);"></i></a>\n' +
+                        // '</td>\n' +
+                        '<td>' + (++index) + '</td>\n' +
+                        '<td>' + score.mainItem + '</td>\n' +
+                        '<td>' + item.subItem + '</td>\n' +
+                        '<td></td>\n' +
+                        '<td></td>\n' +
+                        '<td></td>\n' +
+                        '</tr>'
+
+                    html += showScoreJudge(item.id, item.termsList.length)
+                })
+            })
+            $('#table > tbody').html(html)
+        }
+
+        function showScoreJudge(scoreItemId, size) {
+            let html = ''
+            judgeList.forEach(function (value) {
+                if (value.scoreItemId == scoreItemId) {
+                    value.judgeSelects.forEach(function (u) {
+                        if (u.checked) {
+                            html += '<tr class="' + scoreItemId + '">\n' +
+                                // '<td></td>\n' +
+                                '<td></td>' +
+                                '<td></td>\n' +
+                                '<td></td>\n' +
+                                '<td><a href="javascript:showScoreCheck(\'' + u.userId + '\')">' + u.userName + '</a></td>\n' +
+                                getScoreDetails(scoreItemId,u.userId,size) +
+                                '</tr>'
+                        }
+                    })
+                }
+            })
+            return html
+        }
+
+        function getScoreDetails(scoreItemId, userId,size) {
+            /*
+            let count=0
+            scoreDetails.forEach(function (value) {
+                if (value.scoreItemId == scoreItemId && value.userId == userId) {
+                    count++
+                }
+            })
+            let html = ''
+            if(count == size){
+                html = '<td>已评审</td><td></td>'
+            }else{
+                html = '<td>评审中</td><td></td>'
+            }
+            */
+
+            let html = '<td><span style="color: #f80812;">未确认</span></td><td></td>'
+            judgeScoreSteps.forEach((value) => {
+                let type = getTypeByScoreItemId(scoreItemId)
+                if(value.type == type && value.userId == userId && value.status == 1){
+                    html = '<td><span style="color: #089313;">已确认</span></td><td></td>'
+                }
+            })
+            return html
+        }
+
+        function getTypeByScoreItemId(scoreItemId) {
+            let type = 0
+            scores.forEach(s=>{
+                s.scoreItems.forEach(i=>{
+                    if(i.id==scoreItemId){
+                        type = s.type
+                    }
+                })
+            })
+            return type
+        }
+
+        function showScoreCheck(userId) {
+            let param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+            param.userId = userId
+
+            showLayerTopWin('', '/html/pwhpb/pwhpbpjCheck.html?' + $.param(param), 0, 0, 1, 1)
+        }
+
+        function firstReViewCheck(userId) {
+            showLayerTopWin('', '/html/pwhpb/pwhpbcsCheck.html?roundsId=' + roundsId + '&packageNumber=' + packageNumber, 0, 0, 1, 1)
+        }
+
+
+        $(function () {
+
+            loadScoreDetails(roundsId, packageNumber)
+            loadJudgeScoreSteps(roundsId, packageNumber)
+
+            loadJudgePlaned(roundsId, packageNumber)
+
+            showJudge(roundsId)
+            showPackage(roundsId, packageNumber)
+
+            showScoreProgress(roundsId, packageNumber)
+
+            loadScoreConfig(roundsId, packageNumber)
+
+        })
+
+    </script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;"><strong> <i class="fa fa-server c_ea3c14"
+                                                                               style="color: #ed5565;"></i> </strong>
+                <span id="packageInfo">投标文件初审【公开招标】教学科研设备采购项目--xx科研设备采购【第1包】</span>
+            </div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button type="button" onclick="showBidDoc()" class="layui-btn layui-btn-primary">招标书</button>
+                <button type="button" onclick="closeWin()" class="layui-btn layui-btn-primary">关闭</button>
+            </div>
+            <br class="clear">
+        </div>
+    </div>
+</form>
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="layui-elem-quote" id="judge_show">
+        <p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">张思</span></p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="table-form-width">
+
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs3">
+                    <label class="huazhou_text-justify"><span>评价进度:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div id="scoreProgress" style="float: left;width:60%;padding-top: 6px;">
+                        <div class="layui-progress layui-progress-big" lay-showpercent="true">
+                            <div class="layui-progress-bar" lay-percent="50%" style="width: 50%;">
+                                <span class="layui-progress-text">50%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="padding:0px 15px;text-align: left;">
+                    <label class="huazhou_text-justify"><span>评价状态:&nbsp;&nbsp;</span></label>
+                    <div id="scoreStatus" style="float: left;padding-top: 6px;">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+
+
+        <div class="table-form-width">
+            <table class="table table-bordered" style="margin: 0px;">
+                <thead>
+                <tr>
+<!--                    <th class="detail" rowspan="1" style="width: 40px;"></th>-->
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;width:90px">评分项</th>
+                    <th scope="col" style="text-align: center;width: 160px">评审因素</th>
+                    <th scope="col" style="text-align: center;width:10%">评委姓名</th>
+                    <th scope="col" style="text-align: center;width: 10%">状态</th>
+                    <th scope="col" style="text-align: center;width:15%">评审时间</th>
+                    <!--                    <th scope="col" style="text-align: center;width:15%">评分明细</th>-->
+                </tr>
+                </thead>
+            </table>
+            <div class="table_mine3">
+                <table id="table" class="table table-bordered" style="margin-top: -45px;margin-bottom: 0px;">
+                    <thead style="opacity: 0;">
+                    <tr>
+<!--                        <th class="detail" rowspan="1" style="width: 40px;"></th>-->
+                        <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                        <th scope="col" style="text-align: center;width:90px">评分项</th>
+                        <th scope="col" style="text-align: center;width: 160px">评审因素</th>
+                        <th scope="col" style="text-align: center;width:10%">评委姓名</th>
+                        <th scope="col" style="text-align: center;width: 10%">状态</th>
+                        <th scope="col" style="text-align: center;width:15%">评审时间</th>
+                        <!--                        <th scope="col" style="text-align: center;width:15%">评分明细</th>-->
+                    </tr>
+                    </thead>
+                    <tbody style="text-align: center;">
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

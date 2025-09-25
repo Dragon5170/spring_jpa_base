@@ -1,0 +1,80 @@
+package com.huazhou.project.system.dept.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.aspectj.lang.annotation.Log;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.aop.ScGysxx;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 部门信息同步到低值易耗采购商城
+ */
+@RestController
+public class DeptApi extends BaseController{
+
+    @Autowired
+    private IDeptService deptService;
+
+    //低值易耗采购商城地址
+    @Value("${huazhou.zcsc-host}")
+    String uri;
+
+
+    /**
+     * 采购单位同步
+     * @return
+     */
+    @GetMapping("/system/dept/sync")
+    @ResponseBody
+    public Map<String, Object> syncDept(){
+        List<Dept> depts = deptService.selectDeptAll();
+
+        //各个级别的采购单位
+        List<Dept> collect = depts.stream().filter(dept -> !CheckUtil.isEmpty(dept.getCategory()) && "4".equals(dept.getCategory())).collect(Collectors.toList());
+
+        DeptListDto deptListDto = new DeptListDto();
+
+//        deptListDto.setDtoList(depts);
+
+        deptListDto.setDtoList(collect);
+
+        JSONObject post = post(uri + "/admin/system/dept/sync", deptListDto);
+
+        System.out.println("result=>"+post);
+
+        return post;
+    }
+
+    /**
+     * 发送 get请求
+     */
+    final JSONObject post(String url, Object data) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            JSONObject result = restTemplate.postForObject(url, data, JSONObject.class);
+            return result;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+}

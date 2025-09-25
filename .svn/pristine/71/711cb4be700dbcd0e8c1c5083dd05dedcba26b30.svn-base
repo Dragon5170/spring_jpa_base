@@ -1,0 +1,374 @@
+package com.huazhou.acceptance.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.acceptance.dto.AcceptTask;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.Goods;
+import com.huazhou.base.UploadFile;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import lombok.Data;
+import org.springframework.format.annotation.DateTimeFormat;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 项目验收信息
+ * 1.合同备案确认后，采购验收列表显示待验收项目信息，
+ * 包括项目名称、采购编号、采购单位、项目金额（元）、代理机构、采购方式、备案时间、验收状态（待提交、已提交，验收退回）；
+ * 验收查询处，全部状态包括待初验、初验待审核、待终验、终验待审核、资产处待验收、资产处审核、已验收等7个状态。
+ */
+@Data
+@Entity
+@Table(name = "OA_ACCEPTANCE")
+public class Acceptance extends BaseEntity {
+    //验收单号
+    String acceptanceNo;
+
+    //合同id
+    String contractId;
+    //合同编号
+    String contractNo;
+    //合同名称
+    String contractName;
+    //合同金额
+    BigDecimal contractAmount;
+    //供应商名称
+    String supplier;
+
+    //合同签订时间
+    @JsonFormat(pattern="yyyy-MM-dd HH:mm:ss",timezone="GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date signingTime;
+
+    //合同约定交付日期
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date deliveryTime;
+
+    //项目id
+    String projectId;
+    String projectName;
+    String projectNumber;
+
+    //采购方式
+    String purchaseWay;
+    //组织形式
+    String organizationForm;
+
+    //采购单位id
+    String organId;
+    //采购单位名称
+    String organName;
+    //部门id
+    String deptId;
+    String deptName;
+
+    BigDecimal amount;
+
+    //项目信息
+    @Transient
+    NdAssetForm assetForm;
+
+    @Transient
+    Contract contract;
+
+    //验收意见
+    String opinion;
+
+    //验收完成时间
+    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    Date endTime;
+
+    //备注
+    String remarks;
+
+    //验收状态
+    Integer status;
+
+    public String getStatusTips(){
+        return Status.getTips(status);
+    }
+
+    public enum Status {
+        已删除(-3),验收不通过(-1), 待提交(0), 待审核(1), 验收通过(2);
+        public Integer status;
+
+        Status(int i) {
+            this.status = i;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getSubmitStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status!=待提交.status &&  v.status!=已删除.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    //相关附件
+    @Lob
+    String acceptTaskArray;
+
+    public List<AcceptTask> getAcceptTaskArray() {
+        return JSON.parseArray(acceptTaskArray, AcceptTask.class);
+    }
+
+    public void setAcceptTaskArray(List<AcceptTask> acceptTaskArray) {
+        this.acceptTaskArray = JSON.toJSONString(acceptTaskArray);
+    }
+
+    public void addAcceptTask(AcceptTask acceptTask) {
+        List<AcceptTask> list = getAcceptTaskArray();
+        if (null == list) {
+            list = new ArrayList<>();
+        }else{
+            List<AcceptTask> collect = list.stream().filter(t -> t.getStepId().equals(acceptTask.getStepId())).collect(Collectors.toList());
+            list.removeAll(collect);
+        }
+
+        list.add(acceptTask);
+
+        setAcceptTaskArray(list);
+    }
+
+
+    //项目复杂度
+    String complexity;
+    //验收等级()
+    String levelName;
+    //归口部门id
+    String director;
+    //归口部门名称
+    String directorName;
+
+
+    @Transient
+    String taskId;
+    @Transient
+    String taskName;
+    @Transient
+    String taskNo;
+
+    //项目部门负责人
+    String managerLeader;
+
+    @Lob
+    String goodsArray;
+    String getGoodsArray() {
+        return goodsArray;
+    }
+    public List<Goods> getGoodsList() {
+        return JSON.parseArray(goodsArray, Goods.class);
+    }
+
+    public void setGoodsList(List<Goods> goodsList) {
+        this.goodsArray = JSON.toJSONString(goodsList);
+    }
+
+
+    //合同正文附件
+    @Lob
+    String officialArray;
+    public List<UploadFile> getOfficialArray() {
+        return JSON.parseArray(officialArray, UploadFile.class);
+    }
+
+    public void setOfficialArray(List<UploadFile> list) {
+        this.officialArray = JSON.toJSONString(list);
+    }
+
+    //招采依据
+    @Lob
+    String recruitmentAttach;
+    public List<UploadFile> getRecruitmentAttach() {
+        return JSON.parseArray(recruitmentAttach,UploadFile.class);
+    }
+    public void setRecruitmentAttach(List<UploadFile> list) {
+        this.recruitmentAttach =  JSON.toJSONString(list);
+    }
+
+
+/*
+
+    //当前审核结果描述
+    String reviewResultTips = "";
+
+    //验收状态
+    Integer status;
+
+    public String getStatusTips(){
+        return Status.getTips(status);
+    }
+    //验收状态(包括待初验、待初验审核、待复验、待复验审核、待终验、待终验审核、已验收等7个状态)
+    public enum Status {
+        验收不通过(-1), 待初验(0), 初验审核不通过(10),待初验审核(1),
+         复验审核不通过(12), 待复验(2), 待复验审核(3), 终验审核不通过(14),
+         待终验(4), 待终验审核(5),
+         验收通过(6);
+        public Integer status;
+
+        Status(int i) {
+            this.status = i;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    //当前验收步骤
+    Integer step = Step.开始.step;
+
+    */
+/**
+     * 验收分金额定步骤
+     * A. 10万以下： 一级验 + 一级审
+     * B. 100万以下： 二级验 + 二级审
+     * C. 100万以上： 三级验 + 三级审核
+     */
+/*
+
+    public enum Step {
+        开始(0), 初验(1), 初验审核(2), 复验(3), 复验审核(4), 终验(5), 终验审核(6), 结束(7);
+        public Integer step;
+
+        Step(Integer i) {
+            this.step = i;
+        }
+
+        public static String getTips(Integer step) {
+            return Arrays.stream(values())
+                    .filter(s -> s.step.equals(step))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+
+        //获取上一步
+        public static Integer getPrevStep(Integer step) {
+            return Arrays.stream(values())
+                    .filter(s -> s.step.equals(step - 1))
+                    .findFirst()
+                    .map(s -> s.step)
+                    .orElse(开始.step);
+        }
+
+        //获取当前步骤
+        public static String getStepTips(Integer step) {
+            return Arrays.stream(values())
+                    .filter(s -> s.step.equals(step))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+
+        //获取下一步
+        public static Integer getNextStep(Integer step, BigDecimal amount) {
+            //如果金额大于100万
+            if (amount.compareTo(new BigDecimal("1000000")) > 0) {
+                return Arrays.stream(values())
+                        .filter(s -> s.step.equals(step + 1))
+                        .findFirst()
+                        .map(s -> s.step)
+                        .orElse(结束.step);
+
+            } else if (amount.compareTo(new BigDecimal("100000")) < 0) {
+                //如果金额小于10万
+                return Arrays.stream(values())
+                        .filter(s -> 初验审核.step > step ? s.step.equals(step + 1) : s.step.equals(结束.step))
+                        .findFirst()
+                        .map(s -> s.step)
+                        .orElse(结束.step);
+            }
+
+            return Arrays.stream(values())
+                    .filter(s -> 复验审核.step > step ? s.step.equals(step + 1) : s.step.equals(结束.step))
+                    .findFirst()
+                    .map(s -> s.step)
+                    .orElse(结束.step);
+
+        }
+
+        //获取全部环节
+        public static Map getSteps(BigDecimal amount) {
+            HashFMap map = new HashFMap();
+            Stream<Step> stream = Arrays.stream(values()).filter(s-> 开始.step != s.step ).filter(s-> 结束.step != s.step );
+            //如果金额大于100万
+            if (amount.compareTo(new BigDecimal("1000000")) > 0) {
+                stream
+                        .forEach(s -> map.p(s.step,s.name()));
+                return map;
+            } else if (amount.compareTo(new BigDecimal("100000")) < 0) {
+                //如果金额小于10万
+                stream
+                        .filter(s-> 复验.step != s.step )
+                        .filter(s-> 复验审核.step != s.step)
+                        .filter(s-> 终验.step != s.step)
+                        .filter(s-> 终验审核.step != s.step)
+                        .forEach(s -> map.p(s.step,s.name()));
+                return map;
+            }
+
+            stream
+                    .filter(s-> 终验.step != s.step)
+                    .filter(s-> 终验审核.step != s.step)
+                    .forEach(s -> map.p(s.step,s.name()));
+            return map;
+
+        }
+    }
+
+    public Integer getPrevStep() {
+        return Step.getPrevStep(step);
+    }
+
+    public String getStepTips() {
+        return Step.getStepTips(step);
+    }
+
+    public Integer getNextStep() {
+        return Step.getNextStep(step,amount);
+    }
+
+    public Map getSteps(){
+        return Step.getSteps(amount);
+    }
+*/
+
+}
+
+
+

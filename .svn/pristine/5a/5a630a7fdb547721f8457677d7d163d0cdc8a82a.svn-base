@@ -1,0 +1,160 @@
+package com.huazhou.project.asset.category.controller;
+
+import java.util.List;
+import java.util.Map;
+
+import com.huazhou.project.asset.category.domain.NdCategory;
+import com.huazhou.project.asset.category.service.INdCategoryService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 采购目录 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Controller
+@RequestMapping("/ndasset/cATEGORY")
+public class NdCategoryController extends BaseController
+{
+    private String prefix = "ndasset/category";
+	
+	@Autowired
+	private INdCategoryService cATEGORYService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:cATEGORY:view")
+	String cATEGORY()
+	{
+	    return prefix + "/category";
+	}
+	
+	/**
+	 * 查询采购目录列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:cATEGORY:list")
+	@ResponseBody
+	public TableDataInfo list(NdCategory cATEGORY)
+	{
+		setPageInfo(cATEGORY);
+        List<NdCategory> list = cATEGORYService.selectNdCATEGORYList(cATEGORY);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增采购目录
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:cATEGORY:add")
+	public String add()
+	{
+	    return prefix + "/categoryAdd";
+	}
+
+	/**
+	 * 修改采购目录
+	 */
+	@GetMapping("/edit/{iD}")
+	@RequiresPermissions("asset:cATEGORY:edit")
+	public String edit(@PathVariable("iD") String iD, Model model)
+	{
+		NdCategory cATEGORY = cATEGORYService.selectNdCATEGORYById(iD);
+		model.addAttribute("cATEGORY", cATEGORY);
+	    return prefix + "/categoryEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看采购目录
+	 */
+	@GetMapping("/view/{iD}")
+	@RequiresPermissions("asset:cATEGORY:view")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		NdCategory cATEGORY = cATEGORYService.selectNdCATEGORYById(iD);
+		model.addAttribute("cATEGORY", cATEGORY);
+	    return prefix + "/categoryView";
+	}
+	
+	
+	/**
+	 * 保存采购目录
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("asset:cATEGORY:add")
+	public Message save(NdCategory cATEGORY)
+	{
+		if (cATEGORYService.saveNdCATEGORY(cATEGORY) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除采购目录
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("asset:cATEGORY:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (cATEGORYService.deleteNdCATEGORYById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除采购目录
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:cATEGORY:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = cATEGORYService.batchDeleteNdCATEGORY(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+    /**
+     * 选择部门树
+     */
+    @GetMapping("/selectCategoryTree/{id}")
+    public String selectCategoryTree(@PathVariable("id") String id, Model model)
+    {
+        model.addAttribute("treeName", cATEGORYService.selectNdCategoryTree(id).getDmmc());
+        return prefix + "/tree";
+    }
+    /**
+     * 加载部门列表树
+     */
+    @GetMapping("/treeData")
+    @ResponseBody
+    public List<Map<String, Object>> treeData()
+    {
+        List<Map<String, Object>> tree = cATEGORYService.selectNdCategoryTreeData();
+        return tree;
+    }
+}

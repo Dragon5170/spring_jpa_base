@@ -1,0 +1,662 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.HashFMap;
+import com.huazhou.framework.exception.ValidException;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.entity.WfTask;
+import org.activiti.bpmn.model.*;
+import org.activiti.bpmn.model.Process;
+import org.activiti.engine.*;
+import org.activiti.engine.history.HistoricTaskInstance;
+import org.activiti.engine.impl.RuntimeServiceImpl;
+import org.activiti.engine.impl.context.Context;
+import org.activiti.engine.impl.javax.el.ExpressionFactory;
+import org.activiti.engine.impl.javax.el.ValueExpression;
+import org.activiti.engine.impl.juel.ExpressionFactoryImpl;
+import org.activiti.engine.impl.juel.SimpleContext;
+import org.activiti.engine.impl.persistence.entity.ExecutionEntity;
+import org.activiti.engine.impl.persistence.entity.ProcessDefinitionEntity;
+import org.activiti.engine.impl.persistence.entity.TaskEntity;
+import org.activiti.engine.impl.pvm.process.ActivityImpl;
+import org.activiti.engine.repository.Deployment;
+import org.activiti.engine.repository.ProcessDefinition;
+import org.activiti.engine.runtime.ProcessInstance;
+import org.activiti.engine.runtime.ProcessInstanceBuilder;
+import org.activiti.engine.task.Task;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+import static java.util.stream.Collectors.groupingBy;
+
+
+@Service
+public class ActivitiServ extends BaseServiceImpl {
+    @Autowired
+    RuntimeService runtimeService;
+    @Autowired
+    TaskService taskService;
+    @Autowired
+    RepositoryService repositoryService;
+    @Autowired
+    HistoryService historyService;
+
+    /**
+     * 校验可以所对应的流程是否已经部署
+     *
+     * @param key
+     * @return
+     */
+    public boolean checkDeploy(String key) {
+        //根据流程key 和 单位id 获取定义
+        Deployment deploy = repositoryService.createDeploymentQuery()
+                .processDefinitionKey(key)
+                .list()
+                .stream()
+                .findFirst()
+                .orElse(null);
+
+        return deploy != null;
+
+    }
+
+    /**
+     * 根据任务id获取任务
+     *
+     * @param taskId
+     * @return
+     */
+    public Task findTaskById(String taskId) {
+        return taskService
+                .createTaskQuery()
+                .taskId(taskId)
+                .list()
+                .stream()
+                .findAny()
+                .orElse(null);
+    }
+
+
+    /**
+     * 根据任务实例Id获取任务
+     *
+     * @param instanceId
+     * @return
+     */
+    public Task findTaskByInstanceId(String instanceId) {
+        return taskService
+                .createTaskQuery()
+                .processInstanceBusinessKey(instanceId)
+                .list()
+                .stream()
+                .findAny()
+                .orElse(null);
+    }
+
+    /**
+     * 根据任务id执行任务
+     *
+     * @param taskId
+     * @param params
+     */
+    public void completeTask(String taskId, Map params) {
+        try {
+            taskService.complete(taskId, params);
+        } catch (ActivitiException e) {
+            //org.activiti.engine.ActivitiException: Unknown property used in expression: ${assetDeptManager}
+            if (e.getMessage().contains("Unknown property used in expression:")) {
+                //提取参数
+                String param = e.getMessage().replaceAll("Unknown property used in expression:", "").replaceAll("\\$\\{", "").replaceAll("}", "");
+                //根据参数查询岗位信息
+                String post = selectPostByCode(param);
+                //如果是岗位信息
+                if (!CheckUtil.isEmpty(post)) {
+                    throw new ValidException("岗位：【" + post + "】 未配置合适人员，请联系系统管理员！");
+                } else {
+                    throw new ValidException("流程参数配置有误,请联系系统管理员！");
+                }
+            } else {
+                throw new ValidException("流程参数配置有误,请联系系统管理员！");
+            }
+        }
+    }
+
+
+    /**
+     * 查询所有待办任务
+     *
+     * @return
+     */
+    public List<Task> findWaitTask() {
+        return taskService
+                .createTaskQuery()
+                .list();
+    }
+
+    public String start(WfTask t) {
+        ProcessInstanceBuilder builder = runtimeService.createProcessInstanceBuilder();
+        //根据流程定义id启动流程
+        ProcessInstance processInstance = builder.processDefinitionKey(t.getDefinitionKey())
+                .businessKey(t.getInstanceId())
+                .processInstanceName(t.getTitle())
+                .addVariable("params", t.getParams())
+                .start();
+        return processInstance.getId();
+    }
+
+    public Deployment findDeployByKey(String key) {
+        return repositoryService
+                .createDeploymentQuery()
+                .processDefinitionKey(key)
+                .list()
+                .stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * 查询Activiti已部署工作流定义
+     *
+     * @return [{key:'key',id:'id及版本号',name:'流程名称'}]
+     */
+    public List<Map<String, Object>> findByProcDef() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        repositoryService
+                .createProcessDefinitionQuery()
+                .orderByProcessDefinitionVersion()
+                .desc() // 根据流程定义版本升序
+                .list()
+                .stream()
+                //    .filter(d -> !CheckUtil.isEmpty(d.getName()))
+                .filter(d -> d.getKey().contains("hnyz_"))
+                .collect(groupingBy(ProcessDefinition::getKey))
+                .forEach((k, d) -> {
+                    Map map = new HashFMap<>()
+                            .p("key", k)
+                            .p("id", d.get(0).getId())
+                            .p("name", d.get(0).getResourceName().substring(0,d.get(0).getResourceName().indexOf(".")))
+                            .p("ver", d.get(0).getVersion());
+                    list.add(map);
+                });
+
+        return list;
+    }
+
+    /**
+     * 获取某个流程的人工审核环节及办理人信息
+     *
+     * @param key
+     * @return
+     */
+    public List<Map> findProcDefTaskInfo(String key) {
+        List<Map<String, Object>> list = findByProcDef();
+        Optional<Map<String, Object>> any = list.stream().filter((k) -> key.equals(k.get("key"))).findAny();
+        if (!any.isPresent()) {
+            return null;
+        }
+
+        return repositoryService.getBpmnModel(any.get().get("id").toString())
+                .getMainProcess()
+                .getFlowElements()
+                .stream()
+                .filter(e -> checkUserTask(e))
+                .map(e -> {
+                    UserTask t = (UserTask) e;
+                    //todo: 根据需求调整返回结果
+                    return new HashFMap<>()
+                            .p("id", t.getId())
+                            .p("name", t.getName())
+                            .p("assignee", t.getAssignee());
+
+                })
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 获取某个流程的人工审核环节
+     *
+     * @param key
+     * @return
+     */
+    public List<String> findProcDefTask(String key) {
+        List<Map<String, Object>> list = findByProcDef();
+        Optional<Map<String, Object>> any = list.stream().filter((k) -> k.get("key").equals(key)).findAny();
+        if (!any.isPresent()) {
+            return null;
+        }
+
+        try {
+            return repositoryService.getBpmnModel(any.get().get("id").toString())
+                    .getMainProcess()
+                    .getFlowElements()
+                    .stream()
+                    .filter(e -> checkUserTask(e))
+                    .map(FlowElement::getName)
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            return null;
+        }
+
+    }
+
+    //判断是否是人工审核环节
+    boolean checkUserTask(FlowElement element) {
+        try {
+            UserTask task = (UserTask) element;
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    //根据业务实例id获取待办任务
+    public List<Task> getTaskList(String instanceId) {
+        return taskService
+                .createTaskQuery()
+                .processInstanceBusinessKey(instanceId)
+                .list();
+    }
+
+    public List<HistoricTaskInstance> findByBusinessKey(String businessKey) {
+        return historyService
+                .createHistoricTaskInstanceQuery()
+
+                .processInstanceBusinessKey(businessKey)
+                .list();
+    }
+
+
+    /**
+     * 根据业务实例id
+     * 根据当前用户id
+     * 根据当前用户岗位
+     *
+     * @param instanceId
+     * @param userId
+     * @return
+     */
+    public List<Task> findWaitList(String instanceId, String userId) {
+        List<Task> taskList;
+
+        //如果业务实例id为空
+        if (CheckUtil.isEmpty(instanceId)) {
+            taskList = taskService
+                    .createTaskQuery()
+                    .list()
+                    .stream()
+                    .filter(t -> t.getAssignee() != null)
+                    .filter(t -> checkUserId(t.getAssignee(), userId))
+                    .collect(Collectors.toList());
+        } else {
+            //如果业务实例id不为空
+            taskList = taskService
+                    .createTaskQuery()
+                    .processInstanceBusinessKey(instanceId)
+                    .list()
+                    .stream()
+                    .filter(t -> t.getAssignee() != null)
+                    .filter(t -> checkUserId(t.getAssignee(), userId))
+                    .collect(Collectors.toList());
+        }
+
+
+        //获取当前用户岗位
+        List<String> posts = getPostsByUserId(userId);
+        posts
+                .stream()
+                .forEach(post -> {
+                    //根据角色查询待办任务
+                    List<Task> taskList2 = taskService
+                            .createTaskQuery()
+                            .taskAssignee(post.trim())       //当前用户角色标识
+                            .list();
+                    //合并任务
+                    taskList.addAll(taskList2);
+                });
+
+/*
+        //获取当前用户角色
+        List<String> roles = getRolesByUserId(userId);
+        roles
+                .stream()
+                .filter(r -> r.contains("ROLE_APPROV"))
+                .forEach(role -> {
+                    //根据角色查询待办任务
+                    List<Task> taskList2 = taskService
+                            .createTaskQuery()
+                            .taskAssignee(role)       //当前用户角色标识
+                            .list();
+                    //合并任务
+                    taskList.addAll(taskList2);
+                });
+*/
+
+        return taskList;
+    }
+
+
+    /**
+     * 判断审批人id集合是否包含指定用户id
+     *
+     * @param assignees 判断审批人id集合
+     * @param userId    指定用户id
+     */
+    public boolean checkUserId(String assignees, String userId) {
+        //todo 如果用户是admin
+        if ("1".equals(userId)
+                || "11".equals(userId)
+                || "111".equals(userId)) {
+            //返回真
+            return true;
+        }
+
+        //待办用户id集合
+        List<String> collect = Arrays.asList(assignees.split(",")).stream().collect(Collectors.toList());
+        //如果当前用户id在待办用户id集合中
+        if (collect.stream().anyMatch(id -> id.equals(userId))) {
+            //返回真
+            return true;
+        }
+
+        return false;
+    }
+
+    //指定下一环节审批人
+    public int claim(String taskId, String userId) {
+        try {
+            taskService.claim(taskId, userId);
+            return 0;
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    //如果下一环节审批人已经指定了，变更审核人
+    public int delegateTask(String taskId, String userId) {
+        try {
+            taskService.delegateTask(taskId, userId);
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return 1;
+        }
+    }
+
+    //如果下一环节审批人已经指定了，变更审核人
+    public int setAssignee(String taskId, String userId) {
+        try {
+            taskService.setAssignee(taskId, userId);
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return 1;
+        }
+    }
+
+
+    /**
+     * 跳转至指定活动节点
+     *
+     * @param instanceId              流程Id
+     * @param targetTaskDefinitionKey 目标节点任务的id
+     */
+    public void jumpTask(String instanceId, String targetTaskDefinitionKey) {
+        //获取当前节点任务
+        TaskEntity currentTask = (TaskEntity) taskService.createTaskQuery().processInstanceId(instanceId).singleResult();
+
+        ProcessInstance processInstance = runtimeService.createProcessInstanceQuery().processInstanceId(instanceId).singleResult();
+        TaskEntity taskEntity = (TaskEntity) taskService.createTaskQuery().processInstanceId(processInstance.getId()).singleResult();
+
+        //获取流程定义
+        ProcessDefinitionEntity processDefinitionEntity = (ProcessDefinitionEntity) repositoryService.getProcessDefinition(processInstance.getProcessDefinitionId());
+        //当前正在执行任务的节点
+        ActivityImpl currentActivity = processDefinitionEntity.findActivity(processInstance.getActivityId());
+        //跳转的目标节点
+        ActivityImpl targetActivity = processDefinitionEntity.findActivity(targetTaskDefinitionKey);
+
+        if (null == targetActivity) {
+            return;
+        }
+
+        ((RuntimeServiceImpl) runtimeService).getCommandExecutor()
+                .execute((commandContext) -> {
+                    ExecutionEntity executionEntity = (ExecutionEntity) runtimeService
+                            .createExecutionQuery().executionId(currentTask.getExecutionId()).singleResult();
+
+//                    executionEntity.setActivity(currentActivity);
+                    executionEntity.setEventSource(currentActivity);
+                    executionEntity.setActivity(targetActivity);
+
+                    //根据executionId 获取Task
+                    Iterator<TaskEntity> localIterator = Context.getCommandContext().getTaskEntityManager().findTasksByExecutionId(taskEntity.getExecutionId()).iterator();
+                    while (localIterator.hasNext()) {
+                        TaskEntity next = localIterator.next();
+                        //删除任务
+                        Context.getCommandContext().getTaskEntityManager().deleteTask(next, "跳转节点", true);
+                    }
+                    executionEntity.executeActivity(targetActivity);  //设置任务 执行对象
+                    return null;
+                });
+    }
+
+
+    public FlowNode getNextUserTask(String processInstId, Map<String, Object> varMap) {
+        //待办任务
+        List<Task> taskList = taskService.createTaskQuery()
+                .processInstanceId(processInstId)
+                .list();
+        if (taskList.isEmpty()) {
+            throw new ActivitiException("流程实例不存在或者流程已结束");
+        }
+
+        ExecutionEntity execution = (ExecutionEntity) runtimeService.createExecutionQuery()
+                .executionId(taskList.get(0).getExecutionId())
+                .singleResult();
+
+        // 当前任务的节点
+        BpmnModel bpmnModel = repositoryService.getBpmnModel(taskList.get(0).getProcessDefinitionId());
+        FlowNode flowNode = (FlowNode) bpmnModel.getFlowElement(execution.getActivityId());
+
+        FlowNode nextFlowNode = getNextFlowNode(bpmnModel, flowNode, varMap);
+        List<SequenceFlow> outgoingFlows = flowNode.getOutgoingFlows();
+        for (SequenceFlow sf : outgoingFlows) {
+            System.out.println(sf);
+        }
+        return null;
+    }
+
+
+    /**
+     * 获取下一个节点
+     *
+     * @param bpmnModel 流程对象模型
+     * @param flowNode  当前审批节点
+     * @param varMap    流程变量，用于判断走哪一条线
+     * @return
+     */
+    private FlowNode getNextFlowNode(BpmnModel bpmnModel, FlowNode flowNode, Map<String, Object> varMap) {
+        //下一个节点
+        FlowNode nextFlowNode = getNextFlowNode(bpmnModel, flowNode.getOutgoingFlows(), varMap);
+
+        if (nextFlowNode instanceof EndEvent) {
+            return nextFlowNode;
+        } else if (nextFlowNode instanceof Gateway) {
+            //log.info("{}, 下一个节点为网管，需要继续获取输出连线", flowNode.getId() + " --> " + nextFlowNode.getId());
+
+            return getNextFlowNode(bpmnModel, nextFlowNode.getOutgoingFlows(), varMap);
+        } else if (nextFlowNode instanceof UserTask) {
+            return nextFlowNode;
+        } else {
+            //其他节点类型
+            throw new ActivitiException("下一个节点名为" + nextFlowNode.getName() + "不支持用户任务审批");
+        }
+    }
+
+    /**
+     * 获取下一个节点
+     *
+     * @param bpmnModel        流程对象模型
+     * @param sequenceFlowList 连线列表
+     * @param varMap           流程变量
+     * @return
+     */
+    private FlowNode getNextFlowNode(BpmnModel bpmnModel, List<SequenceFlow> sequenceFlowList, Map<String, Object> varMap) {
+        if (sequenceFlowList == null || sequenceFlowList.isEmpty()) {
+            throw new ActivitiException("输出连线为空");
+        } else if (sequenceFlowList.size() == 1) {
+            return (FlowNode) bpmnModel.getFlowElement(sequenceFlowList.get(0).getTargetRef());
+        } else {
+            for (SequenceFlow sequenceFlow : sequenceFlowList) {
+                if (parseJuel(sequenceFlow.getConditionExpression(), varMap)) {
+                    return (FlowNode) bpmnModel.getFlowElement(sequenceFlow.getTargetRef());
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 计算juel表达式
+     *
+     * @param el
+     * @param varMap
+     * @return
+     */
+    public boolean parseJuel(String el, Map<String, Object> varMap) {
+        ExpressionFactory factory = new ExpressionFactoryImpl();
+        SimpleContext context = new SimpleContext();
+        for (Map.Entry<String, Object> entry : varMap.entrySet()) {
+            Object value = entry.getValue();
+            if (value != null) {
+                context.setVariable(entry.getKey(), factory.createValueExpression(value, value.getClass()));
+            }
+        }
+        ValueExpression e = factory.createValueExpression(context, el, boolean.class);
+        return (Boolean) e.getValue(context);
+    }
+
+    //根据流程实例获取流程中的任务
+    public List<String> findHisTaskByTaskInstanceId(String taskInstanceId) {
+        List<HistoricTaskInstance> hs = historyService.createHistoricTaskInstanceQuery()
+                .executionId(taskInstanceId)
+                .list();
+        if(CheckUtil.isEmpty(hs)){
+            return new ArrayList<>();
+        }
+
+
+        List<Process> processes = repositoryService
+                .getBpmnModel(hs.get(0).getProcessDefinitionId())
+                .getProcesses();
+
+
+        StartEvent startEvent = processes
+                .parallelStream()
+                .flatMap(process -> process.getFlowElements().parallelStream().filter(fe -> fe instanceof StartEvent).map(fe -> (StartEvent) fe))
+                .findFirst()
+                .get();
+
+        String targetRef = processes
+                .parallelStream()
+                .flatMap(process -> process.getFlowElements().parallelStream().filter(fe -> fe instanceof SequenceFlow).filter(fe -> ((SequenceFlow) fe).getSourceRef().equals(startEvent.getId())).map(fe -> ((SequenceFlow) fe).getTargetRef()))
+                .findFirst()
+                .orElse(null);
+
+
+        List<String> result = new ArrayList<>();
+
+        if(!CheckUtil.isEmpty(targetRef)){
+            Optional<String> first = processes
+                    .parallelStream()
+                    .map(process -> {
+                        FlowElement targetElement = process.getFlowElement(targetRef);
+                        if (targetElement instanceof UserTask) {
+                            UserTask firstUserTask = (UserTask) targetElement;
+                            return firstUserTask.getName();
+                        } else {
+                            return null;
+                        }
+                    }).findFirst();
+
+            if(first.isPresent()){
+                result.add(first.get());
+            }
+        }
+
+        List<String> collect = processes
+                .parallelStream()
+                .flatMap(process -> process.getFlowElements().parallelStream().filter(fe -> fe instanceof UserTask).map(fe -> ((UserTask) fe).getName()))
+                .collect(Collectors.toList());
+
+        collect.forEach(tn->{
+            if(!result.contains(tn)){
+                result.add(tn);
+            }
+        });
+
+        return result;
+
+    }
+
+    public Map<String, List<String>> findHisTaskByTaskInstanceIds(List<String> taskInstanceIds) {
+        Map<String, Set<String>> map = new HashMap();
+        taskInstanceIds.forEach(taskInstanceId -> {
+            HistoricTaskInstance h = historyService.createHistoricTaskInstanceQuery()
+                    .executionId(taskInstanceId)
+                    .list()
+                    .get(0);
+
+            Set<String> tids = map.get(h.getProcessDefinitionId());
+            if (CheckUtil.isEmpty(tids)) {
+                tids = new HashSet<>();
+            }
+            tids.add(taskInstanceId);
+            map.put(h.getProcessDefinitionId(), tids);
+        });
+
+        Map<String, List<String>> result = new HashMap<>();
+        map
+                .entrySet()
+                .forEach(v -> {
+                    List<String> collect = repositoryService
+                            .getBpmnModel(v.getKey())
+                            .getProcesses()
+                            .parallelStream()
+                            .flatMap(process -> process.getFlowElements().parallelStream().filter(fe -> fe instanceof UserTask).map(fe -> ((UserTask) fe).getName()))
+                            .collect(Collectors.toList());
+                    v.getValue().forEach(tid -> {
+                        result.put(tid, collect);
+                    });
+                });
+
+        return result;
+    }
+
+    public String findTaskInstanceIdByTaskId(String taskId) {
+        List<HistoricTaskInstance> list = historyService.createHistoricTaskInstanceQuery()
+                .taskId(taskId)
+                .list();
+        if (!CheckUtil.isEmpty(list)) {
+            return list.get(0).getExecutionId();
+        }
+        return null;
+    }
+
+    public Map<String, String> findTaskInstanceIdByTaskIds(List<String> taskIds) {
+        Map<String, String> map = new HashMap();
+        taskIds.forEach(taskId -> {
+            List<HistoricTaskInstance> list = historyService.createHistoricTaskInstanceQuery()
+                    .taskId(taskId)
+                    .list();
+            if (!CheckUtil.isEmpty(list)) {
+                map.put(taskId, list.get(0).getExecutionId());
+            } else {
+                map.put(taskId, null);
+            }
+        });
+        return map;
+    }
+}

@@ -1,0 +1,55 @@
+package com.huazhou.purchase.science.task;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.system.user.domain.User;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * 物理所流程控制
+ */
+@Service
+public class PurchaseGxjsFlowStart extends AbsPurchaseFlowStart implements ExecutionListener {
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //启动审核任务修改状态
+        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取采购主表信息
+        AssetForm assetForm = getAssetForm(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //从organService中获取当前用户部门领导
+        List<User> users = organService.getDeptLeader("deptLeader",assetForm.getSysDeptId());
+        //设置流程启动
+        setAsstFormStart(assetForm,users);
+
+
+        setVars("deptLeader",map, users);
+
+        //是科研采购
+        if(isResearch(assetForm)){
+            map.p("research",1);
+        }else{
+            map.p("research",0);
+        }
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+    }
+
+    //判断是否包含财政资金
+    boolean isResearch(AssetForm assetForm) {
+        if (assetForm.getFinancialAmount().compareTo(BigDecimal.ZERO)>0)
+            return true;
+        return false;
+    }
+
+}

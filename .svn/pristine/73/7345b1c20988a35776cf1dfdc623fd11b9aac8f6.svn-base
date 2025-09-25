@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.w3.org/1999/xhtml">
+<meta charset="utf-8">
+<head>
+    <head th:include="include :: header">
+    </head>
+    <style>
+.col-md-10 {
+    border-left: 3px #ffb400 solid;
+    height: 800px;
+    overflow-y: scroll;
+}
+</style>
+    <th:block th:include="include :: footer" />
+    <script>
+        var bid_price = [[${bid_price}]]
+        function submitHandler() {
+
+            var fpkssj = $("input[name='fpkssj']").val();
+            if (fpkssj == null || fpkssj == undefined || fpkssj == '') {
+                showAlert("开始时间不能为空 !");
+                return;
+            }
+            var fpjssj = $("input[name='fpjssj']").val();
+            if (fpjssj == null || fpjssj == undefined || fpjssj == '') {
+                showAlert("结束时间不能为空 !");
+                return;
+            }
+         /*   var gysbjcs = $("input[name='gysbjcs']:checked").val();
+                if (gysbjcs == null || gysbjcs == undefined || gysbjcs == '') {
+                    showAlert("报价次数不能为空 !");
+                    return;
+            }*/
+
+        /*    var djsl = $("input[name='djsl']").val();
+            if (djsl == null || djsl == undefined || djsl == '') {
+                showAlert("报价递减规则不能为空 !");
+                return;
+            }*/
+
+
+            /*     var deliveryTime =   $("input[name='deliveryTime']").val();
+            if(deliveryTime == null || deliveryTime ==  undefined || deliveryTime == '' ){
+                $.modalAlert("交货时间不能为空!",'error');
+                return;
+            }*/
+
+            var isExtract = $("#isExtract").val();
+            if (isExtract == 1) {
+                var suppliers = $('#fpgzForm').toJson(true).supplierList;
+                //不存在初始化
+                if (suppliers == undefined || suppliers == null) {
+                    showAlert("抽取供应商不能为空 !");
+                    return;
+                }
+            } else {
+                var bmjzsj = $("input[name='bmjzsj']").val();
+                if (bmjzsj == null || bmjzsj == undefined || bmjzsj == '') {
+                    showAlert("供应商报名截止时间不能为空 !");
+                    return;
+                }
+            }
+
+            /*        var hggyssl =   $("input[name='hggyssl']").val();
+            if(hggyssl == null || hggyssl ==  undefined || hggyssl == '' ){
+                $.modalAlert("竞价供应商数量不能为空!",'error');
+                return;
+            }*/
+            $("#beginTime").val(fpkssj)
+            $("#endTime").val(fpjssj)
+            var projectData = $("#project_info").serialize();
+            var fpgzFormData = $("#fpgzForm").serialize();
+            var url = "/cgxm/cgxm/edit"
+            var gzUrl = "/fpgz/fpgz/edit"
+            //先添加项目信息；再添加规则信息
+            $.post(url, projectData, function (result) {
+                if (result.code == 0) {
+                    //_ajaxclose(gzUrl, fpgzFormData, "post");
+                    postFormData(gzUrl, $('#fpgzForm').toJson(), function (r, item) {
+                        closeWin(item.msg);
+                    })
+                }
+            });
+        }
+
+        function addFb() {
+            var id = $("#xmids").val();
+            showLayerWin_this("<i class=\"fa fa-navicon\" ></i>&nbsp;添加分包信息", "/xmfb/xmfb/add/" + id, 900, 700, function () {
+                var url = '/cgxm/cgxm/toAdd/' + id;
+                $.get(url,function (result){
+                    if (result.code == 0) {
+                        var tatalPrice = 0;
+                        $("#item_value").html("");
+                        var xmfbList =   result.data.xmfbList;
+                        let  index  = 0 ;
+                        $.each(xmfbList,function(n,value) {
+                            index++;
+                            let  count  = 0 ;
+                            // var goodsArray = value.goodsArray;
+                            var goodsArray = value.jjsp;
+                            let  num = 0;
+                            $.each(goodsArray,function(good,itemGood) {
+                                if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                    num+=2;
+                                }
+                            })
+                            $("#item_value").append('<em>');
+                            $.each(goodsArray,function(good,itemGood) {
+                                if(count <1) {
+                                    $("#item_value").append(rospan_01(itemGood,goodsArray.length + num,value,index));
+                                    if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                        $("#item_value").append(gt5w(itemGood));
+                                    }
+                                } else {
+                                    if(parseFloat(itemGood.zj) < parseFloat(bid_price)){
+                                        lt5w(itemGood);
+                                    }else{
+                                        gt_5w(itemGood);
+                                        $("#item_value").append(gt5w(itemGood));
+                                    }
+                                }
+                                count++;
+                            });
+                            $("#item_value").append('</em>');
+                        });
+                        $(".total_price").each(function (){
+                            var  val =  $(this).text();
+                            tatalPrice+=parseFloat(val);
+                        })
+                        $("#proBalance").val(tatalPrice.toFixed(2));
+                        $("#fb_total_price").text(tatalPrice.toFixed(2));
+                    }
+                });
+            });
+        }
+
+        function showLayerWin_this(t, url, w, h, f) {
+            if (!w) {
+                w = 800;
+            }
+            if (!h) {
+                h = ($(window).height() - 50);
+            }
+
+            top.layui.use('layer', function () {
+                var index = top.layui.layer.open({
+                    type: 2,
+                    area: [w + 'px', h + 'px'],
+                    fix: false,
+                    //不固定
+                    maxmin: true,
+                    shade: 0.4,
+                    title: t,
+                    content: url,
+                    end: function () {
+                        f()
+                    }
+                });
+                //    if (f) top.layui.layer.full(index);
+            });
+        }
+
+        function next() {
+
+            var proName = $("input[name='xmmc']").val();
+            if (proName == null || proName == undefined || proName == '') {
+                showAlert("项目名称不能为空 !");
+                return;
+            }
+            if(proName.length >50 ){
+                showAlert("请检查项目名称长度 !");
+                $("input[name='xmmc']").val('');
+                return;
+            }
+            var proNumber = $("input[name='xmbh']").val();
+            if (proNumber == null || proNumber == undefined || proNumber == '') {
+                showAlert("项目编号不能为空 !");
+                return;
+            }
+            var zje = $("input[name='zje']").val();
+            if (zje == null || zje == undefined || zje == '') {
+                showAlert("项目金额不能为空 !");
+                return;
+            }
+            var orderNumber = $("input[name='orderNumber']").val();
+            if (orderNumber == null || orderNumber == undefined || orderNumber == '') {
+                showAlert("竞价单号不能为空 !");
+                return;
+            }
+            var lxr = $("input[name='lxr']").val();
+            if (lxr == null || lxr == undefined || lxr == '') {
+                showAlert("联系人不能为空 !");
+                return;
+            }
+            var lxdh = $("input[name='lxdh']").val();
+            if (lxdh == null || lxdh == undefined || lxdh == '') {
+                showAlert("联系人电话不能为空 !");
+                return;
+            }
+            var cgdwmc = $("input[name='cgdwmc']").val();
+            if (cgdwmc == null || cgdwmc == undefined || cgdwmc == '') {
+                showAlert("部门不能为空 !");
+                return;
+            }
+            var bmc = $(".item_bmc").text();
+            if (bmc == null || bmc == undefined || bmc == '') {
+                showAlert("包及商品信息不能为空 !");
+                return;
+            }
+
+            $('#home').removeClass('in active')
+            $('#menu1').addClass('in active')
+            $('#home_li').removeClass('active')
+            $('#menu_li').addClass('active')
+        }
+
+        function prev() {
+            $('#home').addClass('active')
+            $('#menu1').removeClass('active')
+            $('#home_li').addClass('active')
+            $('#menu_li').removeClass('active')
+        }
+
+        function remove(id) {
+            $.get("/xmfb/xmfb/remove/" + id, function (result) {
+                if (result.code == 0) {
+                    var xmid = $("#xmids").val();
+                    var url = '/cgxm/cgxm/toAdd/' + xmid;
+                    $.get(url,function (result){
+                        if (result.code == 0) {
+                            var tatalPrice = 0;
+                            $("#item_value").html("");
+                            var xmfbList =   result.data.xmfbList;
+                            let  index  = 0 ;
+                            $.each(xmfbList,function(n,value) {
+                                index++;
+                                let  count  = 0 ;
+                                // var goodsArray = value.goodsArray;
+                                var goodsArray = value.jjsp;
+                                let  num = 0;
+                                $.each(goodsArray,function(good,itemGood) {
+                                    if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                        num+=2;
+                                    }
+                                })
+                                $("#item_value").append('<em>');
+                                $.each(goodsArray,function(good,itemGood) {
+                                    if(count <1) {
+                                        $("#item_value").append(rospan_01(itemGood,goodsArray.length + num,value,index));
+                                        if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                            $("#item_value").append(gt5w(itemGood));
+                                        }
+                                    } else {
+                                        if(parseFloat(itemGood.zj) < parseFloat(bid_price)){
+                                            lt5w(itemGood);
+                                        }else{
+                                            gt_5w(itemGood);
+                                            $("#item_value").append(gt5w(itemGood));
+                                        }
+                                    }
+                                    count++;
+                                });
+                                $("#item_value").append('</em>');
+                            });
+                            $(".total_price").each(function (){
+                                var  val =  $(this).text();
+                                tatalPrice+=parseFloat(val);
+                            })
+                            $("#proBalance").val(tatalPrice.toFixed(2));
+                            $("#fb_total_price").text(tatalPrice.toFixed(2));
+                        }
+                    });
+                }
+            })
+        }
+
+        function rospan_01(itemGood,rospanNum,value,index){
+            var  tdHtml =  ltOrGt5w(itemGood);
+            var html =  '<tr>' +
+                '<td style="text-align: center; word-break:break-all" rowspan="' + rospanNum + ' " >' + index + '</td> ' +
+                '<td style="text-align: center; word-break:break-all" rowspan="' + rospanNum + '" class="item_bmc">' + value.bmc + '</td> ' +
+                tdHtml +
+                '<td style="text-align: center; word-break:break-all" rowspan="' + rospanNum + '" class="total_price">' + (value.ys).toFixed(2) + '</td>\n' +
+                '<td style="text-align: center;" rowspan="' + rospanNum + '"> \n' +
+                '<span className="btn btn-primary btn-sm btnbj" onclick="edit(\'' + value.id + '\')" style="color:#be209f;"><i class="fa fa-edit"></i>编辑</span> \n' +
+                '<span className="btn btn-primary btn-sm btnsc" onclick="remove(\'' + value.id + '\')" style="color: #ff5722;margin-left: 10px;"><i class="fa fa-times" aria-hidden="true"></i>删除</span> ' +
+                '</td>' +
+                '</tr> '
+            return html;
+        }
+
+        /**小于或大于5w*/
+        function ltOrGt5w(itemGood){
+            var html;
+            if(parseFloat(itemGood.zj) < parseFloat(bid_price)){
+                html =  '<td style="text-align: center; word-break:break-all">' + itemGood.spmc + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.pp + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.xh + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.specParam + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.cgsl.toFixed(2) + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all" >' + itemGood.zj.toFixed(2) + '</td>';
+
+            }else{
+                html = '<td style="text-align: center; word-break:break-all" rowspan="' + 3 + ' " >' + itemGood.spmc + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[0].goodsGrand + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[0].goodsModel + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[0].goodsSpecParam + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all" rowspan="' + 3 + ' " >' + itemGood.cgsl.toFixed(2) + '</td>\n' +
+                    '<td style="text-align: center; word-break:break-all"  rowspan="' + 3 + ' " >' + itemGood.zj.toFixed(2) + '</td>';
+
+            }
+            return html;
+        }
+
+        /**大于5w**/
+        function gt5w(itemGood){
+            var  html = '<tr>' +
+                '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[1].goodsGrand  + '</td>\n' +
+                '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[1].goodsModel  + '</td>\n' +
+                '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[1].goodsSpecParam  + '</td>\n' +
+                '</tr><tr>' +
+                '<td style="text-align: center; word-break:break-all">' +itemGood.goodsDetailsArray[2].goodsGrand  + '</td>\n' +
+                '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[2].goodsModel  + '</td>\n' +
+                '<td style="text-align: center; word-break:break-all">' + itemGood.goodsDetailsArray[2].goodsSpecParam  + '</td>\n' +
+                '</tr>  '
+            return html;
+        }
+
+        /**大于5w**/
+        function gt_5w(itemGood){
+            $("#item_value").append('<tr>'+
+                '<td style="text-align: center; word-break:break-all" rowspan="3">'+itemGood.spmc+'</td>\n' +
+                '<td style="text-align: center;word-break:break-all">'+itemGood.goodsDetailsArray[0].goodsGrand+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all">'+itemGood.goodsDetailsArray[0].goodsModel+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all">'+itemGood.goodsDetailsArray[0].goodsSpecParam+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all" rowspan="3">'+itemGood.cgsl.toFixed(2)+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all" rowspan="3">'+itemGood.zj.toFixed(2) +'</td>\n' +
+                '</tr> ');
+        }
+
+
+        /**小于5w**/
+        function lt5w(itemGood){
+            $("#item_value").append('<tr>'+
+                '<td style="text-align: center; word-break:break-all">'+itemGood.spmc+'</td>\n' +
+                '<td style="text-align: center;word-break:break-all">'+itemGood.pp+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all">'+itemGood.xh+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all">'+itemGood.specParam+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all">'+itemGood.cgsl.toFixed(2)+'</td>\n' +
+                '<td style="text-align: center; word-break:break-all" >'+itemGood.zj.toFixed(2) +'</td>\n' +
+                '/tr> ');
+        }
+
+        function edit(id) {
+            var xmid = $("#xmids").val();
+            showLayerWin_this("<i class=\"fa fa-navicon\" ></i>&nbsp;编辑分包信息", "/xmfb/xmfb/edit/" + id, 1500, 700, function () {
+                var url = '/cgxm/cgxm/toAdd/' + xmid;
+                $.get(url,function (result){
+                    if (result.code == 0) {
+                        var tatalPrice = 0;
+                        $("#item_value").html("");
+                        var xmfbList =   result.data.xmfbList;
+                        let  index  = 0 ;
+                        $.each(xmfbList,function(n,value) {
+                            index++;
+                            let  count  = 0 ;
+                            // var goodsArray = value.goodsArray;
+                            var goodsArray = value.jjsp;
+                            let  num = 0;
+                            $.each(goodsArray,function(good,itemGood) {
+                                if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                    num+=2;
+                                }
+                            })
+                            $("#item_value").append('<em>');
+                            $.each(goodsArray,function(good,itemGood) {
+                                if(count <1) {
+                                    $("#item_value").append(rospan_01(itemGood,goodsArray.length + num,value,index));
+                                    if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                        $("#item_value").append(gt5w(itemGood));
+                                    }
+                                } else {
+                                    if(parseFloat(itemGood.zj) < parseFloat(bid_price)){
+                                        lt5w(itemGood);
+                                    }else{
+                                        gt_5w(itemGood);
+                                        $("#item_value").append(gt5w(itemGood));
+                                    }
+                                }
+                                count++;
+                            });
+                            $("#item_value").append('</em>');
+                        });
+                        $(".total_price").each(function (){
+                            var  val =  $(this).text();
+                            tatalPrice+=parseFloat(val);
+                        })
+                        $("#proBalance").val(tatalPrice.toFixed(2));
+                        $("#fb_total_price").text(tatalPrice.toFixed(2));
+                    }
+                });
+            });
+        }
+
+        function changeDate() {
+            //开始时间
+            var kssj = $("#laydate-demo-31").val();
+            //持续时间
+            var hours = $("#fp_hours").val();
+
+            var min = $("#fp_min").val();
+
+            if (min == null || min == '') {
+                min = 0;
+            }
+            //转换分
+            var cxsj = parseInt(hours * 60) + parseInt(min);
+            if (kssj == '') {
+                $('#fpjssj').val('')
+                return false
+            }
+
+            //自动核算结束时间
+
+            kssj2 = kssj.replace(/-/g, '/');
+
+            var ks_time = new Date(kssj2).getTime();
+
+            var cx_time = cxsj * 60000;
+            $("#fpjssj").val(formatDate(ks_time + cx_time));
+        }
+
+        function getDateDiff(startTime, endTime, diffType) {
+            startTime = startTime.replace(/-/g, '/');
+            endTime = endTime.replace(/-/g, '/');
+            diffType = diffType.toLowerCase();
+            var sTime = new Date(startTime);
+            var eTime = new Date(endTime);
+            var divNum = 1;
+            switch (diffType) {
+                 case 'minute' :
+                     divNum = 1000*60;
+                     break;
+                case 'hour' :
+                    divNum = 1000*3600;
+                    break;
+            }
+            return  parseInt((eTime.getTime()-sTime.getTime()) / parseInt(divNum));
+        }
+
+
+        $(function () {
+            setCtrlKey();
+            getEdit()
+            var startTime = $("input[name='fpkssj']").val();
+
+            var endTime = $("input[name='fpjssj']").val();
+            var  minute =  getDateDiff(startTime,endTime,'minute');
+            var  hour =  getDateDiff(startTime,endTime,'hour');
+            $("#fp_hours").val(hour);
+            $("#fp_min").val(minute);
+        });
+
+
+        function  getEdit(){
+          var  xmid = $("#xmids").val()
+            var url = '/cgxm/cgxm/toAdd/'+xmid;
+            $.get(url,function (result){
+                if (result.code == 0) {
+                    var tatalPrice = 0;
+                    $("#item_value").html("");
+                    var xmfbList =   result.data.xmfbList;
+                    let  index  = 0 ;
+                    $.each(xmfbList,function(n,value) {
+                        index++;
+                        let  count  = 0 ;
+                        // var goodsArray = value.goodsArray;
+                        var goodsArray = value.jjsp;
+                        let  num = 0;
+                        $.each(goodsArray,function(good,itemGood) {
+                            if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                num+=2;
+                            }
+                        })
+                        $("#item_value").append('<em>');
+                        $.each(goodsArray,function(good,itemGood) {
+                            if(count <1) {
+                                $("#item_value").append(rospan_01(itemGood,goodsArray.length + num,value,index));
+                                if(parseFloat(itemGood.zj) >= parseFloat(bid_price)){
+                                    $("#item_value").append(gt5w(itemGood));
+                                }
+                            } else {
+                                if(parseFloat(itemGood.zj) < parseFloat(bid_price)){
+                                    lt5w(itemGood);
+                                }else{
+                                    gt_5w(itemGood);
+                                    $("#item_value").append(gt5w(itemGood));
+                                }
+                            }
+                            count++;
+                        });
+                        $("#item_value").append('</em>');
+                    });
+                       $(".total_price").each(function (){
+                          var  val =  $(this).text();
+                          tatalPrice+=parseFloat(val);
+                      })
+                       $("#proBalance").val(tatalPrice.toFixed(2));
+                    $("#fb_total_price").text(tatalPrice.toFixed(2));
+                }
+            });
+        }
+
+
+        function randomExtractSupplier() {
+            $("#supplier_vlaue").html("");
+            $("#supplier_vlaue_hidden").html("");
+            var data = {}
+            data['quantity'] = $('#supplierLimit').val()
+            data['supplierIds'] = getHandSelectIds().toString()
+            loadData('/cgxm/cgxm/supplier/extract?' + $.param(data), function (item) {
+                deleteSuppliers('0')
+                $.each(item.data, function (index, data) {
+                    addSupplier({
+                        id: data.id,
+                        name: data.name,
+                        zzjgdm: data.zzjgdm,
+                        contacts: data.contacts,
+                        telephone: data.telephone,
+                        type: 0
+                    })
+                })
+            })
+        }
+
+
+        function handSelectSupplier() {
+
+            if (ctrlKey == 0) {
+                return;
+            }
+
+            var data = {}
+            data['supplierIds'] = getHandSelectIds().toString()
+            var url = '/html/gys/gysSelect.html?' + $.param(data);
+            layer.open({
+                type: 2,
+                area: [1200 + 'px', 700 + 'px'],
+                fix: false,
+                //不固定
+                maxmin: true,
+                shade: 0.4,
+                title: "<i class='fa fa-align-left'></i>&nbsp;供应商选择",
+                content: url,
+
+                btnAlign: 'c',
+                btn: ['抽取', '关闭'],
+                yes: function (index, layero) {
+                    var suppliers = layero.find('iframe')[0].contentWindow.result();
+                    //删除已经手工添加的
+                    deleteSuppliers('1')
+
+                    $.each(suppliers, function (index, data) {
+                        addSupplier({
+                            id: data.id,
+                            name: data.name,
+                            zzjgdm: data.zzjgdm,
+                            contacts: data.contacts,
+                            telephone: data.telephone,
+                            type: 1
+                        })
+                    });
+                    layer.close(index);
+                },
+                no: function () {
+                    layer.close(index);
+                }
+            });
+        }
+
+
+        function getHandSelectIds() {
+            var ids = []
+
+            var suppliers = $('#fpgzForm').toJson(true).supplierList;
+            //不存在初始化
+            if (suppliers == undefined) {
+                return ids
+            }
+
+            var i = -1;
+            suppliers.forEach(function (item, index) {
+                if (item.type == 1) {
+                    i = index
+                    return
+                }
+            });
+            while (i > -1) {
+                var o = suppliers[i]
+                ids.push(o.id)
+                suppliers.splice(i, 1);
+                i = -1;
+                suppliers.forEach(function (item, index) {
+                    if (item.type == 1) {
+                        i = index
+                        return
+                    }
+                });
+            }
+            return ids
+        }
+
+
+        function deleteSuppliers(s) {
+            var suppliers = $('#fpgzForm').toJson(true).supplierList;
+            //不存在初始化
+            if (suppliers == undefined) {
+                return
+            }
+
+            //存在则删除
+            var i = -1;
+            suppliers.forEach(function (item, index) {
+                if (item.type == s) {
+                    i = index
+                    return
+                }
+            });
+
+            while (i > -1) {
+                suppliers.splice(i, 1);
+                i = -1;
+                suppliers.forEach(function (item, index) {
+                    if (item.type == s) {
+                        i = index
+                        return
+                    }
+                });
+            }
+
+            //删除页面元素
+            $("#supplier-table > tbody").html('');
+            $("#supplier-table_hidden > tbody").html('');
+            suppliers.forEach(function (s) {
+                appendSupplier(s)
+                appendSupplier_hidden(s)
+            })
+        }
+
+      /*  function appendSupplier(supplier) {
+            var index = $("#supplier-table > tbody > tr").length;
+            var html = '<tr>' +
+                '<td style="text-align: center;word-break:break-all">' + (index + 1) +
+                '<input type="hidden" name="supplierList[' + index + '].id" value="' + supplier.id + '">' +
+                '<input type="hidden" name="supplierList[' + index + '].type" value="' + supplier.type + '">' +
+                '</td>' +
+                '<td style="text-align: center;word-break:break-all"><input class="form-control" type="password" name="supplierList[' + index + '].name" value="' + supplier.name + '"  readonly></td>' +
+                '<td style="text-align: center;word-break:break-all"><input class="form-control" type="password" name="supplierList[' + index + '].contacts" value="' + supplier.contacts + '"  readonly></td>' +
+                '<td style="text-align: center;word-break:break-all"><input class="form-control" type="password" name="supplierList[' + index + '].telephone" value="' + supplier.telephone + '"  readonly></td>' +
+                '</tr>';
+
+            $("#supplier-table > tbody").append(html)
+        }
+*/
+
+        function appendSupplier(supplier) {
+            var index = $("#supplier-table > tbody > tr").length;
+            var html = '<tr>' +
+                '<td style="text-align: center">' + (index + 1) +
+                '</td>' +
+                '<td style="text-align: center;"><input class="form-control" type="text"  value="' + "****" + '"  readonly></td>' +
+                '<td style="text-align: center;"><input class="form-control" type="text"  value="' + "****"+ '"  readonly></td>' +
+                '<td style="text-align: center;"><input class="form-control" type="text"  value="' + "****" + '"  readonly></td>' +
+                '</tr>';
+
+            $("#supplier-table > tbody").append(html)
+        }
+
+
+        function appendSupplier_hidden(supplier) {
+            var index = $("#supplier-table_hidden > tbody > tr").length;
+            var html = '<tr>' +
+                '<td style="text-align: center">' + (index + 1) +
+                '<input type="hidden" name="supplierList[' + index + '].id" value="' + supplier.id + '">' +
+                '<input type="hidden" name="supplierList[' + index + '].type" value="' + supplier.type + '">' +
+                '</td>' +
+                '<td style="text-align: center;"><input class="form-control" type="password" name="supplierList[' + index + '].name" value="' + supplier.name + '"  readonly></td>' +
+                '<td style="text-align: center;"><input class="form-control" type="password" name="supplierList[' + index + '].contacts" value="' + supplier.contacts + '"  readonly></td>' +
+                '<td style="text-align: center;"><input class="form-control" type="password" name="supplierList[' + index + '].telephone" value="' + supplier.telephone + '"  readonly></td>' +
+                '</tr>';
+            $("#supplier-table_hidden > tbody").append(html)
+        }
+
+        function addSupplier(supplier) {
+            var suppliers = $('#fpgzForm').toJson(true).supplierList;
+            //不存在初始化
+            if (suppliers == undefined) {
+                suppliers = []
+            }
+            //先删除重复对象
+            var i = -1;
+            suppliers.forEach(function (item, index) {
+                if (item.id == supplier.id) {
+                    i = index
+                    return
+                }
+            });
+            if (i > -1) {
+                var old = suppliers[i]
+                if (old.type == 0) {
+                    showAlert(old.name + "已重复添加");
+
+                    suppliers.splice(i, 1)
+                    //再添加
+                    suppliers.push(supplier)
+                    //删除页面元素
+                    $("#supplier-table > tbody").html('');
+                    $("#supplier-table_hidden > tbody").html('');
+                    suppliers.forEach(function (s) {
+                        appendSupplier(s)
+                        appendSupplier_hidden(s);
+                    })
+                }
+            } else {
+                //再添加
+                suppliers.push(supplier)
+                //删除页面元素
+                $("#supplier-table > tbody").html('');
+                $("#supplier-table_hidden > tbody").html('');
+                suppliers.forEach(function (s) {
+                    appendSupplier(s);
+                    appendSupplier_hidden(s);
+                })
+            }
+        }
+
+
+
+
+
+        function changeDate() {
+            //开始时间
+            var kssj = $("#laydate-demo-31").val();
+            //持续时间
+            var hours = $("#fp_hours").val();
+
+            var min = $("#fp_min").val();
+
+            if(min == null || min == ''){
+                min = 0;
+            }
+            //转换分
+            var cxsj = parseInt(hours * 60) + parseInt(min);
+            if(kssj==''){
+                $('#fpjssj').val('')
+                return false
+            }
+
+            //自动核算结束时间
+
+            kssj2 = kssj.replace(/-/g, '/');
+
+            var ks_time = new Date(kssj2).getTime();
+
+            var cx_time = cxsj * 60000;
+            $("#fpjssj").val(formatDate(ks_time+cx_time));
+        }
+
+
+        function formatDate(date) {
+            var date = new Date(date);
+            var YY = date.getFullYear() + '-';
+            var MM = (date.getMonth() + 1 < 10 ? '0' + (date.getMonth() + 1) : date.getMonth() + 1) + '-';
+            var DD = (date.getDate() < 10 ? '0' + (date.getDate()) : date.getDate());
+            var hh = (date.getHours() < 10 ? '0' + date.getHours() : date.getHours()) + ':';
+            var mm = (date.getMinutes() < 10 ? '0' + date.getMinutes() : date.getMinutes()) + ':';
+            var ss = (date.getSeconds() < 10 ? '0' + date.getSeconds() : date.getSeconds());
+            return YY + MM + DD +" "+hh + mm + ss;
+        }
+        layui.use('laydate', function() {
+            var laydate = layui.laydate;
+            laydate.render({
+                elem: '#laydate-demo-1'
+            });
+
+            laydate.render({
+                elem: '#laydate-demo-2',
+                type: 'date'
+            });
+
+            laydate.render({
+                elem: '#laydate-demo-3',
+                type: 'datetime',
+                trigger: 'click'
+            });
+
+            laydate.render({
+                elem: '#laydate-demo-31',
+                type: 'datetime',
+                trigger: 'click',
+                done: function (value,data,enddate) {
+                    $("#fpkssj").val(value);
+                    changeDate();
+                    $("#fpjssj").val('');
+                    $("#fp_hours").val('0');
+                    $("#fp_min").val('0');
+                }
+            });
+
+            laydate.render({
+                elem: '#laydate-3',
+                type: 'datetime',
+                trigger: 'click'
+            });
+
+            laydate.render({
+                elem: '#laydate-32',
+                type: 'datetime',
+                trigger: 'click'
+            });
+
+            laydate.render({
+                elem: '#laydate-demo-4',
+                range: true
+            });
+
+
+            var startDate = laydate.render({
+                elem: '#laydate-startTime',
+                max: $('#laydate-endTime').val(),
+                theme: 'molv',
+                trigger: 'click',
+                done: function(value, date) {
+                    // 结束时间大于开始时间
+                    if (value !== '') {
+                        endDate.config.min.year = date.year;
+                        endDate.config.min.month = date.month - 1;
+                        endDate.config.min.date = date.date;
+                    } else {
+                        endDate.config.min.year = '';
+                        endDate.config.min.month = '';
+                        endDate.config.min.date = '';
+                    }
+                }
+            });
+
+            var endDate = laydate.render({
+                elem: '#laydate-endTime',
+                min: $('#laydate-startTime').val(),
+                theme: 'molv',
+                trigger: 'click',
+                done: function(value, date) {
+                    // 开始时间小于结束时间
+                    if (value !== '') {
+                        startDate.config.max.year = date.year;
+                        startDate.config.max.month = date.month - 1;
+                        startDate.config.max.date = date.date;
+                    } else {
+                        startDate.config.max.year = '';
+                        startDate.config.max.month = '';
+                        startDate.config.max.date = '';
+                    }
+                }
+            });
+        });
+    </script>
+</head>
+<body class="white-bg">
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81"> <i class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;font-size: 18px"></i> 竞价发起 </div>
+    <div class="layui-card-body">
+        <div class="col-md-2" style="width: 12%;padding-left: 0px;">
+            <ul class="nav nav-pills nav-stacked">
+                <li class="active" id="home_li"><a data-toggle="pill" href="#home"> <span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp; 项目信息 </a></li>
+                <li id="menu_li" style="padding: 10px 15px;cursor:pointer;"><span data-toggle="pill" onclick="next();"><span class="glyphicon glyphicon-modal-window" aria-hidden="true"></span>&nbsp;&nbsp;规则设置</span></li>
+            </ul>
+        </div>
+        <div class="col-md-10" style="border-left: 2px #ffb400 solid;height: 100%;">
+            <div class="tab-content">
+                <div id="home" class="tab-pane fade in active">
+                    <form class="form-horizontal container-fluid" id="project_info" style="padding:0px">
+                        <input type="hidden" th:value="${jj_cgxm.id}" name="id" id="xmids">
+                        <input type="hidden"  name="beginTime" id="beginTime">
+                        <input type="hidden"  name="endTime" id="endTime">
+                        <div class="form_div">
+                            <!--竞价项目信息-->
+                            <div class="table-form-width">
+                                <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目信息</div>
+                                <div class=" layui-row toggle-content">
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>采购单位：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="cgdwmc"  id="cgdwmc"  readonly="readonly" lay-verify="required"   th:value="${jj_cgxm.cgdwmc}" class="form-control noreadonly">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>联系人：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="lxr" id="lxr"  lay-verify="required" th:value="${jj_cgxm.lxr}"  class="form-control">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>联系电话：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="lxdh" id="lxdh"  lay-verify="required" th:value="${jj_cgxm.lxdh}" class="form-control">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>项目名称：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="xmmc" id="xmmc" readonly="readonly"  th:value="${jj_cgxm.xmmc}" lay-verify="required"  placeholder="教学科研设备项目"  class="form-control noreadonly">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>项目编号：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="xmbh" id="xmbh"  readonly="readonly"  th:value="${jj_cgxm.xmbh}" lay-verify="required" class="form-control noreadonly">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>竞价单号：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="orderNumber" id="orderNumber"  placeholder="222222" th:value="${jj_cgxm.orderNumber}" readonly="readonly" class="form-control noreadonly">
+                                        </div>
+                                    </div>
+                                    <input type="hidden" name="zje" id="proBalance"  >
+
+                                    <!-- <div class="layui-col-xs4" style="margin-bottom: 6px;">
+                                                           <label class="huazhou_text-justify"><span>项目预算(元)：</span></label>
+                                                           <div style="width:67%;float: left;">
+                                                               <input type="number" name="zje" id="proBalance" th:value="${jj_cgxm.zje}" lay-verify="required" readonly="readonly" class="layui-input huazhou_input input-small" style="border: 1px #19a4ff solid !important;">
+                                                           </div>
+                                                       </div>-->
+                                    <div class="layui-col-xs12">
+                                        <label class="huazhou_text-justify"><span style="line-height: 5;">需求描述：</span></label>
+                                        <div class="input-box2" style="width:90%">
+                                            <textarea type="text" name="beiz" lay-verify="required" th:text="${jj_cgxm.beiz}" class="form-control" style="resize:none;height: 90px;"></textarea>
+                                        </div>
+                                    </div>
+                                    <br class="clear">
+                                </div>
+                            </div>
+                            <!--包及商品信息-->
+                            <div class="table-form-width">
+                                <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;包及商品信息 <a href="javascript:addFb();"><span style="float: right;color:#2196f3;font-size: 14px;margin-top: 2px;"> <i class="layui-icon layui-icon-add-1"></i> 新增</span></a></div>
+                                <table class="table-form pro" style="padding: 0;margin: auto;width: 100% !important;">
+                                    <colgroup>
+                                        <col width="5%">
+                                        <col width="10%">
+                                        <col width="10%">
+                                        <col width="10%">
+                                        <col width="10%">
+                                        <col width="15%">
+                                        <col width="10%">
+                                        <col width="10%">
+                                        <col width="10%">
+                                        <col width="10%">
+                                    </colgroup>
+                                    <thead>
+                                    <tr>
+                                        <td class="tit">序号</td>
+                                        <td class="tit">包名称</td>
+                                        <td class="tit">竞价内容</td>
+                                        <td class="tit">品牌</td>
+                                        <td class="tit">型号</td>
+                                        <td class="tit">规格/参数</td>
+                                        <td class="tit">数量</td>
+                                        <td class="tit">小计(元)</td>
+                                        <td class="tit">总金额(元)</td>
+                                        <td class="tit">操作</td>
+                                    </tr>
+                                    </thead>
+                                    <tbody id="item_value">
+                                    <!--        <em th:each="item,itemStart : ${xmfbList}">
+                                                        <tr th:each="good ,goodStart : ${item.goodsArray}">
+                                                            <td style="text-align: center;word-break:break-all" th:rowspan="${goodStart.size}" th:text="${itemStart.index +1 }"  th:if="${goodStart.index < 1}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:rowspan="${goodStart.size}" class="item_bmc" th:text="${item.bmc}"  th:if="${goodStart.index < 1}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:text="${good.goods_name}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:text="${good.goods_brand}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:text="${good.goods_model}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:text="${good.goods_SpecParam}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:text="${good.goods_number}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:text="${good.goods_price}"></td>
+                                                            <td style="text-align: center;word-break:break-all" class="total_price" th:text="${good.total_price}"></td>
+                                                            <td style="text-align: center;word-break:break-all" th:rowspan="${goodStart.size}" th:if="${goodStart.index < 1}">
+                                                                <span className="btn btn-primary btn-sm btnbj" th:onclick="@{'edit(\''+${item.id}+'\')'}"   style="color:#ffb400;"><i class="fa fa-edit"></i>编辑</span>
+                                                                <span className="btn btn-primary btn-sm btnsc" th:onclick="@{'remove(\''+${item.id}+'\')'}"style="color: #ff5722;"><i class="fa fa-times" aria-hidden="true"></i>删除</span>
+                                                                <input type="hidden" th:value="${item.id}"/>
+                                                            </td>
+                                                        </tr>
+                                                    </em>-->
+                                    </tbody>
+                                </table>
+                                <span style="text-align: right;float: right; display: inline;font-size: 16px;padding-top: 6px;">项目预算(元)：<span id="fb_total_price"></span></span><br class="clear">
+                            </div>
+                        </div>
+                        <div class="foot_btn" style="position: fixed;bottom: 0;background: #f8f8f8;left: 0;">
+                            <button onclick="next();" type="button" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" style="width: 90px;height: 38px;line-height: 2.5;border-radius: 8px;box-shadow: none;margin-right:20px;background:#19a4ff;">下一步</button>
+                            <button onclick="closeWin();" type="button" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" style="width: 90px;height: 38px;line-height: 2.5;border-radius: 8px;box-shadow: none;margin-right: 20px;">取消</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="menu1" class="tab-pane fade">
+                    <form class="form-horizontal container-fluid"  id="fpgzForm" style="padding:0px">
+                        <input type="hidden" th:value="${gz.xmxh}" name="xmxh">
+                        <input type="hidden" th:value="${gz.id}" name="id">
+                        <div class="form_div">
+                            <div class="table-form-width">
+                                <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;竞价规则</div>
+                                <div class=" layui-row toggle-content">
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>开始时间：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" id="laydate-demo-31" readonly="readonly" name="fpkssj"   th:value="${#dates.format(gz.fpkssj, 'yyyy-MM-dd HH:mm:ss')}"  class="form-control noreadonly" >
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>持续时间：</span></label>
+                                        <div class="input-box4"> <span style="float: left; width:35%;text-align: center">
+                    <select id="fp_hours" name="fpcxxs" style="height: 32px;width: 70px;margin: 0px 4px;" class="form-control" th:with="type=${@dict.getType('sys_hours')}" onchange="changeDate()">
+                      <option  th:each="dict : ${type}" th:text="${dict.dictValue}" th:value="${dict.dictValue}"></option>
+                    </select>
+                    </span><span style="float: left;text-align: center;line-height: 2;">时</span><span style="float: left;width:35%;text-align: center">
+                    <select id="fp_min" name="fpcxfz" style="height: 32px;width: 70px;margin: 0px 4px;" class="form-control" th:with="type=${@dict.getType('sys_min')}" onchange="changeDate()">
+                      <option  th:each="dict : ${type}" th:text="${dict.dictValue}" th:value="${dict.dictValue}"></option>
+                    </select>
+                    </span><span style="float: left;text-align: center;line-height: 2;">分</span><br class="clear">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>预计结束时间：</span></label>
+                                        <div class="input-box">
+                                            <input type="text" style="background:#9e9e9e40;" class="form-control" id="fpjssj" name="fpjssj" th:value="${#dates.format(gz.fpjssj, 'yyyy-MM-dd HH:mm:ss')}"  readonly="true"  >
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs12">
+                                        <label class="huazhou_text-justify" style="width: 12% !important;"><span>报价次数：</span></label>
+                                        <div class="input-box">
+                                            <div style="display: flex;justify-content: flex-start;align-items: center">
+                                                <laber style="width: 11% !important;font-size: 16px;">
+                                                    <input type="radio" name="gysbjcs" value="0" th:checked="${gz!=null?gz.bjcs eq '0':'true'}" >
+                                                    一次报价</laber>
+                                                <laber style="margin-left: 10px;font-size: 16px;">
+                                                    <input type="radio" name="gysbjcs" value="1" th:checked="${gz!=null?gz.bjcs eq '1':'true'}" >
+                                                    竞价</laber>
+                                                <!--     <input type="text" name="bjcs" id="bjcs"   th:value="${gz!=null?gz.bjcs:''}"  style="height: 32px;width: 70px;border: 1px #19a4ff solid;border-radius: 4px;text-align: center;margin: 0px 4px;" onkeyup="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" onafterpaste="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" class="TextStyle">
+                                                                              次 </div>-->
+                                            </div>
+                                        </div>
+
+                                        <!-- <div class="layui-col-xs12" style="margin-bottom:6px;">
+                                                              <label class="huazhou_text-justify" style="width: 12% !important;"><span>报价递减规则：</span></label>
+                                                              <div style="width:80%;float: left;">
+                                                                  <div style="display: flex;justify-content: flex-start;align-items: center">
+                                                                      <laber style="margin-left: 10px">
+                                                                          &lt;!&ndash; <input type="radio" name="djfs" value="1" th:checked="${gz!=null?gz.djfs eq '1':'true'}" >&ndash;&gt;
+                                                                          <input type="radio" name="djfs" value="1" checked >
+                                                                          本次报价须比上次报价低 </laber><span style="float: left;"><input type="text" name="djsl" onkeyup="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" onafterpaste="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" th:value="${gz!=null?gz.djsl:''}" id="djsl" style="height: 32px;width: 70px;border: 1px #19a4ff solid;border-radius: 4px;text-align: center;margin: 0px 4px;">
+                                                                  </span>元 <br class="clear">
+                                                                  </div>
+                                                              </div>
+                                                          </div>-->
+
+                                        <div class="layui-col-xs12">
+                                            <label class="huazhou_text-justify"  style="width: 12% !important;"><span>成交规则：</span></label>
+                                            <div class="input-box">
+                                                <div style="display: flex;justify-content: flex-start;align-items: center">
+                                                    <laber style="margin-left: 10px;font-size: 16px;">
+                                                        <input type="radio" name="cjqdfs" checked id="aaa" value="2" th:checked="${gz!=null?gz.cjqdfs eq '2':'true'}" class="radio-style2" style="margin-right: 7px">
+                                                        按包最低价成交</laber>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <!--                                    <div class="layui-col-xs12" style="margin-bottom: 2px;">-->
+                                        <!--                                        <label class="huazhou_text-justify" style="width: 14%"><span>报名条件：</span></label>-->
+                                        <!--                                        <div style="width:80%;float: left;">-->
+                                        <!--                                            <textarea  name="gyszgtj"  id="gyszgtj" th:text="${gz!=null?gz.gyszgtj:''}" class="form-control" style="border-color: #ccc"></textarea>-->
+                                        <!--                                        </div>-->
+                                        <!--                                    </div>-->
+                                        <!--<div class="layui-col-xs12"  style="margin-bottom: 6px;">
+                                                              <label class="huazhou_text-justify" style="width: 12% !important;"><span>竞价供应商数量：</span></label>
+                                                              <div style="width:66%;float: left;line-height:2">
+                                                                  <div style="display: flex;justify-content: flex-start;align-items: center">满足
+                                                                      <input type="text" name="hggyssl" id="hggyssl" th:value="${gz!=null?gz.hggyssl:''}"  onkeyup="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" onafterpaste="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" style="height: 32px;width: 70px;border: 1px #19a4ff solid;border-radius: 4px;text-align: center;margin: 0px 4px;">
+                                                                      家以上</div>
+                                                              </div>
+                                                          </div>-->
+                                        <div class="layui-col-xs12" th:if="${jj_cgxm.bmType == 0}">
+                                            <label class="huazhou_text-justify" style="width:14%"><span>截止报名时间：</span></label>
+                                            <div class="input-box">
+                                                <div style="display: flex;justify-content: flex-start;align-items: center">
+                                                    <!--        <laber style="margin-left: 10px">
+                                                                                        <input type="radio" name="bmjzfs" value="1" th:checked="${gz!=null?gz.bmjzfs eq '1':'true'}" class="radio-style">
+                                                                                        <select id="gysbmzzsjfw" name="gysbmzzsjfw" style="width:130px;height: 27px" class="SelectStyle">
+                                                                                            <option value="0" th:selected="${gz!=null?gz.gysbmzzsjfw eq '0':'false'}">竞价开始之前</option>
+                                                                                            <option value="1" th:selected="${gz!=null?gz.gysbmzzsjfw eq '1':'false'}">竞价开始之后</option>
+                                                                                            <option value="2" th:selected="${gz!=null?gz.gysbmzzsjfw eq '2':'false'}">竞价结束之前</option>
+                                                                                        </select>
+                                                                                    </laber>
+                                                                                    <input type="text" th:value="${gz!=null?gz.bmjzfz:''}" name="bmjzfz" id="bmjzfz"  onkeyup="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" onafterpaste="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,'')}else{this.value=this.value.replace(/\D/g,'')}" style="width: 40px;padding-left: 5px;margin: 0 6px;border: 1px #aaa solid;border-radius: 4px;">
+                                                                                    分钟
+                                                                                    <laber style="margin-left: 10px">
+                                                                                        <input type="radio" name="bmjzfs" value="2" class="radio-style" th:checked="${gz!=null?gz.bmjzfs eq '2':'false'}">
+                                                                                        截止时间 </laber>-->
+                                                    <laber style="margin-left: 10px">
+                                                        <input type="text" name="bmjzsj"  th:value="${#dates.format(gz.bmjzsj, 'yyyy-MM-dd HH:mm:ss')}" id="laydate-32" style="border: 1px #aaa solid;border-radius: 4px;">
+                                                    </laber>
+                                                </div>
+                                            </div>
+                                            <br class="clear">
+                                        </div>
+                                        <div class="layui-col-xs12">
+                                            <label class="huazhou_text-justify"><span>商务/服务要求：</span></label>
+                                            <div class="input-box2" style="width:90%">
+                                                <textarea  name="remark"  id="remark" th:text="${gz.remark}" class="form-control" style="resize:none;height: 90px;"></textarea>
+                                            </div>
+                                        </div>
+                                        <!--         <div class="layui-col-xs12">
+                                                                       <label class="huazhou_text-justify" style="width: 14%"><span>商务/服务要求：</span></label>
+                                                                       <div style="width:80%;float: left;">
+                                                                           <input type="text" name="remark" lay-verify="required" placeholder="xxxxxx" th:value="${gz.remark}" class="layui-input huazhou_input input-small" style="border-radius: 4px;border: 1px #888888 solid;">
+                                                                       </div>
+                                                                   </div>-->
+                                        <!--                                    <div class="layui-col-xs4" style="margin-bottom: 2px;">-->
+                                        <!--                                        <label class="huazhou_text-justify" style="width:40%;"><span>交货日期：</span></label>-->
+                                        <!--                                        <div style="width:50%;float: left;">-->
+                                        <!--                                            <input name="deliveryTime"  th:value="${#dates.format(gz.deliveryTime, 'yyyy-MM-dd HH:mm:ss')}" id="laydate-demo-3" placeholder="yyyy-MM-dd HH:mm:ss"  class="form-control" type="text" required style="border-color: #aaa;">-->
+                                        <!--                                        </div>-->
+                                        <!--                                    </div>-->
+                                    </div>
+                                    <input type="hidden" id="isExtract" th:value="${jj_cgxm.bmType}">
+                                    <div class="table-form-width" th:if="${jj_cgxm.bmType == 1}">
+                                        <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;竞价要求</div>
+                                        <div class=" layui-row toggle-content">
+                                            <div class="layui-col-xs12" style="margin-bottom: 6px;">
+                                                <label class="huazhou_text-justify" style="width: 11% !important;"><span>随机抽取数量：</span></label>
+                                                <div style="width:48%;float: left;">
+                                                    <input class="form-control" id="supplierLimit" name="supplierLimit" type="text"  style="width: 32%;float: left;">
+                                                    <div class="col-auto">
+                                                        <button type="button" onclick="randomExtractSupplier()" class="btn btn-primary mb-2" style="float: left;margin-left: 10px;background: #ef6b79;border: none;border-radius: 7px;">随机抽取</button>
+                                                        <!--    <button type="button" class="specialBtn"  onclick="handSelectSupplier()" style="height:20px;width:90px;border:none !important;background:none !important;">
+
+                                                                                  </button>-->
+                                                        <div class="specialBtn" style="float: left;margin-top: 5px;border: 1px;width: 60px;height: 32px;" onclick="handSelectSupplier()"> </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <br class="clear">
+                                        </div>
+                                        <table class="table-form pro" id="supplier-table">
+                                            <colgroup>
+                                                <col width="5%">
+                                                <col width="35%">
+                                                <col width="35%">
+                                                <col width="25%">
+                                            </colgroup>
+                                            <thead>
+                                            <tr>
+                                                <td class="tit"> 序号 </td>
+                                                <td class="tit"> 供应商名称</td>
+                                                <td class="tit"> 联系人</td>
+                                                <td class="tit"> 联系电话</td>
+                                            </tr>
+                                            </thead>
+                                            <tbody id="supplier_vlaue">
+                                            <tr th:each="supplier,suStart:${supplierList}">
+                                                <td style="text-align: center;word-break:break-all"><span th:text="${suStart.index +1}"></span></td>
+                                                <td style="text-align: center;word-break:break-all"><input class="form-control" type="text"  th:value="'****'"  readonly style="border: none;text-align: center;"></td>
+                                                <td style="text-align: center;word-break:break-all"><input class="form-control" type="text" th:value="'****'"  readonly style="border: none;text-align: center;"></td>
+                                                <td style="text-align: center;word-break:break-all"><input class="form-control" type="text" th:value="'****'"  readonly style="border: none;text-align: center;"></td>
+                                            </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                                <div style="display: none">
+                                    <table class="table-form pro" id="supplier-table_hidden" style="    padding: 0;margin: 0;width: 100% !important;">
+                                        <tbody id="supplier_vlaue_hidden">
+                                        <tr th:each="supplier,suStart:${supplierList}">
+                                            <td style="text-align: center;word-break:break-all"><span th:text="${suStart.index +1}"></span>
+                                                <input type="hidden" th:name="@{'supplierList[' + ${suStart.index} + '].id'}" th:value="${supplier.supplierId}">
+                                                <input type="hidden" th:name="@{'supplierList[' + ${suStart.index} + '].type'}" th:value="${supplier.type}"></td>
+                                            <td style="text-align: center;word-break:break-all"><input class="form-control" type="password" th:name="@{'supplierList[' + ${suStart.index} + '].name'}" th:value="${supplier.gysmc}"  readonly style="border: none;text-align: center;"></td>
+                                            <td style="text-align: center;word-break:break-all"><input class="form-control" type="password" th:name="@{'supplierList[' + ${suStart.index} + '].contacts'}" th:value="${supplier.gyslxr}"  readonly style="border: none;text-align: center;"></td>
+                                            <td style="text-align: center;word-break:break-all"><input class="form-control" type="password" th:name="@{'supplierList[' + ${suStart.index} + '].telephone'}" th:value="${supplier.gyslxdh}"  readonly style="border: none;text-align: center;"></td>
+                                        </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="foot_btn" style="position: fixed;bottom: 0;background: #f8f8f8;left: 0;">
+                                <button onclick="submitHandler();" type="button" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" style="width: 90px;height: 38px;line-height: 2.5;border-radius: 8px;box-shadow: none;margin-right: 20px;background: #009688">保存</button>
+                                <a data-toggle="pill" href="#home">
+                                    <button onclick="prev();" type="button" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" style="width: 90px;height: 38px;line-height: 2.5;border-radius: 8px;box-shadow: none;margin-right:20px;background:#19a4ff;">上一步</button>
+                                </a>
+                                <button onclick="closeWin();" type="button" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" style="width: 90px;height: 38px;line-height: 2.5;border-radius: 8px;box-shadow: none;margin-right: 20px;">取消</button>
+                            </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <br class="clear">
+    </div>
+</div>
+</body>
+</html>

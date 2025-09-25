@@ -1,0 +1,202 @@
+package com.huazhou.project.asset.assetForm.statisticsController;
+
+import com.google.common.collect.Lists;
+import com.huazhou.base.OrganService;
+import com.huazhou.common.msg.SeriesData;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.user.service.IUserService;
+
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import java.util.*;
+
+@Controller
+@RequestMapping("/asset/organizationalForm")
+public class OrganizationalFormController extends BaseController{
+	private String prefix = "asset/assetForm";
+
+	@Autowired
+	private IAssetFormService assetFormService;
+	@Autowired
+	private IDeptService  deptService;
+	
+	@Autowired
+	private IUserService userService;
+
+	@Autowired
+	OrganService organService;
+
+
+	@GetMapping()
+	@RequiresPermissions("asset:organizationalForm:view")
+	public String assetForm(AssetForm assetForm,Model model){
+		//获取当前单位
+		Dept organ = organService.getOrgan();
+		//创建结果集
+		List<Map<String,Object>> assetFormList  = Lists.newArrayList();
+		//判断登录用户，是否超级管理员
+		if("admin".equals(ShiroUtils.getUser().getLoginName())){
+			model.addAttribute("dwlx","1");
+			assetForm.setDwId(assetForm.getDwId());
+			if (assetForm.getDwId() != null){
+
+				String userId = ShiroUtils.getUser().getUserId();
+				String deptId1 = userService.getDeptId(userId);
+				Dept dept = deptService.selectDeptById(deptId1);
+				//Dept dept1 = deptService.selectDeptById(dept.getParentId());
+				//获取当前搜索条件的单位信息
+				Dept dept2 = deptService.selectDeptById(assetForm.getDwId());
+
+				//判断当前登录人的权限
+				/*if(!SecurityUtils.getSubject().isPermitted("asset:assetForm:all")){
+					assetForm.setSysDeptId(getUser().getDeptId());
+				}*/
+				//判断搜索条件单位是否为1级单位
+				if (dept2 != null && !dept2.equals("")){
+					if ("1".equals(dept2.getDwlx()) ) {
+						//获取该一级单位下的所有二级单位
+						/*List<Dept> depts = deptService.selectDwList(dept2.getDeptId());
+
+						for (Dept dept3 :
+								depts) {
+							assetForm.setDwId(dept3.getDeptId());
+							assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm));
+						}*/
+						assetForm.setDwId(dept2.getDeptId());
+						assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm));
+					}else {
+						assetForm.setDwId(dept2.getDeptId());
+						assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm));
+					}
+				}else {
+					//assetForm.setDwId(organ.getDeptId());
+					assetForm.setDwId(assetForm.getDwId());
+					assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm));
+				}
+			}else{
+				assetForm.setDwId(assetForm.getDwId());
+				assetFormList = assetFormService.selectAssetSumMap2(assetForm);
+			}
+		}else{
+			//判断搜索条件是否为空  搜索条件不为空
+			if (assetForm.getDwId() != null){
+				String userId = ShiroUtils.getUser().getUserId();
+				String deptId1 = userService.getDeptId(userId);
+				Dept dept = deptService.selectDeptById(deptId1);
+				Dept dept1 = deptService.selectDeptById(dept.getParentId());
+				//获取当前搜索条件的单位信息
+				Dept dept2 = deptService.selectDeptById(assetForm.getDwId());
+
+				if("1".equals(dept1.getDwlx())){
+					model.addAttribute("dwlx","1");
+					//assetForm.setDwId(dept.getParentId());
+				}else{
+					model.addAttribute("dwlx","10");
+				}
+				//判断当前登录人的权限
+				/*if(!SecurityUtils.getSubject().isPermitted("asset:assetForm:all")){
+					assetForm.setSysDeptId(getUser().getDeptId());
+				}*/
+				//判断搜索条件单位是否为1级单位
+				if (dept2 != null && !dept2.equals("")){
+					if ("1".equals(dept2.getDwlx()) ){
+						//获取该一级单位下的所有二级单位
+						/*List<Dept> depts = deptService.selectDwList(dept2.getDeptId());
+
+						for (Dept dept3 :
+								depts ) {
+							assetForm.setDwId(dept3.getDeptId());
+							assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+						}*/
+						assetForm.setDwId(dept2.getDeptId());
+						assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+					}else{
+						//不是一级单位
+						assetForm.setDwId(dept2.getDeptId());
+						assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+					}
+				}else {
+					assetForm.setDwId(organ.getDeptId());
+					assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+				}
+			}else {
+				//判断搜索条件是否为空  搜索条件为空时 为展示
+				//是否是一级单位类型
+				if("1".equals(organ.getDwlx())){
+					model.addAttribute("dwlx","1");
+					//List<Dept> depts = deptService.selectDwList(organ.getDeptId());
+					//是一级  则展示其以下所有的
+					List<Dept> depts = deptService.selectDwList(assetForm.getDwId());
+					if (depts.size()>0){
+						for (Dept dept :
+								depts ) {
+							assetForm.setDwId(dept.getDeptId());
+							assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+						}
+					}else{
+						assetForm.setDwId(organ.getDeptId());
+						assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+					}
+
+				}else{
+					//不是一级  则展示
+					model.addAttribute("dwlx","10");
+					assetForm.setDwId(organ.getDeptId());
+					//获取当前统计数据的总金额
+					//assetFormList = assetFormService.selectAssetSumMap2(assetForm);
+					assetFormList.addAll(assetFormService.selectAssetSumMap2(assetForm)) ;
+				}
+			}
+		}
+
+		List<String> legend_data  =  new ArrayList<String> ();
+		List<String>  XAxis_data  = new  ArrayList<String> ();
+		/*List<String>  deptIds = new ArrayList<String> ();
+		Set<Integer>  moneyScopes = new HashSet<Integer> ();*/
+		Map<String,Double> series  = new HashMap<String,Double>();
+		List<SeriesData> series_datas = Lists.newArrayList();
+		//图标数据填充
+		for(Map<String,Object> map : assetFormList){
+			List<Double> v_data = Lists.newArrayList();
+			v_data.add(map.get("WTDLJG")  == null ? 0.0 :Double.parseDouble(map.get("WTDLJG").toString()) );
+			v_data.add(map.get("DWZXZZ")  == null ? 0.0 :   Double.parseDouble( map.get("DWZXZZ").toString()));
+
+
+
+
+			legend_data.add((String) map.get("XMMC"));
+			SeriesData series_data = new SeriesData();
+			series_data.setName((String) map.get("XMMC"));
+			series_data.setData(v_data);
+			series_datas.add(series_data);
+		}
+		//查询采购方式集合
+		/*List<DictData>  list =    assetFormService.selectByStatus();
+		for (DictData  dic:list   ) {
+			String dictLabel = dic.getDictLabel();
+			XAxis_data.add(dictLabel);
+		}*/
+
+		model.addAttribute("assetFormList", assetFormList);
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("legend_data",legend_data);
+		//model.addAttribute("XAxis_data", XAxis_data);
+		model.addAttribute("series_data", series_datas);
+
+
+		return prefix + "/organizationalForm";
+	}
+
+}

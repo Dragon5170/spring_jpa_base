@@ -1,0 +1,215 @@
+package com.huazhou.bid.judge.util.packs;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.util.Base64;
+import com.huazhou.util.CodeUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.RsaUtil;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.shiro.crypto.hash.Md5Hash;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.util.Map;
+
+/**
+ * 操纵生成供应商key.txt
+ */
+@Slf4j
+public class SupplierKeyUtil {
+    static final String prikey = "MIICdQIBADANBgkqhkiG9w0BAQEFAASCAl8wggJbAgEAAoGBAKl7L+EuOVwNUMF1LSzGUPknJYjWqhVJWd1ClYrwt1hGT78VfZM+/M7e9jzoezcdQw3HgjfYGXB/LOxXKc3ph5+YdPgd2o74q6SvVWxlDjzHmW090w6WLEV/LiHGESxTnvhKhzSOZ3uwzo4lU3QugYZJ2rL93BVzCJjQv3JahFotAgMBAAECgYAve3TRmLq3QH/Eg4ixh6o986q/aKzkI9XKeJIfCAvF7oT/Gw1AiKAZcTv5moSSz17u6FtiO+f8rZSvbkgnCWtWZY5WST230gQaSFcZ0U9AR13JpPNFhRifOCNVcurm89H+D7wBFiyk5ssuKsBaT+pQcIapTsD5wPJjz3qd5qtYHQJBANKZtRUwhUd1S3syBmauEsfe2cpNGQrAZrqnE6WF09gGSkq/L/2ZpcmOMGJ7QlkV/3e28n0UlhQx1chGTtbbkwcCQQDOBEFaSLtL9lV1+9rh9a0e1XUIPHYP9SwnBjeomu9t4K5PR/UkhAIqOwNJ3w20ZS2FUIYiMFMo2eb+LXeK1hgrAkAppKkw8nI4ShJN3vtzDFK8YO2R2iLshFUL7YOuBEN6gOvp0dpMfDhTHaGlp5fcA8SLSIq0fwCaJ6yNOJHYXHy7AkACVR4ATa6BL6rMCSvzPvrUzInkq/qSN65mSrW6nPZ1AgQ3NZNa9Hupyr1Aytu23SZkygKaxH1MixsIaa9ezQm9AkAbJHEF716M/rzIwOdC2zS8zYoxSPB/zAm/sK4GEZ4eMQLUa9Qxo+1EuoC/9k/vv/5C47bZ58b7MPdltdFcFbdg";
+    static final String pubkey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCpey/hLjlcDVDBdS0sxlD5JyWI1qoVSVndQpWK8LdYRk+/FX2TPvzO3vY86Hs3HUMNx4I32BlwfyzsVynN6YefmHT4HdqO+Kukr1VsZQ48x5ltPdMOlixFfy4hxhEsU574Soc0jmd7sM6OJVN0LoGGSdqy/dwVcwiY0L9yWoRaLQIDAQAB";
+
+    BidSupplierKey bidSupplierKey = null;
+
+    /**
+     * 保存路径
+     */
+    String destDir = null;
+
+    /**
+     * 生成供应商标段key
+     * @param bidSupplierKey    供应商key的信息
+     * @param destDir            供应商保存key的路径，destDir中要包含供应商的信息
+     */
+    public SupplierKeyUtil(BidSupplierKey bidSupplierKey,String destDir) {
+        this.bidSupplierKey = bidSupplierKey;
+        this.destDir = destDir;
+    }
+
+
+    public SupplierKeyUtil(String destDir) {
+        this.destDir = destDir;
+    }
+
+    public SupplierKeyUtil() {
+    }
+
+
+
+    public String getDestDir() {
+        return this.destDir;
+    }
+
+    public String getUnPackDir() {
+        return destDir + File.separator + "unpack" + File.separator;
+    }
+
+    /**
+     * 用内存中加载的信息校验密码
+     *
+     * @param checkPassword
+     * @return
+     */
+    public boolean checkPassword(String checkPassword) {
+        String s = new Md5Hash(bidSupplierKey.loginName + checkPassword + bidSupplierKey.salt).toHex();
+
+        if (s.equals(bidSupplierKey.password)) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 生成供应商的密钥文件
+     */
+    public File saveUserKey() throws Exception {
+        String savePath = destDir + "/key.txt";
+        File file = FileUtil.createFileOrFolder(savePath);
+
+        String encode1 = CodeUtil.urlEncode(bidSupplierKey.toString());
+        System.out.println("Encodes.byteCrypt="+encode1);
+
+        byte[] bytes = RsaUtil.encryptByPrivateKey(encode1.getBytes(), prikey);
+        String encode = Base64.encode(bytes);
+        log.info("encode="+encode);
+        FileUtil.save2File(encode, file.getAbsolutePath());
+        return file;
+    }
+
+    /**
+     * 读取供应商的密钥文件信息
+     * @return
+     */
+    public BidSupplierKey getUserKey() {
+        try {
+            String savePath = getUnPackDir() + "/key.txt";
+            String content = FileUtil.readFile(savePath);
+            log.info(content);
+
+            return getJsonObject(content);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+
+    /**
+     * 从key.exbs中获取BidSupplierKey信息
+     * @return
+     */
+    public BidSupplierKey getSecretUserKey(String filePath) {
+        try {
+            String content = FileUtil.readFile(filePath);
+            log.info(content);
+
+            return getJsonObject(content);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    BidSupplierKey getJsonObject(String content) throws Exception {
+        byte[] decode = Base64.decode(content);
+        byte[] bytes = RsaUtil.decryptByPublicKey(decode, pubkey);
+
+        JSONObject jsonObject = JSON.parseObject(CodeUtil.urlDecode(new String(bytes)));
+
+        log.info("解密key:",jsonObject);
+
+        return JSON.parseObject(jsonObject.toJSONString(),BidSupplierKey.class);
+    }
+
+
+    /**
+     * 将密钥中提取的信息加载到内存
+     *
+     * @param map
+     */
+    public void setVal(Map map) {
+        bidSupplierKey = new BidSupplierKey();
+        bidSupplierKey.setSupplierId(map.get("supplierId").toString().trim());
+        bidSupplierKey.setSupplierName(map.get("supplierName").toString().trim());
+        bidSupplierKey.setRoundsId(map.get("roundsId").toString().trim());
+        bidSupplierKey.setPackNumber(map.get("packNumber").toString().trim());
+        bidSupplierKey.setLoginName(map.get("loginName").toString().trim());
+        bidSupplierKey.setPassword(map.get("password").toString().trim());
+        bidSupplierKey.setSalt(map.get("salt").toString().trim());
+    }
+
+    /**
+     * 测试字符串加密解密
+     * 1.私钥加密公钥解密
+     * 2.公钥加密私钥解密
+     * 3.配合base64加密存储
+     *
+     * @throws Exception
+     */
+    static void testStrEcode(String str) throws Exception {
+        byte[] bytes1 = RsaUtil.encryptByPublicKey(str.getBytes(), pubkey);
+        String encode = Base64.encode(bytes1);
+
+        byte[] decode = Base64.decode(encode);
+        byte[] bytes = RsaUtil.decryptByPrivateKey(decode, prikey);
+
+        log.info(new String(bytes, Charset.defaultCharset()));
+
+        byte[] bytes2 = RsaUtil.encryptByPrivateKey(str.getBytes(), prikey);
+        String encode1 = Base64.encode(bytes2);
+        byte[] decode1 = Base64.decode(encode1);
+        byte[] bytes3 = RsaUtil.decryptByPublicKey(decode1, pubkey);
+        log.info(new String(bytes3, Charset.defaultCharset()));
+    }
+
+    public static void main(String[] args) throws Exception {
+        SupplierKeyUtil keyUtil = new SupplierKeyUtil("");
+        String key="VRMsFFv+uIV7ZONwmg0Amn1OCO4iNEDYmefVdiM7X0MPNC+cAwef1N24a6tZ1LhKdd/5GqGyIiRbvlgdaO0122/UfXPEjIL6ExJa4SCoOnyzNGke42sxiI+skNIDyGszGZayzGM/DzUMLuzKb8okyt8tjY2IddDJznaaP6+X7VgOJH7TxZydI2LqKtp6IczHuG0TZ2J0Vnk5UiPB8ea3bdQy/6FnQSSTJNZEQGj/udlLBSbrzFd4C8OfvLlSRzNZGj5SqIsqglJSXyZuvmznpVYEoJtbsyaQhay0BtALCqnX0Wt9VdG16MipbE0zbSnduDQIrlmCQdnkLys9D2nTgCg2hzZzhVp6zueunZd6cmbzHQPQKE3cU93CitSI5dEhvh4Y31lN9s6fkQQ3gEZCoVwuStgopUMTAV85UEIDK743UEb+cNdSiqpoXh9LPV/2/ZWA9eV1bOzBXurFlqN8at30Bi1LH36O2IaklM8g7c9B0MwotDICW1b0o9Hulut2K87hj5LkPiQw5gaH79aSdjdWpfKfl4lZaLGPlsmewMj5FI0mBvc8ddFr5MEySzvNtNSeVlSvxhHcEVJQRAX7gsQOblf0Os/jnZImhr/Nz4oRj+1aAWlSY4/TV4oSkivo37OV2oTEqixzguglUDe3FpVaHWPwj3QsHsfs/JTE1Ps=";
+        BidSupplierKey jsonObject = keyUtil.getJsonObject(key);
+        System.out.println(jsonObject);
+
+    /*    BidSupplierKey bidSupplierKey = new BidSupplierKey();
+        bidSupplierKey.setLoginName("nkwg9e");
+        bidSupplierKey.setPassword("c3c3ca9430dd935c5f69e9a1dc96d20d");
+        bidSupplierKey.setSalt("9f8079");
+        bidSupplierKey.setSupplierId("813ca344f53f4e8f8cc1de2489594c2f");
+        bidSupplierKey.setSupplierName("测试供应商aaaaa");
+        bidSupplierKey.setRoundsId("123456789");
+        bidSupplierKey.setPackNumber("123456789");
+
+        String tmpDir = "C:/EnxiBidData/";
+
+        SupplierKeyUtil supplierKeyUtil = new SupplierKeyUtil(bidSupplierKey,tmpDir);
+        log.info("userKey:"+supplierKeyUtil.checkPassword("nkwg9e"));
+
+        //生成
+        File file = supplierKeyUtil.saveUserKey();
+        log.info("keyFile:"+file.getAbsolutePath());
+
+        supplierKeyUtil = new SupplierKeyUtil(tmpDir);
+        BidSupplierKey userKey = supplierKeyUtil.getUserKey();
+        log.info("userKey:"+userKey.toString());
+        */
+/*
+
+        boolean e = signUtil.checkPassword("nkwg9e");
+        log.info(e);
+        String s = "{\"password\":\"1ca9c4b893b9b5b218d64da300b1159d\",\"supplierId\":\"\",\"salt\":\"54fe05\",\"loginName\":\"admin\",\"pubKey\":\"\"}";
+        testStrEcode(userKey.toJSONString());
+*/
+    }
+}
+

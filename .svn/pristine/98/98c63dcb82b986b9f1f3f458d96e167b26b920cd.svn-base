@@ -1,0 +1,75 @@
+package com.huazhou.taskCenter.service;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.taskCenter.dao.TaskCenterRecordDao;
+import com.huazhou.taskCenter.entity.TaskCenterRecord;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import java.util.ArrayList;
+import java.util.List;
+
+
+/**
+ * @Description 任务记录
+ **/
+@Service
+public class TaskCenterRecordServiceImpl extends BaseSrvImpl  implements TaskCenterRecordService {
+
+    @Autowired
+    TaskCenterRecordDao taskCenterRecordDao;
+
+    @Override
+    public void save(TaskCenterRecord taskCenterRecord) {
+        taskCenterRecordDao.save(taskCenterRecord);
+    }
+
+    @Override
+    public TaskCenterRecord findById(String id) {
+        return taskCenterRecordDao.findOne(id);
+    }
+
+    @Override
+    public Page<TaskCenterRecord> findAll(TaskCenterRecord taskCenterRecord) {
+        PageRequest pageRequest = new PageRequest(taskCenterRecord.getPageNum(), taskCenterRecord.getPageSize());
+        Specification specification = seachValue(taskCenterRecord);
+        return taskCenterRecordDao.findAll(specification,pageRequest);
+    }
+
+
+    private Specification seachValue(TaskCenterRecord taskCenterRecord) {
+        Specification  query = new Specification<TaskCenterRecord>() {
+            @Override
+            public Predicate toPredicate(Root<TaskCenterRecord> root, CriteriaQuery<?> criteriaQuery, CriteriaBuilder criteriaBuilder) {
+                List<Predicate> predicates = new ArrayList<>();
+                if (CheckUtil.isNotEmpty(taskCenterRecord.getTitle())) {
+                    predicates.add(criteriaBuilder.like(root.get("title"), "%" +taskCenterRecord.getTitle() + "%"));
+                }
+                if (CheckUtil.isNotEmpty(taskCenterRecord.getMsgType())) {
+                    predicates.add(criteriaBuilder.equal(root.get("msgType"), taskCenterRecord.getMsgType()));
+                }
+                if (CheckUtil.isNotEmpty(taskCenterRecord.getType())) {
+                    predicates.add(criteriaBuilder.equal(root.get("type"), taskCenterRecord.getType()));
+                }
+                if (CheckUtil.isNotEmpty(taskCenterRecord.getStatus())) {
+                    predicates.add(criteriaBuilder.equal(root.get("status"), taskCenterRecord.getStatus()));
+                }
+                return criteriaQuery
+                        .where(criteriaBuilder.and(predicates.toArray(new Predicate[predicates.size()])))
+                        .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                        .getRestriction();
+            };
+        };
+
+        return query;
+    };
+
+}

@@ -1,0 +1,215 @@
+package com.huazhou.project.wechat.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.OrganService;
+import com.huazhou.base.Page;
+import com.huazhou.project.asset.assetFlow.dao.IAssetFlowDao;
+import com.huazhou.project.asset.assetFlow.service.IAssetFlowService;
+import com.huazhou.project.asset.assetForm.dao.IAssetFormDao;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.system.workflow.domain.Act;
+import com.huazhou.project.wxgzh.domain.Bdwx;
+import com.huazhou.project.wxgzh.service.IWxService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.dao.WfTaskDao;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.TaskService;
+import org.activiti.engine.task.Task;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+/**
+ * @author ssf123
+ */
+@Service
+public class IWxMenuServiceImpl extends BaseServiceImpl implements IWxMenuService {
+    @Autowired
+    private IAssetFlowDao assetFlowDao;
+
+    @Autowired
+    private IAssetFormDao assetFormDao;
+
+    @Autowired
+    private IWxService wxService;
+
+    @Autowired
+    private IUserService userService;
+
+    @Autowired
+    private WfTaskDao wfTaskDao;
+
+    @Autowired
+    private TaskService taskService;
+
+
+    @Override
+    public List<AssetForm> getWxAssetForms(AssetForm assetForm) {
+
+        Bdwx bd = wxService.selectBdwxByOpenid(assetForm.getOpenId());
+        User u = userService.selectUserByName(bd.getLoginName());
+        List<AssetForm> list = assetFlowDao.selectAssetFlowList(assetForm);
+        //G_只显示当前单位的
+        list = list.stream()
+                .filter(a ->
+                        organService.getUser().getLoginName().equals("admin")
+                                || organService.getOrgan().getDeptId().equals(a.getOrganId())
+
+                )
+                .collect(Collectors.toList());
+
+
+        //G_适配农大采购
+        Finder f = new Finder();
+        f.setPageNo(assetForm.getPageNum());
+        f.setPageSize(assetForm.getPageSize());
+        f.setName(assetForm.getProgramName());
+        findWxWait(f,list,u.getDept().getParentId(),u.getUserId());
+        return list;
+    }
+
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    WfTaskService wfTaskService;
+    void findWxWait(Finder f,List<AssetForm> list,String parentId,String userId) {
+        Dept organ = organService.getOrgan(parentId);
+
+
+        if(null == organ){
+            return;
+        }
+
+        Page<WfTask> taskPage = wfTaskService.findWait(organ.getDeptId(),userId,f);
+        taskPage.getItems()
+                .stream()
+                .forEach(t->{
+                    AssetForm assetForm =assetFormDao.selectAssetFormById(t.getInstanceId());
+                    if(null != assetForm){
+                        Act act = new Act();
+                        //这里传任务id
+                        act.setTaskId(t.getId());
+                        act.setTaskName(t.getTaskName());
+                        act.setTaskDefKey(t.getTaskDefKey());
+
+                        assetForm.setAct(act);
+                        if(CheckUtil.isNotEmpty(f.getName())){
+                            if(assetForm.getProgramName().contains(f.getName())){
+                                list.add(assetForm);
+                            }
+                        }else {
+                            list.add(assetForm);
+                        }
+                    }
+                });
+    }
+
+    //获取当前用户单位id
+    /*Dept getWxOrgan(String deptId) {
+        Dept dept = deptService.selectDeptById(deptId);
+        if (null == dept) {
+            return null;
+        }
+
+        if ("1".equals(dept.getDwlx()) || "2".equals(dept.getDwlx()) || "99".equals(dept.getDwlx())) {
+            return dept;
+        }
+
+        return getWxOrgan(dept.getParentId());
+    }*/
+
+
+    @Override
+    public WfTask getWait(User user, String id) {
+
+        WfTask tk = wfTaskDao.findOne(id);
+
+        //查询当前用户及单位所有待办任务
+        List<Task> taskList = findWaitList(tk.getInstanceId(), user.getUserId());
+        //获取当前待办任务
+        Optional<Task> op = taskList.stream().filter(t -> t.getProcessInstanceId().equals(tk.getTaskInstanceId())).findAny();
+        if (!op.isPresent()) {
+            return null;
+        }
+
+        if (null != tk
+                && (CheckUtil.isEmpty(tk.getTaskId())
+                || CheckUtil.isEmpty(tk.getTaskName())
+                || CheckUtil.isEmpty(tk.getTaskDefKey())
+            )) {
+            //设置当前待办任务id
+            tk.setTaskId(op.get().getId());
+            tk.setTaskName(op.get().getName());
+            tk.setTaskDefKey(op.get().getTaskDefinitionKey());
+        }
+
+        return tk;
+    }
+
+    List<Task> findWaitList(String instanceId, String userId) {
+        List<Task> taskList;
+
+        if (CheckUtil.isEmpty(instanceId)) {
+            taskList = taskService
+                    .createTaskQuery()
+                    .list()
+                    .stream()
+                    .filter(t -> t.getAssignee() != null)
+                    .filter(t -> t.getAssignee().contains(userId))
+                    .collect(Collectors.toList());
+        } else {
+            taskList = taskService
+                    .createTaskQuery()
+                    .processInstanceBusinessKey(instanceId)
+                    .list()
+                    .stream()
+                    .filter(t -> t.getAssignee() != null)
+                    .filter(t -> t.getAssignee().contains(userId))
+                    .collect(Collectors.toList());
+        }
+
+
+        //获取当前用户岗位
+        List<String> posts = getPostsByUserId(userId);
+        posts
+                .stream()
+                .forEach(post -> {
+                    //根据角色查询待办任务
+                    List<Task> taskList2 = taskService
+                            .createTaskQuery()
+                            .taskAssignee(post.trim())       //当前用户角色标识
+                            .list();
+                    //合并任务
+                    taskList.addAll(taskList2);
+                });
+
+
+        //获取当前用户角色
+        List<String> roles = getRolesByUserId(userId);
+        roles
+                .stream()
+                .filter(r -> r.contains("ROLE_APPROV"))
+                .forEach(role -> {
+                    //根据角色查询待办任务
+                    List<Task> taskList2 = taskService
+                            .createTaskQuery()
+                            .taskAssignee(role)       //当前用户角色标识
+                            .list();
+                    //合并任务
+                    taskList.addAll(taskList2);
+                });
+
+        return taskList;
+    }
+}

@@ -1,0 +1,185 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Page;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.common.TaskFlowType;
+import com.huazhou.workflow.entity.WfAlarm;
+import com.huazhou.workflow.entity.WfTask;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 项目进度相关服务
+ */
+@Service
+public class ProjectServImpl extends BaseServiceImpl implements ProjectServ {
+
+    @Autowired
+    private IAssetFormService assetFormService;
+
+    @Autowired
+    WfDeployService wfDeployService;
+    @Autowired
+    TaskAlarmServ taskAlarmServ;
+    @Autowired
+    WfTaskService taskService;
+
+    /**
+     * 返回项目信息
+     * 项目名称、流程名称、进度信息
+     * <p>
+     * {step:1,taskName:'采购单位',overdueLimit:3,alarmLimit:2,processDays:1,status:1}
+     *
+     * @return
+     */
+    @Override
+    public Page findProjectProgress(AssetForm assetForm) {
+        List<Map> list = new ArrayList<>();
+        //1.审批已通过
+        List<AssetForm> formList = assetFormService.selectAssetFormListWait(assetForm);
+        formList
+                .stream()
+                .filter(form -> form.getOrganId() != null)
+                .forEach(form -> {
+
+                    //获取采购计划流程信息
+                    Map tasks = findPurchaseTask(form);
+                    //合同备案
+                    findContractTask(form,tasks);
+                    //合同验收
+//                    findAcceptanceTask(form,tasks);
+
+                    FMap p = new HashFMap<>()
+                            .p("id", form.getId())
+                            .p("organName", form.getPurchaseCompany())
+                            .p("projectName", form.getProgramName())
+                            .p("projectNumber", form.getNumberRule())
+                            .p("tasks", tasks);
+                    list.add(p);
+                });
+
+        Integer count = assetFormService.selectAssetFormListWaitCount(assetForm);
+
+       return  new Page<>(list,count);
+    }
+
+    //获取采购计划流程信息
+    private Map findPurchaseTask(AssetForm form) {
+        String deptName = getDeptById(form.getOrganId()).getDeptName();
+        List<FMap> list = new ArrayList<>();
+
+        FMap map = new HashFMap();
+        //判断是否有对应的流程
+        String key = TaskFlowType.getKxyKey(deptName);
+        if (key == null) {
+            return map;
+        }
+
+        //获取流程对应的环节名称集合
+        List<String> taskNames = wfDeployService.findProcDefTask(key);
+        if (CheckUtil.isEmpty(taskNames)) {
+            map.p(key, list);
+            return map;
+        }
+
+        addTaskAlarms(form, list, taskNames);
+
+        map.p(key, list);
+
+        return map;
+    }
+
+    private void addTaskAlarms(AssetForm form, List<FMap> list, List<String> taskNames) {
+        if(CheckUtil.isEmpty(form.getDeclareDate())){
+            return;
+        }
+
+        List<WfAlarm> last = taskAlarmServ.findLast(form.getId());
+
+        //流程预警信息
+        WfAlarm first = last
+                .stream()
+                .filter(t -> null == t.getTaskName())   //任务名称为空则为流程预警
+                .sorted(Comparator.comparing(WfAlarm::getArriveTime).reversed())
+                .findFirst()
+                .orElse(null);
+
+        if(null!=first){
+            list.add(new HashFMap()
+                    .p("taskName", "")
+                    .p("step", "")
+                    .p("processDays", DateUtil.daysBetween(DateUtil.now(),form.getDeclareDate()))
+                    .p("overdueLimit", first.getAlarmConf().getFinishLimitTrans())
+                    .p("alarmLimit", first.getAlarmConf().getAlarmLimitTrans())
+                    .p("status",first.getStatus())
+                    .p("statusTips",first.getStatusTips())
+            );
+        }
+
+
+        taskNames.forEach(taskName -> {
+            FMap m = new HashFMap();
+            WfAlarm wfAlarm = last.stream()
+                    .filter(a -> taskName.equals(a.getTaskName()))
+                    .sorted(Comparator.comparing(WfAlarm::getArriveTime).reversed())
+                    .findFirst().orElse(null);
+
+            if (wfAlarm == null) {
+                m.p("taskName", taskName)
+                        .p("step", taskNames.indexOf(taskName))
+                        .p("processDays", DateUtil.daysBetween(DateUtil.now(),form.getDeclareDate()))
+                        .p("overdueLimit", 0)
+                        .p("alarmLimit", 0)
+                        .p("statusTips",WfAlarm.Status.未到.name())
+                        .p("status",WfAlarm.Status.未到.status);
+            } else {
+                m.p("taskName", taskName)
+                        .p("step", taskNames.indexOf(taskName))
+                        .p("overdueLimit", wfAlarm.getAlarmConf().getFinishLimitTrans())
+                        .p("alarmLimit", wfAlarm.getAlarmConf().getAlarmLimitTrans())
+                        .p("processDays", DateUtil.daysBetween(wfAlarm.getEndTime()==null?DateUtil.now():wfAlarm.getEndTime(),wfAlarm.getCreateTime()))
+                        .p("statusTips",wfAlarm.getStatusTips())
+                        .p("status", wfAlarm.getStatus());
+            }
+            list.add(m);
+        });
+    }
+
+    //获取合同备案审批信息
+    void findContractTask(AssetForm form,Map map){
+        /*List list = new ArrayList();
+
+        List<String> taskNames = wfDeployService.findProcDefTask(Contract.APPROVAL_PROCESS);
+        if (CheckUtil.isEmpty(taskNames)) {
+            map.put(Contract.APPROVAL_PROCESS,list);
+            return;
+        }
+
+        addTaskAlarms(form, list, taskNames);
+
+        map.put(Contract.APPROVAL_PROCESS,list);*/
+    }
+
+    @Override
+    public WfTask getTaskInfo(String instanceId,String definitionKey) {
+        WfTask task = taskService.findByInstanceIdAndDefinitionKey(instanceId,definitionKey);
+        if(!CheckUtil.isEmpty(task)){
+            //添加流程进度信息
+            List<WfAlarm> last = taskAlarmServ.findLast(instanceId,task.getDefinitionKey(),task.getOrganId());
+            task.setAlarmList(last);
+        }
+        return task;
+    }
+}

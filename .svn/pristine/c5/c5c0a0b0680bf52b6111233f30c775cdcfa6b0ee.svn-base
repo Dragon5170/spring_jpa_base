@@ -1,0 +1,55 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.base.OrganService;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 审批流程结束后的监听器
+ * 审批通过：
+ * 1.更新资产登记的状态
+ * 审批失败：
+ * 1.更新资产登记状态
+ * 2.更新任务状态
+ * ${assetRegFlowEnd}
+ */
+@Service
+public class AssetBatchRegFlowEnd implements ExecutionListener {
+
+    @Autowired
+    AssetRegSrv assetRegSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        //获取资产入库登记信息
+        AssetReg reg = assetRegSrv.get(delegateExecution.getProcessBusinessKey());
+
+        //如果审批流程通过
+        if(delegateExecution.getVariable("agree").equals("1")){
+            assetRegSrv.passedReview(reg);
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),1);
+        }else{
+            assetRegSrv.failedReview(reg);
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),0);
+        }
+
+
+
+    }
+}

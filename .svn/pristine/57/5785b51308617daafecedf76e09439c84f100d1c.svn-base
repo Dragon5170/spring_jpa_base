@@ -1,0 +1,175 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.DepreciationSettDao;
+import com.huazhou.asset.dto.DepreciationSettFinder;
+import com.huazhou.asset.entity.DepreciationSett;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.Result;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class DepreciationSettSrvImpl extends BaseSrvImpl implements DepreciationSettSrv {
+    @Autowired
+    DepreciationSettDao depreciationSettDao;
+
+    @Override
+    @Transactional
+    public int create(DepreciationSett depreciationSett) {
+        List<DepreciationSett> list = depreciationSettDao.findByAssetCategoryNo(depreciationSett.getAssetCategoryNo());
+        //如果已经创建
+        if(CheckUtil.isNotEmpty(list)){
+            //如果已经有启用的返回错误提示
+            if(list.stream().anyMatch(ds-> DepreciationSett.StatusEnum.启用.status.equals(ds.getStatus()) )){
+                return 1;
+            }
+
+            list.forEach(ds->{
+                //旧的折旧设置设为停用
+                ds.setStatus(DepreciationSett.StatusEnum.停用.status);
+                depreciationSettDao.save(ds);
+            });
+        }
+
+        //状态设置为启用
+        depreciationSett.setStatus(DepreciationSett.StatusEnum.启用.status);
+
+        //设置基本信息
+        setBaseInfo(depreciationSett,null);
+
+        depreciationSettDao.save(depreciationSett);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int update(DepreciationSett depreciationSett) {
+        DepreciationSett old = depreciationSettDao.findOne(depreciationSett.getId());
+
+        //如果折旧已经生成 且 折旧年限不相同
+        if(!depreciationSett.getDepreciationMonths().equals(old.getDepreciationMonths())){
+            //旧的折旧设置设为停用
+            old.setStatus(DepreciationSett.StatusEnum.停用.status);
+            depreciationSettDao.save(old);
+
+            //不再继承旧的设置，重新生成新的折旧设置
+            old = null;
+        }
+
+        //状态设置为启用
+        depreciationSett.setStatus(DepreciationSett.StatusEnum.启用.status);
+
+        //设置基本信息
+        setBaseInfo(depreciationSett,old);
+
+        depreciationSettDao.save(depreciationSett);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        DepreciationSett old = depreciationSettDao.findOne(id);
+        /*
+        old.setStatus(DepreciationSet.StatusEnum.删除.status);
+        setUpdateInfo(old);
+        depreciationSetDao.save(old);
+        */
+
+        if(!CheckUtil.isEmpty(old)){
+            depreciationSettDao.delete(old);
+        }
+        return 0;
+    }
+
+    @Override
+    public DepreciationSett getById(String id) {
+        return depreciationSettDao.findOne(id);
+    }
+
+    @Override
+    public Page<DepreciationSett> find(DepreciationSettFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.isNotNull(root.get("createTime")));
+
+            if (!CheckUtil.isEmpty(finder.getTopCategory())) {
+                predicates.add(criteriaBuilder.like(root.get("assetCategoryNo"), finder.getTopCategory() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getAssetCategory())) {
+                predicates.add(criteriaBuilder.like(root.get("assetCategory"), "%" + finder.getAssetCategory() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDepreciationType())) {
+                predicates.add(criteriaBuilder.equal(root.get("depreciationType"), finder.getDepreciationType()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDepreciationMonths())) {
+                predicates.add(criteriaBuilder.equal(root.get("depreciationMonths"), finder.getDepreciationMonths()));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return depreciationSettDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public List<DepreciationSett> getAssetCategoryNos() {
+        return depreciationSettDao.getAssetCategoryNos();
+    }
+
+    @Override
+    public DepreciationSett findByAssetCategoryNo(String assetCategoryNo,Integer status) {
+        List<DepreciationSett> list = depreciationSettDao.findByAssetCategoryNo(assetCategoryNo);
+        if(CheckUtil.isEmpty(list)){
+            return null;
+        }
+        return list.stream().filter(ds->ds.getStatus().equals(status)).findFirst().orElse(null);
+    }
+
+    @Override
+    public Result check(List<String> assetCategoryNos) {
+        List<DepreciationSett> list = depreciationSettDao.findByAssetCategoryNos(assetCategoryNos);
+        //如果已经创建
+        if(CheckUtil.isEmpty(list)){
+           return Result.success();
+        }
+
+        //如果已经有启用的返回错误提示
+        List<DepreciationSett> collect = list.parallelStream().filter(ds -> DepreciationSett.StatusEnum.启用.status.equals(ds.getStatus())).collect(Collectors.toList());
+        String result = collect.parallelStream().map(depreciationSett -> "【" + depreciationSett.getAssetCategory() + "】分类设置已启用，不能新建！").collect(Collectors.joining(","));
+        return Result.error(result);
+
+    }
+
+    /**
+     * 从现有的数据中提取折旧设置信息
+     * AssetReg.getAstParamAttach().get("")
+     */
+    /*
+    @Override
+    @Transactional
+    public void repairSett(){
+
+    }
+    */
+}

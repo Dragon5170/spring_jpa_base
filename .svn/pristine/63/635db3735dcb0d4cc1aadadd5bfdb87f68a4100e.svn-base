@@ -1,0 +1,52 @@
+package com.huazhou.consumption.dto;
+
+
+import com.huazhou.base.ResultUtil;
+import com.huazhou.consumption.entity.Collecting;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.entity.Approve;
+
+import java.math.BigDecimal;
+
+public class ApproveDtoCheck extends DtoCheckUtil<ApproveDto> {
+
+    public ApproveDtoCheck(ApproveDto approve) {
+        super(approve);
+    }
+
+
+
+    @Override
+    protected void check() {
+        if (isEmpty(t.getTaskId())) {
+            setErrors("审批任务id不能为空");
+            return;
+        }
+        if (isEmpty(t.getInstanceId())) {
+            setErrors("业务实例id不能为空");
+            return;
+        }
+
+        if (isEmpty(t.getAgree())) {
+            setErrors("审批结果不能为空");
+            return;
+        }
+
+        if (t.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)
+                && isEmpty(t.getComment())) {
+            setErrors("必须填写不同意的原因");
+            return;
+        }
+
+        if(t.getRole().equals("erjicgy") && t.getAgree().equals(Approve.AgreeStatus.AGREE.status)){
+            if(CheckUtil.isEmpty(t.getDistributionList())){
+                setErrors("领用分配信息不能为空");
+            }
+            if(t.getDistributionList().stream().anyMatch(item -> item.getQuantity().compareTo(BigDecimal.ZERO) <= 0)){
+                setErrors("领用分配数量不能小于0");
+            }
+        }
+
+    }
+}

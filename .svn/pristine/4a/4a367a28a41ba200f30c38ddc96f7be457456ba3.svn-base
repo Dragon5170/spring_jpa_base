@@ -1,0 +1,250 @@
+package com.huazhou.bid.judge.util.score;
+
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.dto.ScoreItem;
+import com.huazhou.bid.judge.dto.ScoreTerms;
+import com.huazhou.util.CheckUtil;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/**
+ * 评分类接口
+ * 1.不同的评分结构，都要实现本接口
+ * 2.必须返回统一的Score集合
+ */
+public interface BidScoreUtil {
+
+    Result read(String packageNumber);
+
+
+    /**
+     * 判断评分项的类型
+     *
+     * @param score
+     */
+    default void setSoreType(Score score) {
+        if (CheckUtil.isEmpty(score.getMainItem())) {
+            //设为注释项
+            score.setType(Score.TypeEnum.注释项.type);
+        } else if (isQuoteItem(score.getMainItem())) {
+            //是报价项
+            score.setType(Score.TypeEnum.报价项.type);
+        } else if (containsScoreItem(score.getMainItem())) {
+            //是评分项
+            score.setType(Score.TypeEnum.评分项.type);
+        } else {
+            //是审查项
+            score.setType(Score.TypeEnum.审查项.type);
+        }
+    }
+
+    /**
+     * 判断是否为报价项
+     *
+     * @param v
+     * @return
+     */
+    default boolean isQuoteItem(String v) {
+        if (v.contains("报价")) {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    //是否包含评分项
+    default boolean containsScoreItem(String v) {
+        if (CheckUtil.isEmpty(v) || v.contains("资格审查") || v.contains("资格性审查") || v.contains("符合性审查")) {
+            return false;
+        } else {
+            return true;
+        }
+    }
+
+    //是否包含分值
+    default List<String> getScoreSign(String v) {
+        Pattern p = Pattern.compile("[\\(|\\uff08]\\d+\\u5206[\\)|\\uff09]");
+        Matcher matcher = p.matcher(v);
+        List<String> list = new ArrayList<>();
+        while (matcher.find()) {
+            list.add(matcher.group());
+        }
+        return list;
+    }
+
+    //去除括号
+    default String getCleanScore(String v) {
+        if (CheckUtil.isEmpty(v)) {
+            return "";
+        }
+
+        if (CheckUtil.isNotEmpty(v) && v.contains("(") && v.contains(")")) {
+            return v.substring(v.indexOf("(") + 1)
+                    .replace("总", "")
+                    .replace("分", "")
+                    .replace(")", "")
+                    .trim();
+        } else if (CheckUtil.isNotEmpty(v) && v.contains("（") && v.contains("）")) {
+            return v.substring(v.indexOf("（") + 1)
+                    .replace("总", "")
+                    .replace("分", "")
+                    .replace("）", "")
+                    .trim();
+        } else {
+            return "";
+        }
+    }
+
+    /**
+     * 根据scoreSign集合的值，分割value中的内容作为三级评分项保存到list集合
+     * <p>
+     * 例子：
+     * String v="供应商用真实系统进行演示录制，不接受PPT、DEMO形式，以下主要功能：\n" +
+     * "1、演示和阐述系统整体设计思路、UI规划。设计规划思路清晰得2分，设计规划思路较清晰1分，设计规划思路不清晰或操作复杂0分。（2分）\n" +
+     * "2、采购申请审批：采购申请审核、辅助经费审核演示。满足需求得3分，基本满足1分，演示不满足或未演示0分。（3分）\n" +
+     * "3、工作流平台图形化流程配置，满足需求得3分，基本满足1分，演示不满足或未演示0分。（3分）\n" +
+     * "4、公告可以通过模版生成；安排开标评标场地和时间，对于有冲突的，系统给出警告提示。满足需求得3分、基本满足1分、不满足或未演示0分。（3分）\n" +
+     * "5、专家管理：专家注册、专家库管理、专家随机抽取管理，满足需求得3分，功能基本满足1分，未演示或不满足0分。（3分）\n" +
+     * "6、供应商管理：供应商注册、供应商报名（线上、线下）、招标文件下载、供应商管理。满足需求得3分，具备功能1分，不满足或未演示0分。（3分）\n" +
+     * "7、代理机构管理：代理机构能线上接受委托后组织开展公告发布、招标文件起草系统、结果维护等，满足需求得3分，功能基本满足1分，不满足或未演示0分。（3分）\n" +
+     * "8、报表统计：报表平台的报表制作，在线绘制二维表和图表统计功能，满足需求得3分，基本满足1分，不满足或未演示0分。（3分）\n" +
+     * "9、政府采购意向公开：采购意向公开项目的审核、管理、发布等功能完整，能关联采购项目、发布公告自动提醒，满足需求得2分 ，基本满足1分，不满足或未演示0分。（2分）\n";
+     *
+     * @param scoreSign 分割字符集合
+     * @param value     需要分割的内容
+     * @return 返回三级评分条款集合
+     */
+    default List<ScoreTerms> splitByScore(List<String> scoreSign, String value) {
+        List<ScoreTerms> list = new ArrayList<>();
+        for (int i = 0; i < scoreSign.size(); i++) {
+            String s = scoreSign.get(i);
+            String[] split = value.split(s);
+            ScoreTerms scoreTerms = new ScoreTerms();
+            //序号是自动计算出来的，可以作为评审标准的唯一标识
+            scoreTerms.setSn(String.valueOf(i + 1));
+            scoreTerms.setTerms(split[0]);
+            scoreTerms.setScore(new BigDecimal(getCleanScore(s)));
+
+            list.add(scoreTerms);
+            value = value.substring(value.indexOf(s) + s.length());
+        }
+        return list;
+    }
+
+    /**
+     * 校验评分办法集合
+     * 评分项中的评审因素与评分标准合计
+     * todo: 报价得分校验要考虑：货物类 30%~60% 服务类 10%~30%
+     *
+     * @param scores
+     * @return
+     */
+    default Result getCheckedScores(List<Score> scores, String packageNumber) {
+        //校验条款号不为空
+        Score score3 = scores.stream().filter(score -> CheckUtil.isEmpty(score.getSn())).findFirst().orElse(null);
+        if (score3 != null) {
+            return Result.error("评审项目为：" + score3.getMainItem() + "的条款号设置有误");
+        }
+
+        //校验条款号不得重复
+        List<Score> scores1 = scores.stream()
+                .collect(Collectors.groupingBy(Score::getSn))
+                .values()
+                .stream()
+                .filter(v -> v.size() > 1)
+                .findFirst()
+                .orElse(null);
+
+        if (!CheckUtil.isEmpty(scores1)) {
+            return Result.error("评审项目为：" + scores1.get(0).getSn() + "的条款号设置重复");
+        }
+
+        //评分项目必须包含评审项目及分值
+        Score score1 = scores.stream()
+                .filter(score -> containsScoreItem(score.getMainItem()))
+                .filter(score -> CheckUtil.isNotEmpty(score.getMainItem()) && CheckUtil.isEmpty(score.getScore()))
+                .findFirst()
+                .orElse(null);
+
+        if (score1 != null) {
+            return Result.error("评审办法序号为：" + score1.getSn() + ",评审项目为：" + score1.getMainItem() + "分值设置有误");
+        }
+
+
+        //评审项目分值与评审因素合计分值不相等
+        Score score2 = scores.stream()
+                .filter(score -> containsScoreItem(score.getMainItem()))
+                .filter(score -> {
+                    //评审因素分值合计
+                    BigDecimal items = score.getScoreItems().stream().map(ScoreItem::getScore).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO);
+                    //与评分项设定值不相等
+                    return !score.getScore().equals(items);
+                })
+                .findFirst()
+                .orElse(null);
+
+        if (score2 != null)
+            return Result.error("评审办法序号为：" + score2.getSn() + ",评审项目为：" + score2.getMainItem() + "分值与评审因素合计分值不相等");
+
+        //评审因素合计与评审标准合计不相等
+        ScoreItem scoreItem = null;
+        for (Score score : scores) {
+            System.out.println("score=>" + score);
+
+            //如果不包含评分项跳过
+            if (!containsScoreItem(score.getMainItem())) {
+                continue;
+            }
+
+            //遍历评审因素
+            for (ScoreItem scoreItem1 : score.getScoreItems()) {
+                //如果评分标准为空跳出循环
+                if (CheckUtil.isEmpty(scoreItem1.getTermsList())) {
+                    scoreItem = scoreItem1;
+                    break;
+                }
+
+                //合计评分标准分值
+                BigDecimal terms = scoreItem1.getTermsList()
+                        .stream()
+                        .filter(scoreTerms -> CheckUtil.isNotEmpty(scoreTerms.getScore()))
+                        .map(ScoreTerms::getScore)
+                        .reduce((a, b) -> a.add(b))
+                        .orElse(BigDecimal.ZERO);
+
+                //如果评审因素分值与评分标准合计不同跳出循环
+                if (!terms.equals(scoreItem1.getScore())) {
+                    scoreItem = scoreItem1;
+                    break;
+                }
+            }
+        }
+
+        //发现错误的评审因素返回
+        if (scoreItem != null)
+            return Result.error("评审因素为：" + scoreItem.getSubItem() + "评审因素分值与评审标准合计不相等");
+
+
+        //报价评分项，评审因素只能有一条
+        Integer quoteScoreItemsCount = scores
+                .stream()
+                .filter(score -> score.getType().equals(Score.TypeEnum.报价项.type))
+                .map(score -> score.getScoreItems().size())
+                .reduce((a, b) -> a + b)
+                .orElse(0);
+
+        if(quoteScoreItemsCount>1){
+            return Result.error("报价项的评审因素只能是一条");
+        }
+
+        //如果没有发现不一致，返回正确
+        return Result.success(scores).p("packageNumber",packageNumber);
+    }
+
+}

@@ -1,0 +1,186 @@
+package com.huazhou.equipment.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.Page;
+import com.huazhou.equipment.common.RegStatusEnum;
+import com.huazhou.equipment.dao.EquipmentAttachDao;
+import com.huazhou.equipment.dao.EquipmentCardDao;
+import com.huazhou.equipment.dto.EqFinder;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import javax.transaction.Transactional;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class EquipmentCardServiceImpl extends BaseServiceImpl<EquipmentCard, String> implements EquipmentCardService {
+    @Autowired
+    EquipmentCardDao equipmentCardDao;
+
+    @Autowired
+    EquipmentAttachDao equipmentAttachDao;
+
+    @Override
+    @Transactional
+    public int save(EquipmentCard e) {
+        if (null == e.getId()) {
+            e.setId(getAutoId());
+            equipmentCardDao.save(e);
+        }else {
+            update(e);
+        }
+        return 0;
+    }
+    void update(EquipmentCard e){
+        EquipmentCard old = equipmentCardDao.findOne(e.getId());
+        e.setCreateBy(old.getCreateBy());
+        e.setCreateTime(old.getCreateTime());
+        e.setDeptId(old.getDeptId());
+        e.setDwId(old.getDwId());
+
+        e.setBarCode(old.getBarCode());
+        e.setDeviceNum(old.getDeviceNum());
+        e.setManufacturer(old.getManufacturer());
+        e.setName(old.getName());
+        e.setReceiverId(old.getReceiverId());
+        e.setReceivingOrganId(old.getReceivingOrganId());
+        e.setReceivingOrganName(old.getReceivingOrganName());
+        e.setEquipmentReg(old.getEquipmentReg());
+        e.setModel(old.getModel());
+        e.setSpecification(old.getSpecification());
+        e.setPrice(old.getPrice());
+        e.setStatus(RegStatusEnum.ACCEPTED.status);
+        equipmentCardDao.save(e);
+
+
+    }
+
+
+    @Override
+    public Page<EquipmentCard> find(EqFinder f) {
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select r from EquipmentCard r join fetch  r.equipmentReg e ");
+
+        f.setHql(hql.toString());
+        return findPageByHql(f);
+    }
+
+    @Override
+    @Transactional
+    public void deleteByRegIds(String[] ids) {
+        List<String> cardIds = equipmentCardDao.findIdsByEquipmentRegIds(Arrays.asList(ids));
+        if (cardIds.size() > 0) {
+            equipmentAttachDao.deleteByCardIds(cardIds);
+        }
+        equipmentCardDao.deleteByRegIds(Arrays.asList(ids));
+    }
+
+
+    //============================ 工作流 ================================
+
+    @Override
+    public int startWorkflow(String id) {
+        EquipmentCard card = equipmentCardDao.findOne(id);
+        if (null == card) {
+            return 1;
+        }
+        card.setStatus(EquipmentCard.StatusEnum.CHANGE.status);
+        card.setUpdateTime(new Date());
+        equipmentCardDao.save(card);
+        return 0;
+    }
+
+    @Override
+    public void endChangeWorkflow(String id, Boolean success) {
+        EquipmentCard card = equipmentCardDao.findOne(id);
+        //如果审核通过则销账,否则还是入账状态
+        if (success) {
+            card.setStatus(EquipmentCard.StatusEnum.WITHDRAWAL.status);
+        } else {
+            card.setStatus(EquipmentCard.StatusEnum.INUSE.status);
+        }
+        card.setUpdateTime(new Date());
+        equipmentCardDao.save(card);
+    }
+
+    @Override
+    public EquipmentCard findOne(String id) {
+        return equipmentCardDao.findOne(id);
+    }
+
+    @Override
+    public EquipmentCard findCardById(String id) {
+        return equipmentCardDao.findOne(id);
+    }
+
+    @Override
+    public EquipmentCard findOneByRegId(String id) {
+        return equipmentCardDao.findByEquipmentRegId(id).stream().findAny().orElse(null);
+    }
+
+    @Override
+    public Page<EquipmentCard> bdsqFind(EqFinder f) {
+        String dwId = getOrgan().getDeptId();
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select r from EquipmentCard r join fetch  r.equipmentReg e where r.status = 2 and r.dwId = '" + dwId + "'");
+        if(!CheckUtil.isEmpty(f.getSbName())){
+            hql.add("and r.name= '"+f.getSbName()+"'");
+        }
+        if(!CheckUtil.isEmpty(f.getDeviceNum())){
+            hql.add("and r.deviceNum= '"+f.getDeviceNum()+"'");
+        }
+        if(!CheckUtil.isEmpty(f.getReceiverName())){
+            hql.add("and r.receiverName= '"+f.getReceiverName()+"'");
+        }
+        hql.add("and r.id not in (select c.equipmentCard.id from ChangeApply c where c.zt in('1','4'))");
+
+        hql.add("order by r.createTime desc ");
+        f.setHql(hql.toString());
+        return findPageByHql(f);
+    }
+
+    @Override
+    public List<EquipmentCard> findByRegId(String regId) {
+
+        List<EquipmentCard> list = equipmentCardDao.findByEquipmentRegId(regId);
+
+        //字典键值转名称
+        setDictValue(list);
+
+        return list
+                .stream()
+                .sorted(Comparator.comparing(e -> -Integer.parseInt(e.getDeviceNum().substring(e.getDeviceNum().indexOf("-")))))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public Page<EquipmentCard> find(EqFinder f, String regId) {
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select r from EquipmentCard r where  r.equipmentReg.id = '" + regId + "'");
+
+        f.setHql(hql.toString());
+
+        Page<EquipmentCard> page = findPageByHql(f);
+
+        //字典键值转名称
+        setDictValue(page.getItems());
+
+        return page;
+    }
+
+
+    //字典键值转名称
+    void setDictValue(List<EquipmentCard> list) {
+        for (EquipmentCard card : list) {
+            card.getEquipmentReg().setNation(getByDict("sys_country", card.getEquipmentReg().getNationId()));
+            card.getEquipmentReg().setCategory(getByDict("sb_nbfl", "" + card.getEquipmentReg().getCategoryType()));
+        }
+    }
+
+}

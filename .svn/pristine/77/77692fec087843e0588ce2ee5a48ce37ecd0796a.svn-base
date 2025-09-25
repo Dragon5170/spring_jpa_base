@@ -1,0 +1,93 @@
+package com.huazhou.consumption.common;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.consumption.entity.SerialNumberNo;
+import com.huazhou.consumption.service.NumberNoService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * @Description
+ **/
+@Component
+public class NumberNoUtils {
+
+    @Autowired
+    NumberNoService numberNoService ;
+
+    //入库前缀
+    public static String PREFIX_IN = "DH";
+    //领用前缀
+    public static String PREFIX_LY = "DHLY";
+    //处置前缀
+    public static String PREFIX_CZ = "DHCZ";
+    //销账前缀
+    public static String PREFIX_XZ = "DHXZ";
+
+    static int range = 10000; // 随机号码的范围，例如0-9999
+    static List<Integer> inNumbers = new ArrayList<>(range);
+    static List<Integer> lyNumbers = new ArrayList<>(range);
+    static List<Integer> czNumbers = new ArrayList<>(range);
+    static List<Integer> xzNumbers = new ArrayList<>(range);
+
+    public static  Map<String,List<Integer>> numberMap = new HashMap<>();
+//    public static String getNumberNo(String prefix){
+//        Random random = new Random();
+//        int randomNumber = random.nextInt(900) + 100;
+//        return  prefix+ DateUtil.yyyymm()+randomNumber;
+//    }
+
+    public static Map<String,List<Integer>> setNumberNo(){
+         for(int i = 0 ;i<10000;i++){
+             inNumbers.add(i);
+             lyNumbers.add(i);
+             czNumbers.add(i);
+             xzNumbers.add(i);
+        }
+        numberMap.put(PREFIX_IN+DateUtil.yyyymm(),inNumbers);
+        numberMap.put(PREFIX_LY+DateUtil.yyyymm(),lyNumbers);
+        numberMap.put(PREFIX_CZ+DateUtil.yyyymm(),czNumbers);
+        numberMap.put(PREFIX_XZ+DateUtil.yyyymm(),xzNumbers);
+      //  return prefix+ DateUtil.yyyymm()+String.format("%04d", randomNumber);
+        return numberMap;
+    }
+
+
+
+    public String   getNumberNo(String prefix){
+        String date = DateUtil.yyyymm();
+        //第一次都为空
+        List<Integer> numbers = numberMap.get(prefix + date);
+
+        SerialNumberNo numberNoData = numberNoService.findByDateAndType(date, prefix);
+
+        if(CheckUtil.isEmpty(numbers)){
+            if(CheckUtil.isNotEmpty(numberNoData)){
+                List<Integer> numberNoList = JSON.parseArray(numberNoData.getNumberNoArray(),Integer.class);
+                numberMap.put(numberNoData.getSerialType()+numberNoData.getSerialDate(),numberNoList);
+            }else{
+                Map<String, List<Integer>> numberMap = NumberNoUtils.setNumberNo();
+                for(Map.Entry<String, List<Integer>> item :numberMap.entrySet()){
+                    String[] split = item.getKey().split(date);
+                    if(prefix.equals(split[0])){
+                        SerialNumberNo numberNo = new SerialNumberNo();
+                        numberNo.setSerialDate(date);
+                        numberNo.setSerialType(split[0]);
+                        numberNo.setNumberNoArray(JSON.toJSONString(item.getValue()));
+                        numberNoService.save(numberNo);
+                    }
+                }
+            }
+            numbers = numberMap.get(prefix + date);
+        }
+        String numberNo =    prefix+ DateUtil.yyyymm()+String.format("%04d", numbers.get(0));
+        numbers.remove(0);
+        return numberNo;
+    }
+}

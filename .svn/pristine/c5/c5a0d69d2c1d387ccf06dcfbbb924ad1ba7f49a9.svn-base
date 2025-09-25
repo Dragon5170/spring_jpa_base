@@ -1,0 +1,214 @@
+package com.huazhou.bid.supplier.service.impl;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.judge.util.packs.BidSupplierKey;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IPackageInformationService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.dao.FileDownloadDao;
+import com.huazhou.bid.supplier.entity.*;
+import com.huazhou.bid.supplier.service.IFileDownloadService;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.Predicate;
+import java.io.*;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+
+
+@Service
+public class FileDownloadServiceImpl extends BaseServiceImpl<FileDownload, String> implements IFileDownloadService {
+
+    @Autowired
+    FileDownloadDao fileDownloadDao;
+
+    @Autowired
+    private SupplierServ supplierServ;
+
+    @Autowired
+    IFileDownloadLogService fileDownloadLogService;
+    @Autowired
+    BidPackageServ bidPackageServ;
+    @Autowired
+    IPackageInformationService packageInformationService;
+    @Autowired
+    IRoundsService roundsService;
+    @Autowired
+    IRegistrationPackageService  registrationPackageService;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+    @Autowired
+    IFileService fileService;
+
+    @Transactional
+    @Override
+    public AjaxResult save(FileDownload fileDownload) {
+        //获取包信息
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(fileDownload.getPackageId());
+        Supplier supplier = getSupplier();
+        User user = ShiroUtils.getUser();
+        fileDownload.setSupplierId(supplier.getId());
+        Rounds rounds = roundsService.selectRoundsById(fileDownload.getRoundsId());
+
+        String filePath;
+        if("2".equals(rounds.getBidOpeningMode())){
+         //   UploadFile uploadFile = getAuxiliaryFile(rounds.getId(), fileDownload.getPackageId());
+             filePath = getBidFile(rounds.getId());
+            if (CheckUtil.isEmpty(filePath)) {
+                return AjaxResult.error("文件不存在！");
+            }
+        }else{
+            //压缩并下载文件
+            File file = bidPackageServ.getSupplierPackages(fileDownload.getRoundsId(), packageInformation.getPackageNumber(), getBidSupplierKey(supplier, user, packageInformation.getPackageNumber(), fileDownload.getRoundsId()), getDownPath(fileDownload));
+            if (CheckUtil.isEmpty(file)) {
+                return AjaxResult.error("文件不存在！");
+            }
+            filePath = file.getPath();
+        }
+        fileDownload.setVersionReleaseTime(rounds.getReleaseTime());
+        fileDownload.setDownloadPath(filePath);
+        fileDownload.setDownloadName(user.getUserName());
+        fileDownload.setDownloadTime(new Date());
+        fileDownload.setCreateBy(user.getUserId());
+        fileDownload.setStatus(1);
+        fileDownload.setSupplierName(supplier.getName());
+        fileDownload.setDownloadLoginName(user.getLoginName());
+        FileDownload download = findByCreateByAndPackageIdAndRoundsId(fileDownload.getPackageId(), fileDownload.getRoundsId());
+        if (download != null) {
+            fileDownload.setId(download.getId());
+        } else {
+            fileDownload.setId(StringUtils.uuid());
+        }
+        fileDownloadDao.save(fileDownload);
+        //添加下载记录
+        createDownloadLog(fileDownload);
+        //修改响应状态
+        registrationPackageService.updateStatus(RegistrationPackage.StatusEnum.THREE.status,fileDownload.getRegistrationPackageId());
+
+        return AjaxResult.success(filePath);
+    }
+
+ 
+
+
+    private UploadFile  getAuxiliaryFile(String roundsId,String packageId){
+        PackageSteps packageSteps = packageStepsServ.get(roundsId, packageId);
+        if(CheckUtil.isEmpty(packageSteps)){
+            return  null;
+        }
+        return packageSteps.getDocs().stream().findFirst().get();
+    }
+    
+    private  String  getBidFile(String roundsId){
+        List<com.huazhou.project.asset.file.domain.File> files = fileService.selectFILEByBusIdAndType(roundsId, Rounds.TYPE);
+        if(CheckUtil.isEmpty(files)){
+            return  null;
+        }
+        return files.stream().findFirst().get().getFilePath();
+    }
+
+
+    String getDownPath(FileDownload fileDownload) {
+        Rounds rounds = roundsService.selectRoundsById(fileDownload.getRoundsId());
+        return HuazhouConfig.getProfile() + File.separator + "uploadfile"+File.separator +DateUtils.getBidTime(rounds.getCreateDate()) + File.separator + fileDownload.getProjectId() + File.separator + fileDownload.getRoundsId() + File.separator + fileDownload.getPackageId() + File.separator + fileDownload.getSupplierId();
+    }
+
+    BidSupplierKey getBidSupplierKey(Supplier supplier, User user, String packageNumber, String roundsId) {
+        BidSupplierKey key = new BidSupplierKey();
+        key.setSupplierId(supplier.getId().trim());
+        key.setSupplierName(supplier.getName().trim());
+        key.setLoginName(user.getLoginName().trim());
+        key.setPassword(user.getPassword().trim());
+        key.setSalt(user.getSalt().trim());
+        key.setPackNumber(packageNumber.trim());
+        key.setRoundsId(roundsId.trim());
+        return key;
+    }
+
+    private void createDownloadLog(FileDownload fileDownload) {
+        FileDownloadLog fileDownloadLog = new FileDownloadLog();
+        BeanUtils.copyProperties(fileDownload, fileDownloadLog);
+        fileDownloadLog.setFileDownloadId(fileDownload.getId());
+        fileDownloadLog.setId(StringUtils.uuid());
+        fileDownloadLogService.save(fileDownloadLog);
+    }
+
+
+    @Override
+    public FileDownload findByCreateByAndPackageIdAndRoundsId(String packageId, String roundsId) {
+        return fileDownloadDao.findByCreateByAndPackageIdAndRoundsId(ShiroUtils.getUserId(), packageId, roundsId);
+    }
+
+    @Override
+    public List<FileDownloadLog> record(String roundsId, String packageId) {
+        return fileDownloadLogService.findByCreateByAndPackageIdAndRoundsId(ShiroUtils.getUserId(), packageId, roundsId);
+    }
+
+    @Override
+    public Page<FileDownload> uploadList(FileDownload fileDownload, PageRequest pageRequest) {
+        return fileDownloadDao.findAll(searchValue(fileDownload), pageRequest);
+    }
+
+    @Override
+    public List<FileDownload> findBySupplierIdAndRegistrationPackageIdIn(String supplierId, List<String> packageIds) {
+        return fileDownloadDao.findBySupplierIdAndRegistrationPackageIdIn(supplierId, packageIds);
+    }
+
+    private Specification searchValue(FileDownload fileDownload) {
+        Specification query = (Specification<FileDownload>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //按状态查询
+            predicates.add(criteriaBuilder.equal(root.get("status"), fileDownload.getStatus()));
+            //按项目名称搜索
+            if (CheckUtil.isNotEmpty(fileDownload.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("registrationPackage").get("projectName"), "%" + fileDownload.getProjectName() + "%"));
+            }
+
+            //按包编号
+            if (CheckUtil.isNotEmpty(fileDownload.getPackageNumbers())) {
+                predicates.add(criteriaBuilder.like(root.get("registrationPackage").get("packageNumbers"), "%" + fileDownload.getPackageNumbers() + "%"));
+            }
+
+            //按供应商名称
+            if (CheckUtil.isNotEmpty(fileDownload.getSupplierId())) {
+                predicates.add(criteriaBuilder.equal(root.get("supplierId"), fileDownload.getSupplierId()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("downloadTime")))
+                    .getRestriction();
+        };
+        return query;
+    }
+
+
+    public Supplier getSupplier() {
+        return supplierServ.findByLoginName(ShiroUtils.getLoginName());
+    }
+
+
+}

@@ -1,0 +1,134 @@
+package com.huazhou.bulletin.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bulletin.dto.BulletinCheck;
+import com.huazhou.bulletin.dto.SystemBulletinCheck;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.entity.SystemBulletin;
+import com.huazhou.bulletin.service.BulletinServ;
+import com.huazhou.bulletin.service.SystemBulletinServ;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/system")
+public class SystemBulletinApi extends BaseController {
+
+    @Autowired
+    SystemBulletinServ bulletinServ;
+    @Autowired
+    IDictDataService dictDataService;
+
+    @RequestMapping("/bulletin/save")
+    public Map save(@RequestBody SystemBulletin bulletin) {
+        SystemBulletinCheck bulletinCheck = new SystemBulletinCheck(bulletin);
+        //校验参数
+        if(bulletinCheck.hasErrors()){
+            return ResultUtil.error(bulletinCheck.getMsg());
+        }
+
+        //保存公告
+        int r = bulletinServ.save(bulletin);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/delete/{id}")
+    public Map delete(@PathVariable("id") String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id 不能为空");
+        }
+        int r = bulletinServ.delete(id);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/online/{id}")
+    public Map online(@PathVariable("id") String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id 不能为空");
+        }
+
+        int r = bulletinServ.online(id);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/offline/{id}")
+    public Map offline(@PathVariable("id") String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id 不能为空");
+        }
+
+        int r = bulletinServ.offline(id);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/get/{id}")
+    public Map get(@PathVariable("id") String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id不能为空");
+        }
+        SystemBulletin bulletin = bulletinServ.getById(id);
+        if(CheckUtil.isEmpty(bulletin)){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(bulletin.toMap());
+    }
+
+    @RequestMapping("/bulletin/find")
+    public Map find(Finder f) {
+        Page<SystemBulletin> bulletins = bulletinServ.find(f);
+
+        DictData dictData = new DictData();
+        dictData.setDictType("system_notice");
+        List<DictData> dictDataList = dictDataService.selectDictDataList(dictData);
+        Map<String,String>  dictMap = new HashMap<>();
+        dictDataList.stream().forEach(item -> dictMap.put(item.getDictValue(),item.getDictLabel()));
+
+        List<Map> collect = bulletins.getContent().stream().map(item -> {
+            item.setTypeInfo(dictMap.get(item.getType()));
+            return item;
+        }).map(SystemBulletin::toMap).collect(Collectors.toList());
+
+
+
+        return ResultUtil.success(bulletins.getTotalElements(),collect);
+    }
+
+
+    /**公告类别**/
+    @RequestMapping("/bulletin/getType")
+    public Map getType() {
+        DictData dictData = new DictData();
+        dictData.setDictType("system_notice");
+        List<DictData> dictDataList = dictDataService.selectDictDataList(dictData);
+        return ResultUtil.success(dictDataList);
+    }
+}

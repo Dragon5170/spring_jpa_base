@@ -1,0 +1,537 @@
+package com.huazhou.project.wechat.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.google.code.kaptcha.Constants;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.wechat.domain.WxUserDO;
+import com.huazhou.project.wechat.utils.NetUtil;
+import com.huazhou.project.wechat.domain.Oauth2Token;
+import com.huazhou.project.wxgzh.config.WxConfig;
+import com.huazhou.project.wxgzh.domain.Bdwx;
+import com.huazhou.project.wxgzh.service.IWxService;
+import com.huazhou.util.CheckUtil;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authc.AuthenticationException;
+import org.apache.shiro.authc.UsernamePasswordToken;
+import org.apache.shiro.session.Session;
+import org.apache.shiro.subject.Subject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.util.Base64;
+import java.util.List;
+
+@Controller
+@RequestMapping("/wechat")
+public class WxController extends BaseController {
+    private static Logger log = LoggerFactory.getLogger(WxController.class);
+
+    @Autowired
+    private IWxService wxService;
+
+    @Autowired
+    private IUserService userService;
+
+    @Autowired
+    WxConfig wxConfig;
+
+    //private static final String APP_ID = "wx2ddf1b8fdb6c67fd";
+
+    //private static final String APP_SECRET = "e3de9d12366ca965550798aea70282e9";
+
+    @RequestMapping("/wxLogin")
+    public String wxLogin(HttpServletRequest request, HttpServletResponse response, Model model) {
+
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String url = wxConfig.appUrl;
+
+        //登录成功回调地址（返回你指定的地址）
+        String code = request.getParameter("code");
+        log.info("code:" + code);
+        // 获取网页授权 access_token openid 等
+        Oauth2Token oauth2Token = getOauth2Token(appId, appSecret, code);
+        // 网页授权接口访问凭证
+        String accessToken = oauth2Token.getAccessToken();
+        // 用户标识
+        String openId = oauth2Token.getOpenId();
+        // 获取用户信息
+        //WxUserDO wxUserInfo = getWxUserInfo(accessToken, openId);
+
+        log.info(oauth2Token.toString());
+        //log.info(wxUserInfo.toString());
+        String prefix = "asset/wechat";
+
+        model.addAttribute("openId", openId);
+        return prefix + "/empower";
+    }
+
+
+    @PostMapping("/wxBinding")
+    @ResponseBody
+    public Message wxBinding(String username, String password, String openId, String validateCode)
+    {
+        String url = wxConfig.appUrl;
+        UsernamePasswordToken token = new UsernamePasswordToken(username, password);
+        Subject subject = SecurityUtils.getSubject();
+
+
+        Session session = SecurityUtils.getSubject().getSession();
+
+        String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+        //还可以读取一次后把验证码清空，这样每次登录都必须获取验证码
+        session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+        //开发环境屏蔽验证码
+        if (!validateCode.equals(v_code)) {
+            String msg = "验证码错误";
+            return Message.error(msg);
+        }
+
+        try
+        {
+            subject.login(token);
+
+            User user = userService.selectUserByName(username);
+            byte[] encode = Base64.getEncoder().encode(password.getBytes());
+            String encodeStr = new String(encode);
+            Bdwx bd = new Bdwx();
+            bd.setId(StringUtils.uuid());
+            bd.setDeptId(user.getDeptId());
+            bd.setLoginName(username);
+            bd.setOpenId(openId);
+            //1绑定  2取消
+            bd.setZt("1");
+            bd.setWxnc("");
+            bd.setUsId(encodeStr);
+            wxService.saveBdwx(bd);
+
+            return Message.success(url+"/wechat/wxSpLoginInit");
+        }
+        catch (AuthenticationException e)
+        {
+            String msg = "用户或密码错误";
+            if (StringUtils.isNotEmpty(e.getMessage()))
+            {
+                msg = e.getMessage();
+            }
+            return Message.error(msg);
+        }
+    }
+
+
+
+
+
+    /**
+     * 向指定 URL 发送 GET 方法的请求
+     * URL 所代表远程资源的响应结果
+     * @param request
+     * @param response
+     *
+     * 用户同意授权，获取 code
+     * @throws IOException
+     */
+    @RequestMapping("/wxLoginInit")
+    public void loginInt(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String appUrl = wxConfig.appUrl;
+        //回调地址，要跟下面的地址能调通（/wxLogin）
+         String BACK_URL = appUrl+"/wechat/wxLogin";
+
+        log.info("微信授权登录...");
+        String url = "https://open.weixin.qq.com/connect/oauth2/authorize?appid="
+                + appId
+                + "&redirect_uri="
+                + URLEncoder.encode(BACK_URL, "UTF-8")
+                + "&response_type=code"
+                + "&scope=snsapi_userinfo"
+                + "&state=STATE#wechat_redirect" ;
+        //重定向到重定向地址
+        response.sendRedirect(url);
+    }
+
+    @RequestMapping("/wxLogin1")
+    public void wxLogin(HttpServletRequest request, HttpServletResponse response) {
+
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String appUrl = wxConfig.appUrl;
+
+        //登录成功回调地址（返回你指定的地址）
+        String URL_LOGIN = appUrl+"/wxMenu/wxNotice";
+        log.info("用户同意授权,重定向到重定向地址,获取 code");
+
+        String code = request.getParameter("code");
+        log.info("code:" + code);
+        try {
+            // 获取网页授权 access_token openid 等
+            Oauth2Token oauth2Token = getOauth2Token(appId, appSecret, code);
+            // 网页授权接口访问凭证
+            String accessToken = oauth2Token.getAccessToken();
+            // 用户标识
+            String openId = oauth2Token.getOpenId();
+            // 获取用户信息
+            WxUserDO wxUserInfo = getWxUserInfo(accessToken, openId);
+
+            // 具体业务 start
+            // 具体有什么业务需求自己实现，我这里只把 Oauth2Token 和 WxUserDO 的信息输出
+            // ...
+            log.info(oauth2Token.toString());
+            log.info(wxUserInfo.toString());
+            //  ...
+            // 具体业务 end
+            // 授权登录成功后，跳转到指定的链接
+            response.sendRedirect(URL_LOGIN);
+        }catch(IOException e) {
+            e.printStackTrace();
+            log.error("网络异常");
+        }
+    }
+
+
+    /**
+     * 向指定 URL 发送 GET 方法的请求
+     * URL 所代表远程资源的响应结果
+     * @param request
+     * @param response
+     *
+     * 用户同意授权，获取 code
+     * @throws IOException
+     */
+    @RequestMapping("/wxSpLoginInit")
+    public void wxSpLoginInit(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String appUrl = wxConfig.appUrl;
+        //回调地址，要跟下面的地址能调通（/wxLogin）
+        String BACK_URL = appUrl+"/wechat/wxSpLogin";
+        log.info("微信授权登录...");
+        String url = "https://open.weixin.qq.com/connect/oauth2/authorize?appid="
+                + appId
+                + "&redirect_uri="
+                + URLEncoder.encode(BACK_URL, "UTF-8")
+                + "&response_type=code"
+                + "&scope=snsapi_userinfo"
+                + "&state=STATE#wechat_redirect" ;
+        //重定向到重定向地址
+        response.sendRedirect(url);
+    }
+
+
+    @RequestMapping("/wxSpLogin")
+    public void wxSpLogin(HttpServletRequest request, HttpServletResponse response) {
+
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String appUrl = wxConfig.appUrl;
+
+        //登录成功回调地址（返回你指定的地址）
+        String URL_LOGIN = appUrl+"/wxMenu/approval";
+        log.info("用户同意授权,重定向到重定向地址,获取 code");
+
+        String code = request.getParameter("code");
+        log.info("code:" + code);
+        try {
+            // 获取网页授权 access_token openid 等
+            Oauth2Token oauth2Token = getOauth2Token(appId, appSecret, code);
+            // 网页授权接口访问凭证
+            String accessToken = oauth2Token.getAccessToken();
+            // 用户标识
+            String openId = oauth2Token.getOpenId();
+            // 获取用户信息
+            WxUserDO wxUserInfo = getWxUserInfo(accessToken, openId);
+
+            // 具体业务 start
+            // 具体有什么业务需求自己实现，我这里只把 Oauth2Token 和 WxUserDO 的信息输出
+            // ...
+            log.info(oauth2Token.toString());
+            log.info(wxUserInfo.toString());
+            //  ...
+            // 具体业务 end
+
+            String c = login(wxUserInfo.getOpenId());
+            if(c.equals("3")){
+                String url = URLEncoder.encode(appUrl+"/wechat/wxLogin", "UTF-8");
+                response.sendRedirect( "https://open.weixin.qq.com/connect/oauth2/authorize?appid="+appId+"&redirect_uri="+url+"&response_type=code&scope=snsapi_base&state=STATE#wechat_redirect");
+            }
+            if(c.equals("1")){
+                // 授权登录成功后，跳转到指定的链接
+                response.sendRedirect(URL_LOGIN+"/"+wxUserInfo.getOpenId());
+            }
+
+
+            // 授权登录成功后，跳转到指定的链接
+            //response.sendRedirect(URL_LOGIN+"/"+wxUserInfo.getOpenId());
+        }catch(IOException e) {
+            e.printStackTrace();
+            log.error("网络异常");
+        }
+    }
+
+
+
+    /**
+     * 向指定 URL 发送 GET 方法的请求
+     * URL 所代表远程资源的响应结果
+     * @param request
+     * @param response
+     *
+     * 用户同意授权，获取 code
+     * @throws IOException
+     */
+    @RequestMapping("/wxJdLoginInit")
+    public void wxJdLoginInit(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String appUrl = wxConfig.appUrl;
+
+        //回调地址，要跟下面的地址能调通（/wxLogin）
+        String BACK_URL = appUrl+"/wechat/wxJdLogin";
+        log.info("微信授权登录...");
+        String url = "https://open.weixin.qq.com/connect/oauth2/authorize?appid="
+                + appId
+                + "&redirect_uri="
+                + URLEncoder.encode(BACK_URL, "UTF-8")
+                + "&response_type=code"
+                + "&scope=snsapi_userinfo"
+                + "&state=STATE#wechat_redirect" ;
+        //重定向到重定向地址
+        response.sendRedirect(url);
+    }
+
+
+    @RequestMapping("/wxJdLogin")
+    public void wxJdLogin(HttpServletRequest request, HttpServletResponse response) {
+        String appId = wxConfig.appId;
+        String appSecret = wxConfig.appSecret;
+        String appUrl = wxConfig.appUrl;
+        //登录成功回调地址（返回你指定的地址）
+        String URL_LOGIN = appUrl+"/wxMenu/progress";
+        log.info("用户同意授权,重定向到重定向地址,获取 code");
+
+        String code = request.getParameter("code");
+        log.info("code:" + code);
+        try {
+            // 获取网页授权 access_token openid 等
+            Oauth2Token oauth2Token = getOauth2Token(appId, appSecret, code);
+            // 网页授权接口访问凭证
+            String accessToken = oauth2Token.getAccessToken();
+            // 用户标识
+            String openId = oauth2Token.getOpenId();
+            // 获取用户信息
+            WxUserDO wxUserInfo = getWxUserInfo(accessToken, openId);
+
+            // 具体业务 start
+            // 具体有什么业务需求自己实现，我这里只把 Oauth2Token 和 WxUserDO 的信息输出
+            // ...
+            log.info(oauth2Token.toString());
+            log.info(wxUserInfo.toString());
+            //  ...
+            // 具体业务 end
+            String c = login(wxUserInfo.getOpenId());
+            if(c.equals("3")){
+                String url = URLEncoder.encode(appUrl+"/wechat/wxLogin", "UTF-8");
+                response.sendRedirect( "https://open.weixin.qq.com/connect/oauth2/authorize?appid="+appId+"&redirect_uri="+url+"&response_type=code&scope=snsapi_base&state=STATE#wechat_redirect");
+            }
+            if(c.equals("1")){
+                // 授权登录成功后，跳转到指定的链接
+                response.sendRedirect(URL_LOGIN+"/"+wxUserInfo.getOpenId());
+            }
+            // 授权登录成功后，跳转到指定的链接
+            //response.sendRedirect(URL_LOGIN+"/"+wxUserInfo.getOpenId());
+        }catch(IOException e) {
+            e.printStackTrace();
+            log.error("网络异常");
+        }
+    }
+
+    /**
+     * 通过网页授权获取用户信息
+     *
+     * @param accessToken 网页授权接口调用凭证
+     * @param openId 用户标识
+     * @return
+     */
+    private WxUserDO getWxUserInfo(String accessToken, String openId) {
+        log.info("获取用户信息 开始...");
+        log.info("网页授权接口访问凭证AccessToken:" + accessToken);
+        log.info("用户标识openId:" + openId);
+
+        WxUserDO wxUserInfo = null;
+
+        // 拼接请求地址
+        String requestUrl = "https://api.weixin.qq.com/sns/userinfo?access_token=ACCESS_TOKEN&openid=OPENID&lang=zh_CN";
+        requestUrl = requestUrl.replace("ACCESS_TOKEN", accessToken);
+        requestUrl = requestUrl.replace("OPENID", openId);
+
+        log.info("拼接请求地址:" + requestUrl);
+
+        // 通过网页授权获取用户信息
+        com.alibaba.fastjson.JSONObject jsonObject = JSON.parseObject(NetUtil.get(requestUrl));
+
+        if (null != jsonObject) {
+            try {
+                wxUserInfo = new WxUserDO();
+                wxUserInfo.setOpenId(jsonObject.getString("openid"));
+                wxUserInfo.setNickname(jsonObject.getString("nickname"));
+                wxUserInfo.setSex(jsonObject.getInteger("sex"));
+                wxUserInfo.setCountry(jsonObject.getString("country"));
+                wxUserInfo.setProvince(jsonObject.getString("province"));
+                wxUserInfo.setCity(jsonObject.getString("city"));
+                wxUserInfo.setHeadimgurl(jsonObject.getString("headimgurl"));
+                //用户授权信息
+                List<String> list = JSON.parseArray(jsonObject.getString("privilege"), String.class);
+                wxUserInfo.setPrivilegeList(list);
+                //与开放平台公用的唯一标识，只有在用户讲公众号绑定到微信开放平台账号后，才会出现该字段
+                wxUserInfo.setUnionid(jsonObject.getString("unionid"));
+            }catch (Exception e) {
+                wxUserInfo = null;
+                int errorCode = jsonObject.getInteger("errcode");
+                String errorMsg = jsonObject.getString("errmsg");
+                log.error("获取用户信息失败  errcode:{} errmsg:{}",errorCode,errorMsg);
+            }
+        }
+
+        log.info("获取用户信息 结束...");
+        return wxUserInfo;
+    }
+
+    /**
+     * 获取网页授权凭证
+     * @param appId 公众账号的唯一标识
+     * @param appSecret 公众账号的密钥
+     * @param code
+     * @return
+     */
+    private Oauth2Token getOauth2Token(String appId, String appSecret, String code) {
+        log.info("获取网页授权凭证 开始...");
+
+        Oauth2Token auth = null;
+
+        //拼接请求地址
+        String requestUrl = "https://api.weixin.qq.com/sns/oauth2/access_token?appid=APPID&secret=SECRET&code=CODE&grant_type=authorization_code";
+        requestUrl = requestUrl.replace("APPID", appId);
+        requestUrl = requestUrl.replace("SECRET", appSecret);
+        requestUrl = requestUrl.replace("CODE", code);
+
+        log.info("拼接后的请求地址为:" + requestUrl);
+
+        //获取网页授权凭证
+        com.alibaba.fastjson.JSONObject jsonObject = JSON.parseObject (NetUtil.get(requestUrl));
+
+        if(null != jsonObject) {
+            try {
+                auth = new Oauth2Token();
+                auth.setAccessToken(jsonObject.getString("access_token"));
+                auth.setExpiresIn(jsonObject.getInteger("expires_in"));
+                auth.setRefreshToken("refresh_token");
+                auth.setOpenId(jsonObject.getString("openid"));
+                auth.setScope("scope");
+            }catch(Exception e) {
+                auth = null;
+                int errorCode = jsonObject.getInteger("errcode");
+                String errorMsg = jsonObject.getString("errmsg");
+                log.error("获取网页授权凭证失败 errcode:{} errmsg:{}",errorCode,errorMsg);
+            }
+        }
+
+        log.info("获取网页授权凭证 结束...");
+        return auth;
+    }
+
+
+
+    public String login(String openId) {
+
+        Bdwx bdwx = wxService.selectBdwxByOpenid(openId);
+        if(CheckUtil.isEmpty(bdwx)){
+            //https://open.weixin.qq.com/connect/oauth2/authorize?appid=wx2ddf1b8fdb6c67fd&redirect_uri=http%3A%2F%2Fwnidf9.natappfree.cc%2Fwechat%2FwxLogin&response_type=code&scope=snsapi_base&state=STATE#wechat_redirect
+            //return "https://open.weixin.qq.com/connect/oauth2/authorize?appid="+appId+"&redirect_uri="+url+"&response_type=code&scope=snsapi_base&state=STATE#wechat_redirect";
+            return "3";
+        }else {
+            User u = userService.selectUserByName(bdwx.getLoginName());
+            byte[] decode = Base64.getDecoder().decode(bdwx.getUsId());
+            String decodeStr = new String(decode);
+            UsernamePasswordToken token = new UsernamePasswordToken(u.getLoginName(), decodeStr);
+            Subject subject = SecurityUtils.getSubject();
+
+
+            Session session = SecurityUtils.getSubject().getSession();
+
+//            String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+//            //还可以读取一次后把验证码清空，这样每次登录都必须获取验证码
+//            session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+//
+//            //开发环境屏蔽验证码
+//            if (!validateCode.equals(v_code)) {
+//                String msg = "验证码错误！";
+//                return "0";
+//            }
+
+            try {
+                subject.login(token);
+
+                //如果当前用户单位不为空
+                String deptId = ShiroUtils.getUser().getDeptId();
+                if (!CheckUtil.isEmpty(deptId)) {
+                    setCurrentDept(ShiroUtils.getUser().getDept());
+                    setCurrentOrgan(getOrgan(deptId));
+                }
+            /*if (SecurityUtils.getSubject().hasRole("zj")) {
+                ScPszj scPszj = scPszjService.selectScPszjById(deptId);
+                if (scPszj.getEnabled().equals("3")) {
+                    return Message.error("该账号已禁用");
+                }
+            }*/
+                return "1";
+            } catch (AuthenticationException e) {
+                String msg = "用户或密码错误";
+                if (StringUtils.isNotEmpty(e.getMessage())) {
+                    msg = e.getMessage();
+                }
+                return "2";
+            }
+        }
+    }
+
+
+    public static void main(String[] args) throws UnsupportedEncodingException {
+        //回调地址，要跟下面的地址能调通（/wxLogin）
+//        String BACK_URL = "http://wnidf9.natappfree.cc/wechat/wxLogin";
+//        log.info("微信授权登录...");
+//        String url = "https://open.weixin.qq.com/connect/oauth2/authorize?appid="
+//                //+ APP_ID
+//                + "&redirect_uri="
+//                + URLEncoder.encode(BACK_URL, "UTF-8")
+//                + "&response_type=code"
+//                + "&scope=snsapi_base"
+//                + "&state=STATE#wechat_redirect" ;
+//        System.out.println(url);
+        String str = "123456";
+        byte[] encode = Base64.getEncoder().encode(str.getBytes());
+        String encodeStr = new String(encode);
+        System.out.println(encodeStr);
+    }
+
+
+
+
+}

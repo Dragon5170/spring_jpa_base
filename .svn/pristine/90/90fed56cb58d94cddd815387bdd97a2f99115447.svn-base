@@ -1,0 +1,177 @@
+package com.huazhou.docTemplate.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 模板文件
+ */
+@Data
+@Table(name = "DOC_TEMPLATE")
+@Entity
+public class DocTemplate extends AbstractEntity {
+    //模板文件名称
+    @Column(name = "NAME", length = 64, nullable = false)
+    String name;
+
+    //模板文件编号
+    @Column(name = "NO", length = 32, nullable = false)
+    String no;
+
+    //备注
+    @Column(name = "MEMO")
+    String memo;
+
+    //创建人名称
+    @Column(name = "CREATOR_NAME", length = 32, nullable = false)
+    String creatorName;
+
+    //模板类型
+    @Column(name = "TYPE", length = 8, nullable = false)
+    Integer type;
+
+    //模板类别
+    @Column(name = "CATEGORY", length = 8, nullable = false)
+    Integer category;
+
+    //模板状态{0:禁用，1:启用}
+    @Column(name = "STATUS", length = 8, nullable = false)
+    Integer status = Status.启用.status;
+
+
+    //模板文件正文地址json格式保存
+    @Column(name = "DOC_ARRAY", length = 2000, nullable = false)
+    String docArray;
+
+    /**
+     * 模板文件校验条款
+     * 从模板中抽取不可修改的内容
+     */
+    @Lob
+    String clauseArray;
+
+    public String getDocArray() {
+        return docArray;
+    }
+
+    String getClauseArray() {
+        return clauseArray;
+    }
+
+    @Transient
+    List<UploadFile> docList;
+
+    public void setClauses(List<String> clauseList) {
+        this.clauseArray = JSON.toJSONString(clauseList);
+    }
+
+    public List<String> getClauses() {
+        return JSON.parseArray(clauseArray, String.class);
+    }
+
+    public void setDocList(List<UploadFile> docList) {
+        this.docArray = JSON.toJSONString(docList);
+    }
+
+    public List<UploadFile> getDocList() {
+        return JSON.parseArray(docArray, UploadFile.class);
+    }
+
+    public String getTypeTips() {
+        return Type.getTips(type);
+    }
+
+    public String getCategoryTips() {
+        return Category.getTips(category);
+    }
+
+    public String getStatusTips() {
+        return Status.getTips(status);
+    }
+
+    //模板文件状态
+    public enum Status {
+        禁用(0), 启用(1);
+
+        public Integer status;
+
+        Status(Integer status) {
+            this.status = status;
+        }
+
+        public static boolean noneMatch(Integer status) {
+            return Arrays.stream(values()).noneMatch(t -> t.status.equals(status));
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(t -> t.status.equals(status)).findFirst().map(t -> t.name()).orElse("未知");
+        }
+
+        public static List getList() {
+            return Arrays.stream(values()).map(t -> new HashFMap<>().p("key", t.status).p("val", t.name())).collect(Collectors.toList());
+        }
+    }
+
+    //模板文件类型
+    public enum Type {
+        招标文件(1), 投标文件(2), 合同文件(3), 澄清文件(4), 澄清公告(5), 采购需求确定书(6), 采购计划实施书(7), 采购需求一般性审查意见模板(8), 采购需求重点性审查意见模板(9),
+        政府采购进口产品申请表(10), 采购与资产管理系统操作手册(11), 调查结果附件(12), 技术要求附件(13), 商务要求附件(14), 采购明细附件(15),
+        折旧文件(20), 单一来源附件(21), 低耗入库明细_计划内(22), 低耗入库明细_计划外(23);
+
+        public Integer type;
+
+        Type(Integer type) {
+            this.type = type;
+        }
+
+        public static boolean noneMatch(Integer type) {
+            return Arrays.stream(values()).noneMatch(t -> t.type.equals(type));
+        }
+
+        public static String getTips(Integer type) {
+            return Arrays.stream(values()).filter(t -> t.type.equals(type)).findFirst().map(t -> t.name()).orElse("未知");
+        }
+
+        public static Integer getTypeByTips(String tips) {
+            return Arrays.stream(values()).filter(t -> t.name().equals(tips)).findFirst().map(t -> t.type).orElse(100);
+        }
+
+        public static List getList() {
+            return Arrays.stream(values()).map(t -> new HashFMap<>().p("key", t.type).p("val", t.name())).collect(Collectors.toList());
+        }
+    }
+
+    //模板文件类别
+    public enum Category {
+        不限(0), 货物(1), 工程(2), 服务(3);
+
+        public Integer category;
+
+        Category(Integer category) {
+            this.category = category;
+        }
+
+        public static boolean noneMatch(Integer category) {
+            return Arrays.stream(values()).noneMatch(t -> t.category.equals(category));
+        }
+
+        public static String getTips(Integer category) {
+            return Arrays.stream(values()).filter(t -> t.category.equals(category)).findFirst().map(t -> t.name()).orElse("未知");
+        }
+
+        public static List getList() {
+            return Arrays.stream(values()).map(t -> new HashFMap<>().p("key", t.category).p("val", t.name())).collect(Collectors.toList());
+        }
+
+    }
+
+
+}

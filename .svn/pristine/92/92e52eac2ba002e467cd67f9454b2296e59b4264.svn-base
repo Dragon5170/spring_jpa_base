@@ -1,0 +1,98 @@
+package com.huazhou.consumption.service.impl;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.consumption.dao.CollectingDistributionDao;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.entity.CollectingDistribution;
+import com.huazhou.consumption.service.CollectingDistributionService;
+import com.huazhou.consumption.service.CollectingService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * @Description
+ **/
+@Service
+public class CollectingDistributionServiceImpl extends BaseSrvImpl  implements CollectingDistributionService {
+
+
+    @Autowired
+    CollectingDistributionDao collectingDistributionDao;
+
+    @Override
+    public void save(CollectingDistribution dis) {
+        collectingDistributionDao.save(dis);
+    }
+
+    @Override
+    public List<CollectingDistribution> findByCollectingId(String id) {
+        return collectingDistributionDao.findByCollectingId(id);
+    }
+
+    @Override
+    public CollectingDistribution view(String id) {
+        return collectingDistributionDao.findOne(id);
+    }
+
+    @Override
+    public Page<CollectingDistribution> find(ConsumptionFinder finder) {
+        return collectingDistributionDao.findAll(searchQuery(finder), new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    Specification searchQuery(ConsumptionFinder finder){
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            if (!CheckUtil.isEmpty(finder.getCategory())) {
+                predicates.add(criteriaBuilder.like(root.get("categoryName"), "%" + finder.getCategory() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNames())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsName"), "%" + finder.getGoodsNames() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getPutUnderDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("putUnderDeptName"), "%" + finder.getPutUnderDeptName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsNumber"), "%" + finder.getGoodsNumber() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getRecipient())) {
+                predicates.add(criteriaBuilder.like(root.get("recipient"), "%" + finder.getRecipient() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("deptName"), "%" + finder.getDeptName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getNumberNo())) {
+                predicates.add(criteriaBuilder.like(root.get("numberNo"), "%" + finder.getNumberNo() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getIsRare())) {
+                predicates.add(criteriaBuilder.equal(root.get("isRare"),  finder.getIsRare()));
+            }
+            if (!CheckUtil.isEmpty(finder.getIsDanger())) {
+                predicates.add(criteriaBuilder.equal(root.get("isDanger"),  finder.getIsDanger()));
+            }
+            if (!CheckUtil.isEmpty(finder.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"),  finder.getType()));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplyStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("collectionTime"),  finder.getApplyStartTime()));
+            }
+            if (!CheckUtil.isEmpty(finder.getApplyEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("collectionTime"),  finder.getApplyEndTime()));
+            }
+            return criteriaQuery
+                    .where(criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("collectionTime")))
+                    .getRestriction();
+        };
+        return  query;
+    }
+}

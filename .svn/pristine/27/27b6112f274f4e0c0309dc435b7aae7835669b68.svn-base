@@ -1,0 +1,111 @@
+package com.huazhou.bid.supplier.service.impl;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseServiceImpl;
+
+import com.huazhou.base.PdfUtil;
+import com.huazhou.bid.pdf.SupplierSummaryPdf;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.dao.RegistrationReviewDao;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.entity.RegistrationReview;
+import com.huazhou.bid.supplier.service.IRegistrationReviewService;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class RegistrationReviewServiceImpl extends BaseServiceImpl<RegistrationReview,String> implements IRegistrationReviewService {
+
+    @Autowired
+    private RegistrationReviewDao registrationReviewDao;
+    @Autowired
+    private IRegistrationService registrationService;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Override
+    public List<RegistrationReview> findByRegistrationId(String id) {
+        return registrationReviewDao.findByRegistrationId(id);
+    }
+
+    @Override
+    public Page<Registration> list(Registration registration) {
+        return registrationReviewDao.findAll(searchValue(registration),new PageRequest(registration.getPageNum(), registration.getPageSize()));
+    }
+
+    @Override
+    public AjaxResult supplierSummary(String roundsId, String packageNumber) {
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        List<Registration>  registrationList;
+        if("0".equals(packageNumber)){
+            registrationList  = registrationService.findByRoundsId(roundsId);
+        }else{
+            registrationList  = registrationService.findByRoundIdAndPackageNumbers(roundsId,packageNumber);
+        }
+        registrationList = registrationList.stream().filter(item -> item.getStatus() == 2).collect(Collectors.toList());
+        PdfUtil pdfUtil =   new SupplierSummaryPdf(rounds,registrationList);
+
+        String path = "uploadPdf";
+        String fileName = "pro_" + rounds.getId() + ".pdf";
+
+        File file = pdfUtil.print(path, fileName);
+        if (null == file) {
+            return AjaxResult.error("合成pdf异常! ");
+        }
+      return  AjaxResult.success(HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath()));
+    }
+
+
+    private Specification searchValue(Registration registration){
+        Specification query = (Specification<Registration>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+           //按状态查询
+    /*        if (!CheckUtil.isNotEmpty(registration.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"),registration.getStatus()));
+            }else{
+                predicates.add(criteriaBuilder.notEqual(root.get("status"),Registration.StatusEnum.ZONE.status));
+            }*/
+            //按轮次编号搜索
+            if (CheckUtil.isNotEmpty(registration.getRoundsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsNumber"), "%" +registration.getRoundsNumber() + "%"));
+            }
+
+            //按项目名称搜索
+            if (CheckUtil.isNotEmpty(registration.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + registration.getProjectName() + "%"));
+            }
+
+            //按包编号
+            if (CheckUtil.isNotEmpty(registration.getPackageNumbers())) {
+                predicates.add(criteriaBuilder.like(root.get("packageNumbers"), "%" + registration.getPackageNumbers() + "%"));
+            }
+
+            //按供应商名称
+            if (CheckUtil.isNotEmpty(registration.getSupplierName())) {
+                predicates.add(criteriaBuilder.like(root.get("supplierName"), "%" + registration.getSupplierName() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                  //  .orderBy(criteriaBuilder.desc(root.get("submitTime")))
+                    .getRestriction();
+        };
+        return query;
+    }
+
+}

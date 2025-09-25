@@ -1,0 +1,80 @@
+package com.huazhou.workflow.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+public class ApproveApi extends BaseController {
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    WfTaskService taskService;
+
+    /**
+     * 根据任务id获取审批记录
+     * @param taskId
+     * @return
+     */
+    @RequestMapping("/approve/list")
+    public Map viewTaskId(String taskId) {
+        if (CheckUtil.isEmpty(taskId)) {
+            return ResultUtil.error();
+        }
+
+        List<Approve> approves = approveServ.findByTaskId(taskId);
+        if(CheckUtil.isEmpty(approves)){
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.success(approves);
+    }
+
+    /**
+     * 根据实例id获取审批记录
+     * @param instanceId
+     * @return
+     */
+    @RequestMapping("/approve/instance/list")
+    public Map view(String instanceId) {
+        if (CheckUtil.isEmpty(instanceId)) {
+            return ResultUtil.error();
+        }
+
+        List<Approve> approves = approveServ.findByInstanceId(instanceId);
+        if(CheckUtil.isEmpty(approves)){
+            return ResultUtil.success();
+        }
+
+        //取出待办任务
+        WfTask wfTask = taskService.findByInstanceId(instanceId);
+        if(!CheckUtil.isEmpty(wfTask) && CheckUtil.isEmpty(wfTask.getEndTime())){
+            Approve approve = new Approve();
+            approve.setInstanceId(instanceId);
+            approve.setTaskName(wfTask.getTaskName());
+            approve.setApproveLink(wfTask.getTaskName());
+            approve.setUserName(wfTask.getTaskAssigneeNames());
+            approves.add(approve);
+        }
+
+
+        return ResultUtil.success(approves);
+    }
+
+    @RequestMapping("/approve/repair")
+    public Map repair() {
+        approveServ.repair1();
+        return ResultUtil.success();
+    }
+
+}

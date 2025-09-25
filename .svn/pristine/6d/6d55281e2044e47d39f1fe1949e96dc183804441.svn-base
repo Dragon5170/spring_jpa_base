@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="../zbwjhq/favicon.ico">
+    <link href="../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../css/animate.css" rel="stylesheet"/>
+    <link href="../../css/style.css" rel="stylesheet"/>
+    <link href="../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link href="../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+    <link href="../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../js/echarts/echarts.min.js"></script>
+    <link href="../../css/styleAdd.css" rel="stylesheet">
+
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../js/bootstrap.min.js"></script>
+    <script src="../../ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+    <script src="../../ajax/libs/layer/laydate/laydate.js"></script>
+    <script src="../../ajax/libs/iCheck/icheck.min.js"></script>
+    <script src="../../ajax/libs/select/select2.js"></script>
+    <!-- bootstrap-table 表格插件 -->
+    <script src="../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+    <!-- jquery-validate 表单验证插件 -->
+    <script src="../../ajax/libs/validate/jquery.validate.min.js"></script>
+    <script src="../../ajax/libs/validate/messages_zh.min.js"></script>
+    <!-- jquery-validate 表单树插件 -->
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+    <!-- jquery-export 表格导出插件 -->
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+    <script src="../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../huazhou/js/common.js?v=1.1.1"></script>
+    <script src="../../huazhou/js/ry-ui.js?v=1.1.1"></script>
+    <script src="../../ajax/libs/layui/layui.js"></script>
+    <!--附件上传-->
+
+    <script src="../../js/base-func.js?v=7"></script>
+    <script src="../../js/load-data.js?v=1.0.5"></script>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+
+        let list = []
+        $(function () {
+            showJudge()
+        })
+
+        function showJudge() {
+            $('#t_1').bootstrapTable({
+                method: 'GET',
+                url: ' /demand/project/reviewJudge/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                // sidePagination: "client",
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                onCheck: function (row) {
+                    add(row)
+                },
+                onUncheck: function (row) {
+                    remove(row)
+                },
+                queryParams: function (params) {
+                    return {
+                        name: $('[name="userName"]').val(),
+                        keyword: $('[name="phone"]').val(),
+                        pageNo: params.pageNumber,
+                        pageSize: 10
+                    }
+                },
+                columns: [
+                    {
+                        checkbox: 'true',
+                        width: 60,
+                        formatter: function (v, row) {
+                            let result = false
+                            parent.getJudgeList().forEach(function (item) {
+                                if (item.loginName == row.loginName) {
+                                    result = true
+                                }
+                            })
+
+                            if (result) {
+                                add(row)
+                                return {checked: true}
+                            } else {
+                                return {checked: false}
+                            }
+
+                        }
+                    },
+                    {
+                        field: 'userName',
+                        align: 'center',
+                        title: '姓名'
+                    },
+                    {
+                        field: 'unitName',
+                        align: 'center',
+                        title: '工作单位'
+                    }, {
+                        field: 'phone',
+                        align: 'center',
+                        title: '手机号'
+                    }, {
+                        field: 'idNumber',
+                        align: 'center',
+                        title: '身份证号'
+                    }, {
+                        field: 'position',
+                        align: 'center',
+                        title: '职务'
+                    }, {
+                        field: 'loginName',
+                        align: 'center',
+                        title: '登录账号'
+                    }]
+            })
+        }
+
+        //刷新数据
+        function reload() {
+            $('#t_1').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        function reset_form() {
+            //重置名称
+            $('[name="userName"]').val('')
+            $('[name="phone"]').val('')
+            //重置页码
+            $('#t_1').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        let r = []
+
+        function add(row) {
+            remove(row)
+            r.push(row)
+        }
+
+        function remove(row) {
+            for (let i = 0; i < r.length; i++) {
+                if (r[i].userName == row.userName) {
+                    r.splice(i, 1)
+                }
+            }
+        }
+
+        function result() {
+            return r
+        }
+    </script>
+
+</head>
+<body>
+
+<form class="form-horizontal m box-overflow" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <!--单位内部-->
+            <div class="layui-tab-item layui-show">
+                <div class="table-form-width">
+                    <div class="table-form-title"><i class="layui-icon layui-icon-search c_e01f1f"
+                                                     style="color: #ed5565;"></i>&nbsp;查询条件
+                    </div>
+                    <div class=" layui-row toggle-content">
+                        <div class="layui-col-xs4">
+                            <label class="huazhou_text-justify"><span>姓名:&nbsp;&nbsp;&nbsp;</span></label>
+                            <div class="input-box4">
+                                <input type="text" name="userName" required="" class="form-control"
+                                       placeholder=" " aria-required="true">
+                            </div>
+                        </div>
+                        <div class="layui-col-xs4">
+                            <label class="huazhou_text-justify"><span>手机号:&nbsp;&nbsp;&nbsp;</span></label>
+                            <div class="input-box4">
+                                <input type="text" name="phone" required="" class="form-control"
+                                       placeholder=" " aria-required="true">
+                            </div>
+                        </div>
+                        <div class="layui-col-xs4">
+                            <button onclick="reload()" type="button" class="layui-btn"
+                                    style="float: left;width:25%;margin-left:2%;height: 34px;line-height: 2;border-radius: 4px;">
+                                <i class="layui-icon layui-icon-search"
+                                   style="margin-right: 4px;font-size: 14px;"></i>查询
+                            </button>
+                            <button onclick="reset_form()" type="button" class="layui-btn layui-btn-danger"
+                                    style="float: left;width: 25%;margin-left:2%;height: 34px;line-height: 2;border-radius: 4px;">
+                                <i class="layui-icon layui-icon-refresh-3"
+                                   style="margin-right: 4px;font-size: 14px;"></i>重置
+                            </button>
+                        </div>
+                        <br class="clear">
+                    </div>
+                </div>
+                <div class="table-form-width form-bottom">
+                    <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;评委选择
+                    </div>
+                    <table class="table table-bordered" id="t_1">
+                    </table>
+                </div>
+            </div>
+            <!--单位内部-->
+        </div>
+    </div>
+</form>
+</body>
+</html>

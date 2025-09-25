@@ -1,0 +1,245 @@
+package com.huazhou.bid.judge.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.dto.ScoreItem;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 供应商轮次投标分包信息表
+ * 1.供应商解密后，触发生成
+ */
+@Data
+@Entity
+@Table(name = "TB_BID_PACKAGE")
+public class BidPackage extends BaseEntity {
+
+    //分包id=PackageInformation.id
+    String packageId;
+    //包编号
+    String packageNumber;
+    //包名称
+    String packageName;
+
+    //分包总报价
+    BigDecimal amount;
+
+    //最终报价(二次报价)
+    BigDecimal lastAmount;
+
+    //操作时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date lastAmountTime;
+
+    //客户端硬件数据校验(主板,cpu,网卡等标识)
+    String hardwareInfo;
+
+    //投标状态(初始值为组织方待解密)
+    Integer status = StatusEnum.WAIT_DECRYPT.status;
+
+    //结果状态,是否成交
+    Integer resultStatus = ResultStatusEnum.WAIT.status;
+
+    //关联报名类
+    @ManyToOne
+    @JoinColumn(name = "TB_REGISTRATION_ID", nullable = false)
+    Registration registration;
+
+    //是否小微企业
+    boolean micro = false;
+    //是否监狱企业
+    boolean prison = false;
+    //是否福利企业
+    boolean welfare = false;
+    //是否联合分包
+    boolean joint = false;
+
+    // 政策扣除比率，来源ScoreXSupplier
+    BigDecimal deductRatio = BigDecimal.ZERO;
+
+    //计算扣除比例后的最终报价,来源ScoreXSupplier
+    BigDecimal finalAmount = BigDecimal.ZERO;
+
+    //最终得分(报价得分+商务得分[=评委打分汇总/评委人数]+技术得分[=评委打分汇总/评委人数]))
+    BigDecimal finalScore = BigDecimal.ZERO;
+
+    //得分名次排序
+    Integer ranking;
+
+    //成交原因
+    String dealReason = "";
+
+    /**
+     * 评审结果
+     * 1.保存审查项评审结果，
+     * 2.保存报价评分结果
+     * 3.保存评分项汇总结果(评委打分汇总/评委人数)
+     */
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String scoresArray;
+
+    String getScoresArray() {
+        return scoresArray;
+    }
+
+    public List<Score> getScores() {
+        return JSON.parseArray(scoresArray, Score.class);
+    }
+
+    public void setScores(List<Score> scores) {
+        this.scoresArray = JSON.toJSONString(scores);
+    }
+
+    //返回评审不合格的理由
+    public String getMemo() {
+        List<Score> scores = getScores();
+        if (CheckUtil.isEmpty(scores)) {
+            return "";
+        }
+
+        return scores
+                .stream()
+                .filter(score -> Score.TypeEnum.审查项.type.equals(score.getType()))
+                .filter(score -> new BigDecimal("-1").compareTo(score.getScore()) == 0)     //不合格的
+                .flatMap(score -> score
+                        .getScoreItems()
+                        .stream()
+                        .filter(scoreItem -> new BigDecimal("-1").compareTo(scoreItem.getScore()) == 0)     //不合格的
+                        .filter(scoreItem -> CheckUtil.isNotEmpty(scoreItem.getMemo()))                      //原因
+                        .map(ScoreItem::getMemo)
+                ).collect(Collectors.joining(","));
+    }
+
+
+    //保存分包投标文件链接地址
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String docArray;
+
+    //获取招标文件链接地址
+    public List<UploadFile> getDocs() {
+        return JSON.parseArray(docArray, UploadFile.class);
+    }
+
+    public void setDocs(List<UploadFile> docs) {
+        this.docArray = JSON.toJSONString(docs);
+    }
+
+    String getDocArray() {
+        return docArray;
+    }
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("supplierId", registration.getSupplierId())
+                .append("supplierName", registration.getSupplierName())
+                .append("roundsId", registration.getRoundsId())
+                .append("roundsNumber", registration.getRoundsNumber())
+                .append("packageId", packageId)
+                .append("packageNumber", packageNumber)
+                .append("packageName", packageName)
+                .append("amount", status > StatusEnum.WAIT_DECRYPT.status ? amount : "*******")
+                .append("lastAmount", status > StatusEnum.WAIT_DECRYPT.status ? lastAmount : "******")
+                .append("lastAmountTime", DateUtil.dateTime2Str(lastAmountTime))
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("createBy", createBy)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("updateBy", updateBy)
+
+                .append("hardwareInfo", hardwareInfo)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("registration", registration)
+                .append("micro", micro)
+                .append("prison", prison)
+                .append("welfare", welfare)
+                .append("joint", joint)
+                .append("deductRatio", deductRatio)
+                .append("finalAmount", finalAmount)
+                .append("finalScore", finalScore)
+                .append("ranking", ranking)
+
+                .append("scores", getScores())
+                .append("docs", getDocs())
+
+                .append("updateTime", DateUtil.dateTime2Str(updateTime));
+    }
+
+
+    /**
+     * 供应商解密后查看投标价格
+     * @return
+     */
+    public Map forSupplierMap() {
+        return new HashFMap()
+                .append("supplierId", registration.getSupplierId())
+                .append("roundsId", registration.getRoundsId())
+                .append("packageNumber", packageNumber)
+                .append("amount", amount);
+    }
+
+
+
+    public enum StatusEnum {
+        WITHDRAW(-1, "已撤回"),
+        WAIT_DECRYPT(0, "组织方待解密"),
+        SCORING(1, "待初审"),
+        PREVIEW_PASSED(2, "初审已通过"),
+        SCORED(3, "评审已完成");
+
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+    }
+
+    //结果确认状态
+    public enum ResultStatusEnum {
+        FAILURE(-1, "未成交"),
+        WAIT(0, "待评审"),
+        WON(1,"已成交");
+        public Integer status;
+        public String tips;
+
+        ResultStatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+    }
+}

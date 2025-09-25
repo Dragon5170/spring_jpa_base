@@ -1,0 +1,388 @@
+package com.huazhou.contract.util;
+
+import com.huazhou.base.Goods;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CUtility;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DocxUtil;
+import org.apache.poi.openxml4j.opc.OPCPackage;
+import org.apache.poi.xwpf.usermodel.*;
+import org.apache.xmlbeans.XmlCursor;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTblPr;
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth;
+
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class ContractTemplateUtil extends DocxUtil {
+
+    @Override
+    protected void init(XWPFDocument doc) {
+
+    }
+
+    /**
+     * 需要替换字符串的正则匹配规则
+     *
+     * @param str
+     * @return
+     */
+    public Matcher matcher(String str) {
+        Pattern pattern = Pattern.compile("\\{\\{(.+?)\\}\\}", Pattern.CASE_INSENSITIVE);
+//        Pattern pattern = Pattern.compile("【(.+?)】", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(str);
+        return matcher;
+    }
+
+    /**
+     * 替换段落里面的变量
+     *
+     * @param para   要替换的段落
+     * @param params 参数
+     */
+    public void replaceInPara(XWPFDocument doc, XWPFParagraph para, Map<String, Object> params) {
+        if (!matcher(para.getParagraphText()).find()) {
+            return;
+        }
+
+        List<XWPFRun> runs = para.getRuns();
+
+        //获取段落字号
+        int fsize = runs.get(0).getFontSize();
+        //获取字体样式
+        String fontFamily = runs.get(0).getFontFamily();
+
+        //获取段落内容
+        String text = "";
+        for (int i = runs.size(); i > 0; i--) {
+            XWPFRun run = runs.get(0);
+            text += run.text();
+            para.removeRun(0);
+        }
+
+        System.out.println("text=" + text);
+
+        Matcher matcher = matcher(text);
+
+        while (matcher.find()) {
+            String group = matcher.group(1);
+            System.out.println("group=" + group);
+
+            if ("GOODS_INFO".equals(group)) {
+                text = matcher.replaceFirst("");
+                addGoodsInfo(doc, para);
+            }
+
+            Object o = params.get(group);
+            if (o == null) {
+                break;
+            } else {
+                text = matcher.replaceFirst(o.toString());
+            }
+
+            matcher = matcher(text);
+        }
+
+
+        XWPFRun nrun = para.insertNewRun(0);
+        nrun.setText(text);
+        if (fsize > 0) {
+            nrun.setFontSize(fsize);
+        }
+        if (fontFamily != "") {
+            nrun.setFontFamily(fontFamily);
+        }
+
+    }
+
+    List<Goods> goodsList = null;
+
+    public void addGoodsInfo(XWPFDocument doc, XWPFParagraph para) {
+        if (goodsList.isEmpty()) {
+            return;
+        }
+
+        XmlCursor cursor = para.getCTP().newCursor();
+        XWPFTable table = doc.insertNewTbl(cursor);
+        CTTblPr tblPr = table.getCTTbl().getTblPr();
+        tblPr.getTblW().setType(STTblWidth.DXA);
+        tblPr.getTblW().setW(new BigInteger("8200"));
+
+
+        XWPFTableRow row_0 = table.getRow(0);
+//        XWPFTableRow row_1 = table.createRow();
+
+        row_0.getCell(0).setText("序号");
+        row_0.addNewTableCell().setText("商品名称");
+        row_0.addNewTableCell().setText("品牌");
+        row_0.addNewTableCell().setText("型号");
+        row_0.addNewTableCell().setText("规格参数");
+        row_0.addNewTableCell().setText("数量");
+        row_0.addNewTableCell().setText("单价(元)");
+        row_0.addNewTableCell().setText("小计(元)");
+
+        goodsList.forEach(goods -> {
+            int i = goodsList.indexOf(goods);
+
+            insertTableRow(table, 0, (i+1));
+            XWPFTableRow row_1 = table.getRow(i+1);
+            row_1.getCell(0).setText(i+1+"");
+            row_1.getCell(1).setText(goods.getName());
+            row_1.getCell(2).setText(goods.getBrand());
+            row_1.getCell(3).setText(goods.getModel());
+            row_1.getCell(4).setText(goods.getSpecification());
+            row_1.getCell(5).setText(goods.getQuantity()+"");
+            row_1.getCell(6).setText(goods.getPrice()+"");
+            row_1.getCell(7).setText(goods.getAmount()+"");
+        });
+
+
+        String total = goodsList.stream().map(Goods::getAmount).reduce((a, b) -> a.add(b)).orElse(BigDecimal.ZERO).toString();
+
+        int last = goodsList.size()+1;
+        insertTableRow(table, 0, last);
+        XWPFTableRow row_1 = table.getRow(last);
+        row_1.getCell(0).setText("合计");
+        row_1.getCell(1).setText("");
+        row_1.getCell(2).setText("");
+        row_1.getCell(3).setText("大写金额："+CUtility.getCnNumber(total)+"整");
+        row_1.getCell(4).setText("");
+        row_1.getCell(5).setText("");
+        row_1.getCell(6).setText("");
+        row_1.getCell(7).setText(total);
+
+        //合并前两列
+        mergeCellsHorizontal(table, last, 0, 2);
+        //合并后面的列
+        mergeCellsHorizontal(table, last, 3, 6);
+
+        setTableLocation(table, "center");
+        setCellLocation(table, "CENTER", "center");
+//        doc.removeBodyElement(doc.getPosOfParagraph(para));
+    }
+
+
+    //====================================合同模板验证start==============================================/
+
+    /**
+     * 获取不可编辑的条款内容
+     *
+     * @param filePath
+     * @return
+     */
+    public List<String> getClauses(String filePath) {
+        List<String> clauses = new ArrayList<>();
+        try {
+            InputStream inputStream = new FileInputStream(filePath);
+            XWPFDocument document = new XWPFDocument(OPCPackage.open(inputStream));
+
+            checkSolidClause(clauses, document.getParagraphs());
+
+            document.close();
+            close(inputStream);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        return clauses;
+    }
+
+    /**
+     * 获取不可编辑内容的规则
+     *
+     * @param clauses    获取到的结果集合
+     * @param paragraphs 模板文件的段落集合
+     */
+    private void checkSolidClause(List<String> clauses, List<XWPFParagraph> paragraphs) {
+        for (XWPFParagraph paragraph : paragraphs) {
+
+            //先清理标记
+            replaceMarkByBlank(paragraph);
+
+            List<XWPFRun> runs = paragraph.getRuns();
+            for (XWPFRun run : runs) {
+
+                //不校验标点符号
+                String text = run.text().replaceAll("[\\pP\\p{Punct}]", " ");
+
+                Arrays.asList(text.split(" ")).forEach(s->{
+                    if(!CheckUtil.isEmpty(s) && s.length() > 2){
+                        clauses.add(s);
+                    }
+                });
+
+            /*
+            System.out.println("是黑体：" + run.isBold());
+            System.out.println("是斜体：" + run.isItalic());
+            System.out.println("字体颜色：" + run.getColor());
+            System.out.println("着重号：" + run.getCTR() != null && run.getCTR().getRPr() != null && run.getCTR().getRPr().getEm() != null && run.getCTR().getRPr().getEm().getVal().toString().equals("dot"));
+            System.out.println("是高亮:" + run.isHighlighted());
+            int line = run.getUnderline().getValue();
+            String name = run.getUnderline().name();
+            System.out.println("下划线：" + line);
+            System.out.println("name：" + name);
+            */
+            /*
+                //按照着重号提取
+                if (run.getCTR() != null
+                        && run.getCTR().getRPr() != null
+                        && run.getCTR().getRPr().getEm() != null
+                        && "dot".equals(run.getCTR().getRPr().getEm().getVal().toString())
+                        && !CheckUtil.isEmpty(run.text())
+                        && run.text().length() > 2
+                ) {
+                    clauses.add(run.text());
+                }
+                */
+            }
+        }
+    }
+
+    /**
+     * 校验编辑结果
+     *
+     * @param filePath
+     * @param clauses
+     * @return
+     */
+    public Map checkClause(String filePath, List<String> clauses) {
+        try {
+            InputStream inputStream = new FileInputStream(filePath);
+            XWPFDocument document = new XWPFDocument(OPCPackage.open(inputStream));
+            List<XWPFParagraph> paragraphs = document.getParagraphs();
+            for (XWPFParagraph paragraph : paragraphs) {
+                //如果校验完了则返回
+                if (clauses.isEmpty()) {
+                    break;
+                }
+
+                //获取段落集合
+                List<XWPFRun> runs = paragraph.getRuns();
+                //获取段落内容
+                String text = runs.stream()
+                        .filter(r -> !CheckUtil.isEmpty(r.text()) && r.text().length() > 2)
+                        .map(XWPFRun::text)
+                        .reduce((a, b) -> a + b)
+                        .orElse(null);
+
+                //无则继续
+                if (null == text) {
+                    continue;
+                }
+
+                //遍历验证集合
+                for (int i = clauses.size(); i > 0; i--) {
+                    if (text.contains(clauses.get(0))) {
+                        clauses.remove(0);
+                    }
+                }
+
+            }
+
+            document.close();
+            close(inputStream);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+
+        if (clauses.isEmpty()) {
+            return ResultUtil.success();
+        } else {
+            return ResultUtil.error("模板匹配错误：【"+clauses.get(0)+"】与模板不符！");
+        }
+
+    }
+
+    //====================================合同模板验证end==============================================/
+
+
+    public ContractTemplateUtil() {
+    }
+
+    public ContractTemplateUtil(List<Goods> goodsList) {
+        this.goodsList = goodsList;
+    }
+
+    static void testGenerateContract() {
+
+        String docx = "C:\\Users\\Lenovo\\Desktop\\农大在线询价合同模板.docx";
+        String docx2 = "C:\\Users\\Lenovo\\Desktop\\农大在线询价合同模板1.docx";
+
+        HashFMap p = new HashFMap<>()
+                .p("INQUIRY_NO", "20222111038366")
+                .p("CONTRACT_NO", "20222111038366")
+                .p("CREATOR_NAME", "农大农学院")
+                .p("SUPPLIER_NAME", "测试供应商0088")
+                .p("BUSINESS_SERVICE", "河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司河南恩熙信息技术有限公司")
+                .p("ACCOUNT_BANK", "中国工商银行进水支行")
+                .p("ACCOUNT_NO", "2222222222222222222222222")
+                .p("CONTRACT_NAME", "河南农业大学农学院新进教师办公桌椅电脑等采购项目合同")
+                .p("GOODS_INFO", "河南农业大学农学院新进教师办公桌椅电脑等采购项目合同");
+
+
+
+
+        List<Goods> list = new ArrayList();
+        Goods goods1 = new Goods();
+        goods1.setName("路由器");
+        goods1.setBrand("华为");
+        goods1.setModel("W12-SDF_1222");
+        goods1.setSpecification("啊手动阀手动阀爱的发声");
+        goods1.setQuantity(new BigDecimal("2"));
+        goods1.setPrice(new BigDecimal("15021"));
+        goods1.setAmount(goods1.getQuantity().multiply(goods1.getPrice()));
+
+        Goods goods2 = new Goods();
+        goods2.setName("叫号机");
+        goods2.setBrand("小米");
+        goods2.setModel("X12-HH_1222");
+        goods2.setSpecification("啊撒打发士大夫");
+        goods2.setQuantity(new BigDecimal("3"));
+        goods2.setPrice(new BigDecimal("50013"));
+        goods2.setAmount(goods2.getQuantity().multiply(goods2.getPrice()));
+
+        list.add(goods1);
+        list.add(goods2);
+
+        ContractTemplateUtil u = new ContractTemplateUtil(list);
+        u.replaceAndSave(docx, docx2, p);
+
+        System.out.println("文档生成成功");
+    }
+
+    static void testClause() {
+        ContractTemplateUtil u = new ContractTemplateUtil();
+
+        String docx1 = "C:\\Users\\Lenovo\\Desktop\\农大在线询价合同模板.docx";
+
+        List<String> clauses = u.getClauses(docx1);
+
+        clauses.forEach(System.out::println);
+
+        String docx2 = "C:\\Users\\Lenovo\\Desktop\\农大在线询价合同模板1.docx";
+        Map result = u.checkClause(docx2, clauses);
+
+        if (result.get("code").equals(200)) {
+            System.out.println("校验成功！");
+        } else
+            System.out.println("错误条款内容：【" + result.get("msg") + "】");
+    }
+
+
+    public static void main(String[] args) throws Exception {
+        testGenerateContract();
+//        testClause();
+
+    }
+
+}

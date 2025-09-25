@@ -1,0 +1,82 @@
+package com.huazhou.inquiry.aop;
+
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.service.BulletinServ;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.inquiry.service.InquiryServ;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * 监听公告发布后更新询价状态
+ */
+@Component
+@Aspect
+public class InquiryBulletin {
+    @Autowired
+    InquiryServ inquiryServ;
+    @Autowired
+    BulletinServ bulletinServ;
+
+    @Around("execution(* com.huazhou.bulletin.service.BulletinServImpl.online(..))")
+    public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
+        //公告的id集合
+        String ids = null;
+        //获取询价信息
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            ids = (String) args[0];
+        }
+
+        //公告成功后更新询价状态
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        if (r == 0 && !CheckUtil.isEmpty(ids)) {
+
+            System.out.println("bull1 is going");
+
+            //公告的类型必须是采购公告，状态是已上线
+            List<Bulletin> list = bulletinServ.findByIds(Arrays.asList(ids.split(",")));
+            list.stream()
+                    .filter(b -> b.getType().equals(Bulletin.TypeEnum.BIDDING.type))
+                    .filter(b -> b.getStatus().equals(Bulletin.StatusEnum.ONLINE.status))
+                    .forEach(bulletin -> {
+                        List<Inquiry> inquirys = inquiryServ.findByProjectId(bulletin.getProjectId());
+                        //询价状态必须是待公告
+                        inquirys
+                                .stream()
+                                .filter(i -> i.getStatus().equals(Inquiry.StatusEnum.WAIT_BULLETIN.status))
+                                .forEach(inquiry -> {
+                                    inquiryServ.doBulletin(inquiry.getId(),Inquiry.StatusEnum.WAIT_SIGN_UP);
+                                });
+                    });
+
+            //结果公告
+            list.stream()
+                    .filter(b -> b.getType().equals(Bulletin.TypeEnum.DEAL.type))
+                    .filter(b -> b.getStatus().equals(Bulletin.StatusEnum.ONLINE.status))
+                    .forEach(bulletin -> {
+                        List<Inquiry> inquirys = inquiryServ.findByProjectId(bulletin.getProjectId());
+                        //询价状态必须是已结束
+                        inquirys
+                                .stream()
+                                .filter(i -> i.getStatus().equals(Inquiry.StatusEnum.FINISHED.status))
+                                .forEach(inquiry -> {
+                                    inquiryServ.doBulletin(inquiry.getId(),Inquiry.StatusEnum.PUBLISHED);
+                                });
+                    });
+
+
+        }
+        return result;
+    }
+
+
+}

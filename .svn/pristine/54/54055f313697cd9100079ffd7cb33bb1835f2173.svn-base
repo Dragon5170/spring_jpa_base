@@ -1,0 +1,164 @@
+package com.huazhou.project.asset.projectnameLog.controller;
+
+import java.util.List;
+
+import com.huazhou.project.asset.projectnameLog.domain.NdProjectnameLog;
+import com.huazhou.project.asset.projectnameLog.service.INdProjectnameLogService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import com.huazhou.project.asset.projectnameLog.domain.ProjectnameLog;
+import com.huazhou.project.asset.projectnameLog.service.IProjectnameLogService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 项目名称变更记录 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-11-05
+ */
+@Controller
+@RequestMapping("/ndasset/projectnameLog")
+public class NdProjectnameLogController extends BaseController
+{
+    private String prefix = "ndasset/projectnameLog";
+	
+	@Autowired
+	private INdProjectnameLogService projectnameLogService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:projectnameLog:view")
+	String projectnameLog()
+	{
+	    return prefix + "/projectnameLog";
+	}
+	
+	/**
+	 * 查询项目名称变更记录列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:projectnameLog:list")
+	@ResponseBody
+	public TableDataInfo list(NdProjectnameLog projectnameLog)
+	{
+		setPageInfo(projectnameLog);
+        List<NdProjectnameLog> list = projectnameLogService.selectNdProjectnameLogList(projectnameLog);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 查询某项目名称变更记录列表页面
+	 * @return
+	 */
+	@GetMapping("/projectnameLogProjectList/{projectId}")
+	String projectnameLogProjectlist(@PathVariable("projectId") String projectId, Model model)
+	{
+		model.addAttribute("projectId", projectId);
+	    return prefix + "/projectnameLogProjectList";
+	}
+	
+	/**
+	 * 查询某项目名称变更记录列表
+	 */
+	@GetMapping("/projectList/{projectId}")
+	@ResponseBody
+	public TableDataInfo projectList(@PathVariable("projectId") String projectId, Model model)
+	{
+		//查询该项目的变更记录
+        List<NdProjectnameLog> list = projectnameLogService.selectNdByProjectId(projectId);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增项目名称变更记录
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:projectnameLog:add")
+	public String add()
+	{
+	    return prefix + "/ProjectnameLogAdd";
+	}
+
+	/**
+	 * 修改项目名称变更记录
+	 */
+	@GetMapping("/edit/{iD}")
+	@RequiresPermissions("asset:projectnameLog:edit")
+	public String edit(@PathVariable("iD") String iD, Model model)
+	{
+		NdProjectnameLog projectnameLog = projectnameLogService.selectNdProjectnameLogById(iD);
+		model.addAttribute("projectnameLog", projectnameLog);
+	    return prefix + "/ProjectnameLogEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看项目名称变更记录
+	 */
+	@GetMapping("/view/{iD}")
+	@RequiresPermissions("asset:projectnameLog:view")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		NdProjectnameLog projectnameLog = projectnameLogService.selectNdProjectnameLogById(iD);
+		model.addAttribute("projectnameLog", projectnameLog);
+	    return prefix + "/ProjectnameLogView";
+	}
+	
+	
+	/**
+	 * 保存项目名称变更记录
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("asset:projectnameLog:add")
+	public Message save(NdProjectnameLog projectnameLog)
+	{
+		if (projectnameLogService.saveNdProjectnameLog(projectnameLog) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除项目名称变更记录
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("asset:projectnameLog:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (projectnameLogService.deleteNdProjectnameLogById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除项目名称变更记录
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:projectnameLog:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = projectnameLogService.batchDeleteNdProjectnameLog(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	
+}

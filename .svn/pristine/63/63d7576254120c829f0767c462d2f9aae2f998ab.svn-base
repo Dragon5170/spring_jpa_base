@@ -1,0 +1,182 @@
+package com.huazhou.consumption.controller;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.DisposalCheck;
+import com.huazhou.consumption.entity.ConsumptionGoods;
+import com.huazhou.consumption.entity.Disposal;
+import com.huazhou.consumption.entity.DisposalDetail;
+import com.huazhou.consumption.entity.WarehouseEntry;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.consumption.service.DisposalService;
+import com.huazhou.project.asset.cgyx.domain.Cgyx;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 處置
+ **/
+@RestController
+@RequestMapping("/dh/disposal/")
+public class DisposalController {
+    @Autowired
+    DisposalService    disposalService;
+    @Autowired
+    ConsumptionGoodsService consumptionGoodsService;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    /**
+     * @Description :  處置列表
+     */
+    @PostMapping("list")
+    public FMap list(@RequestBody ConsumptionFinder find){
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+
+
+    /**
+     * @Description :  處置申請
+     */
+    @PostMapping("save")
+    public FMap save(@RequestBody Disposal disposal){
+        DtoCheckUtil check = new DisposalCheck(disposal);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        List<String> goodsIds = disposal.getDetailList().stream().map(DisposalDetail::getConsumptionGoodsId).collect(Collectors.toList());
+        List<ConsumptionGoods> consumptionGoods = consumptionGoodsService.findByIds(goodsIds);
+        Map<String, BigDecimal> cgMap = consumptionGoods.stream().collect(Collectors.toMap(ConsumptionGoods::getId, ConsumptionGoods::getRemainingQuantity));
+        if(disposal.getDetailList().stream().anyMatch(item -> item.getQuantity().compareTo(cgMap.get(item.getConsumptionGoodsId())) ==1 || item.getQuantity().compareTo(BigDecimal.ZERO) != 1) ){
+            return  ResultUtil.error("处置数量不能大于库存数量且处置数量必须大于0");
+        }
+
+        disposalService.save(disposal);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  處置查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        Disposal disposal =   disposalService.view(id);
+        return ResultUtil.success(disposal);
+    }
+
+
+    /**
+     * @Description :  删除
+     */
+    @PostMapping("delete/{id}")
+    public FMap delete(@PathVariable("id") String id){
+        Disposal  disposal =  disposalService.findById(id);
+        if(CheckUtil.isEmpty(disposal)){
+            return ResultUtil.error();
+        }
+        disposalService.delete(disposal);
+        return ResultUtil.success();
+    }
+
+    /**
+     * @Description :  提交
+     */
+    @PostMapping("submit/{id}")
+    public FMap submit(@PathVariable("id") String id){
+        Disposal  disposal = disposalService.findById(id);
+        if(CheckUtil.isEmpty(disposal)){
+            return ResultUtil.error();
+        }
+        disposalService.submit(disposal);
+        startTask(disposal);
+        return ResultUtil.success();
+    }
+
+    private  void  startTask(Disposal  disposal){
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(disposal.getId());
+        // t.setInstanceLink("/html/cgyx/cgyxAudit.html?id=" + cgyx.getId());
+        //  t.setSponsorLink("/html/cgyx/cgyxView.html?id=" + cgyx.getId());
+        t.setTitle("低耗耐用品处置");
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_DISPOSAL);
+        t.setDefinitionName(WorkFlowUtil.TaskType.HNYZ_LOW_CONSUMPTION_DISPOSAL.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_DISPOSAL);
+        //启动工作流审批流程
+        wfTaskService.startTask(t);
+    }
+
+    /**
+     * @Description :  處置审核列表
+     */
+    @PostMapping("auditList")
+    public FMap auditList(@RequestBody ConsumptionFinder find){
+        if(CheckUtil.isEmpty(find.getStatus())){
+            find.setStatus(WarehouseEntry.StatusEnum.待审核.status);
+        }
+
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    /**
+     * @Description :  审核
+     */
+    @PostMapping("audit")
+    public FMap audit(@RequestBody Approve approve){
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+        if(approve.getAgree().equals(Cgyx.Status.不通过.status) && CheckUtil.isEmpty(approve.getComment())){
+            return ResultUtil.error("审核意见不能为空");
+        }
+        User user = ShiroUtils.getUser();
+        approve.setUserId(user.getUserId());
+        approve.setUserName(user.getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+        //执行审批
+        wfTaskService.complete(approve);
+
+        return ResultUtil.success();
+    }
+
+
+}

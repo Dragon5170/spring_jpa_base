@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="../zbwjhq/favicon.ico">
+    <link href="../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../css/animate.css" rel="stylesheet"/>
+    <link href="../../css/style.css" rel="stylesheet"/>
+    <link href="../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link href="../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+    <link href="../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../js/echarts/echarts.min.js"></script>
+    <link href="../../css/styleAdd.css" rel="stylesheet">
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../js/bootstrap.min.js"></script>
+    <script src="../../ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+    <script src="../../ajax/libs/layer/laydate/laydate.js"></script>
+    <script src="../../ajax/libs/iCheck/icheck.min.js"></script>
+    <script src="../../ajax/libs/select/select2.js"></script>
+    <!-- bootstrap-table 表格插件 -->
+    <script src="../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+    <!-- jquery-validate 表单验证插件 -->
+    <script src="../../ajax/libs/validate/jquery.validate.min.js"></script>
+    <script src="../../ajax/libs/validate/messages_zh.min.js"></script>
+    <!-- jquery-validate 表单树插件 -->
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+    <!-- jquery-export 表格导出插件 -->
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+    <script src="../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../huazhou/js/common.js?v=1.1.1"></script>
+    <script src="../../huazhou/js/ry-ui.js?v=1.1.1"></script>
+    <script src="../../ajax/libs/layui/layui.js"></script>
+    <!--附件上传-->
+    <script src="../../ajax/libs/jQuery-File-Upload-9.22.0/vendor/jquery.ui.widget.js"></script>
+    <script src="../../ajax/libs/jQuery-File-Upload-9.22.0/jquery.iframe-transport.js"></script>
+    <script src="../../ajax/libs/jQuery-File-Upload-9.22.0/jquery.fileupload.js"></script>
+    <script src="../../js/base-func.js?v=7"></script>
+    <script src="../../js/load-data.js?v=1.0.75"></script>
+    <script>
+
+        let purchaseContents = []
+        let agencyAmountArray = []
+
+        let saveStep = 0
+
+        $(function () {
+            //加载调查类型
+            showSurveyType()
+            //加载合同类型
+            showContractType()
+            //加载定价方式
+            showPricingType()
+
+            getUnitName()
+
+            $('[name="needSurvey"]').change(function () {
+                if ($(this).val() == 1) {
+                    disableDemandSurvey(false)
+                } else {
+                    disableDemandSurvey(true)
+                }
+            })
+
+            $('[name="purchasePlan[0].financialAmount"]').change(function () {
+                getOrganForm($('[name="purchasePlan[0].ceilingAmount"]').val())
+                $('#organ_form').val(0)
+            })
+            $('[name="purchasePlan[0].privateAmount"]').change(function () {
+                getOrganForm($('[name="purchasePlan[0].ceilingAmount"]').val())
+                $('#organ_form').val(0)
+            })
+
+            $('[name="needSurvey"][value="0"]').click()
+
+        })
+
+        function getUnitName() {
+            $.get('/system/organ/user/current_organ_dept/view', function (item) {
+                if (item || item.organ) {
+                    $('[name="unitName"]').val(item.organ + (!item.dept.deptName ? '' : item.dept.deptName))
+                }
+            })
+        }
+
+        function view(id) {
+            $('#id').val(id)
+
+            loadData('/demand/project/view?id=' + id, function (item) {
+                let p = item.data
+                ppp('p=', p)
+
+                $('#form-add').toForm(p)
+
+                if (p.purchaseContentArray && p.purchaseContentArray.length > 0) {
+                    purchaseContents = p.purchaseContentArray
+                    rebuildContents()
+                }
+
+                if (p.demandSurvey) {
+                    showDemandSurvey(p.demandSurvey)
+                }
+                if (p.needSurvey) {
+                    disableDemandSurvey(false)
+                } else {
+                    disableDemandSurvey(true)
+                }
+            })
+        }
+
+        function save(n) {
+            if ($('#purchasePlan').attr('class').indexOf('active') < 1) {
+                saveStep = n
+
+                saveProject(n)
+            } else {
+                if(saveStep<2){
+                    showAlert('请先保存需求调查！')
+                    return
+                }else{
+                    savePurchasePlan()
+                }
+            }
+        }
+
+        function saveProject(n) {
+            if (!purchaseContents || purchaseContents.length < 1) {
+                showAlert('采购清单不能为空')
+                return
+            }
+
+            let data = $('#form-add').toJson(1);
+            if (!data.unitName) {
+                showAlert('采购单位不能为空')
+                return
+            }
+            if (!data.projectName) {
+                showAlert('项目名称不能为空')
+                return
+            }
+            if (!data.contact) {
+                showAlert('联系人不能为空')
+                return
+            }
+            if (!data.phone) {
+                showAlert('联系电话不能为空')
+                return
+            }
+
+            data.purchaseContentArray = purchaseContents
+
+            if (data.demandSurvey) {
+                data.demandSurvey = data.demandSurvey[0]
+            }
+
+            data.purchasePlan = {}
+
+            postFormData("/demand/project/save", JSON.stringify(data), function (r, item) {
+                $('#id').val(item.data.id)
+                showAlert('保存成功！',1)
+                if (n > 0) {
+                    $('#menu > li:eq(' + n + ') > a').click()
+                }
+            });
+        }
+
+        function savePurchasePlan() {
+            let data = $('#form-add').toJson(1);
+            let plan = data.purchasePlan[0]
+            if (!plan) {
+                return;
+            }
+
+            if (!data.id) {
+                showAlert('需求项目不能为空')
+                return
+            }
+
+            if (!plan.ceilingAmount) {
+                showAlert('最高限价不能为空')
+                return
+            }
+            if (!plan.financialAmount && plan.privateAmount) {
+                showAlert('财政资金与自有资金不能为空')
+                return
+            }
+
+            if (Number(plan.ceilingAmount) - Number(plan.financialAmount) != Number(plan.privateAmount)) {
+                showAlert('财政资金与自有资金之和必须等于最高限价')
+                return
+            }
+
+            if(!plan.contractType){
+                showAlert('请选择合同类型！')
+                return
+            }
+
+            if(!plan.pricingType){
+                showAlert('请选择定价方式！')
+                return
+            }
+            if(!plan.attachArray){
+                showAlert('请选择实施计划附件！')
+                return
+            }
+
+            plan.demandProjectId = data.id
+
+
+            ppp('data', plan);
+
+            postFormData("/purchase/plan/save", JSON.stringify(plan), function (r, item) {
+                closeWin('保存成功！')
+            });
+        }
+
+        function showAddContent() {
+            showLayerTopWin('<div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;">\n' +
+                '<strong> <i class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>新增包\n' +
+                '</div>', '/html/cgxq/cgxqaddXz.html', 0, 0, 1)
+        }
+
+        function addPurchaseContent(purchaseContent) {
+            removeContent(purchaseContent.packageNo)
+            purchaseContents.push(purchaseContent)
+            rebuildContents()
+        }
+
+        function rebuildContents() {
+            let html = ''
+            let total = 0
+            purchaseContents.forEach(function (p) {
+                total += Number(p.amount)
+                if (p.itemsArray && p.itemsArray.length > 0) {
+                    let rows = p.itemsArray.length
+                    p.itemsArray.forEach(function (i, index) {
+                        html += '<tr>\n';
+                        if (index == 0) {
+                            html += '<td rowspan="' + rows + '">' + p.packageNo + '</td>\n' +
+                                '<td rowspan="' + rows + '">' + p.packageName + '</td>\n';
+                        }
+
+                        html += '<td>' + i.name + '</td>\n' +
+                            '<td>' + (i.itemId=="undefined"?'':i.itemId?i.itemId:'') + '</td>\n' +
+                            '<td>' + i.c + '</td>\n' +
+                            '<td>' + i.unit + '</td>\n' +
+                            '<td>' + i.quantity + '</td>\n' +
+                            '<td>' + i.amount + '</td>\n';
+
+                        if (index == 0) {
+                            html += '<td rowspan="' + rows + '">' + p.amount + '</td>\n' +
+                                '<td rowspan="' + rows + '">' +
+                                '<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="editContent(\'' + p.packageNo + '\')" style="color:#7a05b9;"><i class="fa fa-edit"></i> 编辑</button>\n' +
+                                '<button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="删除" onclick="removeContent(\'' + p.packageNo + '\')" style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>&nbsp;删除</button>' +
+                                '</td>\n';
+                        }
+
+                        html += '</tr>'
+                    })
+                }
+            })
+
+            ppp('total', total)
+
+            $('#amount').val(total)
+
+            $('[name="purchasePlan[0].ceilingAmount"]').val(total)
+
+            $('#table_content > tbody').html(html)
+        }
+
+        function editContent(packageNo) {
+            showLayerTopWin('', '/html/cgxq/cgxqaddXz.html?packageNo=' + packageNo, 0, 0, 1)
+        }
+
+        function removeContent(packageNo) {
+            purchaseContents.forEach(function (p, idx) {
+                if (p.packageNo == packageNo) {
+                    purchaseContents.splice(idx, 1)
+                }
+            })
+
+            rebuildContents()
+        }
+
+        function getContentByPackNo(packageNo) {
+            for (let p of purchaseContents) {
+                if (p.packageNo == packageNo) {
+                    return p
+                }
+            }
+        }
+
+        function showDemandSurvey(demandSurvey) {
+            for (let k in demandSurvey) {
+                let name = 'demandSurvey[0].' + k
+                let val = demandSurvey[k]
+                let ipt = $('[name="' + name + '"]')
+                if (ipt.attr('type') == 'radio') {
+                    for (let i = 0; i < ipt.length; i++) {
+                        if (ipt[i].value == val) {
+                            ipt[i].click();
+                        }
+                    }
+                } else {
+                    ipt.val(val)
+                }
+            }
+        }
+
+        function disableDemandSurvey(b) {
+            for (let ipt of $('[name^="demandSurvey[0]"]')) {
+                if ($(ipt).attr('type') == 'radio') {
+                    $(ipt).attr('disabled', b);
+                }else{
+                    $(ipt).attr('readonly', b);
+                }
+            }
+
+            $('#demandSurvey_upload_file').attr('disabled', b);
+        }
+
+        /*获取组织形式*/
+        function getOrganForm(amount, f, m) {
+            ppp(amount,f,m)
+
+            loadData('/asset/organ_form/list?amount=' + amount, function (r) {
+                let forms = r.data
+                if (!forms || forms.length < 1) {
+                    return
+                }
+
+                let html = '<option value="">请选择</option>';
+                forms.forEach(function (form) {
+                    if (!f || f != form.dictLabel) {
+                        html += "<option value='" + form.dictLabel + "'>" + form.dictLabel + "</option>"
+                    } else {
+                        html += "<option value='" + form.dictLabel + "' selected>" + form.dictLabel + "</option>"
+                    }
+                })
+                $('#organ_form').html(html);
+
+                if(f && m){
+                    getPurchaseMethod(f,m);
+                }
+
+                $('#organ_form').change(function () {
+                    let dictName = $(this).val()
+                    if(!dictName){
+                        return
+                    }
+                    getPurchaseMethod(dictName);
+                })
+
+            })
+        }
+        /*获取采购方式*/
+        function getPurchaseMethod(dictName,m) {
+            loadData('/asset/purchase_method/list?tissue=' + dictName, function (r) {
+                ppp('tissue=',r.data)
+                let html = '<option value="">请选择</option>'
+                $.each(r.data, function (i) {
+                    if(r.data[i].dictLabel == m){
+                        html += "<option value='" + r.data[i].dictLabel + "' selected>" + r.data[i].dictLabel + "</option>"
+                    }else{
+                        html += "<option value='" + r.data[i].dictLabel + "'>" + r.data[i].dictLabel + "</option>"
+                    }
+                });
+                $('#purchase_method').html(html);
+            })
+        }
+
+
+        function loadPurchasePlan(id) {
+            loadData('/purchase/plan/get?demandProjectId=' + id, function (r) {
+                ppp(r.data)
+                let purchasePlan = r.data
+                if (!purchasePlan) {
+                    return
+                }
+
+                ceilingAmount = r.data.ceilingAmount
+
+                getOrganForm(purchasePlan.ceilingAmount, purchasePlan.organizationalForm, purchasePlan.purchaseMethod)
+
+                for (let k in purchasePlan) {
+                    let name = 'purchasePlan[0].' + k
+                    let val = purchasePlan[k]
+                    let ipt = $('[name="' + name + '"]')
+                    if (ipt.attr('type') == 'radio') {
+                        for (let i = 0; i < ipt.length; i++) {
+                            if (ipt[i].value == val) {
+                                ipt[i].click();
+                            }
+                        }
+                    } else {
+                        ipt.val(val)
+                    }
+                }
+
+                if (purchasePlan.agencyAmountArray) {
+                    agencyAmountArray = purchasePlan.agencyAmountArray
+                    showAgencyAmount()
+                }
+
+                if (purchasePlan.attachArray && purchasePlan.attachArray.length > 0) {
+                    purchasePlan.attachArray.forEach(function (data) {
+                        addPurchasePlanAttaches(data)
+                    })
+                }
+            })
+        }
+
+        function selectAgent() {
+            let url = '/html/agent/selectMany.html'
+            layer.open({
+                type: 2,
+                area: [800 + 'px', 600 + 'px'],
+                fix: false,
+                //不固定
+                maxmin: true,
+                shade: 0.4,
+                title: "<i class='fa fa-align-left'></i>&nbsp;选择代理机构",
+                content: url,
+                btnAlign: 'c',
+                btn: ['保存', '关闭'],
+                yes: function (index, layero) {
+                    let data = layero.find('iframe')[0].contentWindow.result();
+                    layer.close(index);
+
+                    ppp(data)
+
+                    agencyAmountArray = data
+
+                    showAgencyAmount()
+
+                },
+                no: function (layero, index) {
+
+                }
+            });
+        }
+
+        function showAgencyAmount() {
+            let html = ''
+            if (!agencyAmountArray || agencyAmountArray.length < 1) {
+                $('#table_agents > tbody').html(html)
+                return
+            }
+
+            agencyAmountArray.forEach(function (item, idx) {
+                html += '<tr>\n' +
+                    '<td>' + (idx + 1) + '<input type="hidden" name="purchasePlan[0].agencyAmountArray[' + idx + '].id" value="' + item.id + '"></td>\n' +
+                    '<td><input type="text" name="purchasePlan[0].agencyAmountArray[' + idx + '].name" required="" class="form-control" value="' + item.name + '"></td>\n' +
+                    '<td><input type="number" name="purchasePlan[0].agencyAmountArray[' + idx + '].amount" required="" class="form-control" value="' + item.amount + '"></td>\n' +
+                    '<td><button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="删除" onclick="removeAgency('+idx+')" style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>&nbsp;删除</button></td>\n' +
+                    '</tr>'
+            })
+
+            $('#table_agents > tbody').html(html)
+        }
+
+        function removeAgency(idx) {
+            agencyAmountArray.forEach(function(item,index){
+                if(idx == index){
+                    agencyAmountArray.splice(item,1)
+                }
+            })
+
+            showAgencyAmount()
+        }
+
+
+        function showSurveyType() {
+            loadData('/demand/project/type/list', function (item) {
+                let types = item.data
+                let html = '<option value="">请选择</option>'
+                for (let k in types) {
+                    html += '<option value="' + k + '">' + types[k] + '</option>'
+                }
+                $('#typeSurvey').html(html)
+            })
+        }
+
+        function showContractType() {
+            loadData('/purchase/plan/contractType/list', function (item) {
+                let types = item.data
+                let html = '<option value="">请选择</option>'
+                for (let k in types) {
+                    html += '<option value="' + k + '">' + types[k] + '</option>'
+                }
+                $('#typeContract').html(html)
+            })
+        }
+
+        function showPricingType() {
+            loadData('/purchase/plan/pricingType/list', function (item) {
+                let types = item.data
+                let html = '<option value="">请选择</option>'
+                for (let k in types) {
+                    html += '<option value="' + k + '">' + types[k] + '</option>'
+                }
+                $('#typePricing').html(html)
+            })
+        }
+
+        function addSurveyAttaches(data) {
+            let index = $("#demandSurvey_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="demandSurvey[0].attachSurvey[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="demandSurvey[0].attachSurvey[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#demandSurvey_files").append(v_li);
+        }
+
+        function addPurchasePlanAttaches(data) {
+            let index = $("#purchasePlan_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="purchasePlan[0].attachArray[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="purchasePlan[0].attachArray[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#purchasePlan_files").append(v_li);
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        //采购需求确定书|采购计划实施书
+        function downloadDocTemp(type) {
+            $.get('/docTemplate/type/view?type=' + type, function (item) {
+                if (item.data && item.data[0].docList.length > 0) {
+                    ppp('path=' + item.data[0].docList[0].filePath)
+                    window.open(item.data[0].docList[0].filePath, '_blank')
+                }
+            })
+        }
+
+
+    </script>
+</head>
+<body>
+<!--<form class="layui-card-box">
+    &lt;!&ndash;查询表头&ndash;&gt;
+    <div class="layui-collapse layui-border-title layui-card">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title" onclick="toggle()">
+                <div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;"><strong> <i
+                        class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>采购需求
+                </div>
+                <i class="layui-icon layui-colla-icon"></i></div>
+        </div>
+    </div>
+</form>-->
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <input type="hidden" id="id" name="id" value>
+    <div class="form_div">
+        <div class="layui-card-body">
+            <div class="col-md-2">
+                <ul id="menu" class="nav nav-pills nav-stacked">
+                    <li class="active"><a data-toggle="pill" href="#procurementRequirements"> <span
+                            class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;采购需求</a></li>
+                    <li><a data-toggle="pill" href="#demandSurvey"><span class="glyphicon glyphicon-modal-window"
+                                                                         aria-hidden="true"></span>&nbsp;&nbsp;需求调查</a>
+                    </li>
+                    <li><a data-toggle="pill" href="#purchasePlan"><span class="glyphicon glyphicon-modal-window"
+                                                                         aria-hidden="true"></span>&nbsp;&nbsp;实施计划</a>
+                    </li>
+                </ul>
+            </div>
+            <div class="col-md-10" style="border-left: 1px #DDDDDD solid">
+                <div class="tab-content">
+                    <div id="procurementRequirements" class="tab-pane fade in active">
+                        <div class="table-form-width">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目信息
+                            </div>
+                            <div class=" layui-row toggle-content">
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="projectName" required="" class="form-control" value=""
+                                               placeholder="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>项目类别:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box3">
+                                        <input class="form-check-input" type="radio" name="projectType"
+                                               value="货物" checked>
+                                        货物类
+                                        <input class="form-check-input" type="radio" name="projectType"
+                                               value="工程">
+                                        工程类
+                                        <input class="form-check-input" type="radio" name="projectType"
+                                               value="服务">
+                                        服务类
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span>
+                                        <span style="color: #FF0004;width: 5px;">*</span>预算(元):&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" id="amount" name="amount" required=""
+                                               class="form-control noreadonly"
+                                               placeholder=" " value="" readonly="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify">
+                                        <span>
+                                            <span style="color: #FF0004;width: 5px;">*</span>采购单位:&nbsp;&nbsp;&nbsp;
+                                        </span>
+                                    </label>
+                                    <div class="input-box4">
+                                        <input type="text" name="unitName" required="" class="form-control noreadonly"
+                                               value="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>联系人:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="contact" required="" class="form-control"
+                                               placeholder=" " value="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="phone" required="" class="form-control"
+                                               placeholder=" " value="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span>项目概况:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div style="float: left;width:88%;">
+                                        <textarea type="text" name="overview" required="" class="form-control"
+                                                  style="resize: none"></textarea>
+                                    </div>
+                                </div>
+                                <br class="clear">
+                            </div>
+                        </div>
+                        <div class="table-form-width form-bottom">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;需求清单
+                                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                                        onclick="showAddContent()"
+                                        style="float: right;height: 30px;width: 70px;font-size: 14px;"><i
+                                        class="layui-icon layui-icon-add-1"></i> 新增
+                                </button>
+                            </div>
+                            <table id="table_content" class="table table-bordered" style="margin-top: 10px;">
+                                <thead>
+                                <tr>
+                                    <th scope="col" style="text-align: center;width: 60px;">包号</th>
+                                    <th scope="col" style="text-align: center;">包名称</th>
+                                    <th scope="col" style="text-align: center;">标的名称</th>
+                                    <th scope="col" style="text-align: center;">品目分类编码</th>
+                                    <th scope="col" style="text-align: center;">规格/参数</th>
+                                    <th scope="col" style="text-align: center;">数量</th>
+                                    <th scope="col" style="text-align: center;">计量单位</th>
+                                    <th scope="col" style="text-align: center;">小计(元)</th>
+                                    <th scope="col" style="text-align: center;">总金额(元)</th>
+                                    <th scope="col" style="text-align: center;">操作</th>
+                                </tr>
+                                </thead>
+                                <tbody style="text-align: center;">
+
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="form-group">
+                            <div class=" " style="text-align: center">
+                                <button onclick="save(1)"
+                                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                        style="margin-left: 20px;background:#19a4ff;" type="button">保存
+                                </button>
+                                <button onclick="layer_close()"
+                                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                        style="margin-left: 20px" type="button">关闭
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="demandSurvey" class="tab-pane fade">
+                        <div class="table-form-width">
+                            <div class="table-form-title">
+                                <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;需求调查表
+                            </div>
+                            <div class=" layui-row toggle-content">
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>是否展开调查:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box3">
+                                        <input class="form-check-input" type="radio" name="needSurvey" value="1">
+                                        是
+                                        <input class="form-check-input" type="radio" name="needSurvey" value="0">
+                                        否
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>调查类型:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <select class="form-control" id="typeSurvey" name="demandSurvey[0].typeSurvey">
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>调查方式:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box3">
+                                        <input class="form-check-input" type="radio" name="demandSurvey[0].waySurvey"
+                                               value="咨询">
+                                        咨询
+                                        <input class="form-check-input" type="radio" name="demandSurvey[0].waySurvey"
+                                               value="论证">
+                                        论证
+                                        <input class="form-check-input" type="radio" name="demandSurvey[0].waySurvey"
+                                               value="问卷">
+                                        问卷
+                                        <input class="form-check-input" type="radio" name="demandSurvey[0].waySurvey"
+                                               value="其他" checked>
+                                        其他
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>调查对象:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div style="float: left;width:88%;">
+                                        <input type="text" name="demandSurvey[0].surveyObject" required=""
+                                               class="form-control"
+                                               placeholder="请填写调查对象">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>调查结果:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div style="float: left;width:88%;">
+                                        <textarea type="text" name="demandSurvey[0].surveyResult" required=""
+                                                  class="form-control"
+                                                  style="resize: none;height: 150px;line-height: 1.6;color: #666;" placeholder="1.相关产业发展情况
+2.市场供给情况
+3.同类采购项目历史成交信息
+4.可能涉及的运行维护、升级更新、备品备件、耗材等后续采购情况
+5.其他相关情况"></textarea>
+                                    </div>
+                                </div>
+                                <br class="clear">
+                            </div>
+                        </div>
+                        <div class="table-form-width form-bottom">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;服务要求
+                            </div>
+                            <div class=" layui-row toggle-content">
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>技术要求:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div style="float: left;width:88%;">
+                                        <textarea type="text" name="demandSurvey[0].technologyNeeds" required=""
+                                                  class="form-control"
+                                                  style="resize: none;height: 120px;line-height: 1.6;color: #666;" placeholder="请填写技术要求"></textarea>
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>商务要求:&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div style="float: left;width:88%;">
+                                        <textarea type="text" name="demandSurvey[0].businessNeeds" required=""
+                                                  class="form-control"
+                                                  style="resize: none;height: 120px;line-height: 1.6;color: #666;" placeholder="请填写商务要求"></textarea>
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="width: 190px;">
+                                        <span>
+                                            <span style="color: #FF0004;width: 5px;">*</span>采购需求附件
+                                        <a href="javascript:;" onclick="downloadDocTemp('采购需求确定书')">
+                                            <span style="font-size: 12px;color: #F44336;width: 60px;">(下载模板)</span>
+                                        </a> :&nbsp;&nbsp;&nbsp;
+                                        </span>
+                                    </label>
+                                    <div class="input-box4">
+                                        <input style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                               class="fileupload col-md-2 f0"
+                                               id="demandSurvey_upload_file"
+                                               type="file"
+                                               oninput="uploadFile(this.id,addSurveyAttaches)"
+                                               name="file"
+                                               multiple
+                                               style="width: 90px">
+
+                                        <button type="button" onclick="$('#demandSurvey_upload_file').click()"
+                                                class="btn btn-sm fileinput-button" style="float: left;">
+                                            <i class="layui-icon" style="font-size: 12px;"></i>上传文件
+                                        </button>
+
+                                        <ul class="access adjunct col-md-0" id="demandSurvey_files" style="float: left;line-height: 2.2;">
+                                        </ul>
+
+                                    </div>
+                                </div>
+                                <br class="clear">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <div class=" " style="text-align: center">
+                                <button onclick="save(2)"
+                                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                        style="margin-left: 20px;background:#19a4ff;" type="button">保存
+                                </button>
+                                <button onclick="layer_close()"
+                                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                        style="margin-left: 20px" type="button">关闭
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="purchasePlan" class="tab-pane fade">
+                        <div class="table-form-width">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资金来源
+                            </div>
+                            <div class=" layui-row toggle-content">
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>最高限价(元):&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="purchasePlan[0].ceilingAmount"
+                                               readonly
+                                               class="form-control"
+                                               placeholder="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>财政资金(元):&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="purchasePlan[0].financialAmount"
+                                               value="0"
+                                               class="form-control"
+                                               placeholder="">
+                                    </div>
+                                </div>
+                                <div class="layui-col-xs4">
+                                    <label class="huazhou_text-justify"><span><span
+                                            style="color: #FF0004;width: 5px;">*</span>自有资金(元):&nbsp;&nbsp;&nbsp;</span></label>
+                                    <div class="input-box4">
+                                        <input type="text" name="purchasePlan[0].privateAmount"
+                                               value="0"
+                                               class="form-control"
+                                               placeholder="">
+                                    </div>
+                                </div>
+                                <br class="clear">
+                            </div>
+                        </div>
+                        <div class="table-form-width">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;采购方式
+                            </div>
+                            <div class="layui-col-xs4">
+                                <label class="huazhou_text-justify"><span><span
+                                        style="color: #FF0004;width: 5px;">*</span>采购组织形式:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div class="input-box4">
+                                    <select class="form-control" id="organ_form"
+                                            name="purchasePlan[0].organizationalForm">
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="layui-col-xs4">
+                                <label class="huazhou_text-justify"><span><span
+                                        style="color: #FF0004;width: 5px;">*</span>采购方式:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div class="input-box4">
+                                    <select class="form-control" id="purchase_method"
+                                            name="purchasePlan[0].purchaseMethod">
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="layui-col-xs4">
+                                <label class="huazhou_text-justify" style="width: 240px;"><span><span
+                                        style="color: #FF0004;width: 5px;">*</span>采购方式是否需要财政部门批准:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div class="input-box3" style="width: 30%;">
+                                    <input class="form-check-input" type="radio" name="purchasePlan[0].needApproval"
+                                           value="1" checked>
+                                    是
+                                    <input class="form-check-input" type="radio" name="purchasePlan[0].needApproval"
+                                           value="0">
+                                    否
+                                </div>
+                            </div>
+                            <div class="layui-col-xs4">
+                                <label class="huazhou_text-justify"><span><span
+                                        style="color: #FF0004;width: 5px;">*</span>代理机构:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div class="input-box4">
+                                    <button type="button" class="layui-btn" onclick="selectAgent()"
+                                            style="width: 33%;float: left;height: 34px;line-height: 2;border-radius: 4px;padding: 0;">
+                                        选择
+                                    </button>
+                                </div>
+                            </div>
+                            <table id="table_agents" class="table table-bordered" style="margin-top: 10px;">
+                                <thead>
+                                <tr>
+                                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                    <th scope="col" style="text-align: center;">代理机构</th>
+                                    <th scope="col" style="text-align: center;">金额(元)</th>
+                                    <th scope="col" style="text-align: center;">操作</th>
+                                </tr>
+                                </thead>
+                                <tbody style="text-align: center;">
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="table-form-width">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;合同安排
+                            </div>
+                            <div class="layui-col-xs4">
+                                <label class="huazhou_text-justify"><span><span
+                                        style="color: #FF0004;width: 5px;">*</span>合同类型:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div class="input-box4">
+                                    <select class="form-control" id="typeContract" name="purchasePlan[0].contractType">
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="layui-col-xs4">
+                                <label class="huazhou_text-justify"><span><span
+                                        style="color: #FF0004;width: 5px;">*</span>定价方式:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div class="input-box4">
+                                    <select class="form-control" id="typePricing" name="purchasePlan[0].pricingType">
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="layui-col-xs12">
+                                <label class="huazhou_text-justify" style="line-height: 3.5;"><span>合同主要条款:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div style="float: left;width:88%;">
+                                    <textarea type="text" name="purchasePlan[0].mainTerms" required=""
+                                              class="form-control"
+                                              style="resize: none" aria-required="true"></textarea>
+                                </div>
+                            </div>
+                            <br class="clear">
+                        </div>
+                        <div class="table-form-width form-bottom">
+                            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;计划附件
+                            </div>
+                            <div class=" layui-row toggle-content">
+                                <div class="layui-col-xs12">
+                                    <label class="huazhou_text-justify" style="width: 190px;">
+                                        <span>
+                                            <span style="color: #FF0004;width: 5px;">*</span>实施计划附件
+                                        <a href="javascript:;" onclick="downloadDocTemp('采购计划实施书')">
+                                            <span style="font-size: 12px;color: #F44336;width: 60px;">(下载模板)</span>
+                                        </a> :&nbsp;&nbsp;&nbsp;
+                                        </span>
+                                    </label>
+
+                                    <div class="input-box4">
+                                        <input style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                               class="fileupload col-md-2 f0"
+                                               id="purchasePlan_upload_file"
+                                               type="file"
+                                               oninput="uploadFile(this.id,addPurchasePlanAttaches)"
+                                               name="file" multiple
+                                               style="width: 90px">
+                                        <button type="button" onclick="$('#purchasePlan_upload_file').click()"
+                                                class="btn btn-sm fileinput-button" style="float: left;">
+                                            <i class="layui-icon" style="font-size: 12px;"></i>上传文件
+                                        </button>
+                                        <ul class="access adjunct col-md-0" id="purchasePlan_files" style="float: left;line-height: 2.2;">
+                                        </ul>
+                                    </div>
+                                </div>
+                                <br class="clear">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <div class=" " style="text-align: center">
+                                <button onclick="save(3)"
+                                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                        style="margin-left: 20px;background:#19a4ff;" type="button">保存
+                                </button>
+                                <button onclick="layer_close()"
+                                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                        style="margin-left: 20px" type="button">关闭
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!---->
+        </div>
+    </div>
+</form>
+</body>
+</html>

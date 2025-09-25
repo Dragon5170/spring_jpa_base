@@ -1,0 +1,43 @@
+package com.huazhou.purchase.science.task;
+
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.system.user.domain.User;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class PurchaseHxyjFlowStart extends AbsPurchaseFlowStart implements ExecutionListener {
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //启动审核任务修改状态
+        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取采购主表信息
+        AssetForm assetForm = getAssetForm(delegateExecution.getProcessBusinessKey());
+
+
+        Map<String, Object> map = new HashMap<>();
+
+
+        //当前流程第一步需要获取同部门的财务助理
+        List<User> users = organService.getDeptLeader("financialAssistant",assetForm.getSysDeptId());
+        //设置流程启动
+        setAsstFormStart(assetForm,users);
+
+        setVars("financialAssistant",map, users);
+
+
+        //当前流程第二步需要获取同部门的采购计划审批领导
+        users =  organService.getDeptLeader("deptLeader",assetForm.getSysDeptId());
+        setVars("deptLeader",map, users);
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+    }
+}

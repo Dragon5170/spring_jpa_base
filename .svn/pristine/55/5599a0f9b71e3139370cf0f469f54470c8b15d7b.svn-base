@@ -1,0 +1,772 @@
+package com.huazhou.project.zj.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.dao.*;
+import com.huazhou.project.zj.domain.*;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.service.*;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.project.zj.util.PdfReport;
+import com.itextpdf.text.Document;
+import com.itextpdf.text.PageSize;
+import com.itextpdf.text.pdf.PdfWriter;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.apache.shiro.subject.Subject;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpServletRequest;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.*;
+
+/**
+ * 专家抽取活动[SC_CQHD]Controller
+ *
+ * @author ruoyi
+ * @date 2020-02-13
+ */
+@Controller
+@RequestMapping("/system/cqhd")
+public class ScCqhdController extends BaseController {
+    private String prefix = "system/cqhd";
+
+    @Autowired
+    private IScCqhdService scCqhdService;
+
+    @Autowired
+    private IScCqgzService scCqgzService;
+
+    @Autowired
+    private IScPszjService scPszjService;
+
+
+    @Autowired
+    private ScCqhdMapper scCqhdMapper;
+
+    @Autowired
+    private ScCqgzMapper scCqgzMapper;
+
+    @Autowired
+    private ScPszjMapper scPszjMapper;
+
+    @Autowired
+    private ScHbzjMapper scHbzjMapper;
+
+    @Autowired
+    private ScZjcqcjrMapper scZjcqcjrMapper;
+    @Autowired
+    private IScZjcqcjrService scZjcqcjrService;
+
+    @Autowired
+    private IScXdzjService scXdzjService;
+
+    @RequiresPermissions("system:cqhd:view")
+    @GetMapping()
+    public String cqhd() {
+        return prefix + "/cqhd";
+    }
+
+    @RequiresPermissions("system:cqhd:view")
+    @GetMapping("/cq")
+    public String cq() {
+
+        return prefix + "/zjcq";
+    }
+
+    /**
+     * 查询专家抽取活动[SC_CQHD]列表
+     */
+    //@RequiresPermissions("system:cqhd:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(ScCqhd scCqhd) {
+        setPageInfo(scCqhd);
+      //List<ScCqhd> list = scCqhdService.selectScCqhdList(scCqhd);
+        List<ScCqhd> list = scCqhdService.selectScCqhdListSq(scCqhd);
+        return getDataTable(list);
+    }
+
+    @PostMapping("/getInfo")
+    @ResponseBody
+    public FMap getInfo(ScCqhd scCqhd) {
+        JSONObject result = new JSONObject();
+        //采购方式
+        result.put("extractMethod",super.getByDict("sc_cgfs"));
+        //抽取类别
+        result.put("extractType",super.getByDict("sc_pblb"));
+        //抽取结果
+        result.put("extractResult",super.getByDict("sc_cqjg"));
+        //通知方式
+        result.put("noticeMethod",super.getByDict("sc_tzfs"));
+        //拟评标时间
+        result.put("bidTime",super.getByDict("sc_npbsj"));
+        return ResultUtil.success(result);
+    }
+
+
+    /**
+     * 查询专家抽取活动[SC_CQHD]列表
+     */
+    //@RequiresPermissions("system:cqhd:list")
+    @GetMapping("/listcq")
+    @ResponseBody
+    public TableDataInfo listcq(ScCqhd scCqhd) {
+        startPage();
+
+        List<ScCqhd> list = scCqhdService.selectScZjCqList(scCqhd);
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出专家抽取活动[SC_CQHD]列表
+     */
+    //@RequiresPermissions("system:cqhd:export")
+    @Log(title = "专家抽取活动[SC_CQHD]", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(ScCqhd scCqhd) {
+        List<ScCqhd> list = scCqhdService.selectScCqhdList(scCqhd);
+        ExcelUtil<ScCqhd> util = new ExcelUtil<ScCqhd>(ScCqhd.class);
+        return util.exportExcel(list, "cqhd");
+    }
+
+    /**
+     * 新增专家抽取活动[SC_CQHD]
+     */
+    @GetMapping("/add")
+    public String add() {
+        return prefix + "/add";
+    }
+
+    /**
+     * 新增保存专家抽取活动[SC_CQHD]
+     */
+    //@RequiresPermissions("system:cqhd:add")
+    @Log(title = "专家抽取活动[SC_CQHD]", businessType = BusinessType.INSERT)
+    @PostMapping("/add2")
+    @ResponseBody
+    public AjaxResult addSave(@RequestBody ScCqhd scCqhd) {
+        return toAjax(scCqhdService.insertScCqhd(scCqhd));
+    }
+
+    /**
+     * 修改专家抽取活动[SC_CQHD]
+     */
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, ModelMap mmap) {
+        ScCqhd scCqhd = scCqhdService.selectScCqhdById(id);
+        mmap.put("scCqhd", scCqhd);
+        mmap.put("hd_id", id);
+        mmap.put("hdzt", scCqhd.getHdzt());
+        return prefix + "/editsq";
+    }
+
+
+    /**
+     * 提交抽取活动[SC_CQHD]
+     */
+    @RequestMapping("/wccq/{id}")
+    @ResponseBody
+    public AjaxResult wccq(@PathVariable("id") String id) {
+
+        ScCqhd scCqhd = new ScCqhd();
+        scCqhd.setId(id);
+        scCqhd.setHdzt("5");
+        return toAjax(scCqhdService.updateScCqhd(scCqhd));
+    }
+
+    //生成pdf
+    @RequestMapping("/dayinPdf/{hdid}")
+    @ResponseBody
+    public AjaxResult makePdf(@PathVariable("hdid") String hdid, ModelMap mmap,HttpServletRequest request) {
+
+
+        //获取项目信息
+        ScCqhd hdxx = scCqhdMapper.selectScCqhdById(hdid);
+        //获取规则信息
+        ScCqgz scCqgz = new ScCqgz();
+        scCqgz.setHdid(hdid);
+        List<ScCqgz> scCqgzs = scCqgzService.selectScCqgzList(scCqgz);
+        //遍历获取规则中人员信息
+        for (ScCqgz gz : scCqgzs) {
+            List<ScPszj>  scPszjIsQr  = scPszjMapper.selectScPszjByGzid(gz.getId());
+            if (scPszjIsQr==null ||scPszjIsQr.size()==0){
+                scPszjIsQr.add(new ScPszj());
+                gz.setPszj(scPszjIsQr);
+            }else { gz.setPszj(scPszjIsQr); }
+        }
+
+        String  path = "uploadPdf";
+        String fileName = hdid+".pdf";
+
+        try {
+            Document document = new Document(PageSize.A4);// 建立一个Document对象
+
+            //String path = request.getSession().getServletContext().getLocalPath("/") + "WEB-INF\\classes\\static\\upload\\";
+
+            Date date = new Date();
+            String s = date.toLocaleString();
+            String[] split = s.split("-");
+            String year = split[0].trim();
+            String month = split[1].trim();
+            String day = split[2].substring(0, 2).trim();
+            String url = year + "/" + month + "/" + day;
+            path = path+"/"+url;
+            File  file = FileUploadUtils.getAbsoluteFile(path,fileName);
+            if (!file.exists()) {
+                file.mkdirs();
+            }
+            PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+            // 3.打开文档
+            document.open();
+            document.addTitle("Title@PDF-Java");// 标题
+            document.addAuthor("Author@umiz");// 作者
+            document.addSubject("Subject@iText pdf sample");// 主题
+            document.addKeywords("Keywords@iTextpdf");// 关键字
+            document.addCreator("Creator@umiz`s");// 创建者
+
+            // 4.向文档中添加内容
+            new PdfReport().generatePDF(document,hdxx,scCqgzs);
+            // 5.关闭文档
+            document.close();
+            writer.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        path = path+"/"+fileName;
+        return success(HuazhouConfig.getStaticAccess()+"/"+path) ;
+    }
+
+
+
+    /**
+     * 返回打印页面
+     */
+    @RequestMapping("/dayin/{hdid}")
+    public String dayyin(@PathVariable("hdid") String hdid, ModelMap mmap) {
+        /* 根据活动id 查询抽取详情  */
+        ScCqgz scCqgz = new ScCqgz();
+        scCqgz.setHdid(hdid);
+        List<ScCqgz> scCqgzs = scCqgzService.selectScCqgzList(scCqgz);
+        /* 抽取规则里面获取抽取人员详细信息 */
+        for (ScCqgz gz : scCqgzs) {
+
+               // List<ScPszj>  scPszjs  = scPszjService.selectScPszjListByIds(gz.getZjids(),gz.getId());
+                List<ScPszj>  scPszjIsQr  = scPszjMapper.selectScPszjByGzid(gz.getId());
+
+                if (scPszjIsQr==null ||scPszjIsQr.size()==0){
+                    scPszjIsQr.add(new ScPszj());
+                    gz.setPszj(scPszjIsQr);
+                }else {
+                    gz.setPszj(scPszjIsQr);
+                }
+
+
+
+        }
+
+        //获取项目信息
+        ScCqhd hdxx = scCqhdMapper.selectScCqhdById(hdid);
+        mmap.put("hdxx", hdxx);
+        mmap.put("hd_id", hdid);
+        mmap.put("cqxq", scCqgzs);
+
+        return  "dayin";
+    }
+
+
+
+//    @GetMapping("/editsq/{id}")
+//    public String editsq(@PathVariable("id") String id, ModelMap mmap) {
+//        ScCqhd scCqhd = scCqhdService.selectScCqhdById(id);
+//        mmap.put("scCqhd", scCqhd);
+//        return prefix + "/edit";
+//    }
+
+    @PostMapping("/editsq/{id}")
+    @ResponseBody
+    public FMap editsq(@PathVariable("id") String id) {
+        ScCqhd scCqhd = scCqhdService.selectScCqhdById(id);
+        return ResultUtil.success(scCqhd);
+    }
+
+    /**
+     * 修改保存专家抽取活动[SC_CQHD]
+     */
+    //@RequiresPermissions("system:cqhd:edit")
+    @Log(title = "专家抽取活动[SC_CQHD]", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(@RequestBody ScCqhd scCqhd) {
+        return toAjax(scCqhdService.updateScCqhd(scCqhd));
+    }
+
+    /**
+     * 提交抽取活动[SC_CQHD]
+     */
+    //@RequiresPermissions("system:cqhd:edit")
+    @PostMapping("/expert_submit/{id}")
+    @ResponseBody
+    public AjaxResult expert_submit(@PathVariable("id") String id) {
+        ScCqhd scCqhd = new ScCqhd();
+        scCqhd.setId(id);
+        scCqhd.setHdzt("1");
+        return toAjax(scCqhdService.updateScCqhd(scCqhd));
+    }
+
+    /**
+     * 提交抽取活动[SC_CQHD]
+     */
+    //@RequiresPermissions("system:cqhd:edit")
+    @PostMapping("/expert_th")
+    @ResponseBody
+    public AjaxResult expert_th(ScCqhd scCqhd) {
+        scCqhd.setHdzt("8");//合同状态改为退回 8
+
+        return toAjax(scCqhdService.updateScCqhd(scCqhd));
+    }
+
+    /**
+     * 删除专家抽取活动[SC_CQHD]
+     */
+    //@RequiresPermissions("system:cqhd:remove")
+    @Log(title = "专家抽取活动[SC_CQHD]", businessType = BusinessType.DELETE)
+    @RequestMapping("/remove/{id}")
+    @ResponseBody
+    public AjaxResult remove(@PathVariable("id") String id) {
+
+        String msg ="操作成功";
+        //当项目已经开始抽取禁止删除
+        ScZjcqcjr cjr = new ScZjcqcjr();
+        cjr.setHdid(id);
+        List<ScZjcqcjr> scZjcqcjrs = scZjcqcjrMapper.selectScZjcqcjrList(cjr);
+        if (scZjcqcjrs!=null && scZjcqcjrs.size()>0){
+            msg="项目已经开始禁止删除";
+        }else {
+            int i = scCqhdService.deleteScCqhdByIds(id);
+        }
+
+        return success(msg);
+    }
+
+    /**
+     * 专家需求页面
+     */
+    @GetMapping("/zjxq/{id}")
+    public String zjxq(@PathVariable("id") String id, ModelMap mmap) {
+        mmap.put("hd_id", id);
+        return prefix + "/zjxq";
+    }
+
+
+    /* 返回抽取页面 zcc123 */
+    //@RequiresPermissions("system:cqhd:view")
+    @GetMapping("/zjcq/{id}")
+    public String zjcq(@PathVariable("id") String hdid, ModelMap mmap) {
+        /* 根据活动id 查询抽取详情  */
+        ScCqgz scCqgz = new ScCqgz();
+        scCqgz.setHdid(hdid);
+        List<ScCqgz> scCqgzs = scCqgzService.selectScCqgzList(scCqgz);
+        /* 抽取规则里面获取抽取人员详细信息 */
+        for (ScCqgz gz : scCqgzs) {
+            if (gz.getZjids() != null) {
+                List<ScPszj>  scPszjs  = scPszjService.selectScPszjListByIds(gz.getZjids(),gz.getId());
+
+
+                //排序 cjr 空的专家放在最前面
+                List<String> ycz=new ArrayList<>();
+                ycz.add("");
+                List<String> bcz=new ArrayList<>();
+                bcz.add("");
+                List<ScPszj> newPszj=new ArrayList<>();
+
+
+                for (ScPszj s : scPszjs) {
+                    ScZjcqcjr cjr = scZjcqcjrService.selectScZjcqcjr(s.getId(), gz.getId());
+                    if (cjr != null) {
+                        s.setSfcj(cjr.getIsgo());
+                        s.setCjbz(cjr.getBeiz());
+                        s.setCjrid(cjr.getId());
+                        ycz.add(s.getId());
+
+                    }else {
+                        bcz.add(s.getId());
+                    }
+
+                }
+
+
+                //查询出已经存在的陪审专家,放入集合中
+                List<ScPszj> scPszjYcz = scPszjMapper.selectScPszjListByListIds(ycz,gz.getId());
+                //参与数据
+                for (ScPszj s : scPszjYcz) {
+                    ScZjcqcjr cjr = scZjcqcjrService.selectScZjcqcjr(s.getId(), gz.getId());
+                    if (cjr != null) {
+                        s.setSfcj(cjr.getIsgo());
+                        s.setCjbz(cjr.getBeiz());
+                        s.setCjrid(cjr.getId());
+                    }
+                }
+
+                //添加没有参加的数量
+                List<ScPszj> scPszjBcz = scPszjMapper.selectScPszjBczListByids (bcz);
+                newPszj.addAll(scPszjBcz);
+                newPszj.addAll(scPszjYcz);
+                gz.setPszj(newPszj);
+
+            }
+        }
+
+        List<ScPszj> cjrs = scZjcqcjrService.selectQrzj(hdid);//查询出已经确认参加的专家
+
+
+
+
+        ScCqgz scCqgza = new ScCqgz();
+        scCqgza.setHdid(hdid);
+        List<ScCqgz> scCqgzsa = scCqgzService.selectScCqgzList(scCqgz);
+        /* 抽取规则里面获取抽取人员详细信息 */
+        for (ScCqgz gz : scCqgzsa) {
+
+            // List<ScPszj>  scPszjs  = scPszjService.selectScPszjListByIds(gz.getZjids(),gz.getId());
+            List<ScPszj>  scPszjIsQr  = scPszjMapper.selectScPszjByGzid(gz.getId());
+
+            if (scPszjIsQr==null ||scPszjIsQr.size()==0){
+               /* scPszjIsQr.add(new ScPszj());
+                gz.setPszj(scPszjIsQr);*/
+
+            }else {
+
+                for (ScPszj sczj : scPszjIsQr) {
+                    sczj.setGzid(gz.getId());
+                }
+
+                gz.setPszj(scPszjIsQr);
+            }
+
+
+
+        }
+
+
+
+
+        mmap.put("cqjg", cjrs); //抽取结果
+        mmap.put("cqxqjg", scCqgzsa); //抽取结果
+        mmap.put("hd_id", hdid);
+        mmap.put("hdzt",scCqhdMapper.selectScCqhdById(hdid).getHdzt());
+        mmap.put("cqxq", scCqgzs);
+        return prefix + "/cqtz";
+    }
+
+
+    /* 专家选择页面 zcc456
+     *逻辑是原来查询的结果集合
+     * */
+    @GetMapping("/zjxz/{rylb}/{hdid}")
+    public String zjxz(@PathVariable("rylb") String rylb, @PathVariable("hdid") String hdid, ModelMap mmap) {
+
+        ScCqgz scCqgz = new ScCqgz();
+        System.out.println(Long.parseLong(rylb));
+        System.out.println(hdid);
+        scCqgz.setRylb(Long.parseLong(rylb));
+        scCqgz.setHdid(hdid);
+       /* scCqgz.setHdid(hdid);
+                根据活动id查询抽取规则 
+
+        List<ScPszj> zjs = scZjcqcjrMapper.selectZjxxById(id);
+        for (ScPszj zj : zjs) {
+            zj.setHdis(hdid);
+        }
+
+        ScPszjList s = new ScPszjList();
+        s.setScPszjs(zjs);
+        s.setHdid(hdid);
+        mmap.put("zjxx", s);*/
+        mmap.put("zjxx", scCqgz);
+        return prefix + "/zjxz";
+    }
+    
+    @RequestMapping("/selectRgzdZjxx")
+	@ResponseBody
+	public List<ScPszj> selectRgzdZjxx(HttpServletRequest request){
+    	ScPszj sp = new ScPszj();
+    	sp.setExpertname(request.getParameter("expertname").toString());
+    	sp.setMobile(request.getParameter("mobile").toString());
+        sp.setEnabled("1");
+    	List<ScPszj> zjs = scPszjService.selectScPszjList(sp);
+    	return zjs;
+    }
+    
+    @RequestMapping("/addZjxx")
+   	@ResponseBody
+   	public List<ScPszj> addZjxx(HttpServletRequest request){
+    	
+    	String id = request.getParameter("arrList").toString()== null ?"":request.getParameter("arrList").toString();
+    	
+    	String hdid = request.getParameter("hdid").toString();
+    	
+        ScCqgz scCqgz =scCqgzMapper.selectScCqgzById(hdid);
+        String oldIds = scCqgz.getXzids() == null ?"":scCqgz.getXzids();
+        
+        String newIds=oldIds.trim()+","+id;
+        String[] idArry = newIds.split(","); 
+        
+        List<String> idList=new ArrayList<String>(Arrays.asList(idArry));
+        
+        Set<String> set = new HashSet<String>();
+        set.addAll(idList);
+        
+        List<String> list = new ArrayList<String>(set);
+        
+        String xzids = listToStr(list);
+        
+        ScCqgz gz = new ScCqgz();
+        gz.setId(hdid);
+	    gz.setXzids(xzids);
+        scCqgzMapper.updateScCqgz(gz);		
+        
+        List<ScPszj> pszjs = scPszjService.selectScPszjListByIds(xzids,"123");
+   	 
+       	return pszjs;
+    }
+
+
+    @RequestMapping("/zjxxqd") //专家选择抽取
+    @ResponseBody
+    public AjaxResult zjxxqd(ScPszjList scPszjList) {
+
+        List<ScPszj> scPszjs = scPszjList.getScPszjs();
+
+
+        String zjids = "";
+        for (ScPszj scPszj : scPszjs) {
+
+            if ("1".equals(scPszj.getSfxz())) {
+                String id = scPszj.getId();
+                zjids += id + ",";
+            }
+        }
+        zjids.substring(0, zjids.length() - 1);
+
+        //对应规则zjids 存入对应session中
+        Subject subject = SecurityUtils.getSubject();
+        subject.getSession().removeAttribute(scPszjs.get(0).getHdis());
+        subject.getSession().setAttribute(scPszjs.get(0).getHdis(), zjids);
+
+
+        ScCqgz gz = new ScCqgz();
+        gz.setHdid(scPszjs.get(0).getHdis());
+        gz.setXzids(zjids);
+
+        /*if (zjids.length()>0){
+            scCqgzMapper.updateScCqgzByHdid(gz);
+        }*/
+
+
+        return toAjax(1);
+    }
+
+
+    /* 抽取专家 */
+    @RequestMapping("/makezj/{id}")
+    @ResponseBody
+    public AjaxResult makezj(@PathVariable("id") String hdid) {
+        String msg = scCqhdService.makezj(hdid);
+
+
+        /*  更新活动状态为通知中 */
+        ScCqhd hd = scCqhdMapper.selectScCqhdById(hdid);
+        ScCqhd scCqhd = new ScCqhd();
+        scCqhd.setId(hdid);
+        if ("1".equals(hd.getHdzt())){//如果项目带抽取更新项目状态通知中
+            scCqhd.setHdzt("3");
+        }else {
+            scCqhd.setHdzt(hd.getHdzt());
+        }
+
+        scCqhdService.updateScCqhd(scCqhd);
+        return success(msg);
+    }
+
+    /**
+     * 专家放弃
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/zjfq/{id}/{gzid}/{hdid}")
+    @ResponseBody
+    public AjaxResult zjfq(@PathVariable("id") String id, @PathVariable("gzid") String gzid, @PathVariable("hdid") String hdid) {
+
+        //更新这个专家的状态并更新
+        ScZjcqcjr scZjcqcjr = new ScZjcqcjr();
+        scZjcqcjr.setId(id);
+        scZjcqcjr.setIsgo("2");
+        scZjcqcjr.setCyzt("2");
+        scZjcqcjrService.updateScZjcqcjr(scZjcqcjr);
+
+        //更新规则中已抽数量
+        ScCqgz scCqgz = new ScCqgz();
+        scCqgz.setId(gzid);
+
+        ScCqgz scgz = scCqgzService.selectScCqgzById(gzid);
+        Long ycsl = scgz.getYcsl();
+        scCqgz.setYcsl(ycsl - 1);
+        scCqgzService.updateScCqgz(scCqgz);
+
+        //更新活动状态
+        ScCqhd sc = new ScCqhd();
+        sc.setId(hdid);
+        sc.setHdzt("3");
+        scCqhdMapper.updateScCqhd(sc);
+
+        return success("操作成功");
+    }
+
+
+    @RequestMapping("/jy/{id}")
+    @ResponseBody
+    public String jy(@PathVariable("id") String id) {
+        /* 根据活动id 查询规则 */
+        ScCqgz scCqgz = new ScCqgz();
+        scCqgz.setHdid(id);
+        List<ScCqgz> scCqgzs = scCqgzService.selectScCqgzList(scCqgz);
+        if(scCqgzs.size() == 0){
+            return "err2";
+        }
+        for (ScCqgz s : scCqgzs) {
+            if (s.getFhsl() < s.getXcsl()) {
+                return "err";
+            }
+        }
+        return "suc";
+    }
+
+    @RequestMapping("/cyr") //抽取过程
+    @ResponseBody
+    public AjaxResult cyr(ScZjcqcjrList scZjcqcjrList) {
+
+        //获取cqrxx 集合插入
+        for (ScZjcqcjr cqxx : scZjcqcjrList.getCqrxx()) {
+            //如果是同意则更新确认数量 否则减少
+
+            if (cqxx.getHdid() == null) {
+                continue;
+            }
+            if (cqxx.getIsgo() == null) {
+                continue;
+            }
+
+            if (cqxx.getIsgo().equals("1")) {
+                cqxx.setCyzt("1");
+            } else {
+                cqxx.setCyzt("2");
+            }
+
+            //查询是否存在改信息
+            ScZjcqcjr scZjcqcjr = scZjcqcjrService.selectScZjcqcjr(cqxx.getZjid(), cqxx.getGzid());
+
+            if (scZjcqcjr != null) {
+                scZjcqcjrService.updateScZjcqcjr(cqxx);
+            } else {
+                scZjcqcjrService.insertScZjcqcjr(cqxx);
+            }
+
+
+
+            //当天选择专家进入屏蔽库 当天不能从新抽取
+         /*   if (cqxx.getIsgo().equals("1") || cqxx.getIsgo().equals("2")) {
+
+                Date da = new Date();
+                SimpleDateFormat sm = new SimpleDateFormat("yyyyMMdd");
+                String format = sm.format(da);
+                Integer integer = Integer.valueOf(format);
+
+                ScXdzj scXdzj = new ScXdzj();
+                scXdzj.setId(StringUtils.genUUID());
+                scXdzj.setDqdate(integer);
+                scXdzj.setXmid(cqxx.getHdid());
+                scXdzj.setZjid(cqxx.getZjid());
+
+                scXdzjService.insertScXdzj(scXdzj);
+            }*/
+
+            //根据规则id 查询确认数量 更新格则表的确认数量 清空zjids 字段
+            Long qrsl = scZjcqcjrService.selectCountQrsl(cqxx.getGzid());
+            ScCqgz scCqgz = new ScCqgz();
+            scCqgz.setId(cqxx.getGzid());
+            scCqgz.setYcsl(qrsl);
+           // scCqgz.setZjids("");
+            scCqgzService.updateScCqgz(scCqgz);
+
+
+        }
+
+        /**
+         * 判断改项目所有规则是否已经全部完成抽取
+         */
+        ScCqgz gztj = new ScCqgz();
+        String hdid=scZjcqcjrList.getCqrxx().get(0).getHdid();
+
+        gztj.setHdid(hdid);
+        List<ScCqgz> scCqgzsnew = scCqgzMapper.selectScCqgzListNew(gztj);
+        boolean iswc =true;
+
+        if (scCqgzsnew !=null && scCqgzsnew.size()>0 ){
+            for (ScCqgz scCqgz : scCqgzsnew) {
+                Long xcsl = scCqgz.getXcsl();
+                Long ycsl = scCqgz.getYcsl();
+                if (xcsl>ycsl){
+                    iswc =false;
+                }
+            }
+        }
+
+
+        ScCqhd scCqhd =new ScCqhd();
+        scCqhd.setId(hdid);
+        if (iswc){
+            scCqhd.setHdzt("5");
+        }else {
+            scCqhd.setHdzt(scCqhdMapper.selectScCqhdById(hdid).getHdzt());
+        }
+        scCqhdMapper.updateScCqhd(scCqhd);
+
+        return success("专家保存成功");
+    }
+
+
+
+
+
+    
+    //将List<String> 转换为集合
+    public String listToStr(List<String> strList) {
+
+        if (strList == null || strList.size() == 0) {
+            return "";
+        }
+
+        StringBuilder sbStr = new StringBuilder();
+
+        for (int i = 0; i < strList.size(); i++) {
+            sbStr.append(strList.get(i)).append(",");
+        }
+
+
+        return sbStr.toString();
+    }
+}

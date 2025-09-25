@@ -1,0 +1,258 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.huazhou.bidding.dao.JjProjectRuleMapper;
+import com.huazhou.bidding.dao.Jj_fpgzMapper;
+import com.huazhou.bidding.entity.JjGysbm;
+import com.huazhou.bidding.entity.Jj_fpgz;
+import com.huazhou.bidding.entity.Jj_xmfb;
+import com.huazhou.bidding.service.IJjBmshjlService;
+import com.huazhou.bidding.service.IJjGysbmService;
+import com.huazhou.bidding.service.IJj_fpgzService;
+import com.huazhou.bidding.service.IJj_xmfbService;
+import com.huazhou.common.text.Convert;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.project.zj.util.StringUtils;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+
+import java.util.List;
+
+/**
+ * 项目反拍规则Service业务层处理
+ * 
+ * @author 小蒜苗
+ * @date 2020-08-13
+ */
+@Service
+public class Jj_fpgzServiceImpl implements IJj_fpgzService
+{
+    @Autowired
+    private Jj_fpgzMapper jj_fpgzMapper;
+
+    @Autowired
+    private IJj_xmfbService jj_xmfbService;
+
+    @Autowired
+    private IJjGysbmService jjGysbmService;
+
+    @Autowired
+    private IJjBmshjlService jjGysbmshjlService;
+
+    @Autowired
+    private IUserService userService;
+    @Autowired
+    private SupplierServ supplierServ;
+    @Autowired
+    private IXTKZMXService xTKZMXService;
+    @Autowired
+    private JjProjectRuleMapper  projectRuleMapper;
+
+
+
+    /**
+     * 查询项目反拍规则
+     * 
+     * @param id 项目反拍规则ID
+     * @return 项目反拍规则
+     */
+    @Override
+    public Jj_fpgz selectJj_fpgzById(String id)
+    {
+        return jj_fpgzMapper.selectJj_fpgzById(id);
+    }
+
+    /**
+     * 查询项目反拍规则列表
+     * 
+     * @param jj_fpgz 项目反拍规则
+     * @return 项目反拍规则
+     */
+    @Override
+    public List<Jj_fpgz> selectJj_fpgzList(Jj_fpgz jj_fpgz)
+    {
+        return jj_fpgzMapper.selectJj_fpgzList(jj_fpgz);
+    }
+
+    /**
+     * 新增项目反拍规则
+     * 
+     * @param jj_fpgz 项目反拍规则
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int insertJj_fpgz(Jj_fpgz jj_fpgz)
+    {
+        Jj_fpgz fpgzForXmid = jj_fpgzMapper.findFpgzForXmid(jj_fpgz.getXmxh());
+        if(fpgzForXmid != null){
+            return  0;
+        }
+        int i = 0;
+        jj_fpgz = getFpgz(jj_fpgz);
+
+        jj_fpgz.setId(StringUtils.genUUID());
+        i =  jj_fpgzMapper.insertJj_fpgz(jj_fpgz);
+        //添加抽取供应商
+        cteateSupplierBm(jj_fpgz);
+
+        jj_fpgz.setXmxh(jj_fpgz.getProId());
+        projectRuleMapper.insertRule(jj_fpgz);
+
+        return i;
+    }
+
+
+    private void  cteateSupplierBm(Jj_fpgz jj_fpgz){
+        List<Supplier> supplierList = jj_fpgz.getSupplierList();
+        if(!CollectionUtils.isEmpty(supplierList)){
+            List<Jj_xmfb> xmfbList = jj_xmfbService.selectJj_xmfbListByXmid(jj_fpgz.getXmxh());
+              deleteSupplierBm(xmfbList);
+            for (Supplier  sup: supplierList){
+                JjGysbm gysbm = new JjGysbm();
+                gysbm.setCgxmid(jj_fpgz.getXmxh());
+                gysbm.setSupplierId(sup.getId());
+                gysbm.setType(sup.getType());
+                gysbm.setGysbh(getUserId(sup.getId()));
+                gysbm.setGyslxr(sup.getContacts());
+                gysbm.setGyslxdh(sup.getTelephone());
+                gysbm.setGysmc(sup.getName());
+                gysbm.setDeptId(sup.getId());
+               // gysbm.setXmbh(jj_fpgz.getXmxh());
+                for (Jj_xmfb fb :xmfbList) {
+                    String bmId =  StringUtils.genUUID();
+                    gysbm.setId(bmId);
+                    gysbm.setBbh(fb.getId());
+                     jjGysbmService.insertExtractJjGysbm(gysbm);
+                    //添加审核记录
+                    jjGysbmshjlService.createBmshjl(bmId,fb);
+                }
+            }
+        }
+    }
+
+    public String getUserId(String id) {
+        Supplier supplier = supplierServ.getById(id);
+
+        User user = userService.getUserByLoginName(supplier.getLoginName());
+        return user.getUserId();
+    }
+
+    private void deleteSupplierBm(List<Jj_xmfb> xmfbList) {
+        for (Jj_xmfb  fb: xmfbList) {
+            jjGysbmService.deleteByBid(fb.getId());
+            jjGysbmshjlService.deleteByBid(fb.getId());
+        }
+
+    }
+
+
+    
+    /**
+     * 修改项目反拍规则
+     * 
+     * @param jj_fpgz 项目反拍规则
+     * @return 结果
+     */
+    @Override
+    public int updateJj_fpgz(Jj_fpgz jj_fpgz)
+    {
+        jj_fpgz = getFpgz(jj_fpgz);
+        cteateSupplierBm(jj_fpgz);
+        return jj_fpgzMapper.updateJj_fpgz(jj_fpgz);
+    }
+
+
+
+    private Jj_fpgz  getFpgz(Jj_fpgz jj_fpgz){
+        if(!"1".equals(jj_fpgz.getXsqtgys())){
+            jj_fpgz.setXsqtgys("0");
+        }
+
+    /*    if(jj_fpgz.getDjfs().equals("1")){
+            //按按绝对数量递减
+            jj_fpgz.setDjczz(jj_fpgz.getSldjczz());
+        }else{
+            //按百分比递减
+            jj_fpgz.setDjczz(jj_fpgz.getBfdjczz());
+        }*/
+
+    /*    if(jj_fpgz.getBmjzfs().equals("1")){
+            //截止时间至多少分钟是为空
+            jj_fpgz.setBmjzsj(null);
+        }else{
+            jj_fpgz.setGysbmzzsjfw(null);
+        }*/
+        if("1".equals(jj_fpgz.getGysbjcs())){
+            //不限制报价次数
+            jj_fpgz.setBjcs("1");
+        }else{
+            //一次报价
+            jj_fpgz.setBjcs("0");
+        }
+
+        if(jj_fpgz.getCjqdfs().equals("2")){
+            //成交供应商数量
+            jj_fpgz.setCjqdsl(jj_fpgz.getGyscjsl());
+        }else{
+            //百分比成交
+            jj_fpgz.setCjqdsl(jj_fpgz.getGyscjbfb());
+        }
+
+        if("1".equals(jj_fpgz.getGysbjOrMc())){
+            jj_fpgz.setXssymc("1");
+            jj_fpgz.setXscybj("0");
+        }else{
+            jj_fpgz.setXscybj("1");
+            jj_fpgz.setXssymc("0");
+        }
+
+        if(!"1".equals(jj_fpgz.getTsyxbj())){
+            jj_fpgz.setTsyxbj("0");
+        }
+
+        if(!"1".equals(jj_fpgz.getXszdj())){
+            jj_fpgz.setXszdj("0");
+        }
+        return  jj_fpgz;
+    }
+
+    /**
+     * 删除项目反拍规则对象
+     * 
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_fpgzByIds(String ids)
+    {
+        return jj_fpgzMapper.deleteJj_fpgzByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除项目反拍规则信息
+     * 
+     * @param id 项目反拍规则ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_fpgzById(String id)
+    {
+        return jj_fpgzMapper.deleteJj_fpgzById(id);
+    }
+
+    @Override
+    public String findFpid(String xmxh) {
+        return jj_fpgzMapper.findFpid(xmxh);
+    }
+
+    @Override
+    public Jj_fpgz findFpgzForXmid(String xmid) {
+        return jj_fpgzMapper.findFpgzForXmid(xmid);
+    }
+}

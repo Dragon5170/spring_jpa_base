@@ -1,0 +1,197 @@
+package com.huazhou.workflow.aop;
+
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.purchase.science.service.PostSelectService;
+import com.huazhou.taskCenter.domain.ParamTask;
+import com.huazhou.taskCenter.service.TaskMsgService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfFailedTask;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.TaskAlarmServ;
+import com.huazhou.workflow.service.WfFailedTaskService;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.task.Task;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+
+/**
+ * 工作流预警辅助类
+ */
+@Component
+@Aspect
+public class TaskAlarmSender {
+
+    @Autowired
+    TaskAlarmServ taskAlarmServ;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    PostSelectService postSelectService;
+    @Autowired
+    TaskMsgService taskMsgService;
+    @Autowired
+    WfFailedTaskService wfFailedTaskService;
+
+    //启动审批监听
+    @Around("execution(* com.huazhou.workflow.service.WfTaskService.startTask(..))")
+    public Object start(ProceedingJoinPoint joinPoint) throws Throwable {
+
+        WfTask wfTask = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            wfTask = (WfTask) args[0];
+        }
+
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //成功后执行
+        if (r == 0 && !CheckUtil.isEmpty(wfTask)) {
+            startAlarm(wfTask, wfTask.getInstanceId());
+        }
+     //  new Thread(() -> {
+           taskMsgService.sendTask(wfTask, ParamTask.INTEGER,null);
+           taskMsgService.sendMsg(wfTask);
+           //修改不通过的任务记录
+           wfFailedTaskService.complete(wfTask);
+     //  }).start();
+
+        return result;
+    }
+
+    @Around("execution(* com.huazhou.workflow.service.WfTaskService.startTask1(..))")
+    public Object start1(ProceedingJoinPoint joinPoint) throws Throwable {
+
+        WfTask wfTask = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            wfTask = (WfTask) args[0];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        Map r = (Map) result;
+        //成功后执行
+        if (r.get("code").equals(200) && !CheckUtil.isEmpty(wfTask)) {
+            startAlarm(wfTask, wfTask.getInstanceId());
+        }
+        taskMsgService.sendTask(wfTask,ParamTask.INTEGER,null);
+        taskMsgService.sendMsg(wfTask);
+
+        wfFailedTaskService.complete(wfTask);
+        return result;
+    }
+
+    //审批任务监听
+    @Around("execution(* com.huazhou.workflow.service.WfTaskService.complete*(..))")
+    public Object complete(ProceedingJoinPoint joinPoint) throws Throwable {
+        Approve approve = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            approve = (Approve) args[0];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        Map map = (Map) result;
+
+        if (map != null && map.get("instanceId") != null && !CheckUtil.isEmpty(approve)) {
+            String instanceId = map.get("instanceId").toString();
+
+            //结束当前预警任务
+            finishLast(instanceId, approve.getTaskName());
+
+            //根据业务实例id查找任务
+            WfTask wfTask = wfTaskService.findByInstanceId(instanceId);
+            if (wfTask != null) {
+
+             taskMsgService.sendTask(wfTask,ParamTask.UPDATE,approve);
+
+                //如果任务未结束，获取下一步任务并创建一个预警
+                startAlarm(wfTask, instanceId);
+
+                taskMsgService.sendTask(wfTask,ParamTask.INTEGER,approve);
+                taskMsgService.sendMsg(wfTask);
+                //如果任务结束
+                if (!CheckUtil.isEmpty(wfTask.getEndTime())) {
+                    //结束所有预警
+                    finish(instanceId);
+                    taskMsgService.sendTask(wfTask,ParamTask.UPDATE,approve);
+
+                    //如果审核不通过给发起人发送待办
+                    if("0".equals(approve.getAgree()) || "-1".equals(approve.getAgree())){
+                        //保存不通过待办记录
+                        WfFailedTask wfFailedTask = wfFailedTaskService.save(wfTask);
+                        //发送待办消息
+                        taskMsgService.sendTask(wfFailedTask,ParamTask.INTEGER);
+                    }
+
+                }
+            }
+        }
+        //返回result
+        return result;
+    }
+
+
+    //启动预警
+    void startAlarm(WfTask wfTask, String instanceId) {
+        //获取下一步任务
+        Task task = wfTaskService.findWaitTaskByInstanceId(instanceId);
+        if (task == null) {
+            return;
+        }
+
+        setNextStepInfo(wfTask, task);
+
+
+        taskAlarmServ.start(wfTask, task.getName(), task.getAssignee());
+    }
+
+    //设置下一环节办理人信息
+    void setNextStepInfo(WfTask wt, Task task) {
+        //保存下一步信息
+        wt.setTaskId(task.getId());
+        wt.setTaskName(task.getName());
+        wt.setTaskDefKey(task.getTaskDefinitionKey());
+
+        //todo: 下一步办理人是否动态获取？
+//        List<User> users = postSelectService.findUserByAssigneeAndOrganId(task.getAssignee(),wt.getOrganId());
+//        wt.setTaskAssigneeNames(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+//        wt.setTaskAssigneeIds(users.stream().map(User::getUserId).collect(Collectors.joining(",")));
+
+        List<User> users;
+        if(CheckUtil.isEmpty(wt.getOrganId())){
+            users = postSelectService.findUserByAssignee(task.getAssignee());
+        }else{
+            users = postSelectService.findUserByAssigneeAndOrganId(task.getAssignee(),wt.getOrganId());
+        }
+
+        if(!CheckUtil.isEmpty(users)){
+            wt.setTaskAssigneeNames(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+            wt.setTaskAssigneeIds(users.stream().map(User::getUserId).collect(Collectors.joining(",")));
+        }
+
+        wfTaskService.save(wt);
+    }
+
+    //结束某一环节预警任务
+    void finishLast(String instanceId, String taskName) {
+        taskAlarmServ.finishLast(instanceId, taskName);
+    }
+    //结束全部预警任务
+    void finish(String instanceId) {
+        taskAlarmServ.finish(instanceId);
+    }
+
+}

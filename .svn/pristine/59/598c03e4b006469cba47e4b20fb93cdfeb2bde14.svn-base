@@ -1,0 +1,52 @@
+package com.huazhou.consumption.service.impl;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.consumption.dao.NumberNoDao;
+import com.huazhou.consumption.entity.SerialNumberNo;
+import com.huazhou.consumption.service.NumberNoService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+
+/**
+ * @Description
+ **/
+@Service
+public class NumberNoServiceImpl extends BaseSrvImpl  implements NumberNoService {
+
+    @Autowired
+    NumberNoDao numberNoDao;
+
+    @Override
+    public void save(SerialNumberNo numberNo) {
+        if(CheckUtil.isEmpty(numberNo.getId())){
+            numberNo.setId(StringUtils.uuid());
+        }
+        numberNoDao.save(numberNo);
+    }
+
+    @Override
+    public SerialNumberNo findByDateAndType(String date, String type) {
+        return numberNoDao.findBySerialDateAndSerialType(date,type);
+    }
+
+    @Override
+    public void updateNumber(String numberNo) {
+        String date = DateUtil.yyyymm();
+        String[] split = numberNo.split(date);
+        SerialNumberNo serialNumberNo = findByDateAndType(date,split[0]);
+        if(CheckUtil.isNotEmpty(serialNumberNo)){
+            List<Integer>  numbers =  JSON.parseArray(serialNumberNo.getNumberNoArray(),Integer.class);
+            numbers = numbers.stream().filter(item -> item.intValue() != Integer.valueOf(split[1]).intValue()).collect(Collectors.toList());
+            serialNumberNo.setNumberNoArray(JSON.toJSONString(numbers));
+            numberNoDao.save(serialNumberNo);
+        }
+    }
+}

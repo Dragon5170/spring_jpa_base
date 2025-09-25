@@ -1,0 +1,305 @@
+package com.huazhou.consumption.controller;
+
+import com.huazhou.base.*;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.CollectingExcelDto;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.DisposalCheck;
+import com.huazhou.consumption.dto.DisposalExcelDto;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.CollectingDistributionService;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.consumption.service.DisposalDetailService;
+import com.huazhou.consumption.service.DisposalService;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.cgyx.domain.Cgyx;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 處置
+ **/
+@RestController
+@RequestMapping("/dh/disposal/")
+public class DisposalController extends BaseController {
+    @Autowired
+    DisposalService    disposalService;
+    @Autowired
+    CollectingDistributionService distributionService;
+    @Autowired
+    DisposalDetailService disposalDetailService;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    IDeptService deptService;
+
+    /**
+     * @Description :  归口部门
+     */
+    @PostMapping("getPutUnderDept")
+    public FMap getPutUnderDept(){
+        Dept dept = new Dept();
+        dept.setParentId(getUser().getParentId());
+        dept.setDirector("1");
+        List<Dept> depts = deptService.selectDirectorDeptAll(dept);
+        return ResultUtil.success(depts);
+    }
+
+
+    /**
+     * @Description :  處置列表
+     */
+    @GetMapping("list")
+    public FMap list(ConsumptionFinder find){
+        if(ShiroUtils.getSubjct().hasRole("buyingUnitNd")){
+            find.setUserId(ShiroUtils.getUserId());
+        }
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    /**
+     * @Description :  處置项目部门负责人列表
+     */
+    @GetMapping("listDeptView")
+    public FMap listDeptView(ConsumptionFinder find){
+        //如果项目部门负责人,查询自己的部门的
+            find.setDeptId(ShiroUtils.getUser().getDeptId());
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    /**
+     * @Description :  處置归口部门列表
+     */
+    @GetMapping("listPutUnderDeptView")
+    public FMap listPutUnderDeptView(ConsumptionFinder find){
+        //如果归口部门
+            find.setPutUnderDeptId(ShiroUtils.getUser().getDeptId());
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    /**
+     * @Description :  處置列表
+     */
+    @GetMapping("listSchoolLeaderView")
+    public FMap listSchoolLeaderView(ConsumptionFinder find){
+         List<Dept> deptList  =  deptService.findByLeader(ShiroUtils.getUserId());
+          find.setDeptIds(deptList.stream().map(Dept::getDeptId).collect(Collectors.toList()));
+       List<Integer>  statusList = new ArrayList<>();
+        statusList.add(Disposal.StatusEnum.审核通过.status);
+        find.setStatusList(statusList);
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_DISPOSAL, ShiroUtils.getUserId());
+        if(CheckUtil.isNotEmpty(waitList)){
+            List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+            find.setIds(ids);
+        }
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    /**
+     * @Description :  處置申請
+     */
+    @PostMapping("save")
+    public FMap save(@RequestBody Disposal disposal){
+        DtoCheckUtil check = new DisposalCheck(disposal);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        List<String> goodsIds = disposal.getDetailList().stream().map(DisposalDetail::getCollectingDistributionId).collect(Collectors.toList());
+        List<CollectingDistribution> consumptionGoods = distributionService.findByIds(goodsIds);
+        Map<String, BigDecimal> cgMap = consumptionGoods.stream().collect(Collectors.toMap(CollectingDistribution::getId, CollectingDistribution::getUseQuantity,BigDecimal::add));
+        Map<String, BigDecimal> decimalMap = disposal.getDetailList().stream().collect(Collectors.toMap(DisposalDetail::getCollectingDistributionId, DisposalDetail::getQuantity, BigDecimal::add));
+        if(decimalMap.keySet().stream().anyMatch(item -> decimalMap.get(item).compareTo(cgMap.get(item)) == 1)){
+            return  ResultUtil.error("处置数量不能大于在用数量");
+        }
+        List<String> goodNames = disposal.getDetailList().stream().map(DisposalDetail::getGoodsName).collect(Collectors.toList());
+        if(goodNames.size()>2){
+            disposal.setGoodsNames(goodNames.stream().limit(2).collect(Collectors.joining("、"))+"等");
+        }else{
+            disposal.setGoodsNames(goodNames.stream().collect(Collectors.joining("、")));
+        }
+        disposalService.save(disposal);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  處置查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        Disposal disposal =   disposalService.view(id);
+        return ResultUtil.success(disposal);
+    }
+
+
+    /**
+     * @Description :  删除
+     */
+    @PostMapping("delete/{id}")
+    public FMap delete(@PathVariable("id") String id){
+        Disposal  disposal =  disposalService.findById(id);
+        if(CheckUtil.isEmpty(disposal)){
+            return ResultUtil.error();
+        }
+        disposalService.delete(disposal);
+        return ResultUtil.success();
+    }
+
+    /**
+     * @Description :  提交
+     */
+    @PostMapping("submit/{id}")
+    public FMap submit(@PathVariable("id") String id){
+        Disposal  disposal = disposalService.findById(id);
+        List<DisposalDetail> disposalDetailList = disposalDetailService.findByDisposalId(id);
+        List<String> goodsIds = disposalDetailList.stream().map(DisposalDetail::getCollectingDistributionId).collect(Collectors.toList());
+        List<CollectingDistribution> consumptionGoods = distributionService.findByIds(goodsIds);
+        Map<String, BigDecimal> cgMap = consumptionGoods.stream().collect(Collectors.toMap(CollectingDistribution::getId, CollectingDistribution::getUseQuantity,BigDecimal::add));
+        Map<String, BigDecimal> decimalMap = disposalDetailList.stream().collect(Collectors.toMap(DisposalDetail::getCollectingDistributionId, DisposalDetail::getQuantity, BigDecimal::add));
+        if(decimalMap.keySet().stream().anyMatch(item -> decimalMap.get(item).compareTo(cgMap.get(item)) == 1)){
+            return  ResultUtil.error("处置数量不能大于在用数量");
+        }
+        if(CheckUtil.isEmpty(disposal)){
+            return ResultUtil.error();
+        }
+        disposalService.submit(disposal);
+
+        startTask(disposal);
+
+        return ResultUtil.success();
+    }
+
+    private  void  startTask(Disposal  disposal){
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(disposal.getId());
+         t.setInstanceLink("/html/lowconsumptionmanagement/durablegoodsdisposalmanagement/audit.html?id=" + disposal.getId());
+          t.setSponsorLink("/html/lowconsumptionmanagement/durablegoodsdisposalmanagement/view.html?id=" + disposal.getId());
+        if(disposal.getGoodsNames().contains("、")){
+            String goodsNames[] =  disposal.getGoodsNames().split("、");
+            t.setTitle(goodsNames[0]+"等处置审批");
+        }else{
+            t.setTitle(disposal.getGoodsNames()+"处置审批");
+        }
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_DISPOSAL);
+        t.setDefinitionName(WorkFlowUtil.TaskType.HNYZ_LOW_CONSUMPTION_DISPOSAL.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_DISPOSAL);
+        //启动工作流审批流程
+        wfTaskService.startTask(t);
+    }
+
+    /**
+     * @Description :  處置审核列表
+     */
+    @GetMapping("auditList")
+    public FMap auditList(ConsumptionFinder find){
+        if(CheckUtil.isEmpty(find.getStatus())){
+            find.setStatus(Disposal.StatusEnum.待审核.status);
+        }
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_DISPOSAL, ShiroUtils.getUserId());
+        if(CheckUtil.isEmpty(waitList)){
+            return   ResultUtil.success();
+        }
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        find.setIds(ids);
+        Page<Disposal> page =   disposalService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    /**
+     * @Description :  审核
+     */
+    @PostMapping("audit")
+    public FMap audit(@RequestBody Approve approve){
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+        User user = ShiroUtils.getUser();
+        approve.setUserId(user.getUserId());
+        approve.setUserName(user.getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+        //执行审批
+        wfTaskService.complete(approve);
+
+        return ResultUtil.success();
+    }
+
+
+
+    @RequestMapping("/exportExcel")
+    public AjaxResult exportExcel(ConsumptionFinder finder) {
+        if(finder.getUserType().intValue() == 1 && ShiroUtils.getSubjct().hasRole("buyingUnitNd")){
+            finder.setUserId(ShiroUtils.getUserId());
+        }
+        if(finder.getUserType().intValue() == 2){
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        }
+        if(finder.getUserType().intValue() == 3){
+            finder.setPutUnderDeptId(ShiroUtils.getUser().getDeptId());
+        }
+        if(finder.getUserType().intValue() == 4){
+            List<Dept> deptList  =  deptService.findByLeader(ShiroUtils.getUserId());
+            finder.setDeptIds(deptList.stream().map(Dept::getDeptId).collect(Collectors.toList()));
+        }
+        List<Disposal> disposalList = disposalService.findAll(finder);
+        List<DisposalExcelDto> list = new ArrayList<>(disposalList.size());
+        for (Disposal c: disposalList) {
+            DisposalExcelDto excelDto = new DisposalExcelDto();
+            excelDto.setGoodsNames(c.getGoodsNames());
+            excelDto.setCreateTime(c.getCreateTime());
+            excelDto.setSuperintendent(c.getSuperintendent());
+            excelDto.setNumberNo(c.getNumberNo());
+            excelDto.setDeptName(c.getDeptName());
+            excelDto.setType(c.getType());
+            excelDto.setStatus(c.getStatus());
+            list.add(excelDto);
+        }
+        ExcelUtil<DisposalExcelDto> util = new ExcelUtil<DisposalExcelDto>(DisposalExcelDto.class);
+        AjaxResult   result = util.exportExcel(list, "耐用品处置列表");
+        File file = new File(HuazhouConfig.getProfile() + result.get("msg"));
+        sendFile(file);
+        return AjaxResult.success();
+    }
+}

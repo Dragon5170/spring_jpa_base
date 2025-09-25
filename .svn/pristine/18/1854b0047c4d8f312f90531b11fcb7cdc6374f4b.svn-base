@@ -1,0 +1,155 @@
+package com.huazhou.bulletin.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bulletin.dao.BulletinDao;
+import com.huazhou.bulletin.dao.NoticeTipsDao;
+import com.huazhou.bulletin.dao.SystemBulletinDao;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.entity.NoticeTips;
+import com.huazhou.bulletin.entity.SystemBulletin;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import javax.transaction.Transactional;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class SystemBulletinServImpl extends BaseServiceImpl<SystemBulletin, String> implements SystemBulletinServ {
+    @Autowired
+    SystemBulletinDao bulletinDao;
+    @Autowired
+    NoticeTipsDao noticeTipsDao;
+
+    @Autowired
+    private IAssetFormService assetFormService;
+
+
+    @Override
+    @Transactional
+    public int save(SystemBulletin bulletin) {
+        User user = getUser();
+
+        if (CheckUtil.isEmpty(bulletin.getId())) {
+            bulletin.setId(getAutoId());
+            bulletin.setCreateTime(DateUtil.now());
+            bulletin.setCreateBy(user.getUserId());
+        } else {
+            SystemBulletin old = bulletinDao.findOne(bulletin.getId());
+            bulletin.setCreateTime(old.getCreateTime());
+            bulletin.setCreateBy(old.getCreateBy());
+        }
+        bulletin.setCreateByName(user.getUserName());
+        bulletin.setUnitId(user.getDept().getDeptId());
+        bulletin.setUnitName(user.getDept().getDeptName());
+        bulletin.setUpdateBy(user.getUserId());
+        bulletin.setUpdateTime(new Date());
+        bulletinDao.save(bulletin);
+        return 0;
+    }
+
+    @Override
+    public SystemBulletin getById(String id) {
+        return bulletinDao.findOne(id);
+    }
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        SystemBulletin systemBulletin = bulletinDao.findOne(id);
+        systemBulletin.setStatus(SystemBulletin.StatusEnum.DELETE.status);
+        systemBulletin.setUpdateBy(ShiroUtils.getUserId());
+        systemBulletin.setUpdateTime(DateUtil.now());
+        bulletinDao.save(systemBulletin);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int online(String id) {
+        SystemBulletin systemBulletin = bulletinDao.findOne(id);
+        systemBulletin.setStatus(SystemBulletin.StatusEnum.ONLINE.status);
+        systemBulletin.setUpdateBy(ShiroUtils.getUserId());
+        systemBulletin.setPublishTime(DateUtil.dateTime2Str(new Date()));
+        systemBulletin.setUpdateTime(DateUtil.now());
+        bulletinDao.save(systemBulletin);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int offline(String id) {
+        SystemBulletin systemBulletin = bulletinDao.findOne(id);
+        systemBulletin.setStatus(SystemBulletin.StatusEnum.OFFILINE.status);
+        systemBulletin.setUpdateBy(ShiroUtils.getUserId());
+        systemBulletin.setUpdateTime(DateUtil.now());
+        systemBulletin.setPublishTime("");
+        bulletinDao.save(systemBulletin);
+        return 0;
+    }
+
+    @Override
+    public Page<SystemBulletin> find(Finder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"), SystemBulletin.StatusEnum.DELETE.status));
+            }
+
+            //关键词搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //关键词搜索
+            if (CheckUtil.isNotEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("createByName"), "%" + finder.getName() + "%"));
+            }
+
+            //查询分类
+            if (CheckUtil.isNotEmpty(finder.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getType()));
+            }
+
+            //查询开始时间
+            if (CheckUtil.isNotEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createTime"), DateUtil.str2Date(finder.getStartTime())));
+            }
+
+            //查询结束时间
+            if (CheckUtil.isNotEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createTime"), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return bulletinDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+
+}

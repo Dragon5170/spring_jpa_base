@@ -1,0 +1,173 @@
+package com.huazhou.project.asset.assetForm.task;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.service.ContractServ;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 招标采购审批工作流启动监听器
+ * <p>
+ * 启动监听器名称         ${assetBiddingFlowStart}
+ * 1. 部门负责人          managerLeader
+ * 2. 校领导             schoolLeader
+ * 3. 财务处             financeLeader
+ * 4. 资产处经办人       handledByLeader
+ * 5. 资产处负责人       assetLeader
+ * 6. 补充材料          assetLeader
+ */
+@Service
+//@Component
+public class AssetBiddingFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    INdAssetFormService ndAssetFormService;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    IUserDao userDao;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //启动审核任务修改状态
+//        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取计划信息
+        NdAssetForm assetForm = ndAssetFormService.selectNdAssetFormById(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //从organService中获取当前用户部门领导
+        List<User> users = organService.getDeptLeader("managerLeader", assetForm.getSysDeptId());
+
+        //会签部门负责人
+//        List<User> users = organService.getDeptLeader("deptLeader",contract.getDeptId());
+
+        //设置流程启动
+        //contractServ.submitByWorkFlow(contract.getId());
+
+
+        //从organService中获取当前用户部门领导
+        setVars("managerLeader", map, users);
+
+        //主管校领导
+        //List<User> users1 = organService.getDeptLeader("schoolLeader", assetForm.getSysDeptId());
+
+        User user = new User();
+        user.setDeptId(assetForm.getSysDeptId());
+        user.setPostCode("schoolLeader");
+        List<User> users1 = userDao.selectUserListByPostCode1(user);
+        setVars("schoolLeader", map, users1);
+
+
+        //补充材料
+//        user.setDeptId(assetForm.getSysDeptId());
+//        user.setPostCode("assetDeptManager");
+//        List<User> users5 = userDao.selectUserListByPostCode2(user);
+        List<User> users5 = new ArrayList<>();
+        User u = organService.getUser();
+        users5.add(u);
+        setVars("accessoryAmend", map, users5);
+        setVars("accessoryAmend1", map, users5);
+
+
+        //1为 无项目管理部门
+        if("1".equals(assetForm.getDirector())){
+            map.p("projectHead", "0");
+        }else {
+
+            //项目管理部门经办人  （二级采管员）
+            user.setDeptId(assetForm.getDirector());
+            user.setPostCode("projectHandledbyLeader");
+            List<User> users3 = userDao.selectUserListByPostCode2(user);
+            setVars("projectHandledbyLeader", map, users3);
+
+//            //项目管理部门负责人
+//            user.setDeptId(assetForm.getDirector());
+//            user.setPostCode("projectLeader");
+//            List<User> users2 = userDao.selectUserListByPostCode2(user);
+//            setVars("projectLeader", map, users2);
+            map.p("projectHead", "1");
+        }
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+    /*
+    void startAlarm(Contract contract,String taskName,String definitionKey) {
+
+        List<Map> users = wfTaskService.findTasksByDefinitionKey(definitionKey);
+
+        //根据角色id获取用户集合
+        if(CheckUtil.isEmpty(users)){
+            return;
+        }
+
+        organService.getByPostCode()
+
+        //查询对应任务
+        WfTask wfTask = wfTaskService.findByInstanceIdAndDefinitionKey(contract.getProjectId(),Contract.APPROVAL_PROCESS);
+
+        //如果没有则创建新任务
+        if (wfTask == null) {
+            wfTask = new WfTask();
+            wfTask.setOrganId(contract.getOrganId());
+
+            //这里返回的是合同对应的项目id
+            wfTask.setInstanceId(contract.getProjectId());
+
+            wfTask.setInstanceLink("/html/contract/view.html?id=" + contract.getId());
+            wfTask.setTitle(contract.getContractName());
+            //转换成真实的key
+            wfTask.setDefinitionKey(Contract.APPROVAL_PROCESS);
+            //设置任务类型
+            wfTask.setTaskType(Contract.APPROVAL_PROCESS);
+
+            //启动审批
+            wfTaskService.startTask(wfTask);
+        }
+
+
+        wfTask.setTaskName(taskName);
+        //保存下一步办理人信息
+        wfTask.setTaskAssigneeNames(users.stream().map(User::getUserName).collect(Collectors.joining(",")));
+        wfTask.setTaskAssigneeIds(users.stream().map(User::getUserId).collect(Collectors.joining(",")));
+
+        //保存
+        wfTaskService.save(wfTask);
+
+    }
+*/
+}

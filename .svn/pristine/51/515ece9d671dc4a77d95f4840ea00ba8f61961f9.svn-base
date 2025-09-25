@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="renderer" content="webkit">
+<title></title>
+<meta name="keywords" content="">
+<meta name="description" content="">
+  <script src="../../js/commonCss.js"></script>
+  <script src="../../js/commonJs.js"></script>
+  <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+  <script src="../../js/changSkinAdd.js"></script>
+
+ <style>
+   #bar-warp{
+     width:500px;
+     height:30px;
+     border:1px solid green;
+   }
+   #bar{
+     width:0px;
+     height:30px;
+     background:green;
+   }
+
+ </style>
+</head>
+<body>
+<!--<form class="layui-card-box">-->
+<!--  &lt;!&ndash;查询表头&ndash;&gt;-->
+<!--  <div class="layui-collapse layui-border-title layui-card">-->
+<!--    <div class="layui-colla-item">-->
+<!--      <div class="layui-colla-title" onclick="toggle()">-->
+<!--        <div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;"><strong> <i class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>文件上传</div>-->
+<!--      </div>-->
+<!--    </div>-->
+<!--  </div>-->
+<!--</form>-->
+<form class="form-horizontal m box-overflow" onsubmit="return false;">
+  <div class="form_div">
+    <div class="table-form-width">
+      <div class="table-form-title"> <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;上传投标文件 </div>
+      <div class=" layui-row toggle-content">
+        <table class="table table-bordered">
+          <thead>
+            <tr>
+              <th scope="col" style="text-align: center;width: 60px;">序号</th>
+              <th scope="col" style="text-align: center;width: 160px">内容</th>
+              <th scope="col" style="text-align: center;width:260px">文件名称</th>
+              <th scope="col" style="text-align: center;">最新操作时间</th>
+              <th scope="col" style="text-align: center;width:160px">操作人员</th>
+              <th scope="col" style="text-align: center;width: 90px">状态</th>
+              <th style="text-align: center;width:160px"> <div class="th-inner"><i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作</div>
+              </th>
+            </tr>
+          </thead>
+          <tbody style="text-align: center;">
+            <tr>
+              <td>1</td>
+              <td>上传投标文件</td>
+              <td id="file" style="position: relative;text-decoration: underline;"></td>
+              <td id="uploadTime">---</td>
+              <td id="uploadName">---</td>
+              <td><span id="status_value" class="glyphicon glyphicon-ok-sign grey" aria-hidden="true"></span></td>
+              <td><button type="button" id="upload" class="btn btn-sm"  onclick="myFunction()" style="background: #ed5565;">上传文件</button></td>
+            </tr>
+            <tr class="tr_list" style="display: table-row;">
+              <td>2</td>
+              <td>投标回函</td>
+              <td></td>
+              <td id="receiptTime"></td>
+              <td id="receiptName"></td>
+              <td><span  id="receipt_value"  class="glyphicon glyphicon-ok-sign grey" aria-hidden="true"></span></td>
+              <td>
+                <button type="button" class="btn btn-sm" onclick="receipt()" style="background: #1ab394;">查看回执</button>
+            </td>
+            </tr>
+            <tr class="tr_list" style="display: table-row;">
+              <td>3</td>
+              <td>模拟解密</td>
+              <td></td>
+              <td id="decryptTime"></td>
+              <td id="decryptName" ></td>
+              <td><span id="decrypt_status" class="glyphicon glyphicon-ok-sign grey" aria-hidden="true"></span></td>
+              <td><button type="button" onclick="decrypt()" class="btn btn-sm" style="background: #1ab394;">模拟解密</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <br class="clear">
+
+
+      </div>
+      <input style="position: absolute;right: 0;top: 0;opacity: 0;" class="fileupload col-md-2 f0" id="upload_file" type="file" name="file" multiple
+             style="width: 90px" onchange="upfile()">
+    </div>
+    <input type="hidden"  name="id"  id="uploadId">
+  </div>
+  <div class="form-group">
+    <div class=" " style="text-align: center">
+<!--
+      <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button" style="background:#f8ac59;margin-right: 20px">保存</button>
+-->
+      <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button">关闭 </button>
+     </div>
+  </div>
+  <!-- Modal -->
+  <div class="progress progress-striped" style="display: none">
+    <div class="progress-bar progress-bar-success" role="progressbar"
+         aria-valuenow="60" aria-valuemin="0" aria-valuemax="100"
+         style="width: 0%;" id="progressBarDiv" >
+
+    </div>
+  </div>
+
+</form>
+
+</body>
+<script>
+
+  var  projectId =   getUrlPara('projectId');
+  var  roundsId =   getUrlPara('roundsId');
+  var  packageId =   getUrlPara('packageId');
+  var  registrationPackageId =   getUrlPara('registrationPackageId');
+  var  supplierId =   getUrlPara('supplierId');
+  var  bidOpeningTime =   getUrlPara('bidOpeningTime');
+ var  uploadId;
+    $(function () {
+        
+      $(".tr_list").hide();
+      loadData();
+    });
+
+  loadData('/upload/view/'+roundsId+"/"+packageId, function (item) {
+      if(item.data!= null ){
+         if( item.data.fileName != null && item.data.status == 1){
+           processResult(item.data)
+         }
+      }
+  });
+
+     function myFunction() {
+      var  text =  $("#upload").text();
+      if(text == '撤回文件'){
+           remove();
+      }
+      if(text == '上传文件'){
+        $("#upload_file").trigger('click');
+       }
+
+   }
+
+   //获取文件名
+  function getFileName(file){
+    var pos=file.lastIndexOf("\\");
+    return file.substring(pos+1);
+  }
+
+function  upfile() {
+  var fileObj = document.getElementById("upload_file").files[0];
+  var file=$("#upload_file").val();
+  var filename=file.replace(/.*(\/|\\)/, "");
+  if(filename.indexOf('.exbt') == -1){
+    showAlert("文件类型错误 ！ ")
+    return;
+  }
+ /* if(new Date().getTime() > new Date(bidOpeningTime).getTime()){
+    showAlert("招标已结束 ！ ")
+    return;
+  }*/
+
+
+  $(".progress").css('display','block');
+  var form = new FormData();
+  form.append("file", fileObj);
+  form.append("pathUrl",projectId+"/"+roundsId+"/"+packageId+"/"+supplierId);
+  form.append("fileName",encodeURIComponent(getFileName(file)))
+  $.ajax({
+    url: '/bid/upload/uploadfile',
+    type: 'POST',
+    data: form,
+    cache: false,
+    processData: false,
+    contentType: false,
+    xhr: xhrOnProgress(function (e) {
+      var percentDouble = e.loaded / e.total;//文件上传百分比
+      var percent = parseInt(percentDouble * 100);
+      if (percent <= 100) {
+       $("#progressBarDiv").attr("style", "width:" + percent + "%");
+        $("#progressBarDiv").html(percent + "%");
+      } else {
+      }
+    }),
+    success: function (data) {
+      var data_json =  $.parseJSON(data)
+      var  param = {'fileName':data_json.title,'fileUrl':data_json.url,'packageId':packageId,'roundsId':roundsId,'projectId':projectId,'registrationPackageId':registrationPackageId}
+    if(data_json.state == 'SUCCESS'){
+      postFormData("/upload/save",  JSON.stringify(param), function (r, item) {
+        if(item.code == 0){
+          // $(".progress").css('display','none');
+         // processResult(item.data);
+          uploadId=item.data.id
+          decrypt()
+        }
+      });
+    }
+    }
+  });
+}
+
+  var xhrOnProgress = function (fun) {
+    xhrOnProgress.onprogress = fun; //绑定监听
+    //使用闭包实现监听绑
+    return function () {
+      //通过$.ajaxSettings.xhr();获得XMLHttpRequest对象
+      var xhr = $.ajaxSettings.xhr();
+      //判断监听函数是否为函数
+      if (typeof xhrOnProgress.onprogress !== 'function')
+        return xhr;
+      //如果有监听函数并且xhr对象支持绑定时就把监听函数绑定上去
+      if (xhrOnProgress.onprogress && xhr.upload) {
+        xhr.upload.onprogress = xhrOnProgress.onprogress;
+      }
+      return xhr;
+    }
+  }
+ var  fileUrl;
+    function processResult(data){
+      $(".tr_list").show();
+         $("#status_value").removeClass().addClass('glyphicon glyphicon-ok-sign green');
+        var text= '<span style="color:#009aff;" onclick="download()" ">'+data.fileName+'<span style="color: #ff001b;font-size: 18px;position: absolute;top: 0;right: 5px;cursor: pointer;" onclick="remove()">x</span></span>'
+      fileUrl = data.fileUrl;
+      $("#file").html(text);
+         $("#uploadTime").text(data.updateTime);
+         $("#uploadName").text(data.createName);
+         $("#upload").text('撤回文件');
+         $("#uploadId").val(data.id);
+    }
+
+    /**查看回执**/
+  function receipt(){
+       var  id = $("#uploadId").val();
+    $.post('/upload/receipt/'+id,function (result){
+      if(result.code == 0){
+        $("#receiptTime").text(result.data.receiptTime);
+        $("#receiptName").text(result.data.receiptName);
+        $("#receipt_value").removeClass().addClass('glyphicon glyphicon-ok-sign green');
+        window.open(result.data.receiptAddress);
+      }else{
+         showAlert(result.msg)
+      }
+    })
+  }
+
+/*  function  download(){
+     window.location.href=fileUrl
+  }*/
+
+
+  /**模拟解密**/
+  function  decrypt(){
+    showLayerWin_this("","/html/tbwjsc/uploadKey.html?roundsId="+roundsId+"&packageId="+packageId+"&projectId="+projectId+"&supplierId="+supplierId+'&uploadId='+uploadId, 500, 400,function (item){
+
+      loadData('/upload/view/'+roundsId+"/"+packageId, function (item_child) {
+        if(item_child.data != null && item_child.data.isDecrypt == 1 && item_child.data.decryptStatus == 1){
+          processResult(item_child.data)
+          $("#decryptTime").text(item_child.data.decryptTime);
+          $("#decryptName").text(item_child.data.decryptName);
+          $("#decrypt_status").removeClass().addClass('glyphicon glyphicon-ok-sign green');
+        }else{
+          $(".progress-striped").html('');
+          $(".progress-striped").css('display','none');
+        }
+      });
+    });
+  }
+
+  /**撤回**/
+  function remove(){
+    var  id = $("#uploadId").val();
+    $.post('/upload/remove/'+id,function (result){
+      $(".progress-striped").html('');
+      $(".progress-striped").css('display','none');
+      $(".tr_list").hide();
+      $("#decryptTime").text("");
+      $("#decryptName").text("");
+      $("#decrypt_status").removeClass().addClass('glyphicon glyphicon-ok-sign grey');
+      $("#receiptTime").text("");
+      $("#receiptName").text("");
+      $("#receipt_value").removeClass().addClass('glyphicon glyphicon-ok-sign grey');
+      $("#status_value").removeClass().addClass('glyphicon glyphicon-ok-sign grey');
+      $("#file").html("");
+      $("#uploadTime").text("");
+      $("#uploadName").text("");
+      $("#upload").text('上传文件');
+
+    })
+  }
+
+  function showLayerWin_this(t, url, w, h, f) {
+    if (!w) {
+      w = 800;
+    }
+    if (!h) {
+      h = ($(window).height() - 50);
+    }
+    top.layui.use('layer', function () {
+      var index = top.layui.layer.open({
+        type: 2,
+        area: [w + 'px', h + 'px'],
+        fix: false,
+        //不固定
+        maxmin: false,
+        shade: 0.4,
+        title: t,
+        content: url,
+        end: function () {
+          f()
+        }
+      });
+      //  if (f) top.layui.layer.full(index);
+    });
+  }
+</script>
+
+
+
+</html>

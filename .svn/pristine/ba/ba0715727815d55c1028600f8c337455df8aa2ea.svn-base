@@ -1,0 +1,212 @@
+package com.huazhou.taskCenter.controller;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.taskCenter.domain.Assignments;
+import com.huazhou.taskCenter.domain.MsgParam;
+import com.huazhou.taskCenter.domain.MsgReceivers;
+import com.huazhou.taskCenter.domain.ParamTask;
+import com.huazhou.taskCenter.entity.TaskCenterRecord;
+import com.huazhou.taskCenter.error.CustomException;
+import com.huazhou.taskCenter.service.TaskCenterRecordService;
+import com.huazhou.taskCenter.service.TaskMsgService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.http.*;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @Description
+ **/
+@RestController
+@RequestMapping("/task/")
+public class TaskApiController {
+
+
+
+    @Autowired
+    RestTemplate restTemplate;
+
+    String  url = "http://apis.hamc.edu.cn/mdm_taskcenterapp-sys-taskCenter-taskReceive-pushTask-dodo/ProxyService/taskcenterapp-sys-taskCenter-taskReceive-pushTask-dodoProxyService";
+    String appId= "5b6b2d2fbdf9d7a2";
+    String accessToken= "dcb251c1018a95f558851c38c5a247d3";
+
+     String msgUrl = "http://apis.hamc.edu.cn/mp_message_pocket_web-mp-restful-message-send/ProxyService/message_pocket_web-mp-restful-message-sendProxyService";
+
+     @Autowired
+     TaskCenterRecordService taskCenterRecordService;
+
+    @Autowired
+    TaskMsgService taskMsgService;
+
+
+    @RequestMapping("findAll")
+    public Map findAll(TaskCenterRecord taskCenterRecord) {
+        Page<TaskCenterRecord> page = taskCenterRecordService.findAll(taskCenterRecord);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    @RequestMapping("view/{id}")
+    public Map view(@PathVariable("id") String id) {
+        TaskCenterRecord taskCenterRecord = taskCenterRecordService.findById(id);
+        return ResultUtil.success(taskCenterRecord);
+    }
+
+
+    @RequestMapping("send/{id}")
+    public Map send(@PathVariable("id") String id) {
+        TaskCenterRecord taskCenterRecord = taskCenterRecordService.findById(id);
+         taskMsgService.sendReissue(taskCenterRecord);
+        return ResultUtil.success(taskCenterRecord);
+    }
+
+
+
+    @RequestMapping("testTask")
+        public FMap test() {
+        JSONArray paramTaskList = new JSONArray();
+        ParamTask paramTask = new ParamTask();
+        paramTask.setApp_id(appId);
+        paramTask.setTask_id("测试001");
+        paramTask.setCreated_by_ids("001");
+        paramTask.setCreated_by_names("测试001");
+        paramTask.setCreated_by_depts("测试部门");
+        paramTask.setBiz_key("biz_key");
+        paramTask.setBiz_domain("biz_domain");
+        paramTask.setCreated_on("2024-03-05 11:00:30");
+        paramTask.setPriority("0");
+        paramTask.setSubject("【测试】计划审批");
+        paramTask.setStatus("ACTIVE");
+        paramTask.setForm_url("http://www.baidu.com");
+        paramTask.setForm_mobile_url("http://www.baidu.com");
+        paramTask.setForm_url_view("http://www.baidu.com");
+        paramTask.setForm_mobile_url_view("http://www.baidu.com");
+        paramTask.setNode_id("测试121");
+        paramTask.setNode_name("测试部门领导审核");
+        paramTask.setProcess_instance_id("流程实例ID");
+        paramTask.setProcess_instance_form("http://www.baidu.com");
+        paramTask.setProcess_instance_form_view("http://www.baidu.com");
+        paramTask.setProcess_instance_initiator("测试");
+        paramTask.setProcess_instance_initiator_id("2012050190");
+        paramTask.setProcess_instance_initiator_dp("测试部门");
+        paramTask.setProcess_instance_start_date("2024-03-05 11:50:00");
+        paramTask.setProcess_instance_status("RUNNING");
+        paramTask.setProcess_instance_subject("【测试】流程测试");
+        paramTask.setProcess_instance_image_url("http://www.baidu.com");
+        paramTask.setProcess_id("0001");
+        paramTask.setProcess_name("【测试】001");
+        paramTask.setProcess_version("10.1");
+        paramTask.setProcess_source("资产管理系统");
+        List<Assignments> assignmentsList = new ArrayList<>();
+        Assignments assignments = new Assignments();
+        assignments.setAssign_dept("测试部门");
+        assignments.setAssign_id("2012050190");
+        assignments.setAssign_name("测试");
+        assignmentsList.add(assignments);
+        paramTask.setAssignments(assignmentsList);
+        paramTaskList.add(paramTask);
+        MultiValueMap<String,Object> param = new LinkedMultiValueMap<>();
+        JSONObject taskList = new JSONObject();
+        taskList.put("inserttasks", paramTaskList);
+        param.add("appId", appId);
+        param.add("taskInfo", taskList);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("appId",appId);
+        headers.add("accessToken",accessToken);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        HttpEntity<MultiValueMap<String,Object>> httpEntity = new HttpEntity<MultiValueMap<String,Object>>(param,headers);
+        try {
+            ResponseEntity<String> res = restTemplate.postForEntity(url, httpEntity, String.class);
+            return ResultUtil.success(res.getBody());
+        } catch (CustomException e) {
+            JSONObject info = JSONObject.parseObject(e.getBody());
+            String msg = info.getJSONObject("error").get("message").toString();
+            System.out.println(msg);
+        }
+        return ResultUtil.error();
+    }
+
+
+    @RequestMapping("testMsg")
+    public FMap test1() {
+        MsgParam msgParam = new MsgParam();
+        msgParam.setAppId(appId);
+        msgParam.setSubject("【资产采购系统消息通知001】");
+        msgParam.setContent("【测试】你有一条OA工作需要办理");
+        msgParam.setSendType("1");
+        msgParam.setWxSendType("");
+        msgParam.setTagId("9007");
+        msgParam.setSchoolCode("14466");
+        msgParam.setSign("2012050190",accessToken);
+        MsgReceivers  msgReceivers = new MsgReceivers();
+        msgReceivers.setUserId("2012050190");
+        msgReceivers.setMobile("18503882855");
+        msgReceivers.setEmail("1285141256@qq.com");
+        msgReceivers.setFlag("0");
+        List<MsgReceivers> receiversList = new ArrayList<>();
+        receiversList.add(msgReceivers);
+        msgParam.setReceivers(receiversList);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("appId",appId);
+        headers.add("accessToken",accessToken);
+        HttpEntity<Object> httpEntity = new HttpEntity<>(msgParam,headers);
+        try {
+            ResponseEntity<String> res = restTemplate.postForEntity(msgUrl, httpEntity, String.class);
+            System.out.println(res.getBody());
+            return ResultUtil.success();
+        } catch (CustomException e) {
+            JSONObject info = JSONObject.parseObject(e.getBody());
+            String msg = info.getJSONObject("error").get("message").toString();
+            System.out.println(msg);
+        }
+        return ResultUtil.error();
+    }
+
+
+    @RequestMapping("findByTask/{userId}")
+    public FMap findByTask(String userId) {
+        MsgParam msgParam = new MsgParam();
+        msgParam.setAppId(appId);
+        msgParam.setSubject("【资产采购系统消息通知001】");
+        msgParam.setContent("【测试】你有一条OA工作需要办理");
+        msgParam.setSendType("1");
+        msgParam.setWxSendType("");
+        msgParam.setTagId("9007");
+        msgParam.setSchoolCode("14466");
+        msgParam.setSign("2012050190",accessToken);
+        MsgReceivers  msgReceivers = new MsgReceivers();
+        msgReceivers.setUserId("2012050190");
+        msgReceivers.setMobile("18503882855");
+        msgReceivers.setEmail("1285141256@qq.com");
+        msgReceivers.setFlag("0");
+        List<MsgReceivers> receiversList = new ArrayList<>();
+        receiversList.add(msgReceivers);
+        msgParam.setReceivers(receiversList);
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("appId",appId);
+        headers.add("accessToken",accessToken);
+        HttpEntity<Object> httpEntity = new HttpEntity<>(msgParam,headers);
+        try {
+            ResponseEntity<String> res = restTemplate.postForEntity(msgUrl, httpEntity, String.class);
+            System.out.println(res.getBody());
+            return ResultUtil.success();
+        } catch (CustomException e) {
+            JSONObject info = JSONObject.parseObject(e.getBody());
+            String msg = info.getJSONObject("error").get("message").toString();
+            System.out.println(msg);
+        }
+        return ResultUtil.error();
+    }
+
+}

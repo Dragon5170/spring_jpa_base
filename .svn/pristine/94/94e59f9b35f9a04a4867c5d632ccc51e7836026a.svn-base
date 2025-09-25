@@ -1,0 +1,135 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Page;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.dao.AlarmConfDao;
+import com.huazhou.workflow.dao.WfDeployDao;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.entity.AlarmConf;
+import com.huazhou.workflow.entity.WfDeploy;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class WfDeployServiceImpl extends BaseServiceImpl<WfDeploy,String> implements WfDeployService {
+    @Autowired
+    TaskAlarmConfServ alarmConfServ;
+    @Autowired
+    WfDeployDao wfDeployDao;
+    @Autowired
+    ActivitiServ activitiServ;
+    @Override
+    public int save(WfDeploy wfDeploy) {
+        if(CheckUtil.isEmpty(wfDeploy.getId())){
+            wfDeploy.setId(getAutoId());
+            wfDeploy.setCreateBy(getUser().getUserId());
+            wfDeploy.setCreateTime(new Date());
+        }
+
+        wfDeploy.setUpdateBy(getUser().getUserId());
+        wfDeploy.setUpdateTime(new Date());
+
+        if(CheckUtil.isEmpty(wfDeploy.getOrganIds())){
+            wfDeployDao.save(wfDeploy);
+        }else{
+            wfDeploy.getOrganIds().forEach(id->{
+                Dept organ = getOrgan(id);
+                WfDeploy old = getByOrganAndKey(wfDeploy.getDefinitionKey(),organ.getDeptId());
+                if(!CheckUtil.isEmpty(old)){
+                    wfDeploy.setId(old.getId());
+                    wfDeploy.setCreateTime(old.getCreateTime());
+                    wfDeploy.setCreateBy(old.getCreateBy());
+                }
+                wfDeploy.setOrganId(organ.getDeptId());
+                wfDeploy.setOrganName(organ.getDeptName());
+                wfDeployDao.save(wfDeploy);
+            });
+        }
+        return 0;
+    }
+
+    @Override
+    public WfDeploy getByOrganAndKey(String definitionKey, String organId) {
+        return wfDeployDao.findByDefinitionKeyAndOrgan(definitionKey,organId);
+    }
+
+    @Override
+    public WfDeploy getByDefinitionKey(String definitionKey) {
+        return wfDeployDao.findByDefinitionKey(definitionKey).stream().findAny().orElse(null);
+    }
+
+    @Override
+    public int deleteByIds(List<String> ids) {
+        List<WfDeploy> list = wfDeployDao.findByIds(ids);
+        List<String> collect = list.parallelStream().map(WfDeploy::getDefinitionKey).collect(Collectors.toList());
+
+        List<AlarmConf> alarmConfs = alarmConfServ.findByDefinitionKeys(collect);
+        if(!CheckUtil.isEmpty(alarmConfs)){
+            return 1;
+        }
+
+        wfDeployDao.deleteByIds(ids);
+        return 0;
+    }
+
+    @Override
+    public Page<WfDeploy> find(TaskFinder f) {
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select w from WfDeploy w where w.id is not null");
+        if (!CheckUtil.isEmpty(f.getOrganName())) {
+            hql.add("and(instr(w.organName,'" + f.getOrganName() + "')>0)");
+        }
+
+        if (!CheckUtil.isEmpty(f.getDefinitionName())) {
+            hql.add("and(instr(w.definitionName,'" + f.getDefinitionName() + "')>0)");
+        }
+
+        if(!CheckUtil.isEmpty(f.getStatus())){
+            hql.add("and(w.status = "+f.getStatus()+")");
+        }
+
+        if (!CheckUtil.isEmpty(f.getStartTime())) {
+            hql.add("and(w.createTime > " + f.getOracleStartDate()+")");
+        }
+
+        if (!CheckUtil.isEmpty(f.getEndTime())) {
+            hql.add("and(w.createTime <= " + f.getOracleEndDate()+")");
+        }
+
+        hql.add("order by w.createTime desc");
+
+        f.setHql(hql.toString());
+
+        return findPageByHql(f);
+    }
+
+    @Override
+    public List<String> findProcDefTask(String definitionKey) {
+        List<String> procDefTask = activitiServ.findProcDefTask(definitionKey);
+        //如果没有走工作流，自定义流程
+        if(CheckUtil.isEmpty(procDefTask)){
+            Optional<String> first = wfDeployDao
+                    .findByDefinitionKey(definitionKey)
+                    .stream()
+                    .sorted(Comparator.comparing(WfDeploy::getCreateTime, Comparator.nullsLast(Date::compareTo)))
+                    .filter(d -> WfDeploy.Type.自定义.type.equals(d.getType()))
+                    .map(WfDeploy::getApproveTasks)
+                    .findFirst();
+
+            if(first.isPresent()){
+                procDefTask = Arrays.asList(first.get().split(","));
+            }
+        }
+        return procDefTask;
+    }
+
+    @Override
+    public List<WfDeploy> list() {
+        return wfDeployDao.findInUseList();
+    }
+}

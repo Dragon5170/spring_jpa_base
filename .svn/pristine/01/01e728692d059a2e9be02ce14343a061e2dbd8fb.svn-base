@@ -1,0 +1,139 @@
+package com.huazhou.demand.api;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.Finder;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.demand.entity.AssetsAllocation;
+import com.huazhou.demand.service.IAssetsAllocationService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.util.CheckUtil;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+
+/**
+ * 资产配置 控制层处理
+ * 
+ */
+@Controller
+@RequestMapping("/asset/assetsAllocation")
+public class AssetsAllocationController extends BaseController
+{
+    private String prefix = "demandApplication";
+	
+	@Autowired
+	private IAssetsAllocationService assetsAllocationService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:assetsAllocation:view")
+	String assetsAllocation()
+	{
+	    return prefix + "/assetsAllocation";
+	}
+	
+	/**
+	 * 查询资产配置列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:assetsAllocation:list")
+	@ResponseBody
+	public FMap list(Finder finder)
+	{
+        Page<AssetsAllocation> page = assetsAllocationService.selectAssetsAllocationList(finder);
+		return ResultUtil.success(page.getTotalElements(),page.getContent());
+	}
+	
+	/**
+	 * 新增资产配置
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:assetsAllocation:add")
+	public String add()
+	{
+	    return prefix + "/AssetsAllocationAdd";
+	}
+
+	/**
+	 * 修改资产配置
+	 */
+	@GetMapping("/edit/{id}")
+	@RequiresPermissions("asset:assetsAllocation:edit")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		AssetsAllocation assetsAllocation = assetsAllocationService.selectAssetsAllocationById(id);
+		model.addAttribute("assetsAllocation", assetsAllocation);
+	    return prefix + "/pzedit";
+	}
+
+
+	@PostMapping("/getView/{id}")
+	@ResponseBody
+	public FMap getView(@PathVariable("id") String id)
+	{
+		AssetsAllocation assetsAllocation = assetsAllocationService.selectAssetsAllocationById(id);
+		return ResultUtil.success(assetsAllocation);
+	}
+	
+	
+	/**
+	 * 查看资产配置
+	 */
+	@GetMapping("/view/{id}")
+	@RequiresPermissions("asset:assetsAllocation:view")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		AssetsAllocation assetsAllocation = assetsAllocationService.selectAssetsAllocationById(id);
+		model.addAttribute("assetsAllocation", assetsAllocation);
+	    return prefix + "/pzview";
+	}
+	
+	
+	/**
+	 * 保存资产配置
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public FMap save(@RequestBody AssetsAllocation assetsAllocation)
+	{
+		if(CheckUtil.isEmpty(assetsAllocation.getTreeId())){
+			return  ResultUtil.error("请选择品目！");
+		}
+		AssetsAllocation allocation = assetsAllocationService.findByTreeId(assetsAllocation.getTreeId());
+		if(CheckUtil.isNotEmpty(allocation) && CheckUtil.isEmpty(assetsAllocation.getId())){
+			return ResultUtil.error("该品目已存在！");
+		}
+		return  assetsAllocationService.saveAssetsAllocation(assetsAllocation);
+	}
+	
+	/**
+	 * 删除资产配置
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	@RequiresPermissions("asset:assetsAllocation:remove")
+	public FMap remove(@PathVariable("id") String id)
+	{
+		 return assetsAllocationService.deleteAssetsAllocationById(id);
+	}
+	
+
+	/**
+	 * 提交资产配置
+	 */
+	@PostMapping( "/submit/{id}")
+	@ResponseBody
+	@RequiresPermissions("asset:assetsAllocation:submit")
+	public FMap submit(@PathVariable("id") String id)
+	{
+		AssetsAllocation assetsAllocation = assetsAllocationService.selectAssetsAllocationById(id);
+		assetsAllocation.setStatus(AssetsAllocation.StatusEnum.YES_SUBMIT.status);
+		return assetsAllocationService.saveAssetsAllocation(assetsAllocation);
+	}
+
+
+
+}

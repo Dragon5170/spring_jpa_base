@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.project.asset.agency.dao.INdAgencyDao">
+
+	<resultMap type="NdAgency" id="NdAgencyResult">
+		<result property="num" column="NUM" />
+		<result property="id" column="ID" />
+		<result property="name" column="NAME" />
+		<result property="corporation" column="CORPORATION" />
+		<result property="telephone" column="TELEPHONE" />
+		<result property="inDate" column="INDATE" />
+		<result property="zt" column="ZT" />
+		<result property="sxh" column="SXH" />
+		<result property="czy" column="CZY" />
+		<result property="czymc" column="CZYMC" />
+		<result property="createDate" column="CREATE_DATE" />
+		<result property="category" column="category"/>
+		<result property="concentration" column="concentration"/>
+	</resultMap>
+
+	<select id="selectNdAgencyById" parameterType="String" resultMap="NdAgencyResult">
+		select ID , NAME , CORPORATION , TELEPHONE , to_char(INDATE,'yyyy-mm-dd')AS INDATE , ZT , SXH , CZY ,
+		CZYMC , CREATE_DATE,category,concentration from OA_AGENCY
+		where ID = #{id}
+		<if test="xmmc != null and xmmc != ''"> and f.program_name = #{xmmc}</if>
+		<if test="fbmc != null and fbmc != ''"> and f.purchase_company = #{fbmc}</if>
+	</select>
+
+	<select id="selectNdAgencyList" parameterType="NdAgency" resultMap="NdAgencyResult">
+		select ROWNUM As NUM,t.* from(select ID, NAME , CORPORATION , TELEPHONE , to_char(INDATE,'yyyy-mm-dd HH:mm:ss')AS INDATE, ZT , SXH , CZY ,
+		CZYMC , CREATE_DATE,category,concentration from OA_AGENCY
+		<where>
+			<if test="id != null and id != ''"> and ID = #{id} </if>
+			<if test="name != null and name != ''">and NAME like '%' || #{name} || '%'</if>
+			<if test="corporation != null and corporation != ''">and CORPORATION like '%' || #{corporation} || '%'</if>
+			<if test="telephone != null and telephone != ''"> and TELEPHONE = #{telephone} </if>
+			<if test="inDate != null and inDate != ''"> and INDATE = #{inDate} </if>
+			<if test="zt != null and zt != ''"> and ZT = #{zt} </if>
+			<if test="sxh != null and sxh != ''"> and SXH = #{sxh} </if>
+			<if test="czy != null and czy != ''"> and CZY = #{czy} </if>
+			<if test="czymc != null and czymc != ''"> and CZYMC = #{czymc} </if>
+			<if test="createDate != null and createDate != ''"> and CREATE_DATE = #{createDate} </if>
+			<if test="concentration != null and concentration != ''"> and concentration = #{concentration} </if>
+		</where>order by CREATE_DATE desc)t
+	</select>
+	<select id="selectNdList"  resultMap="NdAgencyResult">
+		select ROWNUM As NUM,ID, NAME , CORPORATION , TELEPHONE , to_char(INDATE,'yyyy-mm-dd')AS INDATE, ZT , SXH , CZY ,
+		CZYMC , CREATE_DATE,category,concentration from OA_AGENCY
+		where ZT = 1 and concentration !=1
+	</select>
+<select id="selectNdAgencyName" parameterType="NdAgency" resultMap="NdAgencyResult">
+		select * from OA_AGENCY
+		<where>
+			<if test="name != null and name != ''">and NAME like '%' || #{name} || '%'</if>
+			and ZT =1
+		</where>
+		
+	</select>
+	<insert id="insertNdAgency" parameterType="NdAgency">
+		insert into OA_AGENCY
+		(
+		ID, NAME, CORPORATION, TELEPHONE, INDATE, ZT, SXH, CZY, CZYMC,
+		CREATE_DATE )
+		values
+		(
+		lower(sys_guid()), #{name,jdbcType=VARCHAR},
+		#{corporation,jdbcType=VARCHAR}, #{telephone,jdbcType=VARCHAR},
+		to_date(#{inDate},'yyyy-MM-dd hh24:mi:ss'), #{zt,jdbcType=NUMERIC},
+		#{sxh,jdbcType=NUMERIC},
+		#{czy,jdbcType=VARCHAR},
+		#{czymc,jdbcType=VARCHAR},
+		#{createDate,jdbcType=DATE} )
+	</insert>
+
+	<update id="updateNdAgency" parameterType="NdAgency">
+		update OA_AGENCY
+		<set>
+			<if test="name != null and name != '' "> NAME = #{name}, </if>
+			<if test="corporation != null and corporation != '' "> CORPORATION = #{corporation}, </if>
+			<if test="telephone != null and telephone != '' "> TELEPHONE = #{telephone}, </if>
+			<if test="inDate != null and inDate != '' "> INDATE = to_date(#{inDate},'yyyy-MM-dd hh24:mi:ss'), </if>
+			<if test="zt != null"> ZT = #{zt}, </if>
+			<if test="sxh != null and sxh != '' "> SXH = #{sxh}, </if>
+			<if test="czy != null and czy != '' "> CZY = #{czy}, </if>
+			<if test="czymc != null and czymc != '' "> CZYMC = #{czymc}, </if>
+			<if test="createDate != null and createDate != '' "> CREATE_DATE = #{createDate}</if>
+		</set>
+		where ID = #{id}
+	</update>
+
+	<delete id="deleteNdAgencyById">
+		delete from OA_AGENCY where ID = #{value}
+	</delete>
+
+	<delete id="batchDeleteNdAgency">
+		delete from OA_AGENCY where ID in
+		<foreach item="id" collection="array" open="(" separator=","
+			close=")">
+			#{id}
+		</foreach>
+	</delete>
+
+</mapper>

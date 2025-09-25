@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.w3.org/1999/xhtml">
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+<link href="/ajax/libs/select/select2.css" th:href="@{/ajax/libs/select/select2.css}" rel="stylesheet" />
+<body>
+<div th:include="ndasset/assetFlow/assetFormInfo :: assetFormInfo"></div>
+<div class="bootstrap-table" id="histoicFlowList"></div>
+<form id="nomal_audit">
+	<input id="id" name="id" th:value="${assetForm.id}" type="hidden">
+	<input id="purchaseMethodaa"  th:value="${assetForm.purchaseMethod}" type="hidden">
+	<input id="numberRuleaa"  th:value="${assetForm.numberRule}" type="hidden">
+	<input id="act.taskId" name="act.taskId" th:value="${act.taskId}" type="hidden">
+	<input id="act.taskName" name="act.taskName" th:value="${act.taskName}" type="hidden">
+	<input id="act.taskDefKey" name="act.taskDefKey" th:value="${act.taskDefKey}" type="hidden">
+	<input id="act.procInsId" name="act.procInsId" th:value="${act.procInsId}" type="hidden">
+	<input id="act.procDefId" name="act.procDefId" th:value="${act.procDefId}" type="hidden">
+	<input id="act.status" name="act.status" th:value="${act.status}" type="hidden">
+	<div class="table-form-width" align="center;">
+		<div class='table-form-title'>
+			<img src="/img/title_pic.png" th:src="@{/img/title_pic.png}" />采购方式审核
+		</div>
+		<table class="table-form">
+			<tbody>
+					<tr>
+						<td colspan="8" class="row" style="background: rgba(25,164,255,1);color: #fff;font-size: 15px">
+							<div><span class="glyphicon glyphicon-triangle-right" style="margin-right: 10px;color: yellow;margin-left: 26px;"></span>采购审核</div>
+						</td>
+					</tr>
+					<tr>
+						<td class="tit pro" style="">是否校领导审批：</td>
+						<td style="">
+							<input style="vertical-align: middle;margin-top: -2px;margin-right: 5px" id="assetLeader" name="assetLeader" type="radio" value="1" >是
+							<input style="vertical-align: middle;margin-top: -2px;margin-right: 5px" id="assetLeader" name="assetLeader" type="radio" value="0" checked="checked">否
+						</td>
+						<td class="tit pro" style="display: none;">选择校领导审批：</td>
+						<td style="display: none">
+							<div style="width: 280px;">
+								<select name="isxld"
+										class="form-control required">
+									<option
+											th:each='v_user:${@userService.selectUserListByPostCode1("leaderAudit")}'
+											th:value="${v_user.userId}" th:text="${v_user.userName}">
+								</select>
+							</div>
+						</td>
+					</tr>
+
+					<tr>
+						<td class="tit pro">审批结果：</td>
+						<td style="">
+							<span><input  style="vertical-align: middle;margin-top: -2px;margin-right: 5px" id="act.agree"name="act.agree" type="radio" value="1" checked="checked" onclick="show()">通过</span>
+							<span style="margin-left: 10px;" th:if="${assetForm.moneyScope != '4'}"><input  style="vertical-align: middle;margin-top: -2px;margin-right: 5px" id="act.agree" name="act.agree" type="radio" value="2" onclick="supplement()">补充相关材料&nbsp;&nbsp;&nbsp;</span>
+							<span style="margin-left: 10px;"><input  style="vertical-align: middle;margin-top: -2px;margin-right: 5px" id="act.agree"name="act.agree" type="radio" value="0" onclick="remove()">不通过</span>
+							<span th:if="${assetForm.moneyScope != '4'}"><input id="act.agree"name="act.agree" type="radio" value="3" onclick="remove()">退回上一步</span>
+						</td>
+						<td class="tit pro">意见：</td>
+						<td style="">
+							<textarea maxlength="200" class="comment" name="act.comment" cols="90" rows="2" required="true" style="height:50px;line-height: 48px;padding-left: 10px;resize: none;border-color:#ccc;margin: 3px" ></textarea>
+						</td>
+					</tr>
+					<tr>
+						<td class="tit pro">采购方式：</td>
+						<td style="" th:if="${assetForm.moneyScope!='0'}">
+							<p th:if="${assetForm.iszcsc!='1'}">
+								  <select th:if="${assetForm.moneyScope=='0'}" name="purchaseMethod" id="purchaseMethod" class="form-control select2-hidden-accessible" onchange="purchaseMethodChange()">
+										<option value="857857">-请选择-</option>
+										<option th:if="${cgfs.dictValue ne '0' and cgfs.dictValue ne '2' and cgfs.dictValue ne '3' and cgfs.dictValue ne '4' and cgfs.dictValue ne '5'}"
+												th:each='cgfs:${@dictDataService.selectDictDataByType("oa_buying_method")}'
+												th:text="${cgfs.dictLabel}" th:selected="${cgfs.dictValue eq  assetForm.purchaseMethod}"
+												th:value="${cgfs.dictValue}"></option>
+									</select>
+									<select required="true" th:if="${assetForm.moneyScope=='1'}" name="purchaseMethod" id="purchaseMethod" class="form-control select2-hidden-accessible"
+                                        onchange="purchaseMethodChange()">
+                                    	<option th:selected="selected"  value="857857">-请选择-</option>
+                                    	<option th:if="${cgfs.dictValue eq '1' or cgfs.dictValue eq '00380002' or cgfs.dictValue eq '00380003' or cgfs.dictValue eq '00380004'or cgfs.dictValue eq '00380011' or cgfs.dictValue eq '00380006' or cgfs.dictValue eq '00380008'}"
+                                            th:each='cgfs:${@dictDataService.selectDictDataByType("oa_buying_method")}' th:text="${cgfs.dictLabel}" th:selected="${cgfs.dictValue eq  assetForm.purchaseMethod}"
+                                            th:value="${cgfs.dictValue}"></option>
+                                    </select>
+                                    <select required="true" th:if="${assetForm.moneyScope=='2'}" name="purchaseMethod" id="purchaseMethod" class="form-control select2-hidden-accessible"
+                                        onchange="purchaseMethodChange()">
+                                    <option th:selected="selected"  value="857857">-请选择-</option>
+                                    <!-- <option th:if="${cgfs.dictValue eq '00380008' or cgfs.dictValue eq '5' }" -->
+                                    <option th:if="${cgfs.dictValue eq '1' or cgfs.dictValue eq '00380002' or cgfs.dictValue eq '00380003' or cgfs.dictValue eq '00380004'or cgfs.dictValue eq '00380011'or cgfs.dictValue eq '00380006' or cgfs.dictValue eq '00380008' or cgfs.dictValue eq '5' }"
+                                            th:each='cgfs:${@dictDataService.selectDictDataByType("oa_buying_method")}' th:text="${cgfs.dictLabel}" th:selected="${cgfs.dictValue eq  assetForm.purchaseMethod}"
+                                            th:value="${cgfs.dictValue}"></option>
+                                </select>
+									
+							</p>
+							
+							<p th:if="${assetForm.iszcsc=='1'}">
+                                    <select required="true"  name="purchaseMethod" id="purchaseMethod" class="form-control select2-hidden-accessible"
+                                        onchange="purchaseMethodChange()">
+                                    <option th:selected="selected"  value="857857">-请选择-</option>
+                                    <option th:if="${cgfs.dictValue eq '00380008' or cgfs.dictValue eq '5' }"
+                                            th:each='cgfs:${@dictDataService.selectDictDataByType("oa_buying_method")}' th:text="${cgfs.dictLabel}" th:selected="${cgfs.dictValue eq  assetForm.purchaseMethod}"
+                                            th:value="${cgfs.dictValue}"></option>
+                                </select>
+									
+							</p>
+						</td>
+						<td class="tit pro" th:if="${assetForm.moneyScope!='0'}">采购编号：</td>
+						<td style="padding:0;" th:if="${assetForm.moneyScope!='0'}">
+							<p th:if="${assetForm.moneyScope!='0'}" align="center">
+								<input id="assetFormCount" type="hidden">
+								<input id="moneyScope" type="hidden"  th:value="${assetForm.moneyScope}">
+								<!-- <input id="xxfw" name="xxfw" type="hidden" th:value="${assetForm.xxfw}">
+								<input th:if="${assetForm.moneyScope=='1' && assetForm.xxfw=='1'}" id="numberFormat" type="hidden" value="HNND">
+								<input th:if="${assetForm.moneyScope=='1' && assetForm.xxfw=='2'}" id="numberFormat" type="hidden" value="NDZB"> -->
+								<input th:if="${assetForm.moneyScope=='1'}" id="numberFormat" type="hidden" value="HNND">
+								<!-- <input th:if="${assetForm.moneyScope=='2'}" id="numberFormat" type="hidden" value="HNNDZB"> -->
+								<input th:if="${assetForm.moneyScope=='2'}" id="numberFormat" type="hidden" value="HNNDLX">
+								<input th:if="${assetForm.moneyScope=='3'}" id="numberFormat" type="hidden" value="HNNDLX">
+								<input th:if="${assetForm.moneyScope=='4'}" id="numberFormat" type="hidden" value="HNNDZX">
+								<input th:value="${assetForm.numberRule}" class="form-control" maxlength="25" type="text" id="numberRule" name="numberRule" required="true" onblur="number()">
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<td class="tit pro">组织形式：</td>
+						<td th:if="${assetForm.iszcsc!='1'}" style="">
+							<select th:if="${assetForm.moneyScope=='0' or assetForm.moneyScope=='1'}" name="tissue" id="tissue" class="form-control  select2-hidden-accessible">
+								<option value="">-请选择-</option>
+								<option th:each='zzxs:${@dictDataService.selectDictDataByType("oa_organizational_form")}'
+										th:if="${zzxs.dictValue eq '0'}" th:selected="${zzxs.dictValue eq  assetForm.tissue}"
+										th:text="${zzxs.dictLabel}" th:value="${zzxs.dictValue}"></option>
+							</select>
+							<!-- <select th:if="${assetForm.moneyScope=='2'}" name="tissue" id="tissue" class="form-control  select2-hidden-accessible">
+									<option th:each='zzxs:${@dictDataService.selectDictDataByType("oa_organizational_form")}' th:if="${zzxs.dictValue eq '2'}"
+											th:text="${zzxs.dictLabel}" th:value="${zzxs.dictValue}"></option>
+								</select> -->
+							<select th:if="${assetForm.moneyScope!='0' and assetForm.moneyScope!='1'}" name="tissue" id="tissue" class="form-control  select2-hidden-accessible">
+								<option th:each='zzxs:${@dictDataService.selectDictDataByType("oa_organizational_form")}'
+										th:if="${zzxs.dictValue eq '2'}" th:selected="${zzxs.dictValue eq  assetForm.tissue}"
+										th:text="${zzxs.dictLabel}" th:value="${zzxs.dictValue}"></option>
+							</select>
+						</td>
+						
+						<td th:if="${assetForm.iszcsc=='1'}" style="">
+							<select  name="tissue" id="tissue" class="form-control  select2-hidden-accessible">
+								<option th:each='zzxs:${@dictDataService.selectDictDataByType("oa_organizational_form")}'
+										th:if="${zzxs.dictValue eq '1'}" th:selected="${zzxs.dictValue eq  assetForm.tissue}"
+										th:text="${zzxs.dictLabel}" th:value="${zzxs.dictValue}"></option>
+							</select>
+						</td>
+						
+						<td class="tit pro">采购形式：</td>
+						<td th:if="${assetForm.iszcsc!='1'}" style="">
+							<p>
+								<select  th:if="${assetForm.moneyScope=='0'}" name="purchaseForm" id="purchaseForm"  required="true" class="form-control  select2-hidden-accessible">
+									<option value="">-请选择-</option>
+									<option th:each='cgxs:${@dictDataService.selectDictDataByType("oa_purchasing_form")}'
+											th:if="${cgxs.dictValue eq '0'}" th:selected="${cgxs.dictValue eq assetForm.purchaseForm}"
+											th:text="${cgxs.dictLabel}" th:value="${cgxs.dictValue}"></option>
+								</select>
+								<select  th:if="${assetForm.moneyScope=='1'}" name="purchaseForm" id="purchaseForm" class="form-control  select2-hidden-accessible">
+									<option value="">-请选择-</option>
+									<option th:each='cgxs:${@dictDataService.selectDictDataByType("oa_purchasing_form")}'
+											th:if="${cgxs.dictValue eq '1'}" th:selected="${cgxs.dictValue eq assetForm.purchaseForm}"
+											th:text="${cgxs.dictLabel}" th:value="${cgxs.dictValue}"></option>
+								</select>
+								<select  th:if="${assetForm.moneyScope!='0' and assetForm.moneyScope!='1'}" name="purchaseForm" id="purchaseForm" class="form-control  select2-hidden-accessible">
+									<option th:each='cgxs:${@dictDataService.selectDictDataByType("oa_purchasing_form")}'
+											th:if="${cgxs.dictValue eq '2'}" th:selected="${cgxs.dictValue eq assetForm.purchaseForm}"
+											th:text="${cgxs.dictLabel}" th:value="${cgxs.dictValue}"></option>
+								</select>
+							</p>
+						</td>
+						
+						<td th:if="${assetForm.iszcsc=='1'}" style="">
+							<p>
+								<select name="purchaseForm" id="purchaseForm" class="form-control  select2-hidden-accessible">
+									<option th:each='cgxs:${@dictDataService.selectDictDataByType("oa_purchasing_form")}'
+											th:if="${cgxs.dictValue eq '2'}" th:selected="${cgxs.dictValue eq assetForm.purchaseForm}"
+											th:text="${cgxs.dictLabel}" th:value="${cgxs.dictValue}"></option>
+								</select>
+							</p>
+						</td>
+					</tr>
+					<tr th:if="${assetForm.iszcsc!='1'}">
+						<td class="tit pro" th:if="${assetForm.moneyScope!='2' and assetForm.moneyScope!='3'}">代理机构：</td>
+						<td style="padding:0;" th:if="${assetForm.moneyScope!='2' and assetForm.moneyScope!='3'}"  colspan="3">
+							<p >
+								<select name="agency" onchange="addRow(this.options[this.selectedIndex].value,this.options[this.selectedIndex].text)"   required="true" class="form-control  select2-hidden-accessible">
+									<option style="display: none"  >请选择</option>
+									<option    th:each='dict:${@serviceBean.selectAgencyList()}' th:selected="${assetForm.agency eq dict.id}" th:value="${dict.id}" th:text="${dict.name}"></option>
+								</select>
+							</p>
+						</td>
+					</tr>
+			
+			</tbody>
+		</table>
+		<table   class="table-form bootstrap-table table table-hover">
+			<thead th:if="${assetForm.iszcsc!='1'}">
+		
+			<tr th:if="${assetForm.moneyScope!='2' and assetForm.moneyScope!='3'}">
+				<th tabindex="0">
+					<div class="th-inner " align="center">代理机构</div>
+					<div class="fht-cell"></div>
+				</th>
+				<th tabindex="0">
+					<div class="th-inner " align="center">项目金额（元）</div>
+					<div class="fht-cell"></div>
+				</th>
+				<th tabindex="0">
+					<div class="th-inner " align="center">操作</div>
+					<div class="fht-cell"></div>
+				</th>
+			</tr>
+		
+			</thead>
+			<tbody>
+				<tr th:each='exp:${expList}'>
+					<td  align='center'><input class='form-control' required='required' readonly name='agencyNames' th:value="${exp.agencyName}"/><input type='hidden' class='form-control' name='agencyIds' th:value="${exp.agencyId}"/></td>
+					<td  align='center' ><input id='account' required='required' onblur='maxAccount()' type='number' th:value="${exp.account}" name='accounts' class='form-control'></td>
+					<td  align='center' ><button class='layui-btn  layui-btn-sm layui-bg-red delend' onclick='deleRow(this)' type='button'><i class='layui-icon layui-icon-delete' ></i>删除</button></td>
+				</tr>
+				<tr class="add_row">
+				</tr>
+			</tbody>
+		</table>
+	</div>
+	<!-- 国资处审批 -->
+	<div class="form-group">
+		<div class="form-control-static col-sm-offset-6">
+			<button type="submit" class="btn btn-primary" style="background:#08bf91;">审批</button>
+			&nbsp;
+			<button th:onclick="'javascript:layer_close()'"
+					class="btn btn-danger" type="button">返回</button>
+		</div>
+	</div>
+</form>
+<div th:include="include::footer"></div>
+<script src="/huazhou/ndasset/assetFlow/editdirector.js?v=5.0.3" th:src="@{/huazhou/ndasset/assetFlow/editdirector.js?v=5.0.4}"></script>
+<script>
+	$.get(ctx + "workflow/task/histoicFlowNd?procInsId=[[${act.procInsId}]]&startAct=interiorAudit&endAct=endAsset&t=" + new Date().getTime(), function(data) {
+		$("#histoicFlowList").html(data);
+	});
+</script>
+
+<script>
+	window.onload = function () {
+		$("#tit0").children().children('select').attr("disabled","disabled");
+		$("#tit4").children().children('select').attr("disabled","disabled");
+		$("#tit1").children().children('select').attr("disabled","disabled");
+		$("#directorAudit").attr("disabled","disabled");
+		$("#directorSchoolAudit").attr("disabled","disabled");
+		$("#tit2").children().children('select').attr("disabled","disabled");
+		$("#tit3").children().children('select').attr("disabled","disabled");
+	}
+	var agencyCount=$('input[name=agencyNames]').length;
+
+	function addRow(agencyId, agencyName) {
+
+		var flag = true;
+		var agencys = new Array();
+		agencys = $('input[name=agencyIds]')
+		//查询是否已选择代理机构
+		for(var  i = 0; i< agencys.length; i++){
+			var  a = agencys[i].value
+			if(a == agencyId ){
+				flag= false;
+			}
+		}
+		//判断代理机构是否已经存在
+		if(flag){
+			var tr = $('.add_row');
+			var html = "<tr>" +
+					"<td  align='center'><input class='form-control'  required='required' readonly name='agencyNames' value='" +
+					agencyName + "'/><input type='hidden' class='form-control' name='agencyIds' value='" + agencyId + "'/></td>" +
+					"<td  align='center' ><input id='account"+agencyCount+"' required='required' onblur='maxAccount()' type='number' name='accounts' class='form-control'></td>" +
+					"<td  align='center' ><button class='layui-btn  layui-btn-sm layui-bg-red delend' onclick='deleRow(this)' type='button'><i class='layui-icon layui-icon-delete' ></i>删除</button></td>" +
+					"</tr>";
+			tr.before(html);
+			if(agencyCount==0){
+				var allAccount=$('#allAccount').text();
+				var account=parseFloat(allAccount.replace(/,/g, ""))
+				console.log(account);
+				$("#account0").val(account);
+			}
+			agencyCount=agencyCount+1;
+		}else{
+			layer.alert('该代理机构已存在', {
+				icon: 2,
+				title: '温馨提示',
+				btn: '关闭',
+				btnAlign: 'center'
+			});
+			// alert("各代理机构项目金额总和大于项目预算");
+			return false;
+		}
+
+
+	}
+
+	function deleRow(obj) {
+		agencyCount=agencyCount-1;
+		$(obj).parent().parent().remove();
+	}
+	function maxAccount() {
+		var allcount = 0;
+		$('input[name=accounts]').each(function() {
+			allcount += Number($(this).val());
+		})
+		var allAccount = $('#allAccount').text();
+		console.log(allcount);
+
+		console.log(parseFloat(allAccount.replace(/,/g, "")));
+
+		if (allcount >= parseFloat(allAccount.replace(/,/g, "")) ) {
+			layer.alert('各代理机构项目金额总和和项目预算不符', {
+				icon: 2,
+				title: '温馨提示',
+				btn: '关闭',
+				btnAlign: 'center'
+			});
+			// alert("各代理机构项目金额总和大于项目预算");
+			return false;
+
+		}
+	}
+    function number() {
+        var numberRule = $('#numberRule').val();
+        var id = $('#id').val();
+        if (numberRule != null && numberRule != '') {
+            var code;
+            $.ajax({
+                url: ctx + 'asset/assetFlow/isExist',
+                type: "post",
+                dataType: "json",
+                data: {
+                    "numberRule": numberRule,
+                    "id": id
+                },
+                success: function(result) {
+                    code=result.code;
+                    if (code == '-1') {
+                        layer.alert('项目编号已存在', {
+                            icon: 2,
+                            title: '温馨提示',
+                            btn: '关闭',
+                            btnAlign: 'center'
+                        },function (index){
+                        	layer.close(index);
+							purchaseMethodChange();
+						});
+                        return false;
+                    }
+                }
+            })
+
+        }
+    }
+	$(function(){
+		$('input[name=assetLeader]').on('change',function () {
+			if ($(this).val()==1){
+				$(this).parent().nextAll().show()
+			}else {
+				$(this).parent().nextAll().hide()
+			}
+		})
+	})
+</script>
+</body>
+</html>

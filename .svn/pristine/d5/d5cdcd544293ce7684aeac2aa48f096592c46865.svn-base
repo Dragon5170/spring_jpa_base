@@ -1,0 +1,59 @@
+package com.huazhou.project.wechat.menu.utils;
+
+
+
+import java.io.IOException;
+import java.util.Date;
+
+
+import com.huazhou.project.wechat.menu.domain.WeixinToken;
+import org.apache.commons.httpclient.HttpClient;
+import org.apache.commons.httpclient.methods.GetMethod;
+import org.apache.log4j.Logger;
+import org.springframework.util.StringUtils;
+
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+
+public class WeiXinAccessTokenUtil {
+
+    private static final Logger DEBUG_LOGGER = Logger.getLogger(WeiXinAccessTokenUtil.class);
+
+    /**
+     * 从微信上
+     * 获取微信access_token
+     *
+     */
+    public static WeixinToken getWeiXinAccessToken(String appid, String secret)
+    {
+        if(StringUtils.isEmpty(appid)|| StringUtils.isEmpty(secret))
+        {
+            DEBUG_LOGGER.error("appid or secret is null");
+            return null;
+        }
+        WeixinToken token = new WeixinToken();
+        try
+        {
+            String url = "https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid="+appid+"&secret="+secret;
+            HttpClient httpClient = new HttpClient();
+            GetMethod getMethod = new GetMethod(url);
+            int execute = httpClient.executeMethod(getMethod);
+            System.out.println("execute:"+execute);
+            String getResponse = getMethod.getResponseBodyAsString();
+            System.out.println("========return的json========"+getResponse);
+            JSONObject json = (JSONObject) JSON.parseObject(getResponse);
+            token.setAccessToken(json.getString("access_token"));
+            token.setExpiresIn(new Integer(json.getString("expires_in")));
+            Date createtime=new Date();;
+            token.setCreatetime(createtime);
+        }
+        catch (IOException e)
+        {
+            DEBUG_LOGGER.error("getAccessToken failed,desc:::"+e);
+            e.printStackTrace();
+        }
+
+        return token;
+    }
+}

@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.w3.org/1999/xhtml">
+<meta charset="utf-8">
+<head>
+    <head th:include="include :: header"></head>
+</head>
+<body>
+
+<div class="form-horizontal container-fluid white-bg" style="border-left: 2px #ffb400 solid;height: 670px;overflow-y: scroll;padding: 0;margin: 0;border-radius: 0px;">
+
+    <form class="form-horizontal m" >
+        <!--项目信息-->
+        <!--<input name="xmxh" th:field="*{xmxh}" type="hidden">-->
+        <div class="form_div_title" style="position: relative;color: #333;border-bottom: none;margin: 0;padding: 0;" th:if="${cgxm.sybz == '4'}">
+            <a class="btn btn-success" onclick="preview()" id="aaa" style="position: absolute;right: 20px">
+                <i class="glyphicon glyphicon-print" aria-hidden="true"></i>&nbsp;&nbsp;打印
+            </a>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title">
+                <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;包信息
+            </div>
+            <table class="table-form">
+                <tbody>
+                <colgroup>
+                    <col width="7%">
+                    <col width="43%">
+                    <col width="7%">
+                    <col width="43%">
+                </colgroup>
+                <tr>
+                    <td class="tit " style="position:relative;font-size: 16px;">包名称：</td>
+                    <td style="font-size: 16px;">
+                        <div  th:each="fb:${xmfbList}" style="display: inline-block;margin-right: 16px;">
+                            <input  name="id" class="xmfb" type="radio" th:value="${fb.id}">
+                            <span th:text="${fb.bmc}"></span>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="table-form-width">
+            <div class='table-form-title'>
+                <i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;供应商报价信息
+            </div>
+            <table class="table-form pro">
+                <colgroup>
+                    <col width="3%">
+                    <col width="10%">
+                    <col width="9%">
+                    <col width="9%">
+                    <col width="9%">
+                    <col width="10%">
+                    <col width="10%">
+                    <col width="10%">
+                    <col width="10%">
+                    <col width="10%">
+                    <col width="10%">
+                </colgroup>
+                <thead>
+                <tr>
+                    <td class="tit">序号</td>
+                    <td class="tit">供应商名称</td>
+                    <td class="tit">联系人</td>
+                    <td class="tit">联系电话</td>
+                    <td class="tit">报价总金额(元)</td>
+                    <td class="tit">报价时间</td>
+                    <td class="tit">确认状态</td>
+                    <td class="tit">确认人员</td>
+                    <td class="tit">确认时间</td>
+                    <td class="tit">成交结果</td>
+                    <td class="tit">成交说明</td>
+                </tr>
+                </thead>
+                <tbody id="supplier_detail">
+
+                </tbody>
+            </table>
+        </div>
+        <input type="hidden" id="xmxh" th:value="${xmxh}">
+        <input type="hidden" id="status" th:value="${status}">
+        <input type="hidden" id="bbh" >
+        <input type="hidden" id="supplierId">
+        <input type="hidden" id="endTime" th:value="${#dates.format(cgxm.fpjssj,'yyyy-MM-dd HH:mm:ss')}">
+    </form>
+
+</div>
+<th:block th:include="include :: footer" />
+
+<script>
+
+    $(function () {
+        var xmxh =  $("#xmxh").val();
+        $(".xmfb").first().attr('checked',true);
+        var  bid = $(':radio[name="id"]:checked').val();
+        supplierList(bid,xmxh);
+        $(":radio").click(function(){
+            $("#supplier_detail").html('');
+            supplierList($(this).val(),xmxh);
+        });
+    })
+
+    function supplierList(bid,xmxh){
+        classActive(bid)
+        var leftTime = compareDateNow(new Date().format($("#endTime").val()));
+        if(leftTime>0){
+            return;
+        }
+
+        $("#supplier_detail").html('');
+        $.post('/spbj/spbj/supplierInfo/'+bid+'/'+xmxh,function (result){
+            if(result.code == 0){
+                let row = 1;
+                var sybz =  $("#status").val();
+                $.each(result.data,function (index,item){
+                    var  isConfirm =  item.isConfirm;
+                    var  status ='--';
+                    if(item.isConfirm ==1){
+                        status = '已成交';
+                    }
+                    var  createBy = '--';
+                    if(item.createBy != null){
+                        createBy = item.createBy;
+                    }
+                    var info = '--';
+                    if(item.info != null){
+                        info = item.info;
+                    }
+                    var  createDateTimeStr = '--';
+                    if(item.createDateTimeStr != null){
+                        createDateTimeStr = item.createDateTimeStr;
+                    }
+                    var  suppliserName = "***";
+                    var  supplierContacts = "****";
+                    var  supplierPhone = "***";
+                    if(leftTime<0){
+                        suppliserName = item.supplierName;
+                        supplierContacts = item.supplierContacts;
+                        supplierPhone = item.supplierPhone;
+                    }
+
+                    var  zj = "***";
+                    if(leftTime<0){
+                        zj = item.zj.toFixed(2);
+                    }
+
+                    $("#supplier_detail").append('<tr >\n' +
+                        '                    <td style="text-align: center">'+row+'</td>\n' +
+                        '                    <td style="text-align: center">'+suppliserName+'</td>\n' +
+                        '                    <td style="text-align: center" >'+supplierContacts+'</td>\n' +
+                        '                    <td style="text-align: center" >'+supplierPhone+'</td>\n' +
+                        '                    <td style="text-align: center" >'+zj+'</td>\n' +
+                        '                    <td style="text-align: center" >'+new Date(item.bjsj).format('yyyy-MM-dd hh:mm:ss')+'</td>\n' +
+                        '                    <td style="text-align: center" >'+item.isEndConfirm+'</td>\n' +
+                        '                    <td style="text-align: center" >'+createBy+'</td>\n' +
+                        '                    <td style="text-align: center" >'+createDateTimeStr+'</td>\n' +
+                        '                    <td style="text-align: center" >'+status+'</td>\n' +
+                        '                    <td style="text-align: center">'+info+'</td>\n' +
+                        '                </tr>')
+                    row++;
+                });
+            }
+        });
+     //   parent.setIframeHeight(document.body.scrollHeight+100)
+    }
+
+
+    $("#supplier_detail").on('click','.detail',function (){
+        $("#this_bj_log").html('')
+        var  supplierBh = $(this).prev().val();
+        var  bbh = $(this).prev().prev().val();
+        var  xmbh = $("#xmxh").val();
+        //  layer_showAuto("<i class='fa fa-navicon'></i>&nbsp;最新报价", ctx + "spbj/spbj/spbjInfo/"+bbh+"/"+xmbh+"/"+supplierBh,'1100','700',true);
+        var url = '/spbj/spbj/spbjInfo/'+bbh+'/'+xmbh+'/'+supplierBh;
+        $.get(url,function (result){
+            if(result.code == 0){
+                let row = 1;
+                $.each(result.data,function (index,item){
+                    $("#this_bj_log").append('  <tr>\n' +
+                        '                    <td style="text-align: center">'+row+'</td>\n' +
+                        '                    <td style="text-align: center">'+item.goodsName+'</td>\n' +
+                        '                    <td style="text-align: center" >'+item.pp+'</td>\n' +
+                        '                    <td style="text-align: center">'+item.xh+'</td>\n' +
+                        '                    <td style="text-align: center">'+item.xh+'</td>\n' +
+                        '                    <td style="text-align: center">'+item.cgsl.toFixed(2)+'</td>\n' +
+                        '                    <td style="text-align: center">'+item.qsj.toFixed(2)+'</td>\n' +
+                        '                    <td style="text-align: center">'+item.bcbj.toFixed(2)+'</td>\n' +
+                        '                    <td style="text-align: center">'+(item.bcbj * item.cgsl).toFixed(2)+'</td>\n' +
+                        '                </tr>');
+                    row++;
+                })
+            }
+        });
+        $("#latestmine").css("display","block");
+        $("#xmxh").val(xmbh);
+        $("#supplierId").val(supplierBh);
+        $("#bbh").val(bbh);
+
+    });
+
+
+    $("#supplier_detail").on('click','.history',function (){
+        var  supplierBh = $(this).prev().prev().val();
+        var  bbh = $(this).prev().prev().prev().val();
+        var  xmbh = $(this).prev().prev().prev().prev().val();
+        layer_showAuto("<i class='fa fa-navicon'></i>&nbsp;历史报价", ctx + "spbj/spbj/spbjHistoryInfo/"+bbh+"/"+xmbh+"/"+supplierBh,'1100','700',true);
+    });
+
+
+    $("#supplier_detail").on('click','.confim',function (){
+        var  supplierBh = $(this).prev().prev().val();
+        var  bbh = $(this).prev().prev().prev().val();
+        var xmxh =  $("#xmxh").val();
+        var  zje = $(this).parent().prev().prev().prev().prev().text();
+        var data = {'xmxh':xmxh,'gysbh':supplierBh,'bbh':bbh,'cjzje':zje};
+        var  index =  $(this).closest('tr').index();
+        if(index >0){
+            layer.prompt({
+                formType:2,
+                title:'变更理由',
+                area:['500px','150px']
+            },function (value ,index,elem){
+                data = {'xmxh':xmxh,'gysbh':supplierBh,'bbh':bbh,'cjzje':zje,'cjly':value};
+                submit(data);
+                layer.close(index)
+            })
+        }else {
+            submit(data);
+        }
+    });
+
+
+    function submit(data){
+        $.post('/cjjg/cjjg/edit',data,function (result){
+            if(result.code == 0){
+                layer.msg("确认成功")
+                supplierList(data.bbh,data.xmxh)
+            }
+        })
+    }
+
+
+    function latestnone(){
+        $("#latestmine").css("display","none");
+    }
+
+    function history_log(){
+        var xmxh =  $("#xmxh").val();
+        var supplierbh =    $("#supplierId").val();
+        var bbh =   $("#bbh").val();
+        layer_showAuto("<i class='fa fa-navicon'></i>&nbsp;历史报价", ctx + "spbj/spbj/spbjHistoryInfo/"+bbh+"/"+xmxh+"/"+supplierbh,'1100','700',true);
+    }
+
+    function confirm(){
+        var xmxh =  $("#xmxh").val();
+        var data={'xmxh':xmxh};
+        //判断所有包是否全部已确认
+        $.get('/cjjg/cjjg/package_isConfirm/'+xmxh,function (result){
+            if(result.code ==0){
+                if(result.data == 0){
+                    $.modalAlert("请确认所有的包!",'error');
+                    return ;
+                }else{
+                    _ajaxclose("/cjjg/cjjg/confirm", data,'post');
+                }
+            }
+        });
+    }
+
+    function seacth_ck(bbh){
+        showLayerTopWin("<img src='../../../../img/title.png' style='width:30px;height:30px;margin-right: 10px'>", "/cjxx/cjxx/see/"+bbh,'1100','700',false);
+    }
+
+    function preview()
+    {
+        var xmxh = $("#xmxh").val();
+        $.get('/spbj/spbj/print/pdf/'+xmxh,function (data){
+            window.open(data.data);
+        })
+    }
+
+    function  classActive(id){
+        $(".xmfb").each(function (){
+            $(this).next().removeClass('active').css("color","#000");
+        })
+        $(".xmfb").each(function (){
+            var thisId = $(this).val();
+
+            if(thisId == id){
+                $(this).next().addClass('active').css('color','#19a4ff');
+                $(this).next().addClass('active');
+            }else{
+                $(this).next().removeClass('active');
+            }
+        })
+    }
+</script>
+</body>
+
+</html>

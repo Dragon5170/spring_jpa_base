@@ -1,0 +1,328 @@
+package com.huazhou.demand.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.demand.dto.DpFinder;
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.entity.PurchasePlan;
+import com.huazhou.demand.service.DemandProjectSrv;
+import com.huazhou.demand.service.PurchasePlanSrv;
+import com.huazhou.demand.util.PurchasePlanCheck;
+import com.huazhou.framework.web.service.DictService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+@RestController
+public class PurchasePlanApi extends BaseController {
+
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+    @Autowired
+    PurchasePlanSrv purchasePlanSrv;
+
+    @RequestMapping("/purchase/plan/save")
+    public Map save(@RequestBody PurchasePlan plan){
+        PurchasePlanCheck check = new PurchasePlanCheck(plan);
+        if(check.hasErrors()){
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //校验需求项目
+        DemandProject dp = demandProjectSrv.getById(plan.getDemandProjectId());
+        if(CheckUtil.isEmpty(dp)){
+            return ResultUtil.error();
+        }
+
+
+        int r = purchasePlanSrv.save(plan);
+        if(r!=0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+
+    }
+
+    @RequestMapping("/purchase/plan/get")
+    public Map get(String demandProjectId){
+        if(CheckUtil.isEmpty(demandProjectId)){
+            return ResultUtil.error();
+        }
+
+        //校验需求项目
+        DemandProject dp = demandProjectSrv.getById(demandProjectId);
+        if(CheckUtil.isEmpty(dp)){
+            return ResultUtil.error("没有找到对应的需求项目");
+        }
+
+        PurchasePlan r = purchasePlanSrv.findByDemandProjectId(demandProjectId);
+
+        return ResultUtil.success(r);
+    }
+
+    @RequestMapping("/purchase/plan/view")
+    public Map view(String id){
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+
+        PurchasePlan r = purchasePlanSrv.findById(id);
+        if(CheckUtil.isEmpty(r)){
+            return ResultUtil.error();
+        }
+
+        DemandProject dp = demandProjectSrv.getById(r.getDemandProjectId());
+        if(CheckUtil.isEmpty(dp)){
+            return ResultUtil.error("没有找到对应的需求项目");
+        }
+
+        r.setDemandProject(dp);
+
+        return ResultUtil.success(r);
+    }
+
+    @RequestMapping("/purchase/plan/contractType/list")
+    public Map contractTypeList(){
+        return ResultUtil.success(PurchasePlan.ContractTypeEnum.getAll());
+    }
+
+    @RequestMapping("/purchase/plan/pricingType/list")
+    public Map pricingTypeList(){
+        return ResultUtil.success(PurchasePlan.PricingTypeEnum.getAll());
+    }
+
+    @RequestMapping("/purchase/plan/download")
+    public void download(String demandProjectId){
+        if(CheckUtil.isEmpty(demandProjectId)){
+            return;
+        }
+
+        //校验需求项目
+        DemandProject dp = demandProjectSrv.getById(demandProjectId);
+        if(CheckUtil.isEmpty(dp)){
+            return;
+        }
+
+        PurchasePlan r = purchasePlanSrv.findByDemandProjectId(demandProjectId);
+        if(CheckUtil.isEmpty(r)){
+            return;
+        }
+
+//        download(r.getAttachArray().get(0).getFileName(), FileUtil.getFileBySavePath(r.getAttachArray().get(0).getLocalPath()));
+        sendFile(FileUtil.getFileBySavePath(r.getAttachArray().get(0).getLocalPath()));
+
+    }
+
+    /**
+     * 实施计划编制查询
+     * @param f
+     * @return
+     */
+    @RequestMapping("/purchase/plan/wait/find")
+    public Map findPurchasePlanWait(DpFinder f) {
+        if(CheckUtil.isEmpty(f.getStatus())){
+            f.setStatusList(
+                    Arrays.asList(
+                            PurchasePlan.StatusEnum.待提交.status,
+                            PurchasePlan.StatusEnum.待审核.status,
+                            PurchasePlan.StatusEnum.审核通过.status,
+                            PurchasePlan.StatusEnum.审核不通过.status
+                    )
+            );
+        }
+
+        f.setUserId(getUser().getUserId());
+
+        List<String> ids = demandProjectSrv.findByKeyword(f);
+
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.success(0,new ArrayList());
+        }
+
+
+        f.setDemandProjectIds(ids);
+
+        Page<PurchasePlan> page = purchasePlanSrv.find(f);
+        if(CheckUtil.isEmpty(page.getContent())){
+            return ResultUtil.success(0,new ArrayList());
+        }
+
+        //提取需求项目id集合
+        List<String> demandProjectIds = page.getContent().stream().map(PurchasePlan::getDemandProjectId).collect(Collectors.toList());
+        //一次性提取需求项目集合
+        List<DemandProject> demandProjectList = demandProjectSrv.findByIds(demandProjectIds);
+
+        //实施计划绑定项目
+        List<PurchasePlan> collect = page.getContent().stream().map(plan -> {
+            plan.setDemandProject(demandProjectList.stream().filter(dp -> dp.getId().equals(plan.getDemandProjectId())).findFirst().get());
+            return plan;
+        }).collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(),collect);
+    }
+
+    /**
+     * 实施计划审核查询
+     * @param f
+     * @return
+     */
+    @RequestMapping("/purchase/plan/wait_review/find")
+    public Map findPurchasePlanWaitReview(DpFinder f) {
+        if(CheckUtil.isEmpty(f.getStatus())){
+            f.setStatusList(
+                    Arrays.asList(
+                            PurchasePlan.StatusEnum.待审核.status,
+                            PurchasePlan.StatusEnum.审核通过.status,
+                            PurchasePlan.StatusEnum.审核不通过.status
+                    )
+            );
+        }
+
+//        f.setDeptId(getUser().getDeptId());
+
+        List<String> ids = demandProjectSrv.findByKeyword(f);
+
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.success(0,new ArrayList());
+        }
+
+
+        f.setDemandProjectIds(ids);
+
+        Page<PurchasePlan> page = purchasePlanSrv.find(f);
+        if(CheckUtil.isEmpty(page.getContent())){
+            return ResultUtil.success(0,new ArrayList());
+        }
+
+        //提取需求项目id集合
+        List<String> demandProjectIds = page.getContent().stream().map(PurchasePlan::getDemandProjectId).collect(Collectors.toList());
+        //一次性提取需求项目集合
+        List<DemandProject> demandProjectList = demandProjectSrv.findByIds(demandProjectIds);
+
+        //实施计划绑定项目
+        List<PurchasePlan> collect = page.getContent().stream().map(plan -> {
+            plan.setDemandProject(demandProjectList.stream().filter(dp -> dp.getId().equals(plan.getDemandProjectId())).findFirst().get());
+            return plan;
+        }).collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(),collect);
+    }
+
+    /**
+     * 实施计划提交审核
+     * @param id
+     * @return
+     */
+    @RequestMapping("/purchase/plan/submit")
+    public Map submitPurchasePlan(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        PurchasePlan plan = purchasePlanSrv.findById(id);
+        if(CheckUtil.isEmpty(plan)){
+            return ResultUtil.error();
+        }
+
+        PurchasePlanCheck check = new PurchasePlanCheck(plan);
+        if(check.hasErrors()){
+            return ResultUtil.error("请编制实施计划！");
+        }
+
+        int r = purchasePlanSrv.submit(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/purchase/plan/approve")
+    public Map purchasePlanReview(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        PurchasePlan r = purchasePlanSrv.approve(approve);
+        if (CheckUtil.isEmpty(r)) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+
+    @Autowired
+    private DictService dictService;
+    /**
+     * 根据金额获取组织形式
+     * 如果财政资金大于100万必须采用代理机构
+     *
+     * @param amount
+     * @return
+     */
+ /*   @RequestMapping("/asset/organ_form/list")
+    public Map findOrganFormByAmount(BigDecimal amount) {
+        if (CheckUtil.isEmpty(amount)) {
+            return ResultUtil.error();
+        }
+
+        //字典中获取组织形式
+        List<DictData> form = dictService.selectDictData("oa_organizational_form");
+
+        //如果金额大于100万过滤
+        if (amount.compareTo(BigDecimal.valueOf(1000000l)) >= 0) {
+            form = form.stream().filter(f -> f.getDictValue().equals("0")).collect(Collectors.toList());
+        }
+
+        return ResultUtil.success(form);
+    }
+*/
+    /**
+     * 根据组织形式获取采购方式
+     * @param tissue
+     * @return
+     */
+/*    @RequestMapping("/asset/purchase_method/list")
+    public Map findPurchaseMethod(String tissue) {
+        if (CheckUtil.isEmpty(tissue)) {
+            return ResultUtil.error();
+        }
+
+        //从字典中取出所有的采购方式
+        List<DictData> form = dictService.selectDictData("oa_buying_method");
+        if (!tissue.contains("代理机构")) {
+            form = form
+                    .stream()
+                    .filter(dictData -> dictData.getDictValue().equals("4")
+                            || dictData.getDictValue().equals("00380012")
+                            || dictData.getDictValue().equals("00380008")
+                    )
+                    .collect(Collectors.toList());
+        }else{
+            form = form.stream()
+                    .filter(dictData -> !dictData.getDictValue().equals("4")
+                            && !dictData.getDictValue().equals("00380012")
+                            && !dictData.getDictValue().equals("00380008")
+                    )
+                    .collect(Collectors.toList());
+        }
+        return ResultUtil.success(form);
+    }
+
+    */
+}

@@ -1,0 +1,121 @@
+package com.huazhou.demand.service;
+
+import com.huazhou.base.*;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.demand.dao.IAssetsAllocationDao;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import com.huazhou.demand.entity.AssetsAllocation;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 资产配置 服务层实现
+ * @date 2022-02-15
+ */
+@Service
+public class AssetsAllocationServiceImpl extends BaseSrvImpl<AssetsAllocation,String> implements IAssetsAllocationService
+{
+	@Autowired
+	private IAssetsAllocationDao assetsAllocationDao;
+	
+	/**
+     * 查询资产配置信息
+     * 
+     * @param id 资产配置Id
+     * @return 资产配置信息
+     */
+	 @Override
+	public AssetsAllocation selectAssetsAllocationById(String id)
+	{
+	    return assetsAllocationDao.findOne(id);
+	}
+	
+	/**
+     * 查询资产配置列表
+     * 
+     * @return 资产配置集合
+     */
+	 @Override
+	public Page<AssetsAllocation> selectAssetsAllocationList(Finder finder)
+	{
+	    return assetsAllocationDao.findAll(seachValue(finder), new PageRequest(finder.getPageNo(),finder.getPageSize()));
+	}
+
+	private Specification seachValue(Finder finder) {
+		Specification  query = new Specification<AssetsAllocation>() {
+			@Override
+			public Predicate toPredicate(Root<AssetsAllocation> root, CriteriaQuery<?> criteriaQuery, CriteriaBuilder criteriaBuilder) {
+				List<Predicate> predicates = new ArrayList<>();
+				if (CheckUtil.isNotEmpty(finder.getName())) {
+					predicates.add(criteriaBuilder.like(root.get("name"), "%" +finder.getName() + "%"));
+				}
+
+				if (CheckUtil.isNotEmpty(finder.getStatus())) {
+					predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+				}
+
+				return criteriaQuery
+						.where(criteriaBuilder.and(predicates.toArray(new Predicate[predicates.size()])))
+						.orderBy(criteriaBuilder.desc(root.get("createTime")))
+						.getRestriction();
+			};
+		};
+
+		return query;
+	};
+
+
+	/**
+     * 保存资产配置
+     */
+	 @Override
+	public FMap saveAssetsAllocation(AssetsAllocation assetsAllocation)
+	{
+	    String id = assetsAllocation.getId();
+		if (CheckUtil.isEmpty(id)) {
+			assetsAllocation.setId(StringUtils.uuid());
+			assetsAllocation.setCreateTime(DateUtils.getNowDate());
+	//		assetsAllocation.setStatus(AssetsAllocation.StatusEnum.NOT_SUBMIT.status);
+		}
+		 assetsAllocationDao.save(assetsAllocation);
+		return ResultUtil.success();
+	}
+	
+	/**
+     * 删除资产配置信息
+     * 
+     * @param id 资产配置Id
+     * @return 结果
+     */
+	 @Override
+	public FMap deleteAssetsAllocationById(String id)
+	{
+	     assetsAllocationDao.delete(id);
+		 return ResultUtil.success();
+	}
+
+	@Override
+	public AssetsAllocation findByName(String name) {
+		List<AssetsAllocation> assetsAllocations = assetsAllocationDao.findByName(name);
+		if(CheckUtil.isNotEmpty(assetsAllocations)){
+	 	   return	assetsAllocations.stream().findFirst().get();
+		}
+		return null;
+	}
+
+	@Override
+	public AssetsAllocation findByTreeId(String categoryId) {
+		return assetsAllocationDao.findByTreeId(categoryId);
+	}
+}

@@ -1,0 +1,47 @@
+package com.huazhou.bid.judge.aop;
+
+import com.huazhou.bid.judge.entity.ScoreJudges;
+import com.huazhou.bid.judge.service.JudgeScoreStepsServ;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+@Component
+@Aspect
+public class JudgeScoreSet {
+
+
+    @Autowired
+    JudgeScoreStepsServ judgeScoreStepsServ;
+
+    /**
+     * 评委规划后，生成评委确认进度信息
+     * @param joinPoint
+     * @return
+     * @throws Throwable
+     */
+    @Around("execution(* com.huazhou.bid.judge.service.ScoreJudgesServ.save(..))")
+    public Object online(ProceedingJoinPoint joinPoint) throws Throwable {
+        ScoreJudges scoreJudges = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            scoreJudges = (ScoreJudges) args[0];
+        }
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //发布成功
+        if (r == 0 && !CheckUtil.isEmpty(scoreJudges)) {
+            judgeScoreStepsServ.createJudgeScoreSteps(scoreJudges);
+        }
+        return result;
+    }
+
+
+
+
+}

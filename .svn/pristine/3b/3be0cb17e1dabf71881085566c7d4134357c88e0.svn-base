@@ -1,0 +1,130 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.asset.dto.AssetDept;
+import com.huazhou.asset.dto.ReviewResultCard;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.UploadFile;
+import com.huazhou.util.CheckUtil;
+import com.spire.ms.System.Collections.ArrayList;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 资产盘点结果
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_INVENTORY_RESULT")
+public class InventoryResult extends BaseEntity {
+
+    @ManyToOne
+    @JoinColumn(name = "INVENTORY_ANNOUNCE_ID")
+    InventoryAnnounce inventoryAnnounce;
+
+    //盘点单位id
+    String deptId;
+
+    String deptName;
+
+    //盘点说明
+    String specification;
+
+    @Lob
+    String attach;
+
+    public List<UploadFile> getAttach() {
+        return JSON.parseArray(attach, UploadFile.class);
+    }
+
+    public void setAttach(List<UploadFile> list) {
+        this.attach = JSON.toJSONString(list);
+    }
+
+    Integer status = StatusEnum.待提交.status;
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    public AssetDept getAssetDept() {
+        return null == inventoryAnnounce ? null : inventoryAnnounce.getDeptList().stream().filter(d -> d.getDeptId().equals(deptId)).findFirst().orElse(null);
+    }
+
+    public enum StatusEnum {
+        已退回(-1),待提交(0), 已提交(1);
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    //本次清查本单位资产清查数量
+    Long quantity;
+
+    //获取资产清查完成进度
+    public BigDecimal getFinishRatio() {
+        if(CheckUtil.isEmpty(quantity) || quantity == 0){
+            return BigDecimal.ZERO;
+        }
+
+        List<InventoryCards> cards = getInventoryCards();
+        if(CheckUtil.isEmpty(cards)){
+            return BigDecimal.ZERO;
+        }
+
+        //获取本单位已完成清查数量
+        Integer yc = cards
+                .stream()
+                .filter(ic -> InventoryCards.StatusEnum.已清查.status.equals(ic.getStatus()))
+                .collect(Collectors.toList())
+                .size();
+
+        //资产清查完成进度
+        return BigDecimal.valueOf(yc / quantity).setScale(2, BigDecimal.ROUND_HALF_UP);
+    }
+    //异常资产数量
+    public Integer getAbnormalCount() {
+        if(CheckUtil.isEmpty(quantity) || quantity == 0 || CheckUtil.isEmpty(getInventoryCards())){
+            return 0;
+        }
+
+        //本单位本次清查异常数量
+        return getInventoryCards()
+                .stream()
+                .filter(ic -> InventoryCards.ResultEnum.异常.result.equals(ic.getResult()))
+                .collect(Collectors.toList())
+                .size();
+    }
+
+    //本单位资产信息
+    @Transient
+    List<InventoryCards> inventoryCards;
+
+    //退回原因
+    String returnReason;
+
+
+    //临时传递资产清查明细信息
+    @Transient
+    List<ReviewResultCard> reviewResultCards;
+
+}
+
+

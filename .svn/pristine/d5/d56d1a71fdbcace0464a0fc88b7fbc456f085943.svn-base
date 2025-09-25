@@ -1,0 +1,507 @@
+package com.huazhou.project.asset.fbxxb.controller;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+
+import com.fasterxml.uuid.Logger;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.domain.NdAgency;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.agency.service.INdAgencyService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.asset.assetItems.service.INdAssetItemsService;
+import com.huazhou.project.asset.fbxxb.dao.INdFBXXBDao;
+import com.huazhou.project.asset.fbxxb.domain.*;
+import com.huazhou.project.asset.fbxxb.service.IContractService;
+import com.huazhou.project.asset.fbxxb.service.INdContractService;
+import com.huazhou.project.asset.fbxxb.service.INdFBXXBService;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.projectBid.domain.NdProjectBid;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.projectBid.service.INdProjectBidService;
+import com.huazhou.project.asset.projectBid.service.IProjectBidService;
+import com.huazhou.project.asset.tBDWB.domain.NdTBDWB;
+import com.huazhou.project.asset.tBDWB.domain.NdTBDWBlist;
+import com.huazhou.project.asset.tBDWB.domain.TBDWB;
+import com.huazhou.project.asset.tBDWB.domain.TBDWBlist;
+import com.huazhou.project.asset.tBDWB.service.INdTBDWBService;
+import com.huazhou.project.asset.tBDWB.service.ITBDWBService;
+import com.huazhou.project.system.user.domain.User;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.huazhou.project.asset.fbxxb.dao.IFBXXBDao;
+import com.huazhou.project.asset.fbxxb.service.IFBXXBService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 分包 控制层处理
+ * 
+ * @author huazhou
+ * @date 2019-04-09
+ */
+@Controller
+@RequestMapping("/ndasset/fBXXB")
+public class NdFBXXBController extends BaseController
+{
+    private String prefix = "ndasset/fbxxb";
+	
+	@Autowired
+	private INdFBXXBService fBXXBService;
+
+	@Autowired
+	private IFileService ifileService;
+
+	@Autowired
+	private INdTBDWBService itbdwbService;
+	@Autowired
+	private INdAgencyService agencyService;
+
+	@Autowired
+	private INdAssetItemsService iAssetItemsService;
+
+	@Autowired
+	private INdProjectBidService projectBidService;
+	@Autowired
+	private INdFBXXBDao fBXXBDao;
+	@Autowired
+	private INdAgencyService iAgencyService;
+	@Autowired
+	private INdContractService contractService;
+	@GetMapping()
+	@RequiresPermissions("asset:fbxxb:view")
+	String fBXXB()
+	{
+	    return prefix + "/fBXXB";
+	}
+
+	@GetMapping("/xmcx")
+	String fbXmcx()
+	{
+		return prefix + "/fbXmcx";
+	}
+
+
+	/**
+	 * 查询项目备案列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:fbxxb:list")
+	@ResponseBody
+	public TableDataInfo list(NdFBXXB fBXXB)
+	{
+		setPageInfo(fBXXB);
+        List<NdAssetForm> list = fBXXBService.selectNdList(fBXXB.getXmmc(),fBXXB.getFbmc());
+		return getDataTable(list);
+	}
+
+	/**
+	 * 条件查询项目备案列表
+	 */
+	@GetMapping("/Searchlist")
+	@RequiresPermissions("asset:fbxxb:list")
+	@ResponseBody
+	public TableDataInfo Searchlist(NdAssetForm assetForm,FBXXB fBXXB)
+	{
+		setPageInfo(fBXXB);
+		//System.out.println(assetForm);
+		List<NdAssetForm> list = fBXXBService.selectNdListXmcx(assetForm);
+		return getDataTable(list);
+	}
+
+	/**
+	 * 新增分包
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:fbxxb:add")
+	public String add(String id,Model model)
+	{
+		User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();
+		String[] split = id.split(",");
+		model.addAttribute("project_id",split[0]);
+		model.addAttribute("dljgid",split[1]);
+		NdAssetForm assetForm = fBXXBService.selectNdProjectBidById(split[0],agency);
+		model.addAttribute("project_name",assetForm.getProgramName());
+	    return prefix + "/fBXXBAdd";
+	}
+
+	/**
+	 * 修改分包
+	 */
+	@GetMapping("/edit/{iD}")
+	@RequiresPermissions("asset:fbxxb:edit")
+	public String edit(@PathVariable("iD") String iD, Model model)
+	{
+		User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();
+		//根据项目id查询中标项目详细信息
+		NdAssetForm assetForm = fBXXBService.selectNdProjectBidById(iD,agency);
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+		//查询分包信息
+		List<NdFBXXB> fbxxb = fBXXBService.selectNdFBXXBBydlId(assetForm.getId(),assetForm.getAgencyId());
+
+		ArrayList<Object> list = new ArrayList<>();
+
+		//查询投标信息
+		for(NdFBXXB fb : fbxxb){
+			List<NdTBDWB> tbdwbs = itbdwbService.selectNdTBDWBBydlId(fb.getTbid(),fb.getDljgid());
+			list.add(tbdwbs);
+		}
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("fBXXB", fbxxb);
+		model.addAttribute("size", fbxxb.size());
+
+		model.addAttribute("tbxx", list);
+	    return prefix + "/fBXXBEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看分包
+	 */
+	@GetMapping("/view/{iD}")
+	@RequiresPermissions("asset:fbxxb:view")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();
+		//根据项目id查询中标项目详细信息
+		NdAssetForm assetForm = fBXXBService.selectNdProjectBidById(iD,agency);
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+		//查询分包信息
+		List<NdFBXXB> fbxxb = fBXXBService.selectNdFBXXBBydlId(assetForm.getId(),assetForm.getAgencyId());
+
+		ArrayList<Object> list = new ArrayList<>();
+
+		//查询投标信息
+		for(NdFBXXB fb : fbxxb){
+			List<NdTBDWB> tbdwbs = itbdwbService.selectNdTBDWBBydlId(fb.getTbid(),fb.getDljgid());
+			list.add(tbdwbs);
+		}
+		List<NdContractFiling> filings = contractService.selectNdContractFiling(assetForm.getId());
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("fBXXB", fbxxb);
+		model.addAttribute("size", fbxxb.size());
+		model.addAttribute("tbxx", list);
+		model.addAttribute("filing", filings);
+	    return prefix + "/fBXXBView";
+	}
+	@GetMapping("/viewGZ/{iD}")
+	@RequiresPermissions("asset:fbxxb:view")
+	public String viewGz(@PathVariable("iD") String iD, Model model)
+	{
+
+		String [] ids=iD.split(",");
+		if(ids.length<2){
+			return "";
+		}
+		//根据项目id查询中标项目详细信息
+		NdAssetForm assetForm = fBXXBService.selectNdProjectBidById(ids[0],ids[1]);
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+		//查询分包信息
+		List<NdFBXXB> fbxxb = fBXXBService.selectNdFBXXBBydlId(assetForm.getId(),assetForm.getAgencyId());
+
+		ArrayList<Object> list = new ArrayList<>();
+
+		//查询投标信息
+		for(NdFBXXB fb : fbxxb){
+			List<NdTBDWB> tbdwbs = itbdwbService.selectNdTBDWBById(fb.getTbid());
+			list.add(tbdwbs);
+		}
+		List<NdContractFiling> filings = contractService.selectNdContractFiling(assetForm.getId());
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("fBXXB", fbxxb);
+		model.addAttribute("size", fbxxb.size());
+		model.addAttribute("tbxx", list);
+		model.addAttribute("filing", filings);
+		return prefix + "/fBXXBView";
+	}
+	
+	
+	/**
+	 * 保存分包信息
+	 */
+	@PostMapping("/save")
+	@ResponseBody
+	public Message save(NdFBXXB fBXXB, NdTBDWBlist tbdwb)
+	{
+		List<NdTBDWB> tbdwb1 = tbdwb.getTbdwb();
+		/*生成投标id*/
+		String userId =  ShiroUtils.getUserId();
+		String tbid="";
+		if(StringUtils.isNotNull(fBXXB.getTbid())) {
+			tbid=fBXXB.getTbid();
+		}else{
+			tbid = UUID.randomUUID().toString();
+			tbid = tbid.replace("-", "");
+			fBXXB.setTbid(tbid);
+		}
+		List<File> fileList =  fBXXB.getFileList();
+		for (File fille :fileList
+			 ) {
+			fille.setCreateId(userId);
+		}
+
+		fBXXB.setFileList(fileList);
+		int i =0;
+		if((fBXXBService.saveNdFBXXB(fBXXB)) > 0 ){
+			for (NdTBDWB tb : tbdwb1){
+				if(tb.getSfzb() == null){
+					tb.setSfzb("0");
+				}
+				tb.setFbid(tbid);
+				tb.setDljgid(fBXXB.getDljgid());
+				i = itbdwbService.saveNdTBDWB(tb);
+			}
+		}
+
+		if( i > 0){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 查询分包信息
+	 * @return
+	 */
+	@ResponseBody
+	@PostMapping("/view1")
+	@RequiresPermissions("asset:fbxxb:view")
+	public List<NdTBDWB> view1(String tbid){
+		List<NdTBDWB> tbdwbs = itbdwbService.selectNdTBDWBById(tbid);
+		return tbdwbs;
+	}
+	/**
+	 * 退回分包信息
+	 */
+	@GetMapping("/view3/{iD}")
+	@RequiresPermissions("asset:fbxxb:view")
+	public String view3(@PathVariable("iD") String iD, Model model)
+	{
+		//根据项目id查询中标项目详细信息
+		/*User user = ShiroUtils.getUser();
+		String agency = user.getDeptId();*/
+		String id="";
+		String agency="";
+		if(org.apache.commons.lang.StringUtils.isNotBlank(iD)){
+			String [] params=iD.split(",");
+			if(params!=null&&params.length>1){
+				id=params[0];
+				agency=params[1];
+			}
+		}
+		NdAssetForm assetForm = fBXXBService.selectNdProjectBidById(id,agency);
+		if ((assetForm.getAgencyId()) != null) {
+			NdAgency agencys= agencyService.selectNdAgencyById(assetForm.getAgencyId(),"","");
+			if(agency!=null){
+				assetForm.setAgency(agencys.getName());
+			}else{
+				Logger.logInfo(assetForm.getAgencyId());
+			}
+
+		}
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+
+		//查询分包信息
+		List<NdZBXX> list = fBXXBService.selectNdFbxxList(assetForm.getId(),assetForm.getAgencyId());
+		//存放分包及中标信息的list
+
+
+		//组装中标信息结果集
+		for (NdZBXX zb : list){
+			List<NdTBDWB> tbdwbs = fBXXBService.selectNdTbdwList(zb.getTbid());
+			List<File> files = ifileService.selectFILEByBusId(zb.getId());
+			zb.setTbdwList(tbdwbs);
+			zb.setFileList(files);
+			zb.setSize(tbdwbs.size());
+		}
+
+
+		model.addAttribute("assetForm", assetForm);
+		model.addAttribute("zbxx", list);
+
+		return prefix + "/fBXXBAWithdrawView2";
+	}
+
+
+	/**
+	 * 保存分包
+	 */
+	@ResponseBody
+	@RequestMapping("save1")
+	@RequiresPermissions("asset:tBDWB:add")
+	public Message save1(NdTBDWB tBDWB)
+	{
+
+		if (itbdwbService.saveNdTBDWB(tBDWB) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 保存投标
+	 */
+	@ResponseBody
+	@RequestMapping("savetb")
+	public Message savetb(NdTBDWB tBDWB)
+	{
+		if(tBDWB.getSfzb() == null){
+			tBDWB.setSfzb("0");
+		}
+		if (itbdwbService.saveNdTBDWB(tBDWB) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+	/**
+	 * 删除分包
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (fBXXBService.deleteNdFBXXBById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 删除投标人信息
+	 */
+	@PostMapping( "/remove1/{iD}")
+	@ResponseBody
+	public Message remove1(@PathVariable("iD") String iD)
+	{
+		if (itbdwbService.deleteNdTBDWBById(iD) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除分包
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:fbxxb:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = fBXXBService.batchDeleteNdFBXXB(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+
+
+	/*修改投标人信息*/
+    @GetMapping("/edit1/{id}")
+    @RequiresPermissions("asset:fbxxb:edit")
+    public String edit1(@PathVariable("id") String iD, Model model) {
+    	
+        /*TBDWB tbdwbs = itbdwbService.selectTBDWBById1(iD);
+        model.addAttribute("tbdwbs",tbdwbs);*/
+
+		NdFBXXB fBXXB=fBXXBDao.selectNdFBXXBId(iD);
+    	fBXXB.setFileList(ifileService.selectFILEByBusId(fBXXB.getId()));
+    	List<NdTBDWB> tbdwbs = itbdwbService.selectNdTBDWBById(fBXXB.getTbid());
+    	model.addAttribute("fbxxb", fBXXB);
+    	model.addAttribute("tbdwbs", tbdwbs);
+        return prefix + "/fBXXBEditFB";
+    }
+
+	/**
+	 * 保存中标项目状态
+	 */
+	@ResponseBody
+	@PostMapping("/saveZt")
+	public Message saveZt(NdProjectBid projectBid)
+	{
+		if (projectBidService.saveNdZt(projectBid)> 0)
+		{
+			if(projectBid.getHtzt() != null && projectBid.getHtzt().equals("2")  && !("").equals(projectBid.getHtzt()) ){
+				NdContractFiling contractFiling = new NdContractFiling();
+				contractFiling.setFilingId(UUID.randomUUID().toString().replaceAll("-", ""));
+				contractFiling.setCgdwmc(projectBid.getCgdwmc());
+				contractFiling.setXmid(projectBid.getId());
+				contractFiling.setDljgmc(projectBid.getDljgmc());
+				contractFiling.setStatus(projectBid.getHtzt());
+				contractFiling.setStatusTime(new Date());
+				contractFiling.setXmje(projectBid.getXmje());
+				contractFiling.setXmmc(projectBid.getProjectName());
+				contractFiling.setThyy(projectBid.getRemarks());
+				contractService.insertNdContractFiling(contractFiling);
+
+			}
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	/**
+	 * 国资处项目备案确认功能
+	 */
+	@GetMapping("/gzcbaqr")
+	@RequiresPermissions("asset:fbxxb:view")
+    public String baqr(Model model)
+	{
+	    return prefix + "/gzcbaqr";
+	}
+	/**
+	 * 国资处查询已提交项目备案列表
+	 */
+	@GetMapping("/listQr")
+	@ResponseBody
+	public TableDataInfo listQr(FBXXB fBXXB)
+	{
+		setPageInfo(fBXXB);
+		//List<AssetForm> list=new ArrayList<>();
+        List<NdAssetForm> list = fBXXBService.selectNdListQr();
+//        for (AssetForm assetForm2 : list1) {
+//        	Agency agency=iAgencyService.selectAgencyById(assetForm2.getAgency());
+//        	if(StringUtils.isNotNull(agency.getName())) {
+//        		assetForm2.setAgencyName(agency.getName());
+//        	}
+//
+//        	list.add(assetForm2);
+//		}
+      //查询代理机构名称
+
+		return getDataTable(list);
+	}
+}

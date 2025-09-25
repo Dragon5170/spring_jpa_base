@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            let element = layui.element;
+        });
+    </script>
+    <script>
+
+        let roundsId = getUrlPara('roundsId')
+        let packageNumber = getUrlPara('packageNumber')
+
+        function showPackage(roundsId, packageNumber) {
+            loadData('/packageSteps/view?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                let html = '【' +
+                    item.data.roundsSteps.purchaseWay + '】' +
+                    item.data.roundsSteps.projectName +
+                    '--' +
+                    item.data.packageName + '【' +
+                    item.data.packageNumber + '】'
+
+                $('#packageInfo').html(html)
+
+                $('#roundsId').val(roundsId)
+                $('#packageNumber').val(packageNumber)
+
+            })
+        }
+
+        function showJudge(roundsId) {
+            loadData('/judge/rounds/findByRoundsId?roundsId=' + roundsId, function (item) {
+                let html = ''
+                let leaderName = ''
+                let selfName = ''
+                item.data.forEach(function (data) {
+                    if (data.judgeType == 1) {
+                        leaderName = data.userName
+                    }
+                    if (data.self) {
+                        selfName = data.userName
+                    }
+                })
+                html += '<p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;">' + leaderName + '</span> 当前评委：<span style="color:#ed5565;">' + selfName + '</span></p>'
+                $('#judge_show').html(html)
+            })
+        }
+
+        let firstReviewDatas = []
+
+        function showFirstReview(roundsId, packageNumber, callback) {
+            loadData('/rounds/scoreJudge/findScoreXJudge?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                item.data.forEach(function (data) {
+                    if (data.type == 0) {
+                        firstReviewDatas.push(data)
+                    }
+                })
+
+                showFirstReviewMainItem()
+
+                if (firstReviewDatas.length > 0) {
+                    showFirstReviewTree(firstReviewDatas[0].mainItem)
+                }
+
+                callback(true)
+            })
+        }
+
+        function showFirstReviewMainItem() {
+            let html = ''
+            firstReviewDatas.forEach(function (data) {
+                if (html == '') {
+                    html += '<li class="layui-this" onclick="showFirstReviewTree(\'' + data.mainItem + '\')">' + data.mainItem + '</li>'
+                } else {
+                    html += '<li onclick="showFirstReviewTree(\'' + data.mainItem + '\')">' + data.mainItem + '</li>'
+                }
+            })
+            $('#firstReviewItem').html(html)
+        }
+
+        function showFirstReviewTree(mainItem) {
+            let html = '<li style="text-align: left;line-height: 2;font-size: 18px;">' +
+                '<span class="glyphicon glyphicon-file" aria-hidden="true"></span>&nbsp;' + mainItem +
+                '</li>'
+
+
+            firstReviewDatas.forEach(function (data) {
+                if (data.mainItem == mainItem) {
+                    data.scoreItems.forEach(function (scoreItem, index) {
+                        let active = ''
+                        if (index == 0) {
+                            active = 'class="active"'
+                        }
+                        html += '<li ' + active + '><a data-toggle="pill" href="javascript:void(0)" onclick="showTerms(\'' + scoreItem.id + '\')"> ' +
+                            '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;' +
+                            scoreItem.subItem + '</a>' +
+                            '</li>'
+                    })
+
+                    $('#sn').val(data.sn)
+                }
+            })
+            $('#firstReviewItemTree').html(html)
+
+            $('#firstReviewItemTree > li:eq(1) > a').click()
+
+        }
+
+        function showTerms(id) {
+
+            showScoreDetails(id)
+
+            firstReviewDatas.forEach(function (data) {
+                data.scoreItems.forEach(function (scoreItem, index) {
+                    if (scoreItem.id == id) {
+                        $('#scoreItemId').val(id)
+                        $('#terms').val(scoreItem.terms != '' ? scoreItem.terms : scoreItem.termsList[0].terms)
+                        $('#termsSn').val(scoreItem.termsList[0].sn)
+                    }
+                })
+            })
+
+            console.log(1)
+        }
+
+
+        let suppliers = []
+
+        function loadSupplier(roundsId, packageNumber) {
+            loadData('/bidPackage/decrypt/find?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                item.data.forEach(function (data) {
+                    let s = {}
+                    s.supplierId = data.registration.supplierId
+                    s.supplierName = data.registration.supplierName
+                    s.bidPackageId = data.id
+                    s.score = 0
+                    s.memo = ''
+                    suppliers.push(s)
+                })
+
+                showScoreView(suppliers)
+
+                $('#firstReviewItemTree > li:eq(1) > a').click()
+            })
+        }
+
+        function showScoreView(suppliers) {
+            let html = ''
+            if (suppliers.length < 1) {
+                return
+            }
+            suppliers.forEach(function (data, index) {
+                html += '<tr>\n' +
+                    '<td>' + (++index) + '</td>\n' +
+                    '<input type="hidden" name="scoreXSuppliers[' + index + '].supplierId" value="' + data.supplierId + '">' +
+                    '<input type="hidden" name="scoreXSuppliers[' + index + '].supplierName" value="' + data.supplierName + '">' +
+                    '<input type="hidden" name="scoreXSuppliers[' + index + '].bidPackageId" value="' + data.bidPackageId + '">' +
+                    '<td>' + data.supplierName + '</td>\n' +
+                    '<td>\n' +
+                    '    <button type="button" onclick="showBidPackagePdf(\'' + data.bidPackageId + '\',\'' + data.supplierName + '\')" class="layui-btn layui-btn-danger"\n' +
+                    '            style="background: none;color: #FF5722;font-weight: bold;">\n' +
+                    '        <i class="layui-icon layui-icon-search"></i>\n' +
+                    '    </button>\n' +
+                    '</td>\n' +
+                    '<td><input class="form-check-input" type="radio"\n' +
+                    '           name="scoreXSuppliers[' + index + '].score" value="1" ' + (data.score == 1 ? 'checked' : '') + ' disabled>\n' +
+                    '    <span style="margin-right:8px;">合格</span>\n' +
+                    '    <input class="form-check-input" type="radio"\n' +
+                    '           name="scoreXSuppliers[' + index + '].score" value="-1" ' + (data.score == -1 ? 'checked' : '') + ' disabled>\n' +
+                    '    <span style="margin-right:8px;">不合格</span></td>\n' +
+                    '<td><input type="text" name="scoreXSuppliers[' + index + '].memo" value="' + (data.memo == null ? '' : data.memo) + '" required=""\n' +
+                    '           class="form-control" readonly></td>\n' +
+                    '</tr>'
+            })
+            $('#supplierList > tbody').html(html)
+
+        }
+
+        function showScoreDetails(scoreItemId) {
+            let data = {}
+            data.roundsId = roundsId
+            data.packageNumber = packageNumber
+            data.scoreItemId = scoreItemId
+
+            console.log(2)
+            loadData('/scoreDetails/currentUser/find?' + $.param(data), function (item) {
+                console.log(3, item.data)
+                if (item.data.length > 0) {
+                    showScoreView(item.data[0].scoreXSuppliers)
+                } else {
+                    $(':radio').prop("checked", false);
+                }
+            })
+        }
+
+        $(function () {
+            showJudge(roundsId)
+            showPackage(roundsId, packageNumber)
+            showFirstReview(roundsId, packageNumber, function () {
+                loadSupplier(roundsId, packageNumber)
+            })
+        })
+    </script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;"><strong> <i class="fa fa-server c_ea3c14"
+                                                                               style="color: #ed5565;"></i>
+            </strong><span id="packageInfo">【公开招标】教学科研设备采购项目--xx科研设备采购【第1包】</span></div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button type="button" onclick="showBidDoc()" class="layui-btn layui-btn-primary">招标书</button>
+                <button type="button" onclick="closeWin()" class="layui-btn layui-btn-primary">关闭</button>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<form id="firstReviewForm" class="form-horizontal" onsubmit="return false;">
+    <div class="layui-elem-quote" id="judge_show">
+        <p>评标委员会组长：<span style="color:#ed5565;margin-right: 8px;"></span> 当前评委：<span style="color:#ed5565;"></span></p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="table-form-width">
+            <!--选项卡-->
+            <div class="layui-tab layui-tab-card">
+                <ul class="layui-tab-title" id="firstReviewItem">
+                    <li class="layui-this">资格审查</li>
+                    <li>符合评审</li>
+                </ul>
+                <div class="layui-tab-content">
+                    <!--资格审查-->
+                    <div class="layui-tab-item layui-show">
+                        <div class="table-form-width">
+                            <div class=" layui-row toggle-content">
+                                <div class="col-md-2 borderboxa">
+                                    <ul class="nav nav-pills nav-stacked" id="firstReviewItemTree">
+                                    </ul>
+                                </div>
+                                <div class="col-md-10 borderboxb">
+                                    <div class="tab-content">
+                                        <div id="label1" class="tab-pane fade in active">
+                                            <div class="table-form-width">
+                                                <div class="table-form-title">
+                                                    <div class="layui-col-xs6 text-left"><i
+                                                            class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查标准
+                                                    </div>
+                                                    <div class="layui-btn-container" style="float: right"></div>
+                                                    <br class="clear">
+                                                </div>
+                                                <div class=" layui-row toggle-content">
+                                                    <div class="layui-col-xs12">
+                                                        <label class="huazhou_text-justify" style="width: 100px;"><span>标准描述:&nbsp;&nbsp;&nbsp;</span></label>
+                                                        <div style="float: left;width:91%;">
+                                                            <input type="hidden" id="roundsId" name="roundsId" value="">
+                                                            <input type="hidden" id="packageNumber" name="packageNumber"
+                                                                   value="">
+                                                            <input type="hidden" id="scoreItemId" name="scoreItemId"
+                                                                   value="">
+                                                            <input type="hidden" id="sn" name="sn" value="">
+                                                            <input type="hidden" id="termsSn" name="termsSn" value="">
+                                                            <input type="hidden" id="type" name="type" value="0">
+                                                            <textarea type="text" id="terms" name="terms" required=""
+                                                                      class="form-control  readonly" placeholder=""
+                                                                      style="resize: none" readonly=""></textarea>
+                                                        </div>
+                                                    </div>
+                                                    <br class="clear">
+                                                </div>
+                                            </div>
+                                            <div class="table-form-width">
+                                                <div class="table-form-title">
+                                                    <div class="layui-col-xs6 text-left"><i
+                                                            class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;投标供应商
+                                                    </div>
+                                                    <br class="clear">
+                                                </div>
+                                                <table class="table table-bordered" style="margin: 0px;">
+                                                    <thead>
+                                                    <tr>
+                                                        <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                                        <th scope="col" style="text-align: center;width: 380px">响应供应商
+                                                        </th>
+                                                        <th scope="col" style="text-align: center;width: 120px">投标内容查看
+                                                        </th>
+                                                        <th scope="col" style="text-align: center;">是否合格</th>
+                                                        <th scope="col" style="text-align: center;width: 422px">不合格原因
+                                                        </th>
+                                                    </tr>
+                                                    </thead>
+                                                </table>
+                                                <div class="table_mine">
+                                                    <table id="supplierList" class="table table-bordered"
+                                                           style="margin-top: -45px;margin-bottom: 0px;">
+                                                        <thead style="opacity: 0;">
+                                                        <tr>
+                                                            <th scope="col" style="text-align: center;width: 60px;">序号
+                                                            </th>
+                                                            <th scope="col" style="text-align: center;width: 380px">
+                                                                响应供应商
+                                                            </th>
+                                                            <th scope="col" style="text-align: center;width: 120px">
+                                                                投标内容查看
+                                                            </th>
+                                                            <th scope="col" style="text-align: center;">是否合格</th>
+                                                            <th scope="col" style="text-align: center;width: 422px">
+                                                                不合格原因
+                                                            </th>
+                                                        </tr>
+                                                        </thead>
+                                                        <tbody style="text-align: center;">
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div id="label2" class="tab-pane fade">暂无信息2</div>
+                                        <div id="label3" class="tab-pane fade">暂无信息3</div>
+                                        <div id="label4" class="tab-pane fade">暂无信息4</div>
+                                        <div id="label5" class="tab-pane fade">暂无信息5</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!--选项卡-->
+        </div>
+    </div>
+</form>
+</body>
+</html>

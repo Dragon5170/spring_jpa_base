@@ -1,0 +1,145 @@
+package com.huazhou.project.system.post.controller;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.framework.aspectj.lang.annotation.Log;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.post.service.IPostService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 岗位信息操作处理
+ *
+ * @author huazhou
+ */
+@Controller
+@RequestMapping("/system/post")
+public class PostController extends BaseController
+{
+    private String prefix = "system/post";
+
+    @Autowired
+    private IPostService postService;
+    @Autowired
+    private OrganService organService;
+
+    @RequiresPermissions("system:post:view")
+    @GetMapping()
+    public String operlog()
+    {
+        return prefix + "/post";
+    }
+
+    @RequiresPermissions("system:post:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(Post post)
+    {
+    	 startPage();
+        List<Post> list = postService.selectPostList(post);
+        return getDataTable(list);
+    }
+
+    /**
+     * 删除
+     */
+    @Log(title = "系统管理", action = "岗位管理-删除岗位")
+    @RequiresPermissions("system:post:remove")
+    @RequestMapping("/remove/{postId}")
+    @ResponseBody
+    public Message remove(@PathVariable("postId") String postId)
+    {
+        Post post = postService.selectPostById(postId);
+        if (post == null)
+        {
+            return Message.error("岗位不存在");
+        }
+        if (postService.deletePostById(postId) > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    @RequiresPermissions("system:post:batchRemove")
+    @Log(title = "系统管理", action = "岗位管理-批量删除")
+    @PostMapping("/batchRemove")
+    @ResponseBody
+    public Message batchRemove(@RequestParam("ids[]") String[] ids)
+    {
+        int rows = postService.batchDeletePost(ids);
+        if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+
+    @PostMapping("/checkSameCode")
+    @ResponseBody
+    public Boolean checkSameCode(Post post)
+    {
+    	Integer num =  postService.checkSameCode(post);
+    	 if(num>0){
+    		 return false;
+    	 }else{
+    		 return true;
+    	 }
+
+    }
+
+    /**
+     * 新增岗位
+     */
+    @Log(title = "系统管理", action = "岗位管理-新增岗位")
+    @RequiresPermissions("system:post:add")
+    @GetMapping("/add")
+    public String add(Model model)
+    {
+        return prefix + "/add";
+    }
+
+    /**
+     * 修改岗位
+     */
+    @Log(title = "系统管理", action = "岗位管理-修改岗位")
+    @RequiresPermissions("system:post:edit")
+    @GetMapping("/edit/{postId}")
+    public String edit(@PathVariable("postId") String postId, Model model)
+    {
+        Post post = postService.selectPostById(postId);
+        //添加单位名称
+        Dept dept = organService.getDeptById(post.getOrganId());
+        post.setOrganName(dept.getDeptName());
+
+        model.addAttribute("post", post);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 保存岗位
+     */
+    @Log(title = "系统管理", action = "岗位管理-保存岗位")
+    @RequiresPermissions("system:post:save")
+    @PostMapping("/save")
+    @ResponseBody
+    public Message save(Post post)
+    {
+        if (postService.savePost(post) > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+}

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>预警设置</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+    <link href="../../css/warningSettings.htmlStyle.css" rel="stylesheet">
+
+    <script>
+
+        $(function () {
+            loadTaskAct()
+            loadWorkFlow(showWorkFlow)
+        });
+
+        let workflow = {}
+        let taskActSet = []
+        let workflowSet = []
+        let alarmConfSet = []
+        let taskSet = []
+
+        function loadTaskAct() {
+            loadData('/task/act/deploy/find?pageSize=1000', function (item) {
+                taskActSet = item.data
+            })
+        }
+
+        function loadWorkFlow(callback) {
+            loadData('/task/deploy/list', function (item) {
+                if (item.data) {
+                    workflowSet = item.data
+                    callback()
+                }
+            })
+        }
+
+        function showWorkFlow() {
+            let html = '<h1 class="earlyWarning_title01 single_line"><i class="fa fa-sort-down"></i> 河南医专流程</h1>'
+            workflowSet.forEach(w => {
+                html += '<div class="earlyWarning_mine">\n' +
+                    '<p class="earlyWarning_p1 single_line" onclick="showTaskTab(\'' + w.organId + '\',\'' + w.definitionKey + '\')"><img src="../../images/ico02.png" alt=" "> ' + w.projectName + '</p>\n' +
+                    '<div class="earlyWarning_butt">\n' +
+                    '    <button class="eind" type="button" onclick="editWorkFlow(\'' + w.definitionKey + '\')"><i class="fa fa-edit"></i> 编辑</button>\n' +
+                    '    <button class="delend" type="button" onclick="deleteWorkFlow(\'' + w.id + '\')"><i class="layui-icon layui-icon-delete"></i> 删除</button>\n' +
+                    '</div>\n' +
+                    '<br class="clear">\n' +
+                    '</div>'
+            })
+            $('#workflow_list').html(html)
+
+            if (workflowSet.length > 0) {
+                showTaskTab(workflowSet[0].organId, workflowSet[0].definitionKey)
+            }
+        }
+
+        function addWorkFlow() {
+            clearWorkFlowForm()
+            showAddWin('新增', $('#workflow-form'), 40, 50, 0, saveWorkFlow)
+        }
+
+        function editWorkFlow(definitionKey) {
+            clearWorkFlowForm()
+
+            let work = workflowSet.find(wf => wf.definitionKey == definitionKey)
+            $('#workflow-form [name="taskAct_select"]').val(work.definitionKey).trigger('change')
+            $('#workflow-form [name="definitionKey"]').val(work.definitionKey)
+            $('#workflow-form [name="sort"]').val(work.sort)
+            showAddWin('编辑', $('#workflow-form'), 40, 50, 0, saveWorkFlow)
+        }
+
+        function deleteWorkFlow(ids) {
+            doConfirm("确定要删除选中文件吗？", function () {
+                postData("/task/deploy/delete?ids=" + ids, function () {
+                    reload();
+                });
+            });
+        }
+
+        function clearWorkFlowForm() {
+            let html = '<option value="">请选择</option>'
+            taskActSet.forEach(ta => {
+                html += '<option value="' + ta.key + '">' + (ta.name ? ta.name : '') + '</option>'
+            })
+            $('#workflow-form [name="taskAct_select"]').html(html)
+
+            $('#workflow-form [name="taskAct_select"]').val('').trigger('change')
+            $('#workflow-form [name="definitionKey"]').val('')
+            $('#workflow-form [name="sort"]').val(workflowSet.length+1)
+
+            $('#workflow-form [name="taskAct_select"]').on('change', function () {
+                $('#workflow-form [name="definitionKey"]').val($('#workflow-form [name="taskAct_select"]').val())
+            })
+        }
+
+        function saveWorkFlow(index) {
+            let deployKey = $('#workflow-form [name="definitionKey"]').val()
+            let sort = $('#workflow-form [name="sort"]').val()
+
+            if (!deployKey) {
+                showAlert("请选择流程");
+                return;
+            }
+
+            let params = {
+                deployKey: deployKey,
+                sort: sort
+            };
+            confirm("/task/deploy/save", params, index, reload);
+        }
+
+        function reload() {
+            loadWorkFlow(showWorkFlow)
+        }
+
+        //加载分页
+        function showTaskTab(organId, definitionKey) {
+            workflow = workflowSet.find(wf => wf.organId == organId && wf.definitionKey == definitionKey)
+            showTaskList()
+            showTasks()
+        }
+
+        function showTasks() {
+            let url = '/task/deploy/task/list?definitionKey=' + workflow.definitionKey
+            loadData(url, function (item) {
+                taskSet = item.data
+            })
+        }
+
+        function showTaskList() {
+            $('#definition_name').html('【' + workflow.definitionName + '】')
+            let url = '/task/alarmConf/task/search?organId=' + workflow.organId + '&definitionKey=' + workflow.definitionKey
+            loadData(url, function (item) {
+                alarmConfSet = item.data
+                let html = ''
+                alarmConfSet.forEach(t => {
+                    html += '<div class="earlyWarning_mine ' + (t.status == 0 ? 'invalid' : 'effective') + '">'
+                    html += '<div class="earlyWarning_left1">\n' +
+                        '    <h1 class="earlyWarning_h1 single_line">' + t.taskName + (t.status == 0 ? '<span class="span_color7">无效</span>' : '<span class="span_color6">有效</span>') + '</h1>\n' +
+                        '    <p class="earlyWarning_p2 single_line text_left">创建时间：<span class="span_color1">' + t.createTime + '</span><span\n' +
+                        '            class="span_color1">' + t.creatorName + '设置</span></p>\n' +
+                        '</div>\n' +
+                        '<div class="earlyWarning_left2">\n' +
+                        '    <p class="earlyWarning_p2 single_line">要求任务到达后<span\n' +
+                        '            class="span_color2">' + t.finishLimit + '</span>工作小时内完成审批，否则视为<span class="span_color3">超期</span></p>\n' +
+                        '    <p class="earlyWarning_p2 single_line">超期前<span class="span_color4">' + t.alarmLimit + '</span>工作小时<span\n' +
+                        '            class="span_color5">预警</span></p>\n' +
+                        '</div>\n' +
+                        '<div class="earlyWarning_butt2">\n' +
+                        '    <button class="eind" type="button" onclick="editTaskForm(\'' + t.id + '\')"><i class="fa fa-edit"></i> 编辑</button>\n' +
+                        '    <button class="delend" type="button" onclick="deleteTaskForm(\'' + t.id + '\')"><i class="layui-icon layui-icon-delete"></i> 删除</button>\n' +
+                        '</div>\n'
+                    html += '<br class="clear">\n'
+                    html += '</div>'
+                })
+                $('#task_list').html(html)
+            })
+        }
+
+        function clearTaskForm() {
+            let html = '<option value="">请选择</option>'
+            taskSet.forEach(taskName => {
+                html += '<option value="' + taskName + '">' + taskName + '</option>'
+            })
+
+            $('#task-form [name="taskName"]').html(html)
+            $('#task-form [name="taskName"]').val('').trigger('change')
+
+            $('#task-form [name="id"]').val('')
+            $('#task-form [name="organId"]').val(workflow.organId)
+            $('#task-form [name="definitionKey"]').val(workflow.definitionKey)
+            $('#task-form [name="definitionName"]').val(workflow.definitionName)
+            $('#task-form [name="finishLimit"]').val('')
+            $('#task-form [name="alarmLimit"]').val('')
+            $('#task-form [name="memo"]').val('')
+        }
+
+        function addTaskForm() {
+            clearTaskForm()
+            showAddWin('编辑', $('#task-form'), 40, 70, 0, saveTask)
+        }
+
+        function editTaskForm(id) {
+            let task = alarmConfSet.find(wf => wf.id == id)
+            clearTaskForm()
+
+            $('#task-form').toForm(task)
+            $('#task-form [name="taskName"]').val(task.taskName).trigger('change')
+            $('#task-form [name="status"][value="' + task.status + '"]').prop('checked', true);
+
+            showAddWin('编辑', $('#task-form'), 40, 70, 0, saveTask)
+        }
+
+        function deleteTaskForm(id) {
+            doConfirm("是否确定删除？", function () {
+                loadData("/task/alarmConf/remove?ids=" + id + "&type=1", function (item) {
+                    showTaskList();
+                })
+            });
+        }
+
+        function saveTask(index) {
+            let data = $('#task-form').toJson(1);
+
+            if (!data.definitionName) {
+                showAlert("流程名称不能为空")
+                return;
+            }
+            if (!data.taskName) {
+                showAlert("环节名称不能为空")
+                return;
+            }
+
+            if (!data.finishLimit) {
+                showAlert("完成时限不能为空")
+                return;
+            }
+            if (!data.alarmLimit) {
+                showAlert("预警时限不能为空")
+                return;
+            }
+
+            confirm("/task/alarmConf/save", data, index, showTaskList);
+        }
+    </script>
+</head>
+<body class="white-bg" style="background-color: #f5f5f5;">
+<!--项目列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-col-xs3 early_warning">
+        <div class="earlyWarning_box">
+            <div class="layui-card-header">
+                <div class="layui-col-xs6"><i class="layui-icon layui-icon-list c_e01f1f"></i> 流程设置</div>
+                <div class="layui-col-xs6 text-right">
+                    <button onclick="addWorkFlow()" class="layui_btn_add" type="button"><i
+                            class="layui-icon layui-icon-add-1" style=""></i>新增
+                    </button>
+                </div>
+            </div>
+            <div id="workflow_list" class="scroll_bar">
+            </div>
+        </div>
+    </div>
+    <div class="layui-col-xs9 early_warning">
+        <div class="earlyWarning_box">
+            <div class="layui-card-header">
+                <div class="layui-col-xs6"><i class="layui-icon layui-icon-list c_e01f1f"></i> 环节设置
+                    <span id="definition_name" style="color: #FF5722;font-size: 12px;">【采购计划流程】</span>
+                </div>
+                <div class="layui-col-xs6 text-right">
+                    <button class="layui_btn_add" type="button" onclick="addTaskForm()"><i
+                            class="layui-icon layui-icon-add-1" style=""></i>新增
+                    </button>
+                </div>
+            </div>
+            <div id="task_list" class="scroll_bar">
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+<form id="workflow-form" class="form-horizontal m" onsubmit="return false;" style="display:none;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>流程名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <select name="taskAct_select" class="form-contro2">
+
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>流程标识:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="definitionKey" readonly="" class="form-control noreadonly" value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>排序：</span></label>
+                    <div class="input-box">
+                        <input type="number" name="sort" class="form-control" value="" placeholder=""
+                               style="width:60px;text-align: center;">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    </div>
+</form>
+<form id="task-form" class="form-horizontal m" onsubmit="return false;" style="display:none;">
+    <input type="hidden" name="id">
+    <input type="hidden" name="organId">
+    <input type="hidden" name="definitionKey">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>流程名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="definitionName" readonly class="form-control" value="" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>环节名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <select class="form-contro2" name="taskName">
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>完成时限:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="number" name="finishLimit" class="form-control" value="" placeholder=""
+                               style="width: 90px;display: inline;margin-right: 5px;text-align: center;">工作小时
+                        <span style="color: #FF5722;font-size: 12px;">(超期时间=工单到达时间+完成时限)</span>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>预警时限:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="number" name="alarmLimit" class="form-control" value="" placeholder=""
+                               style="width: 90px;display: inline;margin-right: 5px;text-align: center;">工作小时
+                        <span style="color: #FF5722;font-size: 12px;">(预警时间=超期时间-预警时限)</span>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>备注：</span></label>
+                    <div class="input-box">
+                        <textarea type="text" name="memo" class="form-control" style="resize:none"></textarea>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>状态：</span></label>
+                    <div class="input-box2">
+                        <input class="form-check-input" type="radio" name="status" value="1" checked>
+                        有效
+                        <input class="form-check-input" type="radio" name="status" value="0" style="margin-left: 7px;">
+                        停用
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    </div>
+</form>
+</html>

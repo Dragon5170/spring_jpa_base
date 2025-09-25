@@ -1,0 +1,83 @@
+/**
+ * 
+ */
+package com.huazhou.equipment.common;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStreamWriter;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Map;
+
+import javax.net.ssl.HttpsURLConnection;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import com.alibaba.fastjson.JSON;
+
+/**
+ * @author ssf123
+ *
+ */
+@Service
+public class ConnectionUtil {
+	
+	private static final Logger log = LoggerFactory.getLogger(ConnectionUtil.class);
+	
+    
+    /**
+     * 调用接口 post
+     * @param apiPath
+     */
+    public String doGetPost(String apiPath,String type,Map<String,Object> paramMap){
+        OutputStreamWriter out = null;
+        InputStream is = null;
+        String result = null;
+        try{
+            URL url = new URL(apiPath);// 创建连接
+            HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setDoOutput(true);
+            connection.setDoInput(true);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestMethod(type) ; // 设置请求方式
+            connection.setRequestProperty("Accept", "application/json"); // 设置接收数据的格式
+            connection.setRequestProperty("Content-Type", "application/json"); // 设置发送数据的格式
+            connection.connect();
+            if(type.equals("POST")){
+                out = new OutputStreamWriter(connection.getOutputStream(), "UTF-8"); // utf-8编码
+                out.append(JSON.toJSONString(paramMap));
+                System.out.println("JSON:"+JSON.toJSONString(paramMap));
+                out.flush();
+                out.close();
+            }
+            
+            // 读取响应
+            is = connection.getInputStream();
+            int length = (int) connection.getContentLength();// 获取长度
+            if (length != -1) {
+                byte[] data = new byte[length];
+                byte[] temp = new byte[512];
+                int readLen = 0;
+                int destPos = 0;
+                while ((readLen = is.read(temp)) > 0) {
+                    System.arraycopy(temp, 0, data, destPos, readLen);
+                    destPos += readLen;
+                }
+                result = new String(data, "UTF-8"); // utf-8编码
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        } finally {
+            try {
+                is.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+        }
+        return  result;
+    }
+}

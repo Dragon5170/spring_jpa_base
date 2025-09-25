@@ -1,0 +1,136 @@
+function loadApproves(id) {
+    loadData('/approve/instance/list?instanceId=' + id, function (item) {
+        let approves = item.data
+        if (approves) {
+            // showApproves(approves)
+            showReviews(approves)
+        }
+    })
+}
+
+//页面包含 id="approves_table"
+function showApproves(approves) {
+    //有的审核div不显示
+    if(!!$('#approve-div').html()){
+        $('#approve-div').show()
+    }
+
+    let html = ''
+    approves.forEach(function (data, index) {
+        let agree = data.agree == 1 ? '同意' : data.agree ==0 ? '不同意': '--';
+
+        html += '<tr>' +
+            '<td>' + (index + 1) + '</td>' +
+            '<td>' + (data.taskName != null ? data.taskName : '审核') + '</td>' +
+            '<td>' + agree + '</td>' +
+            '<td style="max-width:320px;">' +
+            '<p class="content">' + (data.comment != null ? data.comment : '-') + '</p>' +
+            '</td>' +
+            '<td>' +
+            '<p class="content">' + data.userName + '</p>' +
+            '</td>' +
+            '<td>' + (data.dateTime?data.dateTime:'-') + '</td>' +
+            '</tr>'
+    })
+
+    $('#approves_table > tbody').html(html)
+
+    //父页面包含重置高度的函数
+    if(typeof parent.setIframeHeight == 'function'){
+        ppp('scroll height',window.document.body.scrollHeight)
+        parent.setIframeHeight(null,window.document.body.scrollHeight-20);
+    }else{
+        ppp('set parent fail')
+    }
+}
+
+//加载审核记录并返回callback渲染
+function loadReviews(id,callback) {
+    loadData('/approve/instance/list?instanceId=' + id, function (item) {
+        let approves = item.data
+        if (approves) {
+            callback(approves)
+        }
+    })
+}
+
+//渲染方法1
+function showReviews(approves){
+    $('#approves_table').html('')
+    $('#approves_table').bootstrapTable({
+        columns: [
+            {
+                field: '',
+                align: 'center',
+                title: '序号',
+                formatter(value, row, index) {
+                    return index + 1;
+                }
+            }, {
+                field: 'taskName',
+                align: 'center',
+                title: '审核环节'
+            }, {
+                field: 'userName',
+                align: 'center',
+                title: '审核人员'
+            }, {
+                field: 'agree',
+                align: 'center',
+                title: '审核结果',
+                formatter(value, row, index) {
+                    return value == 1 ? '同意' : value ==0 ? '不同意': '--';
+                }
+            }, {
+                field: 'comment',
+                align: 'center',
+                title: '审核意见'
+            }, {
+                field: 'dateTime',
+                align: 'center',
+                title: '审核时间'
+            }],
+        data: approves
+    })
+
+    showApprovesDiv()
+}
+
+//
+function showApprovesDiv(){
+    //有的审核div不显示
+    if(!!$('#approve-div').html()){
+        $('#approve-div').show()
+    }
+
+    //父页面包含重置高度的函数
+    if(typeof parent.setIframeHeight == 'function'){
+        ppp('scroll height',window.document.body.scrollHeight)
+        parent.setIframeHeight(null,window.document.body.scrollHeight-20);
+    }else{
+        ppp('set parent fail')
+    }
+}
+
+//加载当前页面审批任务id,如果不传taskId,从后台获取
+function loadTaskId(id,taskId) {
+    if(taskId){
+        $('#taskId').val(taskId);
+        $('[name="taskId"]').val(taskId);
+    }else{
+        loadData('/task/instance_id/' + id, function (item) {
+            ppp('task', item.data)
+            if(item.data && item.data.taskId){
+                $('#taskId').val(item.data.taskId);
+                $('[name="taskId"]').val(item.data.taskId);
+            }
+        })
+    }
+}
+
+function loadTask(id,callback) {
+    loadData('/task/instance_id/' + id, function (item) {
+        ppp('task', item.data)
+        callback(item.data)
+    })
+}

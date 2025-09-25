@@ -1,0 +1,171 @@
+package com.huazhou.bid.project.service;
+
+import com.huazhou.bid.project.dao.IPackageInformationDao;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.user.domain.User;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+/**
+ *  招标项目
+ *
+ * @author ssf
+ * @date 2022-06-28
+ */
+@Service
+public class PackageInformationServiceImpl implements IPackageInformationService {
+
+    @Autowired
+    private IPackageInformationDao packageInformationDao;
+
+    @Autowired
+    private IFileDao fileDao;
+    @Autowired
+    private IFileLogDao iFileLogDao;
+
+    @Override
+    public List<PackageInformation> selectPackageInformationList(PackageInformation packageInformation) {
+        return packageInformationDao.selectPackageInformationList(packageInformation);
+    }
+
+    /**
+     * 新增包信息
+     *
+     * @param packageInformation 招标项目信息
+     * @return 结果
+     */
+    @Override
+    public int insertPackageInformation(PackageInformation packageInformation) {
+        return packageInformationDao.insertPackageInformation(packageInformation);
+    }
+
+    /**
+     * 修改包信息
+     *
+     * @param packageInformation 包信息
+     * @return 结果
+     */
+    @Override
+    public int updatePackageInformation(PackageInformation packageInformation) {
+        return packageInformationDao.updatePackageInformation(packageInformation);
+    }
+
+    /**
+     * 删除包信息
+     *
+     * @param roundsId 轮次id
+     * @return 结果
+     */
+    @Override
+    public int deletePackageInformation(String roundsId) {
+        return packageInformationDao.deletePackageInformation(roundsId);
+    }
+
+    @Override
+    public PackageInformation selectPackageInformationById(String id) {
+        return packageInformationDao.selectPackageInformationById(id);
+    }
+
+    @Override
+    public PackageInformation selectPackageInformationByPackageNumber(PackageInformation packageInformation) {
+        return packageInformationDao.selectPackageInformationByPackageNumber(packageInformation);
+    }
+
+    @Override
+    public List<Map<String, Object>> findAllOpening(Rounds rounds) {
+        return packageInformationDao.findAllOpening(rounds);
+    }
+
+    @Override
+    public List<Map<String, Object>> supplierOpeningList(Registration registration) {
+        return packageInformationDao.supplierOpeningList(registration);
+    }
+
+
+    /**
+     * 新增资料归档附件
+     *
+     * @param packageInformation 资料归档附件
+     * @return 结果
+     */
+    @Override
+    public int insertPackageInformationFile(PackageInformation packageInformation) {
+        User user = getUser();
+        int i = 0;
+        for (File oafile : packageInformation.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(packageInformation.getId());
+                    //oafile.setType(rounds.AB_TYPE);
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+
+        return 1;
+    }
+
+    @Override
+    public List<Map<String, Object>> findAllQuotation(Rounds rounds) {
+        return packageInformationDao.findAllQuotation(rounds);
+    }
+}

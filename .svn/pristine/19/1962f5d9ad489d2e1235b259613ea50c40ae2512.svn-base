@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产变更新增</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+
+        let assetCards = []
+        let finder = {}
+        let statusList = ''
+
+        $(function () {
+            getDirector()
+            getUserInfo()
+            loadLocation()
+            typeListener()
+            let idx = setTimeout(function () {
+                loadChange()
+                clearTimeout(idx)
+            }, 50)
+        })
+
+        function loadChange() {
+            loadData('/asset/change/view?id=' + id, (item) => {
+                $('#form').toForm(item.data)
+                if(item.data.attach){
+                    item.data.attach.forEach((data) => {
+                        addAttach(data)
+                    })
+                }
+
+                assetCards = item.data.cardsAttach;
+
+                $('[name="type"][value="' + item.data.type + '"]').click()
+                $('[name="targetId"][value="' + item.data.targetId + '"]').click()
+                $('[name="returnDirection"][value="' + item.data.returnDirection + '"]').click()
+
+                addCards()
+            })
+        }
+
+        function getUserInfo() {
+            loadData('/system/organ/current_user/info', (item) => {
+                $('[name="source"]').val(item.data.deptName)
+                $('[name="applicant"]').val(item.data.userName)
+                $('[name="phone"]').val(item.data.phone ? item.data.phone : '')
+
+                let isAssetLeader = 0
+
+                item.data.rolesList.forEach(r => {
+                    if (r == 'ROLE_ORGAN_ASSET_DEPT_LEADER') {
+                        // isAssetLeader = 1
+                        isAssetLeader = 0
+                    }
+                })
+
+                $('[name="type"][value="退库"]').attr('disabled', isAssetLeader ? true : false)
+                $('[name="type"][value="领用人调整"]').attr('disabled', isAssetLeader ? true : false)
+
+                finder.deptId = isAssetLeader ? '' : $('[name="deptId"]').val()
+                // finder.receiver = isAssetLeader ? '' : $('[name="applicant"]').val()
+
+            })
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        function save() {
+            let data = $('#form').toJson(1)
+            data.cardsAttach = assetCards;
+            if (data.targetId) {
+                data.target = getTarget(data.targetId)
+            }
+            postFormData('/asset/change/save', JSON.stringify(data), function () {
+                closeWin('保存成功！')
+            })
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="attach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="attach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+        /*
+        function addCards() {
+            $('#cards_ipt').val(assetCards.map((c) => {
+                return c.num
+            }))
+        }
+        function clearCards() {
+            assetCards = []
+
+            addCards()
+        }
+        */
+
+        function addCards() {
+            let html = ''
+            assetCards.forEach((c, i) => {
+                html += '<tr>\n' +
+                    '                    <td>' + (++i) + '</td>\n' +
+                    '                    <td>' + c.num + '</td>\n' +
+                    '                    <td>' + c.name + '</td>\n' +
+                    '                    <td>' + c.assetReg.assetCategory + '</td>\n' +
+                    '                    <td>' + (!c.deptName ? '' : c.deptName) + '</td>\n' +
+                    '                    <td>' + (!c.location ? '' : c.location) + '</td>\n' +
+                    '                    <td>' + c.assetReg.updateTime + '</td>\n' +
+                    '                    <td>' + c.statusTips + '</td>\n' +
+                    '                    <td><a onclick="delCards(\'' + c.num + '\')" style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>删除</a> </td>\n' +
+                    '                </tr>'
+            })
+
+            $('#cards_table > tbody').html(html)
+        }
+
+        function delCards(num) {
+            assetCards.forEach((card, idx) => {
+                if (num == card.num) {
+                    assetCards.splice(idx, 1)
+                }
+            })
+            addCards()
+        }
+
+        /*
+        function selectCards() {
+            let url = '/html/asset/cardsSelect.html?' + $.param(finder) + '&statusList=' + statusList;
+            layer.open({
+                type: 2,
+                area: [880 + 'px', 580 + 'px'],
+                fix: false,
+                //不固定
+                // maxmin: true,
+                shade: 0.4,
+                title: title('选择资产'),
+                content: url,
+
+                btnAlign: 'c',
+                btn: ['确定', '关闭'],
+                yes: function (index, layero) {
+                    assetCards = layero.find('iframe')[0].contentWindow.result();
+                    if (assetCards && assetCards.length > 0) {
+                        addCards()
+                    }
+                    layer.close(index);
+                },
+                no: function () {
+                    layer.close(index);
+                }
+            });
+        }
+        */
+
+        function selectCards() {
+            let url = '/html/asset/cardsChangeSelect.html?' + $.param(finder) + '&statusList=' + statusList;
+            layer.open({
+                type: 2,
+                area: ['70%','90%'],
+                fix: false,
+                shade: 0.4,
+                title: title('选择资产'),
+                content: url,
+
+                btnAlign: 'c',
+                btn: ['确定', '关闭'],
+                yes: function (index, layero) {
+                    assetCards = layero.find('iframe')[0].contentWindow.result();
+                    if (assetCards && assetCards.length > 0) {
+                        addCards()
+                    }
+                    layer.close(index);
+                },
+                no: function () {
+                    layer.close(index);
+                }
+            });
+        }
+
+        function loadLocation() {
+            // 获取存放地
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_cfdz',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    let html = '';
+                    $.each(r.rows, function (i, item) {
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="location"]').append(html);
+                },
+
+            });
+        }
+
+        function typeListener() {
+            $('[name="type"]').change(function () {
+                if (this.value == '退库' || this.value == '报废报损' || this.value == '报失') {
+                    statusList = '0,1'
+                } else {
+                    statusList = '1'
+                }
+
+                if (this.value == '领用人调整') {
+                    $('#receiver_input').show()
+                } else {
+                    $('#receiver_input').hide()
+                }
+
+                if (this.value == '退库') {
+                    //显示退库选择框
+                    $('#stock_return').show()
+
+                    //点击后重新从设置
+                    $('[name="returnDirection"][value="0"]').prop('checked',true)
+
+                    /*
+                     $('#treeName').click(function () {
+                        selectDeptTree()
+                     })
+                    */
+                } else {
+                    $('#stock_return').hide()
+                    $('#select_director').hide()
+                }
+
+            });
+            $('[name="returnDirection"]').change(function () {
+                if (this.value != 0) {
+                    $('#select_director').show()
+                } else {
+                    $('#select_director').hide()
+                }
+            });
+        }
+
+        function selectUser() {
+            let url = '/html/asset/userSelect.html'
+            layer.open({
+                type: 2,
+                area: [900 + 'px', 580 + 'px'],
+                fix: false,
+                shade: 0.4,
+                title: title('选择领用人'),
+                content: url,
+
+                btnAlign: 'c',
+                btn: ['确定', '关闭'],
+                yes: function (index, layero) {
+                    let user = layero.find('iframe')[0].contentWindow.result();
+                    if (user) {
+                        addReceiver(user)
+                    }
+                    layer.close(index);
+                },
+                no: function () {
+                    layer.close(index);
+                }
+            });
+        }
+
+        function addReceiver(user) {
+            $('[name="receiverId"]').val(user.userId)
+            $('[name="receiver"]').val(user.userName)
+        }
+
+        function selectDeptTree() {
+            showLayerWin('选择部门', '/system/dept/selectDeptTree/bfc4cbed78b4414da12140c95f1293dc', 400, 500, 0)
+        }
+
+        let targets = []
+
+        function getDirector() {
+            loadData('/ndasset/assetForm/getDirector', function (item) {
+                addDirectorOption(item.data);
+            })
+        }
+
+        function addDirectorOption(data) {
+            targets = []
+            let html = '<option value="">请选择</option>'
+            data.forEach(item => {
+                let target = {}
+                target.id = item.deptId
+                target.name = item.deptName
+                targets.push(target)
+
+                html += '<option value="' + target.id + '">' + target.name + '</option>'
+            })
+            $('[name="targetId"]').html(html)
+        }
+
+        function getTarget(targetId) {
+            return targets.find(target => target.id == targetId).name
+        }
+    </script>
+</head>
+<body>
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资产变更信息</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>申请单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="id">
+                        <input type="text" name="source" required="" class="form-control noreadonly" placeholder=""
+                               value="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>申请人:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="deptId">
+                        <input type="text" name="applicant" required="" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="phone" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>变更类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2">
+                        <!--                        <input class="form-check-input" type="radio" name="type" value="报废报损">报废报损-->
+                        <!--                        <input class="form-check-input" type="radio" name="type" value="报失">报失-->
+                        <input class="form-check-input" type="radio" name="type" value="退库">退库
+                        <input class="form-check-input" type="radio" name="type" value="领用人调整">领用人调整
+                    </div>
+                </div>
+                <!--<div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>变更资产:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <input type="text" id="cards_ipt" required="" class="form-control" readonly
+                               style="float: left;width: 88%;">
+                        <button onclick="selectCards()" class="layui-btn layui-btn-primary layui-border-blue"
+                                style="float: left;height: 34px;line-height: 34px;margin-left: 1%;width: 5%">选择
+                        </button>
+                        <button onclick="clearCards()" class="layui-btn layui-btn-primary layui-border-red"
+                                style="float: right;height: 34px;line-height: 34px;margin-left: 1%;width: 5%">清除
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>-->
+
+
+                <div class="layui-col-xs4" id="stock_return" style="display: none">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>退库方向:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2">
+                        <!--                        <input type="text" id="treeName" name="target" required="" class="form-control" placeholder="" autocomplete="off">-->
+                        <input class="form-check-input" type="radio" name="returnDirection" value="0">自己部门
+                        <input class="form-check-input" type="radio" name="returnDirection" value="1">归口部门
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4" id="select_director" style="display: none">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>选择归口部门:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2">
+                        <select name="targetId" class="form-contro2"></select>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4" id="receiver_input" style="display: none">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>领用人:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <!--                        <input type="hidden" name="receiverId">-->
+                        <input type="text" name="receiver" required="" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>存放地:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="location" required="" class="form-control" placeholder="">
+                       <!-- <select class="form-contro2" name="location">
+                            <option value="">请选择</option>
+                        </select>-->
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"
+                           style="line-height: 3.5;"><span>变更说明:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="remarks" required="" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>变更附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="attach_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#attach_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+                        <ul class="access adjunct col-md-0" id="attach_files" style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+
+                <!--
+                                <div class="layui-col-xs12">
+                                    <p style="color: #FF5722;">说明:&nbsp;&nbsp;&nbsp;</p>
+                                    <p style="color: #FF5722;">1、变更类型为【报废报损】和【报失】时，可以选择"使用中"、“闲置”和“已入库”状态的资产;</p>
+                                    <p style="color: #FF5722;">2、变更类型为【退库】和【领用人调整】时，可以选择自己名下"使用中”状态的资产。</p>
+                                </div>
+                -->
+
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;变更资产信息</div>
+            <div class="layui-col-xs12">
+                <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>资产选择:&nbsp;&nbsp;&nbsp;</span></label>
+                <div style="float: left;width:89%;">
+                    <button type="button" class="btn btn-sm fileinput-button" onclick="selectCards()">
+                        <i class="layui-icon" style="font-size: 12px;"></i>选择
+                    </button>
+                </div>
+            </div>
+            <table id="cards_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">资产编号</th>
+                    <th scope="col" style="text-align: center;">资产名称</th>
+                    <th scope="col" style="text-align: center;">资产分类</th>
+                    <th scope="col" style="text-align: center;">领用单位</th>
+                    <th scope="col" style="text-align: center;">存放地</th>
+                    <th scope="col" style="text-align: center;">入库时间</th>
+                    <th scope="col" style="text-align: center;">目前状态</th>
+                    <th scope="col" style="text-align: center;">操作</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e; margin-right: 20px" type="button">保存
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+</html>

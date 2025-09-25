@@ -1,0 +1,86 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.entity.AssetClaim;
+import com.huazhou.asset.service.AssetClaimSrv;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 资产领用审批工作流启动监听器
+ * <p>
+ * 启动监听器名称         ${assetUseFlowStart}
+ * <p>
+ * 1. 部门负责人              managerLeader
+ * 2. 归口部门负责人           projectLeader
+ * 3. 一级资产管理员           1stAssetManager
+ */
+@Service
+public class AssetUseFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    AssetClaimSrv assetClaimSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    IUserService userService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //启动审核任务修改状态
+//        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取资产入库登记信息
+        AssetClaim one = assetClaimSrv.get(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //从organService中获取归口管理部负责人
+        List<User> users1 = organService.getDeptLeader("projectLeader", one.getDirector());
+        List<User> users2 = organService.getDeptLeader("projectHandledbyLeader",one.getDirector());
+        //从organService中获取部门领导
+        List<User> users3 = organService.getDeptLeader("managerLeader", one.getDeptId());
+
+        //归口管理部负责人
+        setVars("projectLeader", map, users1);
+        //归口二级采管员
+        setVars("projectHandledbyLeader", map, users2);
+
+        //部门资产管理员
+        setVars("managerLeader", map, users3);
+
+        //设置流程启动
+        assetClaimSrv.submit(one.getId());
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+}

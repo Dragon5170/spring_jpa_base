@@ -1,0 +1,194 @@
+package com.huazhou.contract.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.Entity;
+import javax.persistence.Lob;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 合同的支付申请
+ */
+@Data
+@Entity
+public class ApplyPayment extends BaseEntity {
+
+    //========项目信息========
+
+    //项目名称
+    String projectName;
+
+    //合同名称：
+    String contractName;
+
+    //合同编号：
+    String contractNo;
+
+    //合同金额（元）：
+    BigDecimal contractAmount;
+
+    //联系电话
+    String phone;
+
+    //申请人名称
+    String applicant;
+
+    //申请事由：
+    String memo;
+
+    //========支付信息========
+
+    //采购单位：
+    String unitName;
+
+    //经费编号：
+    String fundNumber;
+
+    //经费类别：
+    String fundCategory;
+
+    //剩余金额（元）：
+    BigDecimal residualAmount;
+
+    //收款单位：*
+    String payeeName;
+
+    //开户行：*
+    String bank;
+
+    //银行账号：*
+    String accountNumber;
+
+    //支付金额(元)：*
+    BigDecimal payAmount;
+
+    //支付日期：*
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    Date payDate;
+
+    //========附件信息========
+
+    //发票附件：*
+    @Lob
+    String invoiceAttach;
+
+    //验收附件：
+    @Lob
+    String acceptanceAttach;
+
+    //资产附件：
+    @Lob
+    String assetAttach;
+
+    // ==========控制信息==========
+    Integer status = StatusEnum.待提交.status;
+
+    String deptId;
+
+    public List<UploadFile> getInvoiceAttach() {
+        return JSON.parseArray(invoiceAttach, UploadFile.class);
+    }
+
+    public void setInvoiceAttach(List<UploadFile> invoiceAttach) {
+        this.invoiceAttach = JSON.toJSONString(invoiceAttach);
+    }
+
+    public List<UploadFile> getAcceptanceAttach() {
+        return JSON.parseArray(acceptanceAttach, UploadFile.class);
+    }
+
+    public void setAcceptanceAttach(List<UploadFile> acceptanceAttach) {
+        this.acceptanceAttach = JSON.toJSONString(acceptanceAttach);
+    }
+
+    public List<UploadFile> getAssetAttach() {
+        return JSON.parseArray(assetAttach, UploadFile.class);
+    }
+
+    public void setAssetAttach(List<UploadFile> assetAttach) {
+        this.assetAttach = JSON.toJSONString(assetAttach);
+    }
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    public Map toMap() {
+        return new HashFMap()
+                .add("id", id)
+                .add("createBy", createBy)
+                .add("createName", createName)
+                .add("createTime", createTime)
+                .add("updateBy", updateBy)
+                .add("updateName", updateName)
+                .add("updateTime", updateTime)
+                .add("projectName", projectName)
+                .add("contractName", contractName)
+                .add("contractNo", contractNo)
+                .add("contractAmount", contractAmount)
+                .add("phone", phone)
+                .add("applicant", applicant)
+                .add("memo", memo)
+                .add("unitName", unitName)
+                .add("fundNumber", fundNumber)
+                .add("fundCategory", fundCategory)
+                .add("residualAmount", residualAmount)
+                .add("payeeName", payeeName)
+                .add("bank", bank)
+                .add("accountNumber", accountNumber)
+                .add("payAmount", payAmount)
+                .add("payDate", payDate)
+                .add("invoiceAttach", getInvoiceAttach())
+                .add("acceptanceAttach", getAcceptanceAttach())
+                .add("assetAttach", getAssetAttach())
+                .add("status", status);
+    }
+
+    public enum StatusEnum {
+        已删除(-2), 不通过(-1), 待提交(0), 待审核(1), 已通过(2);
+        public Integer status;
+
+        StatusEnum(int i) {
+            this.status = i;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+
+        public static List<Integer> getReviewStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> !已删除.status.equals(v.status))
+                    .filter(v -> !待提交.status.equals(v.status))
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getNoDelStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> !已删除.status.equals(v.status))
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+    }
+}

@@ -1,0 +1,157 @@
+package com.huazhou.bidding.controller;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bidding.entity.JjBmshjl;
+import com.huazhou.bidding.service.IJjBmshjlService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 报名情况记录Controller
+ * 
+ * @author shangshufeng
+ * @date 2020-08-14
+ */
+@Controller
+@RequestMapping("/bmqk/bmqk")
+public class JjBmqkController extends BaseController
+{
+    private String prefix = "bidding/bmqk";
+
+    @Autowired
+    private IJjBmshjlService jjBmshjlService;
+
+    @RequiresPermissions("bmqk:bmqk:view")
+    @GetMapping()
+    public String bmqk()
+    {
+        return prefix + "/bmqk";
+    }
+
+    /**
+     * 查询报名情况记录列表
+     */
+    @RequiresPermissions("bmqk:bmqk:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(JjBmshjl jjBmshjl)
+    {
+        startPage();
+        List<JjBmshjl> list = new ArrayList<JjBmshjl>();
+        if(SecurityUtils.getSubject().hasRole("1")){
+        	
+        	list = jjBmshjlService.selectJjBmqkAdminList(jjBmshjl);
+        	
+        }else if(SecurityUtils.getSubject().hasRole("gys")){
+        	
+        	list = jjBmshjlService.selectJjBmqkGysList(jjBmshjl);
+        	
+        }else if(SecurityUtils.getSubject().hasRole("zzz")){
+        	
+        	list = jjBmshjlService.selectJjBmqkZzzList(jjBmshjl);
+        	
+        }
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出供应商报名审核记录列表
+     */
+    @RequiresPermissions("bmshjl:bmshjl:export")
+    @Log(title = "供应商报名审核记录", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(JjBmshjl jjBmshjl)
+    {
+        List<JjBmshjl> list = jjBmshjlService.selectJjBmshjlList(jjBmshjl);
+        ExcelUtil<JjBmshjl> util = new ExcelUtil<JjBmshjl>(JjBmshjl.class);
+        return util.exportExcel(list, "bmshjl");
+    }
+
+    /**
+     * 新增供应商报名审核记录
+     */
+    @GetMapping("/add")
+    public String add()
+    {
+        return prefix + "/add";
+    }
+
+    /**
+     * 新增保存供应商报名审核记录
+     */
+    @RequiresPermissions("bmshjl:bmshjl:add")
+    @Log(title = "供应商报名审核记录", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(JjBmshjl jjBmshjl)
+    {
+        return toAjax(jjBmshjlService.insertJjBmshjl(jjBmshjl));
+    }
+
+    /**
+     * 修改供应商报名审核记录
+     */
+    @GetMapping("/edit/{cgxmid}")
+    public String edit(@PathVariable("cgxmid") String cgxmid, ModelMap mmap)
+    {
+        JjBmshjl jjBmshjl = jjBmshjlService.selectJjBmqkById(cgxmid);
+        //查询审核历史记录
+        JjBmshjl jj = new JjBmshjl();
+        jj.setCgxmid(cgxmid);
+        
+        List<JjBmshjl> bmshjlList = new ArrayList<JjBmshjl>();
+        if(SecurityUtils.getSubject().hasRole("1")){
+        	
+        	bmshjlList = jjBmshjlService.selectJjBmqkShjlList(jj);
+        	
+        }else if(SecurityUtils.getSubject().hasRole("gys")){
+        	
+        	bmshjlList = jjBmshjlService.selectJjBmqkShjlGysList(jj);
+        	
+        }else if(SecurityUtils.getSubject().hasRole("zzz")){
+        	
+        	bmshjlList = jjBmshjlService.selectJjBmqkShjlZzzList(jj);
+        	
+        }
+        mmap.put("jjBmshjl", jjBmshjl);
+        mmap.put("bmshjlList", bmshjlList);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 修改保存供应商报名审核记录
+     */
+    @RequiresPermissions("bmshjl:bmshjl:edit")
+    @Log(title = "供应商报名审核记录", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(JjBmshjl jjBmshjl)
+    {
+        return toAjax(jjBmshjlService.updateJjBmshjl(jjBmshjl));
+    }
+
+    /**
+     * 删除供应商报名审核记录
+     */
+    @RequiresPermissions("bmshjl:bmshjl:remove")
+    @Log(title = "供应商报名审核记录", businessType = BusinessType.DELETE)
+    @PostMapping( "/remove")
+    @ResponseBody
+    public AjaxResult remove(String ids)
+    {
+        return toAjax(jjBmshjlService.deleteJjBmshjlByIds(ids));
+    }
+}

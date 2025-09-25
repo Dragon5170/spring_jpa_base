@@ -1,0 +1,221 @@
+$("#xjSCWJForm2").validate({
+	rules: {
+		bjje: {
+			required: true,
+			number: true,
+			min: 1
+		},
+		files1: {
+			required: true,
+		},
+		messages: {
+			"bjje": {
+				remote: "报价不能为空"
+			},
+			"bjje": {
+				remote: "报价不能小于0"
+			},
+		},
+	},
+	submitHandler:function(form){
+		bc();
+	}
+});
+
+
+function form_search_refresh(){
+
+	var xjbmsc_search_value ={};
+	var  search_form =$("#xjbmsc_search_form").serializeArray();
+	$.each(search_form, function(i, field){
+		xjbmsc_search_value[field.name] = field.value  ;
+	});
+
+	var opt = { query : xjbmsc_search_value };
+	$('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+function layer_close1() {
+
+	var index = parent.layer.getFrameIndex(window.name);
+	parent.layer.close(index);
+	form_search_refresh
+}
+$(function (){
+	xuanze()
+	$("#shyj").val('同意');
+})
+
+//选择项目填充信息
+function xuanze() {
+
+
+	var id = $("#xmxxId").val();
+
+	var url = "/xj/xMXX/findXmSpxxXj";
+	$.ajax({
+		url: url,
+		type: "post",
+		data: {id: id},
+		success: function (data) {
+
+			var num = 0;
+
+
+			for (var i = 0; i < data.cgnrs.length; i++) {
+
+				var html = '<tr>\n' +
+					'   <td style="text-align: center">' + parseInt(parseInt(i) + 1) + '</td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="cgnrs[' + num + '].xHMC" maxlength="30" placeholder="请输入项目内容" value="' + data.cgnrs[i].xhmc + '"></td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="cgnrs[' + num + '].jLDW" maxlength="30" placeholder="请输入商品单位" value="' + data.cgnrs[i].jldw + '"></td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="cgnrs[' + num + '].sPDJ" maxlength="30" placeholder="请输入商品单价" value="' + data.cgnrs[i].spdj + '"></td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="cgnrs[' + num + '].gMSL" maxlength="30" placeholder="请输入购买数量" value="' + data.cgnrs[i].gmsl + '"></td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="cgnrs[' + num + '].sPZJ" maxlength="30" placeholder="请输入商品总价" value="' + data.cgnrs[i].spzj + '"></td>\n' + '</tr>'
+				/*'   <td align="center"><a href="javascript:;"  title="删除"  style="color:red;"><i class="layui-icon layui-icon-delete"></i>&nbsp;删除</a></td>\n' + '</tr>';*/
+				$('#add-table').append(html)
+			}
+			num++;
+			$('#numid').val(num);
+
+
+		}
+
+	});
+}
+function delFile(obj) {
+
+	$(obj).parent("li").remove();
+}
+
+function chehui(){
+	var id = $("#iD").val()
+	$.modalConfirm("确定撤回已上传文件?", function() {
+		_ajax(ctx + "xj/xjbmsc/delectById/" + id, "", "post");
+	});
+	location.reload();
+}
+
+function deleRowFile(obj) {
+	$(obj).prev().attr("value","1");
+	$(obj).parent().hide();
+	$('#files1 li input').removeClass('ss')
+}
+
+
+
+
+
+layui.use('laydate', function(){
+	var laydate = layui.laydate;
+	//执行一个laydate实例
+	laydate.render({
+		elem: '#kbjzsj', //指定元素
+		type: 'datetime',
+		format: 'yyyy-MM-dd HH:mm:ss'
+	});
+
+	laydate.render({
+		elem: '#xjwjhqsj', //指定元素
+		type: 'datetime',
+		format: 'yyyy-MM-dd HH:mm:ss'
+	});
+});
+
+$("input:radio[name='sffba']").change(function (){
+	if($(this).val() == '1'){
+		$(".fbxx").show();
+	}else{
+		$(".fbxx").hide();
+	}
+});
+
+var _files_num2 = $("#_files_num2").val();
+if(_files_num2 == null ){
+	 _files_num2 = 0;
+}
+
+$(function() {
+	$('.f0')
+		.fileupload(
+			{
+				url : ctx + "system/upload/uploadfile",
+				dataType : 'json',
+				add : function(e, data) {
+					data.submit();
+				},
+				done : function(e, data) {
+					if (data.result.state == "SUCCESS") {
+
+						var v_li = '<li>                                                                                   '
+							+ '					<input class="ss"   type="hidden" name="fileList1['+_files_num2+'].fileName"  value="'+data.result.title+'" />              '
+							+ '                  <input    type="hidden" name="fileList1['+_files_num2+'].type"  value="88" />'
+							+ '					<input    type="hidden" name="fileList1['+_files_num2+'].filePath"  value="'+data.result.url+'" />              '
+							+ '					<a href="'+ctx+data.result.url+'">'
+							+ data.result.title
+							+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+							+ '</li>                                                                                  ';
+
+						$("#files1").append(v_li);
+
+						_files_num2++;
+					} else if (data.result.state == "FAILED") {
+						$.modalAlert(data.result.msg, "error");
+					}
+				}
+			});
+
+});
+
+function bc(){
+
+
+			/*var bjje = $("#bjje").val();
+			//var file = $("#fileList1").get(0).files[0];
+
+			//files1
+	var file_len=$('#files1 li input').hasClass("ss")
+
+	if(bjje == null && !file_len   ){
+		layer.confirm("请填写你的报价金额并上传文件" ,{skin:'icon-center',btnAlign:'c',icon:3,title:'温馨提示'});
+	}
+	else if(bjje == null || bjje == "" ){
+		layer.confirm("请填写您的报价金额" ,{skin:'icon-center',btnAlign:'c',icon:3,title:'温馨提示'} );
+	}
+
+	else if(!file_len ){
+		layer.confirm("请上传您的文件" ,{skin:'icon-center',btnAlign:'c',icon:3,title:'温馨提示'});
+	}else{*/
+				_ajax_save(ctx + "xj/xjbmsc/bc",  $('#xjSCWJForm2').serialize(),layer_close1);
+
+
+
+
+
+
+
+}
+function bc2(){
+	var bjje = $("#bjje").val();
+	var file_len=$('#files1 li input').hasClass("ss")
+
+	if(bjje == null && !file_len   ){
+		layer.confirm("请填写你的报价金额并上传文件" ,{skin:'icon-center',btnAlign:'c',icon:3,title:'温馨提示'});
+	}
+	else if(bjje == null || bjje == "" ){
+		layer.confirm("请填写您的报价金额" ,{skin:'icon-center',btnAlign:'c',icon:3,title:'温馨提示'} );
+	}
+
+	else if(!file_len ){
+		layer.confirm("请上传您的文件" ,{skin:'icon-center',btnAlign:'c',icon:3,title:'温馨提示'});
+	}else{
+		_ajax_save(ctx + "xj/xjbmsc/bc2",  $('#xjSCWJForm2').serialize(),layer_close1);
+	}
+
+
+
+}
+
+
+
+ 
+

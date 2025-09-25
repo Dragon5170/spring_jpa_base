@@ -1,0 +1,602 @@
+package com.huazhou.supplier.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Page;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.dao.IUserRoleDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.supplier.dao.DeptSupplierDao;
+import com.huazhou.supplier.dao.SupplierDao;
+import com.huazhou.supplier.dao.SupplierLogDao;
+import com.huazhou.supplier.dto.SupplierFinder;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.entity.SupplierLog;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
+import javax.transaction.Transactional;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class SupplierServImpl extends BaseServiceImpl<Supplier, String> implements SupplierServ {
+    @Autowired
+    SupplierDao supplierDao;
+    @Autowired
+    SupplierLogDao supplierLogDao;
+
+    @Autowired
+    private IFileService ifileService;
+    @Autowired
+    private IFileLogDao iFileLogDao;
+    @Autowired
+    private DeptSupplierDao deptSupplierDao;
+
+    @Override
+    @Transactional
+    public int save(Supplier supplier) {
+        if (CheckUtil.isEmpty(supplier.getId())) {
+            supplier.setId(getAutoId());
+        } else {
+            Supplier one = supplierDao.findOne(supplier.getId());
+            supplier.setCreateTime(one.getCreateTime());
+            supplier.setCreateBy(one.getCreateBy());
+        }
+
+        supplier.setUpdateBy(getUser().getUserId());
+        supplier.setUpdateTime(new Date());
+
+        supplierDao.save(supplier);
+
+        saveFile(supplier);
+
+        //添加日志信息
+        supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商维护,"","");
+
+        return 0;
+    }
+
+    //上传文件
+    void saveFile(Supplier supplier) {
+        ifileService.deleteFILEBybussid(supplier.getId());
+
+        int i = 0;
+        for (File oafile : supplier.getFileList()) {
+
+            if (StringUtils.isEmpty(oafile.getFileName())) {
+                continue;
+            }
+
+            if (StringUtils.isEmpty(oafile.getId())) {
+                oafile.setId(StringUtils.uuid());
+            }
+
+            oafile.setCreateDate(new Date());
+
+            User user = getUser();
+            if(CheckUtil.isNotEmpty(user)){
+                oafile.setCreateId(user.getUserId());
+                oafile.setCreateName(user.getUserName());
+            }else{
+                oafile.setCreateId(supplier.getLoginName());
+                oafile.setCreateName(supplier.getContacts());
+            }
+
+            oafile.setBusinessId(supplier.getId());
+            oafile.setSequence(i++);
+            oafile.setType(oafile.getType());//供应商
+            ifileService.insertFILE(oafile);
+        }
+    }
+
+
+    @PersistenceContext
+    EntityManager em;
+    @Override
+    public Page<Supplier> find(SupplierFinder f) {
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select r from Supplier r where 1=1");
+
+        if (!CheckUtil.isEmpty(f.getStatus())) {
+            hql.add("and r.status =" + f.getStatus());
+        }else{
+            hql.add("and r.status > " + Supplier.StatusEnum.DELETED.status);
+        }
+        if (!CheckUtil.isEmpty(f.getSpecialStatus())) {
+            hql.add("and r.specialStatus =" + f.getSpecialStatus());
+        }
+
+        if (!CheckUtil.isEmpty(f.getKeyword())) {
+            hql.add("and (");
+            hql.add("instr(r.name,'" + f.getKeyword() + "') > 0 ");
+            hql.add(")");
+        }
+        hql.add("order by r.updateTime desc ");
+
+        List<Supplier> list = em.createQuery(hql.toString()).getResultList();
+
+        List<Supplier> collect = list.stream()
+                .skip(f.getStartIndex())
+                .limit(f.getPageSize())
+                .collect(Collectors.toList());
+
+        return new Page(collect,list.size());
+    }
+
+    @Override
+    public List<Supplier> findList(SupplierFinder f) {
+        StringJoiner hql = new StringJoiner(" ");
+        hql.add("select r from Supplier r where 1=1");
+
+        if (!CheckUtil.isEmpty(f.getStatus())) {
+            hql.add("and r.status =" + f.getStatus());
+        }else{
+            hql.add("and r.status > " + Supplier.StatusEnum.DELETED.status);
+        }
+
+        if (!CheckUtil.isEmpty(f.getSpecialStatus())) {
+            hql.add("and r.specialStatus =" + f.getSpecialStatus());
+        }
+
+        if (!CheckUtil.isEmpty(f.getKeyword())) {
+            hql.add("and (");
+            hql.add("instr(r.name,'" + f.getKeyword() + "') > 0 ");
+            hql.add("or instr(r.legal,'" + f.getKeyword() + "') > 0 ");
+            hql.add("or instr(r.address,'" + f.getKeyword() + "') > 0 ");
+            hql.add("or instr(r.zzjgdm,'" + f.getKeyword() + "') > 0");
+            hql.add(")");
+        }
+        hql.add("order by r.updateTime desc ");
+        return em.createQuery(hql.toString()).getResultList();
+    }
+
+    @Override
+    public Supplier getById(String id) {
+        return supplierDao.findOne(id);
+    }
+
+    @Override
+    public Supplier findById(String id) {
+        Supplier s = supplierDao.findOne(id);
+        if (null != s) {
+            //取附件
+            List<File> files = ifileService.selectFILEByBusId(id);
+            if(!CheckUtil.isEmpty(files)){
+                s.setFileList(files);
+            }
+
+            List<SupplierLog> logs = supplierLogDao.findBySupplierId(s.getId());
+            if (!CheckUtil.isEmpty(logs))
+                s.setSupplierLogs(logs);
+        }
+        return s;
+    }
+
+
+    /**
+     * 根据供应商信息生成部门，生成用户
+     * 1、根据供应商名称查部门信息->如果部门不存在->取供应商id生成部门信息
+     * 2、根据供应商电话查询用户信息->如果用户不存在->取供应商联系人及联系方式生成用户信息
+     * 3、生成用户角色信息
+     *
+     * @param supplier
+     * @return
+     */
+    @Autowired
+    IDeptService deptService;
+    @Autowired
+    IUserService userService;
+    @Autowired
+    IUserRoleDao userRoleDao;
+
+
+    @Override
+    @Transactional
+    public int delete(List<String> ids) {
+        List<String> supplierIds = deptSupplierDao.findBySupplierIds(ids);
+        if(CheckUtil.isNotEmpty(supplierIds)){
+            return 1;
+        }
+
+        List<Supplier> list = supplierDao.findByIds(ids);
+        list.forEach(supplier -> {
+            supplier.setUpdateBy(getUser().getUserId());
+            supplier.setUpdateTime(new Date());
+            supplier.setStatus(Supplier.StatusEnum.DELETED.status);
+            supplierDao.save(supplier);
+
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商管理,"","");
+        });
+        return 0;
+    }
+
+    /**
+     * 审核通过
+     *
+     * @param ids
+     * @return
+     */
+    @Override
+    @Transactional
+    public int pass(String ids) {
+
+        List<Supplier> list = supplierDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(supplier -> {
+            supplier.setUpdateBy(getUser().getUserId());
+            supplier.setUpdateTime(new Date());
+            supplier.setStatus(Supplier.StatusEnum.NORMAL.status);
+            supplierDao.save(supplier);
+
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商管理,"审核通过","");
+
+        });
+
+        return 0;
+    }
+
+    /**
+     * 审核不通过
+     *
+     * @param ids
+     * @param comments
+     * @return
+     */
+    @Override
+    @Transactional
+    public int failure(String ids, String comments) {
+        List<Supplier> list = supplierDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(supplier -> {
+            supplier.setUpdateBy(getUser().getUserId());
+            supplier.setUpdateTime(new Date());
+            supplier.setStatus(Supplier.StatusEnum.FAILURE.status);
+            supplierDao.save(supplier);
+
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商管理,"审核不通过",comments);
+        });
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int start(String ids) {
+
+        List<Supplier> list = supplierDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(supplier -> {
+            supplier.setUpdateBy(getUser().getUserId());
+            supplier.setUpdateTime(new Date());
+            supplier.setStatus(Supplier.StatusEnum.NORMAL.status);
+            supplierDao.save(supplier);
+
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商管理,"启用","");
+
+        });
+
+        return 0;
+    }
+
+    /**
+     * 冻结供应商
+     *
+     * @param ids
+     * @return
+     */
+    @Override
+    @Transactional
+    public int stop(String ids) {
+        List<Supplier> list = supplierDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(supplier -> {
+            supplier.setUpdateBy(getUser().getUserId());
+            supplier.setUpdateTime(new Date());
+            supplier.setStatus(Supplier.StatusEnum.STOP.status);
+            supplierDao.save(supplier);
+
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商管理,"停用","");
+        });
+        return 0;
+    }
+
+
+    /**
+     * 审核记录
+     *
+     * @param supplier
+     */
+    void supplierOptLog(Supplier supplier,SupplierLog.OptLinkEnum optLinkEnum,String content,String comments) {
+        SupplierLog supplierLog = new SupplierLog();
+        supplierLog.setId(getAutoId());
+        supplierLog.setSupplier(supplier);
+        supplierLog.setStatus(supplier.getStatus());
+        supplierLog.setTime(DateUtil.now());
+        supplierLog.setOptLink(optLinkEnum.name());
+        supplierLog.setContent(content);
+        supplierLog.setComments(comments);
+
+        User user = getUser();
+        if(CheckUtil.isNotEmpty(user)){
+            supplierLog.setUserId(user.getUserId());
+            supplierLog.setUserName(user.getUserName());
+        }else{
+            supplierLog.setUserId(supplier.getLoginName());
+            supplierLog.setUserName(supplier.getContacts());
+        }
+        supplierLogDao.save(supplierLog);
+    }
+
+
+    /**
+     * 注册创建供应商
+     *
+     * @param supplier
+     * @return
+     */
+    @Override
+    @Transactional
+    public int createSupplierAndUser(Supplier supplier) {
+
+        User user = getUser();
+        String userId = null!=user?user.getUserId():supplier.getLoginName();
+
+        //保存供应商信息
+        Supplier s = findByName(supplier.getName());
+        if (CheckUtil.isEmpty(s)) {
+            if(CheckUtil.isEmpty(supplier.getId())){
+                supplier.setId(getAutoId());
+            }
+            supplier.setCreateBy(userId);
+            supplier.setCreateTime(new Date());
+        } else {
+            supplier.setId(s.getId());
+            supplier.setCreateBy(s.getCreateBy());
+            supplier.setCreateTime(s.getCreateTime());
+
+            supplier.setTelephone(s.getTelephone());
+            supplier.setPassword(s.getPassword());
+            supplier.setZzjgdm(s.getZzjgdm());
+        }
+
+        supplier.setUpdateBy(userId);
+        supplier.setUpdateTime(new Date());
+
+
+            //如果是后台添加
+            if(null!=user){
+                if(CheckUtil.isEmpty(supplier.getSourceStatus()) || supplier.getSourceStatus() != Supplier.SourceStatusEnum.项目.status ){
+                    //供应商默认状态为冻结，启用
+                    supplier.setStatus(Supplier.StatusEnum.NORMAL.status);
+                    supplier.setSourceStatus(Supplier.SourceStatusEnum.内部.status);
+                }
+            }else{
+                //供应商默认状态为冻结，等待审批
+                // supplier.setStatus(Supplier.StatusEnum.WAIT.status);
+                supplier.setStatus(Supplier.StatusEnum.TO_BE_SUBMIT.status);
+                supplier.setSourceStatus(Supplier.SourceStatusEnum.外部.status);
+            }
+
+
+        supplierDao.save(supplier);
+
+        //添加日志信息
+//        supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商注册,"");
+
+        if(!CheckUtil.isEmpty(supplier.getFileList())){
+            saveFile(supplier);
+        }
+
+        //根据供应商保存部门息
+        saveDept(supplier);
+        //更加供应商保存用户信息
+        saveUser(supplier);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int saveSupplierAndUser(Supplier supplier) {
+        //保存供应商信息
+        Supplier s = supplierDao.findOne(supplier.getId());
+        if (CheckUtil.isEmpty(s)) {
+            return 1;
+        }
+
+        supplier.setId(s.getId());
+        supplier.setCreateBy(s.getCreateBy());
+        supplier.setCreateTime(s.getCreateTime());
+        supplier.setSourceStatus(s.getSourceStatus());
+        supplier.setSpecialStatus(s.getSpecialStatus());
+        supplier.setName(s.getName());
+
+//        supplier.setContacts(s.getContacts());
+//        supplier.setTelephone(s.getTelephone());
+
+        supplier.setLoginName(s.getLoginName());
+        supplier.setPassword(s.getPassword());
+
+
+        //更新时间
+        User user = getUser();
+        if(CheckUtil.isEmpty(user)){
+            supplier.setUpdateBy("1");
+        }else {
+            supplier.setUpdateBy(user.getUserId());
+        }
+
+        supplier.setUpdateTime(new Date());
+
+        //供应商审核不通过状态修改时，状态修改为待审批
+        if(s.getStatus().equals(Supplier.StatusEnum.FAILURE.status)){
+            //supplier.setStatus(Supplier.StatusEnum.WAIT.status);
+            //添加日志信息
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商维护,"","");
+        }
+//        else if(!s.getStatus().equals(Supplier.StatusEnum.WAIT.status)){
+//            supplier.setStatus(s.getStatus());
+//        }
+
+
+        supplierDao.save(supplier);
+
+        saveFile(supplier);
+
+
+        return 0;
+    }
+
+    //根据供应商生成部门信息
+    void saveDept(Supplier supplier) {
+        //根据名称查找是否已生成供应商部门信息
+        Dept dept = deptService.selectDeptByName(supplier.getName()).stream().filter(d->d.getCategory().equals(10)).findFirst().orElse(null);
+
+        Supplier s = findByName(supplier.getName());
+
+        //部门id优先，其次已经入库的供应商id，再次调用本方法传递的供应商id，最后自动生成
+        String id = null != dept ? dept.getDeptId() : null != s ? s.getId() : null != supplier.getId() ? supplier.getId() : getAutoId();
+
+        //保证供应商id一致
+        supplier.setId(id);
+
+
+        //创建部门信息
+        if (null == dept) {
+            //添加部门信息
+            dept = new Dept();
+            dept.setDeptId(id);
+            //供应商父类
+            dept.setParentId("300");
+            dept.setDeptName(supplier.getName());
+            dept.setLeader(supplier.getLegal());
+            dept.setPhone(supplier.getTelephone());
+            dept.setStatus(0);
+            //供应商分类
+            dept.setCategory("10");
+            deptService.saveDeptAuto(dept);
+        }
+    }
+
+    //根据供应商保存用户信息
+    void saveUser(Supplier supplier) {
+
+        User user = userService.selectUserByName(supplier.getLoginName());
+        //如果该手机号没有对应用户则创建，否则不创建
+        if (null == user) {
+            //添加用户信息
+            user = new User();
+            user.setLoginName(supplier.getLoginName());
+            user.setUserName(supplier.getContacts());
+            user.setPassword(supplier.getPassword());
+            //根据
+            user.setDeptId(supplier.getId());
+
+            String[] role = {"48c7e505c0b94be698e31aa50d6a00f5"};
+            user.setRoleIds(role);
+            user.setUserType("N");
+            user.setStatus(0);
+            user.setCreateBy(supplier.getName());
+            user.setDelFlag("0");
+
+            userService.creatUserAuto(user);
+        }
+    }
+
+    /**
+     * 根据名称查找供应商信息
+     * TODO:如果有多个，保留信息最完整的，其余删除
+     *
+     * @param name
+     * @return
+     */
+    @Override
+    public Supplier findByName(String name) {
+        return supplierDao.findByName(name).stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public List<Supplier> findByIds(List<String> ids) {
+        return supplierDao.findByIds(ids);
+    }
+
+    //获取全部可用的供应商
+    @Override
+    public List<Supplier> findAll() {
+        return supplierDao.findAll().stream().filter(supplier -> supplier.getStatus().equals(Supplier.StatusEnum.NORMAL.status)).collect(Collectors.toList());
+    }
+
+    @Override
+    public Map view(String id) {
+        Supplier one = supplierDao.findOne(id);
+        if(null == one){
+            return null;
+        }
+        return one.toBaseMap();
+    }
+
+
+    @Override
+    public int specialPass(String id) {
+        Supplier supplier = supplierDao.findOne(id);
+        if(null == supplier){
+            return 1;
+        }
+        supplier.setSpecialStatus(Supplier.SpecialStatusEnum.是.status);
+        supplier.setUpdateTime(DateUtil.now());
+        supplier.setUpdateBy(getUser().getUserId());
+        supplierDao.save(supplier);
+        return 0;
+    }
+
+    @Override
+    public int specialFail(String id) {
+        Supplier supplier = supplierDao.findOne(id);
+        if(null == supplier){
+            return 1;
+        }
+        supplier.setSpecialStatus(Supplier.SpecialStatusEnum.否.status);
+        supplier.setUpdateTime(DateUtil.now());
+        supplier.setUpdateBy(getUser().getUserId());
+        supplierDao.save(supplier);
+        return 0;
+    }
+
+    @Override
+    public Supplier findByLoginName(String loginName) {
+        return supplierDao.findByLoginName(loginName).stream().findFirst().orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public int addBlack(String comments, String ids) {
+        List<Supplier> list = supplierDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(supplier -> {
+            supplier.setUpdateBy(getUser().getUserId());
+            supplier.setUpdateTime(new Date());
+            supplier.setStatus(Supplier.StatusEnum.BLACKED.status);
+            supplierDao.save(supplier);
+
+            supplierOptLog(supplier,SupplierLog.OptLinkEnum.供应商管理,"加入黑名单",comments);
+        });
+
+        return 0;
+    }
+
+    @Override
+    public org.springframework.data.domain.Page findAllNew(Specification searchValue, PageRequest pageRequest) {
+        return  supplierDao.findAll(searchValue, pageRequest);
+    }
+}

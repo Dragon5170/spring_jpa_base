@@ -1,0 +1,163 @@
+package com.huazhou.consumption.service.impl;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.consumption.dao.CollectingDao;
+import com.huazhou.consumption.dao.GoodsItemDao;
+import com.huazhou.consumption.dto.ApproveDto;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.DistributionDto;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.*;
+import com.huazhou.project.asset.category.domain.NdCategory;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * @Description
+ **/
+@Service
+public class GoodsItemServiceImpl extends BaseSrvImpl  implements GoodsItemService {
+
+    @Autowired
+    GoodsItemDao goodsItemDao;
+
+    @Override
+    public Page<GoodsItem> list(ConsumptionFinder finder) {
+        return goodsItemDao.findAll(searchQuery(finder), new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public GoodsItem view(String id) {
+        return findById(id);
+    }
+
+    @Override
+    public GoodsItem findById(String id) {
+        return goodsItemDao.findOne(id);
+    }
+
+    @Override
+    public void delete(GoodsItem goodsItem) {
+        goodsItemDao.delete(goodsItem.getId());
+    }
+
+
+
+    Specification searchQuery(ConsumptionFinder finder){
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (!CheckUtil.isEmpty(finder.getGoodsNames())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsName"), "%" + finder.getGoodsNames() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getIsRare())) {
+                predicates.add(criteriaBuilder.equal(root.get("isRare"),  finder.getIsRare() ));
+            }
+            if (!CheckUtil.isEmpty(finder.getIsDanger())) {
+                predicates.add(criteriaBuilder.equal(root.get("isDanger"),  finder.getIsDanger() ));
+            }
+            if (!CheckUtil.isEmpty(finder.getCategory())){
+                predicates.add(criteriaBuilder.equal(root.get("category"),  finder.getCategory() ));
+            }
+            if (!CheckUtil.isEmpty(finder.getGrade())){
+                predicates.add(criteriaBuilder.equal(root.get("grade"),  finder.getGrade() ));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getParentId())) {
+                predicates.add(criteriaBuilder.equal(root.get("parentId"),  finder.getParentId()));
+            }
+//            else{
+//                predicates.add(criteriaBuilder.equal(root.get("parentId"),  "1"));
+//            }
+//
+            if(CheckUtil.isEmpty(finder.getGoodsNames()) && CheckUtil.isEmpty(finder.getIsRare())
+            && CheckUtil.isEmpty(finder.getIsDanger()) && CheckUtil.isEmpty(finder.getCategory())
+            && CheckUtil.isEmpty(finder.getGrade()) && CheckUtil.isEmpty(finder.getParentId())){
+                predicates.add(criteriaBuilder.equal(root.get("parentId"),  "1"));
+            }
+
+                return criteriaQuery
+                        .where(criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                        .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                        .getRestriction();
+
+        };
+        return  query;
+    }
+
+    @Override
+    public void save(GoodsItem goodsItem) {
+        GoodsItem old = null;
+
+        if(CheckUtil.isEmpty(goodsItem.getParentId())){
+            goodsItem.setParentId("1");
+            goodsItem.setGrade(1);
+        }
+
+        if(CheckUtil.isNotEmpty(goodsItem.getId())){
+            old = findById(goodsItem.getId());
+            goodsItem.setGrade(old.getGrade());
+            goodsItem.setParentName(old.getParentName());
+            goodsItem.setParentNumber(old.getParentNumber());
+        }else{
+                GoodsItem item = findById(goodsItem.getParentId());
+                if(CheckUtil.isNotEmpty(item)){
+                    goodsItem.setGrade(item.getGrade() + 1);
+                    goodsItem.setParentName(item.getGoodsName());
+                    goodsItem.setParentNumber(item.getNumberNo());
+                }
+        }
+        setBaseInfo(goodsItem,old);
+        goodsItemDao.save(goodsItem);
+    }
+
+
+
+    @Override
+    public List<Map<String, Object>> findAll() {
+        List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+        List<GoodsItem> itemList = goodsItemDao.findBySortAll();
+
+        for (GoodsItem item : itemList)
+        {
+            Map<String, Object> deptMap = new HashMap<String, Object>();
+            deptMap.put("id", item.getId());
+            deptMap.put("pId", item.getParentId());
+            deptMap.put("name", item.getGoodsName());
+            trees.add(deptMap);
+        }
+        return trees;
+    }
+
+    @Override
+    public GoodsItem findByAbbreviation(String abbreviation) {
+        return goodsItemDao.findByAbbreviation(abbreviation);
+    }
+
+    @Override
+    public List<GoodsItem> findByIds(List<String> ids) {
+        return goodsItemDao.findByIds(ids);
+    }
+
+    @Override
+    public List<GoodsItem> findByParent() {
+        return goodsItemDao.findByParent();
+    }
+
+    @Override
+    public List<GoodsItem> findAllExcel() {
+        return goodsItemDao.findAllExcel();
+    }
+
+}

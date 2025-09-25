@@ -1,0 +1,109 @@
+package com.huazhou.consumption.entity;
+
+import com.huazhou.base.BaseEntity;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.system.user.domain.User;
+import lombok.Data;
+
+import javax.persistence.Entity;
+import javax.persistence.Table;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 领用分配记录
+ **/
+@Data
+@Entity
+@Table(name = "DH_RECORD_LOG")
+public class RecordLog extends BaseEntity {
+
+    private  String warehouseEntryId;
+
+
+    private String  consumptionGoodsId;
+
+
+    String  collectingId;
+
+
+    String  disposalDetailId;
+    /**
+     *   入库/申领/销账/处置 数量
+     */
+    private BigDecimal quantity;
+    /**
+     *   1:入库  2：领用 3：销账 4：处置
+     */
+    private  Integer type;
+
+    private String numberNo;
+
+    private String goodsNumber;
+
+
+    public enum TypeEnum {
+
+        入库(1), 领用(2), 销账(3), 处置(4);
+        public Integer type;
+
+        TypeEnum(Integer type) {
+            this.type = type;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.type)
+                    .collect(Collectors.toList());
+        }
+
+    }
+
+
+    public static RecordLog saveRecordLog(ConsumptionGoods consumptionGoods, WarehouseEntry warehouseEntry, User user) {
+        RecordLog recordLog = new RecordLog();
+        recordLog.setConsumptionGoodsId(consumptionGoods.getId());
+        recordLog.setWarehouseEntryId(warehouseEntry.getId());
+        recordLog.setType(RecordLog.TypeEnum.入库.type);
+        recordLog.setQuantity(consumptionGoods.getQuantity());
+        recordLog.setNumberNo(consumptionGoods.getNumberNo());
+        recordLog.setGoodsNumber(consumptionGoods.getGoodsNumber());
+        recordLog.setCreateBy(user.getUserId());
+        recordLog.setCreateName(user.getUserName());
+        recordLog.setCreateTime(new Date());
+        recordLog.setId(StringUtils.uuid());
+        return recordLog;
+    }
+
+    public static RecordLog saveRecordLog(ConsumptionGoods consumptionGoods, Collecting collecting, User user, BigDecimal quantity) {
+        RecordLog recordLog = new RecordLog();
+        recordLog.setConsumptionGoodsId(consumptionGoods.getId());
+        recordLog.setCollectingId(collecting.getId());
+        recordLog.setNumberNo(collecting.getNumberNo());
+        recordLog.setType(RecordLog.TypeEnum.领用.type);
+        recordLog.setQuantity(quantity);
+        recordLog.setCreateBy(user.getUserId());
+        recordLog.setCreateName(user.getUserName());
+        recordLog.setCreateTime(new Date());
+        recordLog.setId(StringUtils.uuid());
+        return recordLog;
+    }
+
+
+    public static RecordLog saveRecordLog(ConsumptionGoods consumptionGoods, DisposalDetail disposalDetail) {
+        RecordLog recordLog = new RecordLog();
+        recordLog.setConsumptionGoodsId(consumptionGoods.getId());
+        recordLog.setDisposalDetailId(disposalDetail.getId());
+        recordLog.setNumberNo(disposalDetail.getNumberNo());
+        recordLog.setType(TypeEnum.处置.type);
+        recordLog.setQuantity(disposalDetail.getQuantity());
+        recordLog.setCreateBy(disposalDetail.getCreateBy());
+        recordLog.setCreateName(disposalDetail.getCreateName());
+        recordLog.setCreateTime(new Date());
+        recordLog.setId(StringUtils.uuid());
+        return recordLog;
+    }
+}

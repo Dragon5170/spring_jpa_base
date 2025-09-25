@@ -1,0 +1,430 @@
+package com.huazhou.evaluate.controller;
+
+import java.util.List;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.evaluate.common.CommonUtils;
+import com.huazhou.evaluate.entity.PjIndexDetails;
+import com.huazhou.evaluate.entity.PjSystem;
+import com.huazhou.evaluate.service.IPjIndexDetailsService;
+import com.huazhou.evaluate.service.IPjSystemService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.ui.ModelMap;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 评价体系 控制层处理
+ */
+@Controller
+@RequestMapping("/evaluate/system")
+public class PjSystemController extends BaseController
+{
+    private String prefix = "evaluate";
+	
+	@Autowired
+	private IPjSystemService systemService;
+
+	@Autowired
+	private IPjIndexDetailsService indexDetailsService;
+
+	/**代理机构**/
+	@GetMapping("/agency")
+	@RequiresPermissions("evaluate:system:view")
+	String pjAgencySystem()
+	{
+	    return prefix + "/agency/system/pjtx";
+	}
+
+    /**代理商*/
+	@GetMapping("/agent")
+	@RequiresPermissions("evaluate:system:view")
+	String pjAgentSystem()
+	{
+		return prefix + "/agent/system/pjtx";
+	}
+
+    /***专家**/
+	@GetMapping("/expert")
+	@RequiresPermissions("evaluate:system:view")
+	String pjExpertSystem()
+	{
+		return prefix + "/expert/system/pjtx";
+	}
+	
+	/**
+	 * 新增评价体系 代理机构
+	 */
+	@GetMapping("/add/{type}")
+	@RequiresPermissions("evaluate:system:add")
+	public String addAgency(@PathVariable(value = "type") String type)
+	{
+		if(type.equals("1")){
+			return prefix + "/agency/system/txAdd";
+		}else if(type.equals("2")){
+			return prefix + "/expert/system/txAdd";
+		}else if(type.equals("3")){
+			return prefix + "/agent/system/txAdd";
+		}
+		return prefix + "/agency/system/txAdd";
+	}
+
+
+	@ResponseBody
+	@PostMapping("getSystem")
+	public FMap getSystem(){
+		return ResultUtil.success(super.getByDict("evaluate_type"));
+	}
+	
+	
+	/**
+	 * 新增评价体系明细  代理机构
+	 */
+	@GetMapping("/agency/addDetail/{systemId}/{id}")
+	@RequiresPermissions("evaluate:system:add")
+	public String addAgencyDetail(@PathVariable("systemId") String systemId,@PathVariable("id") String id, ModelMap model)
+	{
+		model.put("systemId",systemId);
+        if(id.equals("0")){
+			model.put("parentId",0);
+			model.put("level",0);
+		}else{
+			PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+			model.put("parentId",id);
+			model.put("level",indexDetails.getIndexLevel());
+		}
+		return prefix + "/agency/system/editMx_add";
+	}
+
+	@PostMapping("/getDetail/{id}")
+	@ResponseBody
+	public FMap getDetail(@PathVariable("id") String id)
+	{
+			PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+		return ResultUtil.success(indexDetails);
+	}
+
+	/**
+	 * 新增评价体系明细  供应商
+	 */
+	@GetMapping("/agent/addDetail/{systemId}/{id}")
+	@RequiresPermissions("evaluate:system:add")
+	public String addAgentDetail(@PathVariable("systemId") String systemId,@PathVariable("id") String id, ModelMap model)
+	{
+		model.put("systemId",systemId);
+		if(id.equals("0")){
+			model.put("parentId",0);
+			model.put("level",0);
+		}else{
+			PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+			model.put("parentId",id);
+			model.put("level",indexDetails.getIndexLevel());
+		}
+		return prefix + "/agent/system/editMx_add";
+	}
+
+
+	/**
+	 * 新增评价体系明细  专家
+	 */
+	@GetMapping("/expert/addDetail/{systemId}/{id}")
+	@RequiresPermissions("evaluate:system:add")
+	public String addExpertDetail(@PathVariable("systemId") String systemId,
+								  @PathVariable("id") String id, ModelMap model)
+	{
+		model.put("systemId",systemId);
+		if(id.equals("0")){
+			model.put("parentId",0);
+			model.put("level",0);
+		}else{
+			PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+			model.put("parentId",id);
+			model.put("level",indexDetails.getIndexLevel());
+		}
+		return prefix + "/agency/system/editMx_add";
+	}
+
+
+
+	/**
+	 * 新增评价体系明细
+	 */
+	@GetMapping("/agency/editDetail/{systemId}/{id}")
+	@RequiresPermissions("evaluate:system:add")
+	public String editAgencyDetail(@PathVariable("systemId") String systemId,@PathVariable("id") String id, ModelMap model)
+	{
+		    model.put("systemId",systemId);
+			PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+			model.put("parentId",indexDetails.getParentId());
+     		model.put("indexDetails",indexDetails);
+		return prefix + "/agency/system/editMx_edit";
+	}
+
+
+	/**
+	 * 新增评价体系明细
+	 */
+	@GetMapping("/agent/editDetail/{systemId}/{id}")
+	@RequiresPermissions("evaluate:system:add")
+	public String editAgentDetail(@PathVariable("systemId") String systemId,@PathVariable("id") String id, ModelMap model)
+	{
+		model.put("systemId",systemId);
+		PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+		model.put("parentId",indexDetails.getParentId());
+		model.put("indexDetails",indexDetails);
+		return prefix + "/agent/system/editMx_edit";
+	}
+
+
+
+	/**
+	 * 新增评价体系明细
+	 */
+	@GetMapping("/expert/editDetail/{systemId}/{id}")
+	@RequiresPermissions("evaluate:system:add")
+	public String editExpertDetail(@PathVariable("systemId") String systemId,@PathVariable("id") String id, ModelMap model)
+	{
+		model.put("systemId",systemId);
+		PjIndexDetails indexDetails = indexDetailsService.selectIndexDetailsById(id);
+		model.put("parentId",indexDetails.getParentId());
+		model.put("indexDetails",indexDetails);
+		return prefix + "/expert/system/editMx_edit";
+	}
+
+	@ResponseBody
+	@PostMapping("/getView/{id}")
+	public FMap getView(@PathVariable("id") String id)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		return ResultUtil.success(pjSystem);
+	}
+
+	/**
+	 * 修改评价体系 代理机构
+	 */
+	@GetMapping("/edit/{id}/{type}")
+	@RequiresPermissions("evaluate:system:edit")
+	public String editAgency(@PathVariable("id") String id,@PathVariable("type") String type, ModelMap model)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		model.put("pjSystem", pjSystem);
+		if(type.equals("1")){
+			return prefix + "/agency/system/txEdit";
+		}else if(type.equals("2")){
+			return prefix + "/expert/system/txEdit";
+		}else if(type.equals("3")){
+			return prefix + "/agent/system/txEdit";
+		}
+	    return prefix + "/agency/system/txEdit";
+	}
+
+
+	/**
+	 * 编辑明细
+	 */
+	@GetMapping("/editMx/{id}/{type}")
+	@RequiresPermissions("evaluate:system:editMx")
+	public String viewAgency(@PathVariable("id") String id,@PathVariable("type") String type, Model model)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		PjIndexDetails  indexDetails = new PjIndexDetails();
+		indexDetails.setSystemId(id);
+		List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(indexDetails);
+		model.addAttribute("indexDetails", CommonUtils.getChildList(pjIndexDetails));
+		model.addAttribute("systemId",id);
+		model.addAttribute("pjSystem",pjSystem);
+
+		if(type.equals("1")){
+			if("1".equals(pjSystem.getSystemType())){
+				return prefix + "/agency/system/editMx";
+			}else{
+				return prefix + "/agency/system/editThreeMx";
+			}
+		}else if(type.equals("2")){
+			if("1".equals(pjSystem.getSystemType())){
+				return prefix + "/expert/system/editMx";
+			}else{
+				return prefix + "/expert/system/editThreeMx";
+			}
+		}else if(type.equals("3")){
+			if("1".equals(pjSystem.getSystemType())){
+				return prefix + "/agent/system/editMx";
+			}else{
+				return prefix + "/agent/system/editThreeMx";
+			}
+		}
+		return prefix + "/agency/system/editMx";
+	}
+
+
+	@PostMapping("/getDetailList/{id}")
+	@ResponseBody
+	public FMap getDetailList(@PathVariable("id") String id)
+	{
+		PjIndexDetails  indexDetails = new PjIndexDetails();
+		indexDetails.setSystemId(id);
+		List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(indexDetails);
+        return ResultUtil.success(CommonUtils.getChildList(pjIndexDetails));
+	}
+
+
+	/**
+	 * 查询评价体系列表
+	 */
+	@GetMapping("/list/{type}")
+	@RequiresPermissions("evaluate:system:list")
+	@ResponseBody
+	public TableDataInfo list(@PathVariable(value = "type") String type, PjSystem system)
+	{
+		system.setEvaluatedObject(type);
+		setPageInfo(system);
+		List<PjSystem> list = systemService.selectSystemList(system);
+		return getDataTable(list);
+	}
+
+
+	@PostMapping("/findSystem")
+	@ResponseBody
+	public AjaxResult findSystem(@RequestBody PjSystem system)
+	{
+		return AjaxResult.success(systemService.selectSystemList(system));
+	}
+
+	/**
+	 * 保存评价体系
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("evaluate:system:add")
+	public Message save(@RequestBody PjSystem system) {
+		if (systemService.saveSystem(system) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除评价体系
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	@RequiresPermissions("evaluate:system:remove")
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (systemService.deleteSystemById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除评价体系
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("evaluate:system:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] ids)
+	{
+		int rows = systemService.batchDeleteSystem(ids);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+
+	/**
+	 * 下线
+	 */
+	@PostMapping( "/offline/{id}")
+	@ResponseBody
+	@RequiresPermissions("evaluate:system:offline")
+	public Message offline(@PathVariable("id") String id)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		pjSystem.setSystemState(PjSystem.State.NOT_RELEASE.getState());
+		pjSystem.setOfflineTime(DateUtil.now());
+		systemService.updateSystem(pjSystem);
+		return Message.ok();
+	}
+
+	/**
+	 * 发布
+	 */
+	@PostMapping( "/release/{id}")
+	@ResponseBody
+	@RequiresPermissions("evaluate:system:release")
+	public Message release(@PathVariable("id") String id)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		if(pjSystem.getIsDetailedComplete().equals("0")){
+			return Message.error("体系明细不完整");
+		}
+		//相同体系的设置为已下线
+		PjSystem  upSystem = new PjSystem();
+		upSystem.setSystemType(pjSystem.getSystemType());
+		upSystem.setEvaluatedObject(pjSystem.getEvaluatedObject());
+		upSystem.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		List<PjSystem> pjSystems = systemService.selectSystemList(upSystem);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			pjSystems.forEach(system ->{
+				system.setSystemState(PjSystem.State.OFFLINE.getState());
+				systemService.updateSystem(system);
+			});
+		}
+
+		pjSystem.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		pjSystem.setReleaseTime(DateUtil.now());
+		systemService.updateSystem(pjSystem);
+			return Message.ok();
+	}
+
+
+	/**
+	 * 提交编辑明细
+	 */
+	@PostMapping( "/commit/{id}")
+	@ResponseBody
+	public Message commit(@PathVariable("id") String id)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		pjSystem.setIsDetailedComplete("1");
+		systemService.updateSystem(pjSystem);
+		return Message.ok();
+	}
+
+
+	@PostMapping("/getSystemDetail/{id}")
+	@ResponseBody
+	public FMap getSystemDetail(@PathVariable("id") String id)
+	{
+		PjSystem pjSystem = systemService.selectSystemById(id);
+		if(CheckUtil.isEmpty(pjSystem)){
+			return ResultUtil.error();
+		}
+		JSONObject result = new JSONObject(3);
+		PjIndexDetails details = new PjIndexDetails();
+		details.setSystemId(pjSystem.getId());
+		List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+		result.put("pjSystem",pjSystem);
+		result.put("indexDetails", CommonUtils.getChildList(pjIndexDetails));
+		result.put("createBy", ShiroUtils.getUser().getUserName());
+		return ResultUtil.success(result);
+	}
+
+}

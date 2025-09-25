@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产变更查询</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+    <script>
+        function toggle() {
+            $('.toggle-content').toggle()
+        }
+    </script>
+    <script>
+        //启动加载数据
+        $(function () {
+            showPage();
+        });
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/asset/change/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        name: $('[name="name"]').val(),
+                        keyword: $('[name="keyword"]').val(),
+                        num: $('[name="num"]').val(),
+                        applicant: $('[name="applicant"]').val(),
+                        disposalType: $('[name="type"]').val(),
+                        startTime: $('[name="startTime"]').val(),
+                        endTime: $('[name="endTime"]').val(),
+                        status: $('[name="status"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'num',
+                        align: 'center',
+                        title: '变更编号'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '变更资产编号',
+                        formatter(val, row) {
+                            return row.cardsAttach.map((c) => {
+                                return c.num
+                            })
+                        }
+
+                    }, {
+                        field: 'type',
+                        align: 'center',
+                        title: '变更类型'
+                    }, {
+                        field: 'source',
+                        align: 'center',
+                        title: '申请单位'
+                    }, {
+                        field: 'applicant',
+                        align: 'center',
+                        title: '申请人'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '状态'
+                    }, {
+                        field: 'createTime',
+                        align: 'center',
+                        title: '创建时间'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+                            return actions.join('')
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status"]').val('')
+            $('[name="name"]').val('')
+            $('[name="num"]').val('');
+            $('[name="type"]').val('')
+            $('[name="applicant"]').val('')
+            $('[name="startTime"]').val('')
+            $('[name="endTime"]').val('')
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+        function remove(id) {
+            doConfirm('是否确定删除？', function () {
+                loadData('/asset/change/delete?id=' + id, function (item) {
+                    reload()
+                })
+            })
+        }
+
+        function view(id) {
+            showLayerTopWin("变更查看", "/html/asset/changeView.html?id=" + id, 0, 0, 1)
+        }
+
+        function edit(id) {
+            showLayerTopWin("变更编辑", "/html/asset/changeEdit.html?id=" + id, 0, 0, 1, 1)
+        }
+
+        function add() {
+            showLayerTopWin("变更新增", "/html/asset/changeAdd.html", 0, 0, 1, 1)
+        }
+    </script>
+</head>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"> <i class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件 </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件 </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">变更编号:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <input type="text" name="num" required="" lay-verify="required" autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">变更资产:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <input type="text" name="name" required="" lay-verify="required" autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">创建时间:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <input type="text" name="startTime" onclick="laydate({format: 'YYYY-MM-DD'});" lay-verify="required" autocomplete="off" class="form-control" style="width: 45% !important;display: inline;">
+                            <span style="margin: 0px 1%;display: inline;">至</span>
+                        <input type="text" name="endTime" onclick="laydate({format: 'YYYY-MM-DD'});" lay-verify="required" autocomplete="off" class="form-control" style="width: 45% !important;display: inline;">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">变更类型:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="type">
+                            <option value="">全部</option>
+                            <option value="报废报损">报废报损</option>
+                            <option value="报失">报失</option>
+                            <option value="退库">退库</option>
+                            <option value="领用人调整">领用人调整</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">申请人:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <input type="text" name="applicant" required="" lay-verify="required" autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">状态:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="status">
+                            <option value="">全部</option>
+                            <option value="0">待提交</option>
+                            <option value="1">待审核</option>
+                            <option value="2">审核通过</option>
+                            <option value="-1">审核不通过</option>
+                            <option value="-3">已删除</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-md2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin: auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-3D"><i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询</button>
+                        <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3" style="margin-right: 4px"></i>重置</button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产变更列表
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                        <thead style="background:#19a4ff;color: #FFFFFF">
+                        <tr>
+                            <th style="width: 60px;">
+                                <div class="th-inner">序号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">变更编号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">变更资产编号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">变更类型</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">申请人</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">状态</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">创建时间</div>
+                            </th>
+                            <th style="width:160px">
+                                <div class="th-inner "><i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作</div>
+                            </th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+</html>

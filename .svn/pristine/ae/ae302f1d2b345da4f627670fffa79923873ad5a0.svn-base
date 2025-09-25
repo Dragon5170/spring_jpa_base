@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+</head>
+<style>
+.ydBtn {
+    width: 28px;
+    height: 28px;
+    background-image: url("../../img/hysAdd.png");
+    background-repeat: no-repeat;
+    background-size: cover;
+    display: inline-block;
+}
+.ydBtn:hover {
+    background-image: url("../../img/hysAdd2.png");
+    transition: all .5s;
+}
+ .srollBox::-webkit-scrollbar {
+ display: none; /* Chrome Safari */
+}
+.srollBox {
+    height: 500px;
+    overflow-y: scroll;
+    margin: 0 auto
+}
+a:hover {
+    color: #23527c;
+}
+</style>
+<script>
+
+        function getWeek(time){
+            let datelist = ['周日','周一','周二','周三','周四','周五','周六'];
+            return datelist[new Date(time).getDay()]
+        }
+
+        var _date_01;
+        var _date_02;
+        var _date_03;
+        var _date_04;
+        var _date_05;
+
+        $(function () {
+            //默认为今日
+            $('#factoryDate').val((new Date()).format("yyyy-MM-dd"));
+
+            showPage();
+
+            $('#search').click(function () {
+                showPage();
+            });
+        })
+
+        function dateChange() {
+            showPage();
+        }
+
+        //加载分页
+        function showPage() {
+            _date = $('#factoryDate').val();
+            _date_01 = _date;
+            _date_02 = addDate(_date, 1);
+            _date_03 = addDate(_date, 2);
+            _date_04 = addDate(_date, 3);
+            _date_05 = addDate(_date, 4);
+            //重置表头
+            $('#day_01').text(_date_01+' ('+getWeek(_date_01)+')');
+            $('#day_02').text(_date_02+' ('+getWeek(_date_02)+')');
+            $('#day_03').text(_date_03+' ('+getWeek(_date_03)+')');
+            $('#day_04').text(_date_04+' ('+getWeek(_date_04)+')');
+            $('#day_05').text(_date_05+' ('+getWeek(_date_05)+')');
+            //清空body
+            $('#show_table tbody').html('');
+
+            //加载会议室数据
+            loadData("/room/find", function (item) {
+                for (let title in item.data) {
+                    addRoom(item.data[title]);
+                }
+
+                //加载数据
+                loadData("/room/booking/find?startTime=" + _date, function (item) {
+                    addContent(item.data);
+                });
+            })
+        }
+
+        function addRoom(data) {
+            if (data.status == 0) {
+                return;
+            }
+
+            console.log(JSON.stringify(data));
+
+            let html = '<tr>' +
+                // '        <td class="minH60" align="center">' + data.name +'<br>'+ data.statusTips+ '</td>' +
+                '        <td class="minH60" align="center" ><a href="javascript:;" onclick="showRoom(\''+data.id+'\')">' + data.name + '</a></td>' +
+                '        <td align="center" id="' + data.name + _date_01 + '">' + addButton(data.status, data.id, data.name, _date_01) + '</td>' +
+                '        <td align="center" id="' + data.name + _date_02 + '">' + addButton(data.status, data.id, data.name, _date_02) + '</td>' +
+                '        <td align="center" id="' + data.name + _date_03 + '">' + addButton(data.status, data.id, data.name, _date_03) + '</td>' +
+                '        <td align="center" id="' + data.name + _date_04 + '">' + addButton(data.status, data.id, data.name, _date_04) + '</td>' +
+                '        <td align="center" id="' + data.name + _date_05 + '">' + addButton(data.status, data.id, data.name, _date_05) + '</td>' +
+                '</tr>';
+            $('#show_table tbody').append(html);
+        }
+
+        function addBooking(roomId, roomName, date) {
+            //showLayerTopWin('', '/html/hys2/addHys.html?roomId=' + roomId + '&roomName=' + roomName + '&date=' + date, '1200', '620', true,true);
+            layer_showAuto('预定会议室', '/html/hys2/addHys.html?roomId=' + roomId + '&roomName=' + roomName + '&date=' + date, '1200', '620', true);
+        };
+
+        function cancelBooking(id) {
+            doConfirm("确定要取消该条预订吗？", function () {
+                loadData("/room/booking/cancel?id=" + id, function (r, item) {
+                    showPage();
+                    // closeWin("删除成功");
+                })
+            });
+        }
+
+        function editBooking(id) {
+          //  showLayerTopWin('', '/html/hys2/editHys.html?id=' + id, 0, 0, 1 ,1)
+            layer_showAuto('修改预定会议室','/html/hys2/editHys.html?id=' + id,1100,700,true);
+        }
+
+        function showRoom(id) {
+            showLayerTopWin('', '/html/hys2/showRoom.html?id=' + id, 0, 0, 1, 1)
+        }
+
+        function showBooking(id) {
+            showLayerTopWin('', '/html/hys2/showHys.html?id=' + id, 0, 0, 1, 1)
+        }
+
+        function addButton(status, roomId, roomName, date) {
+            if (compareDateNow(addDate(date, 1)) >= 0) {
+                return '<a href="javascript:;" title="点击预订会议室" class="ydBtn" onclick="addBooking(\'' + roomId + '\',\'' + roomName + '\',\'' + date + '\')"></a>';
+            } else {
+                return '';
+            }
+        }
+
+        function addContent(item) {
+            for (let room in item) {
+                let startDates = item[room];
+                for (let startDate in startDates) {
+                    if (startDate == _date_01) {
+                        showContent(room + _date_01, startDates[startDate]);
+                    } else if (startDate == _date_02) {
+                        showContent(room + _date_02, startDates[startDate]);
+                    } else if (startDate == _date_03) {
+                        showContent(room + _date_03, startDates[startDate]);
+                    } else if (startDate == _date_04) {
+                        showContent(room + _date_04, startDates[startDate]);
+                    } else if (startDate == _date_05) {
+                        showContent(room + _date_05, startDates[startDate]);
+                    }
+                }
+            }
+        }
+
+        function showContent(id, item) {
+            let html = '';
+            $(item).each(function (index, data) {
+                if (compareDateNow(addDate(data.startDate, 1)) >= 0) {
+                    html += '<p style="">' +
+                        '<span class="rdmChangYuan" ></span>' +
+                        '<a class=" " style="width: 179px;display: inline-block;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;vertical-align: middle" href="javascript:;" title="编辑" onclick="editBooking(\'' + data.id + '\')"><span>' + data.startTime + '-' + data.endTime + ' ' + data.title + '</span></a>' +
+                        '<a class="btn btn-warning btn-sm " href="javascript:;" onclick="cancelBooking(\'' + data.id + '\')" title="取消"><i class="fa fa-remove">取消</i></a>' +
+                        '</p>';
+                } else {
+                    html += '<p style="">' +
+                        '<span class="rdmChangYuan" ></span>' +
+                        '<a class=" " style="width: 179px;display: inline-block;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;vertical-align: middle" href="javascript:;" title="编辑" onclick="showBooking(\'' + data.id + '\')"><span>' + data.startTime + '-' + data.endTime + ' ' + data.title + '</span></a>' +
+                        '</p>';
+                }
+            })
+            $('#' + id).append(html);
+        }
+
+        //刷新数据
+        function reload() {
+            $('#factoryDate').val((new Date()).format("yyyy-MM-dd"));
+            showPage()
+        }
+    </script>
+<body class="white-bg">
+<form id="sbdj_form" onsubmit="return false;">
+
+    <!--查询表头-->
+    <div class="layui-collapse  layui-border-title layui-card">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6"> <i class="layui-icon layui-icon-search c_e01f1f"></i> 查询条件 <i style="font-size: 12px">(选择时间后，将展示日期后五天预订情况)</i> </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">更多搜索条件</div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: block">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">起始日期:&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" id="factoryDate" required placeholder="请选择时间" autocomplete="off"
+                                   class="form-control" onclick="laydate({format: 'YYYY-MM-DD',choose:dateChange});">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right">
+                        <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                            <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius"> <i class="layui-icon layui-icon-search"></i> 搜索</button>
+                            <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                    onclick="reload()"><i class="layui-icon layui-icon-refresh-3 "></i> 重置</button>
+                        </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+<!--供应商列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s"> <i class="layui-icon layui-icon-list c_e01f1f"></i> 会议室预订 </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+            <div class="fixed-table-body">
+            <table id="show_table" class="bootstrap-table table-striped table table-hover" border="1">
+                <colgroud>
+                    <col width="10%">
+                    <col width="18%">
+                    <col width="18%">
+                    <col width="18%">
+                    <col width="18%">
+                    <col width="18%">
+                </colgroud>
+                <thead style="position: sticky;top: -1px;">
+                <tr>
+                    <th align="center" style="width: 148px"> <div class="th-inner">会议室</div>
+                    </th>
+                    <th align="center"> <div class="th-inner" id="day_01">2021-09-04</div>
+                    </th>
+                    <th align="center"> <div class="th-inner" id="day_02">2021-09-05</div>
+                    </th>
+                    <th align="center"> <div class="th-inner" id="day_03">2021-09-06</div>
+                    </th>
+                    <th align="center"> <div class="th-inner" id="day_04">2021-09-07</div>
+                    </th>
+                    <th align="center"> <div class="th-inner" id="day_05">2021-09-08</div>
+                    </th>
+                </tr>
+                </thead>
+                <tbody>
+                </tbody>
+            </table>
+        </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

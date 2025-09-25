@@ -1,0 +1,272 @@
+package com.huazhou.bid.project.service;
+
+import com.huazhou.bid.project.dao.IRoundsDao;
+import com.huazhou.bid.project.domain.BiddingProject;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.workflow.service.ActTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+
+/**
+ * 招标轮次
+ *
+ * @author ssf
+ * @date 2022-06-09
+ */
+@Service
+public class RoundsServiceImpl implements IRoundsService {
+
+    @Autowired
+    private IRoundsDao roundsDao;
+
+    @Autowired
+    private IFileDao fileDao;
+    @Autowired
+    private IFileLogDao iFileLogDao;
+
+
+    @Override
+    public List<Rounds> selectRoundsList(Rounds rounds) {
+        return roundsDao.selectRoundsList(rounds);
+    }
+
+
+    @Override
+    public List<Rounds> findAllRoundsList(Rounds rounds) {
+        return roundsDao.findAllRoundsList(rounds);
+    }
+
+    @Override
+    public Rounds selectRoundsById(String id) {
+        return roundsDao.selectRoundsById(id);
+    }
+
+    @Override
+    public List<PackageInformation> selectPackageInfoListByRoundsId(String roundsId) {
+        return roundsDao.selectPackageInfoListByRoundsId(roundsId);
+    }
+
+    @Override
+    public List<Rounds> selectRoundsListByProjectId(String biddingProjectId) {
+        return roundsDao.selectRoundsListByProjectId(biddingProjectId);
+    }
+
+    @Override
+    public List<Rounds> selectBidAssetFormList(Rounds rounds) {
+        return roundsDao.selectBidAssetFormList(rounds);
+    }
+
+
+    /**
+     * 新增轮次信息
+     *
+     * @param rounds 轮次信息
+     * @return 结果
+     */
+    @Override
+    public int insertRounds(Rounds rounds) {
+        return roundsDao.insertRounds(rounds);
+    }
+
+    /**
+     * 修改轮项目
+     *
+     * @param rounds 轮次信息
+     * @return 结果
+     */
+    @Override
+    public int updateRounds(Rounds rounds) {
+        User user = getUser();
+        int i = 0;
+        for (File oafile : rounds.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(rounds.getId());
+                    oafile.setType(rounds.TYPE);
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+
+        return roundsDao.updateRounds(rounds);
+    }
+
+
+    /**
+     * 轮次异常
+     *
+     * @param rounds 轮次信息
+     * @return 结果
+     */
+    @Override
+    public int updateRoundsAbnormal(Rounds rounds) {
+        User user = getUser();
+        int i = 0;
+        for (File oafile : rounds.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(user.getUserName());
+                        fileLog.setCopyUserId(user.getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(user.getUserId());
+                    oafile.setCreateName(user.getUserName());
+                    oafile.setBusinessId(rounds.getId());
+                    oafile.setType(rounds.AB_TYPE);
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(user.getUserName());
+                    fileLog.setCopyUserId(user.getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+
+                }
+
+            }
+        }
+
+        return roundsDao.updateRounds(rounds);
+    }
+
+
+
+
+
+    @Override
+    public List<Map<String,Object>> registrationList(Registration registration) {
+        return roundsDao.registrationList(registration);
+    }
+
+
+    @Override
+    public void updateCheckIn(Rounds rounds) {
+        roundsDao.updateCheckIn(rounds);
+    }
+
+    @Override
+    public Rounds selectRoundsAndBpAndPiById(String id) {
+        return roundsDao.selectRoundsAndBpAndPiById(id);
+    }
+
+    @Override
+    public List<Rounds> selecRoundsAuditList(Rounds rounds) {
+        return roundsDao.selecRoundsAuditList(rounds);
+    }
+
+    @Override
+    public List<Map<String, Object>> supplierOpeningList(Registration registration) {
+        return roundsDao.supplierOpeningList(registration);
+    }
+
+    @Override
+    public int deleteRounds(String id) {
+        return roundsDao.deleteRounds(id);
+    }
+
+    @Override
+    public List<Rounds> selectProjectList(Rounds rounds) {
+        return roundsDao.selectProjectList(rounds);
+    }
+
+    @Override
+    public List<Rounds> selectChangeProjectList(Rounds rounds) {
+        return roundsDao.selectChangeProjectList(rounds);
+    }
+}

@@ -1,0 +1,245 @@
+package com.huazhou.file.api;
+
+
+import com.huazhou.base.*;
+import com.huazhou.file.model.SaveAs;
+import com.huazhou.file.service.FileServ;
+import com.huazhou.file.util.file.FileUtility;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.LockUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+
+@RestController
+public class OnlyOfficeApi extends BaseController {
+    @Value("${filesize-max}")
+    private String filesizeMax;
+    @Autowired
+    FileServ fileServ;
+    @Autowired
+    private FileUtility fileUtility;
+
+    @RequestMapping("/only_office/word/config")
+    public Map wordShow(String url, String title, String mode) {
+        if (CheckUtil.isEmpty(url) || CheckUtil.isEmpty(title)) {
+            return ResultUtil.error("文档地址及名称不能为空");
+        }
+
+        User user = getUser();
+
+        FMap document = new HashFMap();
+        /*document.p("key",generateRevisionId(DocumentManager
+                .curUserHostAddress(null) + "/" + title + "/"
+                + Long.toString(new File(DocumentManager.storagePath(title, null))
+                .lastModified())));*/
+        document.p("key", Math.abs((title+url).hashCode())+"");
+        document.p("fileType", "docx");
+        document.p("title", title);
+        document.p("url", url);
+
+        /*
+        "editorConfig": {
+            // 编辑器常规配置
+            "customization": {
+                // 自动保存可以关闭，常规ctrl+s更好用
+                "autosave": false,
+                "compactToolbar": true,
+                "forcesave": true,
+                "toolbarNoTabs": true,
+                "help": false,
+                "compactHeader": true,
+                "hideRightMenu": true,
+            },
+            "mode": "edit",
+                    // "mode": "view",
+                    // 这个回调及其的重要
+                    "callbackUrl": "https://www.onlyoffice.com/post.ashx?type=editor-callback",
+                    // 菜单显示语言
+                    "lang": "zh-CN",
+                    // 当前操作用户信息
+                    "user": {
+                "name": "曹瑞剑雄",
+                        "id": "103"
+            }
+        }
+        */
+
+        FMap editorConfig = new HashFMap();
+        editorConfig.p("callbackUrl", "https://192.168.31.98:8081/only_office/editor/callback");
+        editorConfig.p("mode", Optional.ofNullable(mode).orElse("edit"));
+        editorConfig.p("lang", "zh-CN");
+        editorConfig.p("user", new HashFMap().p("name", user.getUserName()).p("id", user.getUserId()));
+
+        return ResultUtil.success().p("config",new HashFMap()
+                .p("documentType", "word")
+                .p("document", document)
+                .p("editorConfig", editorConfig));
+    }
+    @RequestMapping("/only_office/excel/config")
+    public Map excelShow(String url, String title, String mode) {
+        if (CheckUtil.isEmpty(url) || CheckUtil.isEmpty(title)) {
+            return ResultUtil.error("文档地址及名称不能为空");
+        }
+
+        User user = getUser();
+
+        FMap document = new HashFMap();
+        document.p("key", Math.abs((title+url).hashCode())+"");
+        document.p("fileType", "xlsx");
+        document.p("title", title);
+        document.p("url", url);
+
+        FMap editorConfig = new HashFMap();
+        editorConfig.p("callbackUrl", "https://192.168.31.98:8081/only_office/editor/callback");
+        editorConfig.p("mode", Optional.ofNullable(mode).orElse("edit"));
+        editorConfig.p("lang", "zh-CN");
+        editorConfig.p("user", new HashFMap().p("name", user.getUserName()).p("id", user.getUserId()));
+
+        return ResultUtil.success().p("config",new HashFMap()
+                .p("documentType", "cell")
+                .p("document", document)
+                .p("editorConfig", editorConfig));
+    }
+    @RequestMapping("/only_office/ppt/config")
+    public Map pptShow(String url, String title, String mode) {
+        if (CheckUtil.isEmpty(url) || CheckUtil.isEmpty(title)) {
+            return ResultUtil.error("文档地址及名称不能为空");
+        }
+
+        User user = getUser();
+
+        FMap document = new HashFMap();
+        document.p("key", Math.abs((title+url).hashCode())+"");
+        document.p("fileType", "pptx");
+        document.p("title", title);
+        document.p("url", url);
+
+        FMap editorConfig = new HashFMap();
+        editorConfig.p("callbackUrl", "https://192.168.31.98:8081/only_office/editor/callback");
+        editorConfig.p("mode", Optional.ofNullable(mode).orElse("edit"));
+        editorConfig.p("lang", "zh-CN");
+        editorConfig.p("user", new HashFMap().p("name", user.getUserName()).p("id", user.getUserId()));
+
+        return ResultUtil.success().p("config",new HashFMap()
+                .p("documentType", "slide")
+                .p("document", document)
+                .p("editorConfig", editorConfig));
+    }
+
+    @RequestMapping("/only_office/editor/callback")
+    public Map saveBigFile(MultipartFile file,
+                           String key) {
+
+        //文件不能为空
+        if (CheckUtil.isEmpty(file)
+                || CheckUtil.isEmpty(key)) {
+            return new HashFMap().p("error", "1");
+        }
+
+        String ext = "." + FileUtil.getFileExtension(file.getOriginalFilename());
+        if (!HuazhouConfig.fileExt.contains(ext)) {
+            return new HashFMap().p("error", "1");
+        }
+
+
+        //根据当前用户id
+        String token = getUser().getUserId();
+        if (!LockUtil.lock(token)) {
+            return new HashFMap().p("error", "1");
+        }
+
+        try {
+            //切片文件临时存放路径
+            String tempPath = "/temp/" + token;
+            //文件合并后存放路径
+            String filePath = "/upload/" + DateUtil.yyyymmdd();
+
+            return new HashFMap().p("error", "0");
+        } finally {
+            LockUtil.unlock(token);
+        }
+
+    }
+
+
+    @PostMapping("/saveas")
+    @ResponseBody
+    public String saveAs(@RequestBody final SaveAs body, @CookieValue("uid") final String uid) {
+        try {
+            String fileName = getFileNameWithoutExtension(body.getTitle());
+            String curExt = getFileExtension(fileName);
+
+            if (!fileUtility.getFileExts().contains(curExt)) {
+                return "{\"error\":\"File type is not supported\"}";
+            }
+
+            URL url = new URL(body.getUrl());
+            java.net.HttpURLConnection connection = (java.net.HttpURLConnection) url.openConnection();
+            InputStream stream = connection.getInputStream();
+
+            if (Integer.parseInt(filesizeMax) < stream.available() || stream.available() <= 0) {
+                return "{\"error\":\"File size is incorrect\"}";
+            }
+            storageMutator.createFile(Path.of(storagePathBuilder.getFileLocation(fileName)), stream);
+            createUserMetadata(uid, fileName);
+
+            return "{\"file\":  \"" + fileName + "\"}";
+        } catch (IOException e) {
+            e.printStackTrace();
+            return "{ \"error\" : 1, \"message\" : \"" + e.getMessage() + "\"}";
+        }
+    }
+
+    public String getFileNameWithoutExtension(final String url) {
+        String fileName = getFileName(url);
+        if (fileName == null) {
+            return null;
+        }
+        String fileNameWithoutExt = fileName.substring(0, fileName.lastIndexOf('.'));
+        return fileNameWithoutExt;
+    }
+    // get file extension from URL
+    public String getFileExtension(final String url) {
+        String fileName = getFileName(url);
+        if (fileName == null) {
+            return null;
+        }
+        String fileExt = fileName.substring(fileName.lastIndexOf(".") + 1);
+        return fileExt.toLowerCase();
+    }
+    public String getFileName(final String url) {
+        if (url == null) {
+            return "";
+        }
+
+        // get file name from the last part of URL
+        String fileName = url.substring(url.lastIndexOf('/') + 1);
+        fileName = fileName.split("\\?")[0];
+        return fileName;
+    }
+
+    public static final Integer MAX_KEY_LENGTH = 20;
+    public static String generateRevisionId(final String expectedKey) {
+        /* if the expected key length is greater than 20 then
+         he expected key is hashed and a fixed length value is stored in the string format */
+        String formatKey = expectedKey.length() > MAX_KEY_LENGTH
+                ? Integer.toString(expectedKey.hashCode()) : expectedKey;
+        String key = formatKey.replace("[^0-9-.a-zA-Z_=]", "_");
+
+        return key.substring(0, Math.min(key.length(), MAX_KEY_LENGTH));  // the resulting key length is 20 or less
+    }
+}
+

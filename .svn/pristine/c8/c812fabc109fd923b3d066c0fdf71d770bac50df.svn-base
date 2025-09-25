@@ -1,0 +1,783 @@
+package com.huazhou.project.zj.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.code.kaptcha.Constants;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.dao.ScPszjLogMapper;
+import com.huazhou.project.zj.dao.ScZjcqcjrMapper;
+import com.huazhou.project.zj.domain.*;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.project.zj.service.IScPszjStopLogService;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.project.zj.util.StringUtils;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.FuncUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.apache.shiro.session.Session;
+import org.simpleframework.xml.Path;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.ui.ModelMap;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 专家基本信息Controller
+ * @author ruoyi
+ * @date 2020-02-12
+ */
+@Controller
+@RequestMapping("/system/pszj")
+public class ScPszjController extends BaseController {
+    private String prefix = "system/pszj";
+
+    @Autowired
+    private IScPszjService scPszjService;
+
+    @Autowired
+    private ScPszjLogMapper scPszjLogMapper;
+
+    @Autowired
+    private ScZjcqcjrMapper scZjcqcjrMapper;
+
+    @Autowired
+    private IScPszjStopLogService  scPszjStopLogService;
+
+    @Autowired
+    IDictDataService dictDataService;
+    @Autowired
+    IUserService userService;
+
+    @RequiresPermissions("system:pszj:view")
+    @GetMapping()
+    public String pszj() {
+        return prefix + "/pszj";
+    }
+
+    /**
+     * 查询专家基本信息列表
+     */
+    //@RequiresPermissions("system:pszj:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(ScPszj scPszj) {
+        if(SecurityUtils.getSubject().hasRole("zj")){
+            User user = ShiroUtils.getUser();
+            scPszj.setId(user.getDeptId());
+        }
+        setPageInfo(scPszj);
+        List<ScPszj> list = scPszjService.selectScPszjList(scPszj);
+
+        //转换品目
+        if(!CollectionUtils.isEmpty(list)){
+             List<String> ids = new ArrayList<>();
+            for (ScPszj pszj : list) {
+                ids.add(pszj.getId());
+                String pmstr="";
+                String pspm = pszj.getPspm();
+                if (pspm !=null){
+                    String[] split = pspm.split(",");
+                    List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+                    if (stringList!=null && stringList.size()>0){
+                        List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                        for (String s : dmmcList) {
+                            pmstr+=s;
+                            pmstr+=",";
+                        }
+                    }
+                    //查询代码内容返回代码名称
+                }
+                if (pmstr.length()>2){
+                    String substring = pmstr.substring(0, pmstr.length() - 1);
+                    pszj.setPspm(substring);
+                }
+            }
+            //获取并封装每个专家对应的抽取数量
+           List<Map<String,Object>> cqCountMapList = scPszjService.selectByZjIds(ids);
+            Map<String,Integer> countMap = new HashFMap<>();
+            if(!CollectionUtils.isEmpty(cqCountMapList)){
+                cqCountMapList.forEach(cq ->{
+                    Integer  count = 0;
+                    if(countMap.containsKey(cq.get("ID"))){
+                        count = countMap.get(cq.get("ID"));
+                    }
+                    count++;
+                    countMap.put(cq.get("ID").toString(),count);
+                });
+            }
+            //设置抽取数量
+            for (ScPszj pszj : list) {
+                if(countMap.containsKey(pszj.getId())){
+                    pszj.setCqCount(countMap.get(pszj.getId()).toString());
+                }else{
+                    pszj.setCqCount("0");
+                }
+            }
+        }
+
+        return getDataTable(list);
+    }
+
+    /**
+     * 查询专家基本信息列表
+     */
+    //@RequiresPermissions("system:pszj:list")
+    @PostMapping("/list1")
+    @ResponseBody
+    public TableDataInfo list1(ScPszj scPszj) {
+        startPage();
+        List<ScPszj> list = new ArrayList<ScPszj>();
+        if (StringUtils.isEmpty(scPszj.getExpertname()) && StringUtils.isEmpty(scPszj.getMobile()) && StringUtils.isEmpty(scPszj.getJob())) {
+            return getDataTable(list);
+        }
+        list = scPszjService.selectScPszjList(scPszj);
+        return getDataTable(list);
+    }
+
+
+    /**
+     * 导出专家基本信息列表
+     */
+    @RequiresPermissions("system:pszj:export")
+    @Log(title = "专家基本信息", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(ScPszj scPszj) {
+        List<ScPszj> list = scPszjService.selectScPszjList(scPszj);
+        ExcelUtil<ScPszj> util = new ExcelUtil<ScPszj>(ScPszj.class);
+        return util.exportExcel(list, "pszj");
+    }
+
+    /**
+     * 新增专家基本信息
+     */
+    @RequiresPermissions("system:pszj:add")
+    @GetMapping("/add")
+    public String add(Model  model) {
+        model.addAttribute("loginName", FuncUtil.getRandName());
+        return prefix + "/add";
+    }
+
+
+    /**
+     * 获取专家基本信息
+     */
+
+    @PostMapping("/getInfo")
+    @ResponseBody
+    public FMap getInfo() {
+        JSONObject result = new JSONObject(5);
+        //登录账号
+        result.put("loginName", FuncUtil.getRandName());
+        //专家性别
+        result.put("sexDictData",super.getByDict("sc_zjxb"));
+        //专家类别
+        result.put("typeDictData",super.getByDict("sc_zjlb"));
+        //专家状态
+        result.put("statusDictData",super.getByDict("sc_zjzt"));
+
+        result.put("month",super.getByDict("oa_month"));
+        //专家来源
+        return ResultUtil.success(result);
+    }
+
+
+    /**
+     * 新增保存专家基本信息
+     */
+    @RequiresPermissions("system:pszj:add")
+    @Log(title = "专家基本信息", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(@RequestBody ScPszj scPszj) {
+        return toAjax(scPszjService.insertScPszj(scPszj));
+    }
+
+    /**
+     * 修改专家基本信息
+     */
+    @RequiresPermissions("system:pszj:edit")
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, ModelMap mmap) {
+        ScPszj scPszj = scPszjService.selectScPszjById(id);
+        ScPszj scPszj1 = scPszjService.selectScPszjFromId(id);
+
+        String pmstr="";
+        String pspm = scPszj.getPspm();
+        if (pspm !=null){
+
+            String[] split = pspm.split(",");
+            List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+            if (stringList!=null && stringList.size()>0){
+                List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                for (String s : dmmcList) {
+                    pmstr+=s;
+                    pmstr+=",";
+                }
+            }
+            //查询代码内容返回代码名称
+
+        }
+
+        if (pmstr.length()>2){
+            String substring = pmstr.substring(0, pmstr.length() - 1);
+            scPszj.setPspm(substring);
+        }
+
+
+
+        mmap.put("scPszj", scPszj);
+        mmap.put("scPszj1", scPszj1);
+        return prefix + "/edit";
+    }
+
+
+    @PostMapping("/edit/{id}")
+    @ResponseBody
+    public FMap getView(@PathVariable("id") String id) {
+        ScPszj scPszj = scPszjService.selectScPszjById(id);
+        ScPszj scPszj1 = scPszjService.selectScPszjFromId(id);
+
+        String pmstr="";
+        String pspm = scPszj.getPspm();
+        if (pspm !=null){
+
+            String[] split = pspm.split(",");
+            List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+            if (stringList!=null && stringList.size()>0){
+                List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                for (String s : dmmcList) {
+                    pmstr+=s;
+                    pmstr+=",";
+                }
+            }
+            //查询代码内容返回代码名称
+
+        }
+
+        if (pmstr.length()>2){
+            String substring = pmstr.substring(0, pmstr.length() - 1);
+            scPszj.setPspm(substring);
+        }
+        ScPszjLog log = new ScPszjLog();
+        log.setScPszjId(scPszj.getId());
+        log.setUserId(scPszj.getLoginName());
+        List<ScPszjLog> scPszjLogs = scPszjLogMapper.selectScPszjLogList(log);
+        JSONObject result =  new JSONObject(3);
+        result.put("scPszj",scPszj);
+        result.put("scPszj1",scPszj1);
+        result.put("scPszjLogs",scPszjLogs);
+        return ResultUtil.success(result);
+    }
+
+
+    /**
+     * 修改保存专家基本信息
+     */
+    @RequiresPermissions("system:pszj:edit")
+    @Log(title = "专家基本信息", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(@RequestBody ScPszj scPszj) {
+        return toAjax(scPszjService.updateScPszj(scPszj));
+    }
+
+    /**
+     * 删除专家基本信息
+     */
+    @RequiresPermissions("system:pszj:remove")
+    @Log(title = "专家基本信息", businessType = BusinessType.DELETE)
+    @RequestMapping("/remove/{id}")
+    @ResponseBody
+    public AjaxResult remove(@PathVariable("id") String id) {
+
+        String msg =new String();
+
+        //判断当前专家是否已经参与项目，是禁止删除，没有正常删除
+        ScZjcqcjr zj= scZjcqcjrMapper.selectScZjcqcjrByZjid(id);
+
+        if (zj!=null){
+
+            msg="专家已被抽取，不能删除";
+        }else {
+
+            scPszjService.deleteScPszjByIds(id);
+            msg="操作成功";
+        }
+
+
+        return success(msg);
+    }
+
+    /**
+     * 选择部门树
+     */
+    @GetMapping("/selectObjectTree/{code}")
+    public String selectObjectTree(@PathVariable("code") String id, ModelMap mmap) {
+        mmap.put("Object", scPszjService.selectObjectTree(id));
+        mmap.put("ztree_id", id);
+        switch(id){
+            case "0023" :
+                //民族
+                return prefix + "/nationTree";
+
+            case "0021" :
+                //政治面貌
+                return prefix + "/politicalOutlookTree";
+
+            case "0045" :
+                //证件类别
+                return prefix + "/iDTypeTree";
+
+            case "0041" :
+                //所学专业
+                return prefix + "/majorStudiedTree";
+
+            case "0042" :
+                //最高学历
+                return prefix + "/educationTree";
+
+            case "7005" :
+                //所属行业
+                return prefix + "/industryTree";
+
+            case "0040" :
+                //职称
+                return prefix + "/titleTree";
+
+            case "0048" :
+                //评审品目
+                return prefix + "/reviewItemTree";
+
+            default :
+                return prefix + "/tree";
+        }
+        //return prefix + "/tree";
+    }
+
+    /**
+     * 选择部门树
+     */
+    @GetMapping("/selectObjectTree2/{code}")
+    public String selectObjectTree2(@PathVariable("code") String id, ModelMap mmap) {
+        mmap.put("Object", scPszjService.selectObjectTree(id));
+        mmap.put("ztree_id", id);
+        switch(id){
+            case "0023" :
+                //民族
+                return prefix + "/nationTree";
+
+            case "0021" :
+                //政治面貌
+                return prefix + "/politicalOutlookTree";
+
+            case "0045" :
+                //证件类别
+                return prefix + "/iDTypeTree";
+
+            case "0041" :
+                //所学专业
+                return prefix + "/majorStudiedTree2";
+
+            case "0042" :
+                //最高学历
+                return prefix + "/educationTree";
+
+            case "7005" :
+                //所属行业
+                return prefix + "/industryTree2";
+
+            case "0040" :
+                //职称
+                return prefix + "/titleTree";
+
+            case "0048" :
+                //评审品目
+                return prefix + "/reviewItemTree2";
+
+            default :
+                return prefix + "/tree2";
+        }
+        //return prefix + "/tree2";
+    }
+
+    /**
+     * 选择部门树
+     */
+    @GetMapping("/selectObjectTree3/{code}")
+    public String selectObjectTree3(@PathVariable("code") String id, ModelMap mmap) {
+        mmap.put("Object", scPszjService.selectObjectTree(id));
+        mmap.put("ztree_id", id);
+        switch(id){
+            case "0023" :
+                //民族
+                return prefix + "/nationTree";
+
+            case "0021" :
+                //政治面貌
+                return prefix + "/politicalOutlookTree";
+
+            case "0045" :
+                //证件类别
+                return prefix + "/iDTypeTree";
+
+            case "0041" :
+                //所学专业
+                return prefix + "/majorStudiedTree3";
+
+            case "0042" :
+                //最高学历
+                return prefix + "/educationTree";
+
+            case "7005" :
+                //所属行业
+                return prefix + "/industryTree3";
+
+            case "0040" :
+                //职称
+                return prefix + "/titleTree";
+
+            case "0048" :
+                //评审品目
+                return prefix + "/reviewItemTree2";
+
+            default :
+                return prefix + "/tree2";
+        }
+        //return prefix + "/tree2";
+    }
+
+    /**
+     * ztree通用
+     */
+    @GetMapping("/TreeData")
+    @ResponseBody
+    public List<ZtreeNew> selectCategoryTreeView(ScDmnr scDmnr) {
+        return scPszjService.selectTreeByIdData(scDmnr);
+    }
+
+
+    /**
+     * 专家注册
+     * */
+    @ResponseBody
+    @PostMapping("/register/nextStep")
+    public Map nextStep(@RequestBody ScPszj scPszj){
+
+        Session session = SecurityUtils.getSubject().getSession();
+        String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+        //清空验证码
+        session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+        //校验验证码
+        if(!scPszj.getValidateCode().equals(v_code)){
+            return ResultUtil.error("验证码错误");
+        }
+
+        //必要条件
+        //如果信息不完整，不创建用户信息
+        if (CheckUtil.isEmpty(scPszj.getExpertname())
+                || CheckUtil.isEmpty(scPszj.getMobile())) {
+            return ResultUtil.error("专家信息不完整");
+        }
+
+
+        //是否已经注册
+        ScPszj  zj = new ScPszj();
+        zj.setExpertname(scPszj.getExpertname());
+        List<ScPszj> pszjList = scPszjService.selectScPszjList(zj);
+        if(!CollectionUtils.isEmpty(pszjList)){
+            return ResultUtil.error("专家已注册");
+        }
+
+        //判断登录账号是否已注册
+        User u = userService.getUserByLoginName(scPszj.getLoginName());
+        if (!CheckUtil.isEmpty(u)) {
+            return ResultUtil.error("专家账号已注册");
+        }
+
+        //保存专家信息
+        int flag = scPszjService.createPszjAndUser(scPszj);
+        if(flag != 1 ){
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(scPszj);
+    }
+
+
+    @GetMapping("/regist/save")
+    public   String   regist(@RequestParam String id, Model model){
+        ScPszj scPszj = scPszjService.selectScPszjFromId(id);
+        model.addAttribute("pszj",scPszj);
+        return  "expert_regist";
+    }
+
+    @ResponseBody
+    @PostMapping("/regist/editAndSave")
+    public   Map   editAndSave(@RequestBody ScPszj scPszj){
+        int i = scPszjService.updateScPszj(scPszj);
+        if(i>0){
+            return ResultUtil.success();
+        }
+       return ResultUtil.error();
+    }
+
+   // @RequiresPermissions("system:pszj:view")
+    @GetMapping("/view/{id}")
+    public  String  view(@PathVariable(value = "id") String id , ModelMap mmap){
+        ScPszj scPszj = scPszjService.selectScPszjById(id);
+        ScPszj scPszj1 = scPszjService.selectScPszjFromId(id);
+        ScPszjLog  scPszjLog = new ScPszjLog();
+        scPszjLog.setScPszjId(id);
+        scPszjLog.setUserId(scPszj.getLoginName());
+        List<ScPszjLog> scPszjLogs = scPszjLogMapper.selectScPszjLogList(scPszjLog);
+
+        String pmstr="";
+        String pspm = scPszj.getPspm();
+        if (pspm !=null){
+
+            String[] split = pspm.split(",");
+            List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+            if (stringList!=null && stringList.size()>0){
+                List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                for (String s : dmmcList) {
+                    pmstr+=s;
+                    pmstr+=",";
+                }
+            }
+            //查询代码内容返回代码名称
+
+        }
+
+        if (pmstr.length()>2){
+            String substring = pmstr.substring(0, pmstr.length() - 1);
+            scPszj.setPspm(substring);
+        }
+
+
+        mmap.put("scPszj", scPszj);
+        mmap.put("scPszj1", scPszj1);
+        mmap.put("scPszjLogs", scPszjLogs);
+        return prefix + "/zczjck";
+    }
+
+
+    @PostMapping("/view/{id}")
+    @ResponseBody
+    public  FMap  view(@PathVariable(value = "id") String id){
+        ScPszj scPszj = scPszjService.selectScPszjById(id);
+        ScPszj scPszj1 = scPszjService.selectScPszjFromId(id);
+        ScPszjLog  scPszjLog = new ScPszjLog();
+        scPszjLog.setScPszjId(id);
+        scPszjLog.setUserId(scPszj.getLoginName());
+        List<ScPszjLog> scPszjLogs = scPszjLogMapper.selectScPszjLogList(scPszjLog);
+
+        String pmstr="";
+        String pspm = scPszj.getPspm();
+        if (pspm !=null){
+
+            String[] split = pspm.split(",");
+            List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+            if (stringList!=null && stringList.size()>0){
+                List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                for (String s : dmmcList) {
+                    pmstr+=s;
+                    pmstr+=",";
+                }
+            }
+            //查询代码内容返回代码名称
+
+        }
+
+        if (pmstr.length()>2){
+            String substring = pmstr.substring(0, pmstr.length() - 1);
+            scPszj.setPspm(substring);
+        }
+       JSONObject  result = new JSONObject(3);
+        result.put("scPszj", scPszj);
+        result.put("scPszj1", scPszj1);
+        result.put("scPszjLogs", scPszjLogs);
+        return ResultUtil.success(result);
+    }
+
+
+
+    @GetMapping("/zczjsh/{id}")
+    public  String  zjsh(@PathVariable(value = "id") String id , ModelMap mmap){
+        ScPszj scPszj = scPszjService.selectScPszjById(id);
+        ScPszj scPszj1 = scPszjService.selectScPszjFromId(id);
+        String pmstr="";
+        String pspm = scPszj.getPspm();
+        if (pspm !=null){
+
+            String[] split = pspm.split(",");
+            List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+            if (stringList!=null && stringList.size()>0){
+                List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                for (String s : dmmcList) {
+                    pmstr+=s;
+                    pmstr+=",";
+                }
+            }
+            //查询代码内容返回代码名称
+
+        }
+
+        if (pmstr.length()>2){
+            String substring = pmstr.substring(0, pmstr.length() - 1);
+            scPszj.setPspm(substring);
+        }
+
+        mmap.put("scPszj", scPszj);
+        mmap.put("scPszj1", scPszj1);
+        return prefix + "/zczjsh";
+    }
+
+    /**
+     * 审核
+     * */
+    @RequiresPermissions("system:pszj:approve")
+    @PostMapping("/approve")
+    @ResponseBody
+    public AjaxResult pass(@RequestBody ScPszj scPszj) {
+         if(StringUtils.isEmpty(scPszj.getResult())){
+            return  error("审核状态为空");
+         }
+        //审核不通过
+        if(scPszj.getResult().equals(ScPszj.EnabledEnum.FAILURE.status)){
+            scPszjService.failure(scPszj.getId(),scPszj.getComment());
+        }else{
+            scPszjService.pass(scPszj.getId());
+        }
+
+        return toAjax(1);
+    }
+
+
+
+    @RequiresPermissions("system:pszj:disable")
+    @Log(title = "禁用专家", businessType = BusinessType.OTHER)
+    @RequestMapping("/disable/{id}")
+    @ResponseBody
+    public AjaxResult disable(@PathVariable("id") String id) {
+        ScPszj scPszj = scPszjService.selectScPszjFromId(id);
+        scPszj.setEnabled(ScPszj.EnabledEnum.DELETED.status);
+        scPszjService.updateScPszj(scPszj);
+        return success();
+    }
+
+    @RequiresPermissions("system:pszj:enable")
+    @Log(title = "启用专家", businessType = BusinessType.OTHER)
+    @RequestMapping("/enable/{id}")
+    @ResponseBody
+    public AjaxResult enable(@PathVariable("id") String id) {
+        ScPszj scPszj = scPszjService.selectScPszjFromId(id);
+        scPszj.setEnabled(ScPszj.EnabledEnum.NORMAL.status);
+        scPszjService.updateScPszj(scPszj);
+        return success();
+    }
+
+    @Log(title = "回避、重视专家", businessType = BusinessType.OTHER)
+    @RequestMapping("/avoid/{id}/{status}")
+    @ResponseBody
+    public AjaxResult avoid(@PathVariable("id") String id,@PathVariable("status") String status) {
+        ScPszj scPszj = new ScPszj();
+        scPszj.setId(id);
+        scPszj.setIsAvoid(Integer.valueOf(status));
+        scPszjService.updateScPszj(scPszj);
+        return success();
+    }
+
+    @Log(title = "恢复专家", businessType = BusinessType.OTHER)
+    @RequestMapping("/recovery/{id}")
+    @ResponseBody
+    public AjaxResult recovery(@PathVariable("id") String id) {
+        ScPszj scPszj = new ScPszj();
+        scPszj.setId(id);
+        scPszj.setIsStop(1);
+        scPszjService.updateScPszj(scPszj);
+        return success();
+    }
+
+
+
+    @RequestMapping("/toStop/{id}")
+    public String  toStop(@PathVariable("id") String id,ModelMap map) {
+        map.put("id",id);
+        return prefix + "/stop";
+    }
+
+
+
+    @RequestMapping("/toStopLog/{id}")
+    public String  toStopLog(@PathVariable("id") String id,ModelMap map) {
+         ScPszjStopLog  log = new ScPszjStopLog();
+         log.setExpertId(id);
+         List<ScPszjStopLog> scPszjStopLogs = scPszjStopLogService.selectScPszjStopLogList(log);
+         map.put("logs",scPszjStopLogs);
+        return prefix + "/stop_log";
+    }
+
+    @RequestMapping("/getStopLog/{id}")
+    @ResponseBody
+    public FMap  getStopLog(@PathVariable("id") String id) {
+        ScPszjStopLog  log = new ScPszjStopLog();
+        log.setExpertId(id);
+        List<ScPszjStopLog> scPszjStopLogs = scPszjStopLogService.selectScPszjStopLogList(log);
+        return ResultUtil.success(scPszjStopLogs);
+    }
+
+
+
+    @Log(title = "暂停专家", businessType = BusinessType.OTHER)
+    @RequestMapping("/stop")
+    @ResponseBody
+    public AjaxResult stop(@RequestBody ScPszj  scPszj) {
+        scPszjService.updateScPszj(scPszj);
+        scPszjStopLogService.insertScPszjStopLog(createStopLog(scPszj));
+        return success();
+    }
+
+    private ScPszjStopLog createStopLog(ScPszj scPszj) {
+        ScPszjStopLog  log = new ScPszjStopLog();
+        log.setId(StringUtils.genUUID());
+        log.setInfo(scPszj.getStopInfo());
+        log.setExpertId(scPszj.getId());
+        log.setCreateBy(ShiroUtils.getLoginName());
+        log.setStartTime(scPszj.getStopStartTime());
+        log.setEndTime(scPszj.getStopEndTime());
+        return  log;
+    }
+
+}

@@ -1,0 +1,432 @@
+package com.huazhou.inquiry.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.inquiry.dto.BidRegCheck;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.dto.InquiryResultCheck;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.inquiry.dto.InquiryResult;
+import com.huazhou.inquiry.service.BidRegServ;
+import com.huazhou.inquiry.service.InquiryServ;
+import com.huazhou.inquiry.util.PrintQuotPdf;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.inquiry.dto.BidQuotCheck;
+import com.huazhou.inquiry.entity.BidQuotation;
+import com.huazhou.inquiry.entity.BidRegistration;
+import com.huazhou.inquiry.service.BidServ;
+import com.huazhou.supplier.service.DeptSupplierServ;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class BidApi extends BaseController {
+    @Autowired
+    InquiryServ inquiryServ;
+    @Autowired
+    BidRegServ bidRegServ;
+
+    @Autowired
+    BidServ bidServ;
+    @Autowired
+    SupplierServ supplierServ;
+
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    DeptSupplierServ deptSupplierServ;
+
+
+    /**
+     * 根据报价id查报价
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/supplier/bid/passed/get")
+    public Map getBidPassed(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        BidQuotation one = bidServ.findQuotById(id);
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(one.toMap());
+    }
+
+    /**
+     * 供应商查询已保存未提交的报价
+     *
+     * @param regId
+     * @return
+     */
+    @RequestMapping("/supplier/bidQuot/find")
+    public Map findBySupplierAndRegId(String regId) {
+        if (CheckUtil.isEmpty(regId)) {
+            return ResultUtil.error();
+        }
+
+        //按单位获取报名信息(需要获取报名信息中的联系人信息等)
+        BidQuotation quot = bidServ.findBySupplierAndRegId(getUser().getDeptId(), regId);
+        if (CheckUtil.isEmpty(quot)) {
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.success(quot.toMap());
+    }
+
+
+    /**
+     * 供应商报价保存
+     * 两种情况：
+     * 1.保存不提交 可在询价开始之前
+     * 2.提交报价 不能在询价开始之前，不能超过结束时间
+     *
+     * @return
+     */
+    @RequestMapping("/supplier/bidQuot/save")
+    public Map bidQuotSave(@RequestBody BidQuotation bidQuotation) {
+        BidQuotCheck check = new BidQuotCheck(bidQuotation);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //根据询价id获取询价状态及时间，判断是否还能报价
+        Inquiry inquiry = inquiryServ.findById(bidQuotation.getInquiryId());
+
+
+        //提交必须在开始时间之后
+        if (bidQuotation.getStatus().equals(1)
+                && DateUtil.compareTimeNow(inquiry.getStartTime())<1) {
+            return ResultUtil.error("还没到报价时间");
+        }
+
+        //提交必须在询价结束时间之前
+        if (DateUtil.compareTimeNow(inquiry.getEndTime()) > 0) {
+            return ResultUtil.error("已超过报价时间");
+        }
+
+
+        int r = bidServ.saveBidQuotation(bidQuotation);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+
+    }
+
+    /**
+     * 供应商解密操作
+     * @param id
+     * @return
+     */
+    @RequestMapping("/supplier/bidQuot/decrypt")
+    public Map bidQuotDecryptByRegId(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //获取报价信息
+        BidQuotation quot = bidServ.findBySupplierAndRegId(getUser().getDeptId(), id);
+        if (CheckUtil.isEmpty(quot)) {
+            return ResultUtil.error();
+        }
+
+        /**
+         * 判断是否可以解密:
+         * todo：
+         */
+
+
+
+        //执行解密操作
+        int r = bidServ.supplierDecrypt(quot);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+
+    }
+
+    /**
+     * 根据报名id撤销报价
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/supplier/bidQuot/revoke")
+    public Map bidQuotRevokeByRegId(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //获取报价信息
+        BidQuotation quot = bidServ.findBySupplierAndRegId(getUser().getDeptId(), id);
+        if (CheckUtil.isEmpty(quot)) {
+            return ResultUtil.error();
+        }
+
+        /**
+         * 判断是否可以取消:
+         *  1.询价是否到结束时间，如果已结束不允许撤销
+         *  2.询价状态是否在确认中，其他状态不允许撤销
+         */
+
+        //是否过期
+        Inquiry inquiry = inquiryServ.findById(quot.getInquiryId());
+        if (DateUtil.compareTimeNow(inquiry.getEndTime()) > 0) {
+            return ResultUtil.error("已过时不能撤销");
+        }
+
+        //状态是否可撤销
+        if (!Inquiry.StatusEnum.WAIT_CONFIRM.status.equals(inquiry.getStatus())) {
+            return ResultUtil.error("当前状态不能撤销");
+        }
+
+
+        //执行撤回操作
+        int r = bidServ.withdraw(quot);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+
+    }
+
+    /**
+     * 结果确认查寻
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/bidQuot/submit/find")
+    public Map bidQuotSubmitFind(InquiryFinder finder) {
+        //按单位获取报名信息(需要获取报名信息中的联系人信息等)
+        List<BidRegistration> bidRegistrations = bidRegServ.findByInquiryIds(finder.getInquiryIds());
+
+        //根据inquiryId查询已完成报价信息
+        Page<BidQuotation> page = bidServ.findQuotSubmit(finder);
+
+        List collect = page.getContent()
+                .stream()
+                .map(b -> {
+                    Map map = b.toMap();
+                    BidRegistration reg = bidRegistrations
+                            .stream()
+                            .filter(i -> i.getInquiryId().equals(b.getInquiryId()))
+                            .filter(i-> i.getSupplierId().equals(b.getSupplierId()))
+                            .findFirst()
+                            .get();
+                    //如果未解密显示星星
+                    if(b.getStatus().equals(BidQuotation.StatusEnum.WAIT_DECRYPT.status)){
+                        map.put("amount","*****");
+                    }
+                    map.put("supplierName", reg.getSupplierName());
+                    map.put("contacts", reg.getContacts());
+                    map.put("telephone", reg.getTelephone());
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+
+    /**
+     * 询价解密的查询
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/bidQuot/decrypt/find")
+    public Map bidQuotDecryptFind(InquiryFinder finder) {
+        //按单位获取报名信息(需要获取报名信息中的联系人信息等)
+        List<BidRegistration> bidRegistrations = bidRegServ.findByInquiryIds(finder.getInquiryIds());
+
+        //根据inquiryId查询已完成报价信息
+        Page<BidQuotation> page = bidServ.findQuotDecrypt(finder);
+
+        List collect = page.getContent()
+                .stream()
+                .map(b -> {
+                    Map map = b.toMap();
+                    BidRegistration reg = bidRegistrations
+                            .stream()
+                            .filter(i -> i.getInquiryId().equals(b.getInquiryId()))
+                            .filter(i-> i.getSupplierId().equals(b.getSupplierId()))
+                            .findFirst()
+                            .get();
+
+                    //如果未解密显示星星
+                    if(b.getStatus().equals(BidQuotation.StatusEnum.WAIT_DECRYPT.status)){
+                        map.put("amount","*****");
+                    }
+
+                    map.put("supplierName", reg.getSupplierName());
+                    map.put("contacts", reg.getContacts());
+                    map.put("telephone", reg.getTelephone());
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+
+    @RequestMapping("/bidQuot/finish/find")
+    public Map bidQuotFinishFind(InquiryFinder finder) {
+        //按单位获取报名信息(需要获取报名信息中的联系人信息等)
+        List<BidRegistration> bidRegistrations = bidRegServ.findByInquiryIds(finder.getInquiryIds());
+
+        //根据inquiryId查询已完成报价信息
+        Page<BidQuotation> page = bidServ.findQuotFinish(finder);
+
+        List collect = page.getContent()
+                .stream()
+                .map(b -> {
+                    Map map = b.toMap();
+                    BidRegistration reg = bidRegistrations
+                            .stream()
+                            .filter(i -> i.getInquiryId().equals(b.getInquiryId()))
+                            .filter(i-> i.getSupplierId().equals(b.getSupplierId()))
+                            .findFirst()
+                            .get();
+
+                    map.put("supplierName", reg.getSupplierName());
+                    map.put("contacts", reg.getContacts());
+                    map.put("telephone", reg.getTelephone());
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+
+    /**
+     * 询价结果保存
+     *
+     * @return
+     */
+    @RequestMapping("/bidQuot/result/save")
+    public Map saveResult(@RequestBody InquiryResult inquiryResult) {
+        DtoCheckUtil check = new InquiryResultCheck(inquiryResult);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        int r = bidServ.saveResult(inquiryResult);
+        if (r == 2) {
+            return ResultUtil.error("请填写非最低价成交的原因");
+        }
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/bidQuot/result/lowest/check")
+    public Map checkIfLowest(@RequestBody InquiryResult inquiryResult) {
+        DtoCheckUtil check = new InquiryResultCheck(inquiryResult);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        int r = bidServ.checkIfLowest(inquiryResult);
+        if (r == 2) {
+            return ResultUtil.error();
+        }
+        //返回结果
+        return ResultUtil.success().p("data",r);
+    }
+
+    /**
+     * 询价结果确认
+     *
+     * @param inquiryId
+     * @return
+     */
+    @RequestMapping("/bidQuot/result/confirm")
+    public Map confirmResult(String inquiryId) {
+        if (CheckUtil.isEmpty(inquiryId)) {
+            return ResultUtil.error();
+        }
+
+        try {
+            int r = bidServ.confirmResult(inquiryId);
+            if (r != 0) {
+                return ResultUtil.error();
+            }
+            return ResultUtil.success();
+        } catch (Exception e) {
+            return ResultUtil.error();
+        }
+    }
+
+    /**
+     * 询价结果确认时间判断
+     * @param inquiryId
+     * @return
+     */
+    @RequestMapping("/bidQuot/confirm/time/check")
+    public Map confirmTimeCheck(String inquiryId) {
+        if (CheckUtil.isEmpty(inquiryId)) {
+            return ResultUtil.error();
+        }
+        Inquiry inquiry = inquiryServ.findById(inquiryId);
+        if (CheckUtil.isNotEmpty(inquiry)
+                && DateUtil.compareTimeNow(inquiry.getEndTime()) > 0) {
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.error("未到时间");
+    }
+
+    @RequestMapping("/bidQuot/print/pdf")
+    public Map printPdf(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        BidQuotation quot = bidServ.findQuotById(id);
+        if (CheckUtil.isEmpty(quot)) {
+            return ResultUtil.error();
+        }
+
+        String path = "uploadPdf";
+        String fileName = "bjd_" + quot.getId() + ".pdf";
+
+
+        PrintQuotPdf printQuotPdf = new PrintQuotPdf(quot);
+        File pdf = printQuotPdf.print(path, fileName);
+        if (null == pdf) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success().p("data",HuazhouConfig.getStaticAccess() + "/" + path + "/" + fileName);
+
+//        sendFile(pdf);
+    }
+
+}

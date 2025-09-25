@@ -1,0 +1,741 @@
+package com.huazhou.demand.service;
+import java.util.Map;
+
+import com.google.common.collect.Lists;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.PurchaseItems;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.StepTime;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.demand.dao.DemandProjectDao;
+import com.huazhou.demand.dto.DpFinder;
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.entity.DemandSurvey;
+import com.huazhou.demand.entity.PurchasePlan;
+import com.huazhou.demand.entity.ReviewPlan;
+import com.huazhou.demand.pojo.ContractInfo;
+import com.huazhou.demand.pojo.PurchaseContent;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.project.asset.agencyformExp.dao.IAgencyFromExpDao;
+import com.huazhou.project.asset.agencyformExp.domain.AgencyFormExp;
+import com.huazhou.project.asset.assetFlow.domain.AuditRecord;
+import com.huazhou.project.asset.assetFlow.service.IAuditRecordService;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.assetItems.domain.NdAssetItems;
+import com.huazhou.project.asset.projectBid.dao.IProjectBidDao;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class DemandProjectSrvImpl extends BaseSrvImpl<DemandProject, String> implements DemandProjectSrv {
+    @Autowired
+    DemandProjectDao demandProjectDao;
+    @Autowired
+    DemandSurveySrv demandSurveySrv;
+    @Autowired
+    ApproveServ approveServ;
+
+
+    @Override
+    @Transactional
+    public DemandProject save(DemandProject demandProject) {
+        DemandProject old = null;
+
+        String oldId = demandProject.getId();
+        if (!CheckUtil.isEmpty(demandProject.getId())) {
+            old = demandProjectDao.findOne(demandProject.getId());
+        }
+
+        setBaseInfo(demandProject, old);
+
+        //todo: 兼容从采购计划中同步过来的id
+        if (null == old && !CheckUtil.isEmpty(oldId)) {
+            demandProject.setId(oldId);
+        }
+
+        demandProjectDao.save(demandProject);
+
+        //如果需要调研且demandSurvey 不为空
+        if (demandProject.getNeedSurvey().equals(1) && !CheckUtil.isEmpty(demandProject.getDemandSurvey())) {
+            demandProject.getDemandSurvey().setDemandProjectId(demandProject.getId());
+            demandSurveySrv.save(demandProject.getDemandSurvey());
+        }
+
+        return demandProject;
+    }
+
+    @Override
+    public DemandProject getById(String demandProjectId) {
+        return demandProjectDao.findOne(demandProjectId);
+    }
+
+    @Override
+    @Transactional
+    public int remove(String demandProjectId) {
+        DemandProject demandProject = demandProjectDao.findOne(demandProjectId);
+        if (CheckUtil.isEmpty(demandProject)) {
+            return 1;
+        }
+
+        setUpdateInfo(demandProject);
+
+        demandProject.setStatus(DemandProject.StatusEnum.已删除.status);
+        demandProjectDao.save(demandProject);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int submit(String demandProjectId) {
+        DemandProject demandProject = demandProjectDao.findOne(demandProjectId);
+        if (CheckUtil.isEmpty(demandProject)) {
+            return 1;
+        }
+
+        setUpdateInfo(demandProject);
+
+        demandProject.setStatus(DemandProject.StatusEnum.待审核.status);
+        demandProjectDao.save(demandProject);
+
+        return 0;
+    }
+
+    @Override
+    public Page<DemandProject> find(DpFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                DemandProject.StatusEnum.getNoDelStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+            if (!CheckUtil.isEmpty(finder.getUnitName())) {
+                predicates.add(criteriaBuilder.like(root.get("unitName"), "%" + finder.getUnitName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getProjectType())) {
+                predicates.add(criteriaBuilder.equal(root.get("projectType"), finder.getProjectType()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getMinAmount()) && !CheckUtil.isEmpty(finder.getMaxAmount())) {
+                predicates.add(criteriaBuilder.between(root.get("amount"), finder.getMinAmount(), finder.getMaxAmount()));
+            }
+
+            //查归档时间
+            if (!CheckUtil.isEmpty(finder.getStartTime1()) && !CheckUtil.isEmpty(finder.getEndTime1())) {
+                predicates.add(criteriaBuilder.between(root.get("updateTime"), DateUtil.str2Date(finder.getStartTime1()), DateUtil.str2DateTime(finder.getEndTime1())));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getPurchaseMethod())) {
+                predicates.add(criteriaBuilder.like(root.get("implementPlanMap"), "%" + finder.getPurchaseMethod() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return demandProjectDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+
+    void updateStep(DemandProject project, DemandProject.StepEnum stepEnum) {
+        project.setStep(stepEnum.step);
+        StepTime stepTime = new StepTime(stepEnum.step, getUser().getUserName(), DateUtil.yearMonthDayTime());
+        project.addStepsArray(stepTime);
+    }
+
+
+    void updateStatus(DemandProject project, DemandProject.StatusEnum statusEnum) {
+        project.setStatus(statusEnum.status);
+        setUpdateInfo(project);
+    }
+
+    @Override
+    @Transactional
+    public DemandProject review(Approve approve) {
+        DemandProject project = demandProjectDao.findOne(approve.getTaskId());
+        if (CheckUtil.isEmpty(project)) {
+            return null;
+        }
+
+        //如果不同意
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            //更新状态为审核不通过
+            updateStatus(project, DemandProject.StatusEnum.审核不通过);
+        } else {
+            updateStatus(project, DemandProject.StatusEnum.审核通过);
+        }
+
+        approve.setTaskName(project.getProjectName());
+        approve.setApproveLink("采购需求审核");
+        approveServ.save(approve);
+
+        //设置下一步
+        updateStep(project, DemandProject.StepEnum.采购需求);
+
+
+        //保存合同信息
+        demandProjectDao.save(project);
+
+        return project;
+    }
+
+    @Override
+    @Transactional
+    public int setWaitReview(DemandProject demandProject) {
+        //设置待审查
+        updateStatus(demandProject, DemandProject.StatusEnum.待审查);
+
+        demandProjectDao.save(demandProject);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int toVoid(String id) {
+        DemandProject dp = demandProjectDao.findOne(id);
+        if (CheckUtil.isEmpty(dp)) {
+            return 1;
+        }
+        updateStatus(dp, DemandProject.StatusEnum.已作废);
+
+        //保存询价信息
+        demandProjectDao.save(dp);
+        return 0;
+    }
+
+
+    @Override
+    public List<String> findDemandProjectIdsByWaySurvey(String waySurvey) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.like(root.get("demandSurvey"), "%" + waySurvey + "%"));
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        List<DemandProject> list = demandProjectDao.findAll(query);
+
+        return list.stream().map(DemandProject::getId).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<DemandProject> findByUserId(String userId) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("createBy"), userId));
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        List<DemandProject> list = demandProjectDao.findAll(query);
+
+        return list;
+    }
+
+    @Override
+    public List<DemandProject> findByIds(List<String> ids) {
+        return demandProjectDao.findByIds(ids);
+    }
+
+    @Override
+    public List<DemandProject> findByIdsAndReviewType(List<String> ids, Integer reviewType) {
+        if (CheckUtil.isEmpty(reviewType)) {
+            return demandProjectDao.findByIds(ids);
+        }
+        //项目的审查类型筛选
+        return demandProjectDao.findByIdsAndReviewType(ids,reviewType);
+    }
+
+    @Override
+    public List<String> findDemandProjectIdsByDeptId(String deptId) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("deptId"), deptId));
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        List<DemandProject> list = demandProjectDao.findAll(query);
+
+        return list.stream().map(DemandProject::getId).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<DemandProject> findAll() {
+        return demandProjectDao.findAll();
+    }
+
+    @Override
+    @Transactional
+    public int finish(String demandProjectId, ReviewPlan reviewPlan) {
+        DemandProject dp = demandProjectDao.findOne(demandProjectId);
+        if (CheckUtil.isEmpty(dp)) {
+            return 1;
+        }
+
+        //如果审查不通过直接返回
+        if (ReviewPlan.StatusEnum.审查不通过.status.equals(reviewPlan.getStatus())) {
+            updateStatus(dp, DemandProject.StatusEnum.审查退回);
+        } else {
+            //1.如果审查通过且
+            //2.需求项目需要审查的类型和当前审查结果的审查类型相同=>最终结果
+            if (dp.getReviewType().equals(reviewPlan.getType())) {
+                updateStatus(dp, DemandProject.StatusEnum.审查通过);
+            }
+        }
+
+        //当前审查是一般审查
+        if (ReviewTypeEnum.一般审查.type.equals(reviewPlan.getType())) {
+            //如果当前是一般审查,设置下一步骤为一般审查
+            updateStep(dp, DemandProject.StepEnum.一般审查);
+        } else {
+            //如果是重点审查,下一步设为重点审查
+            updateStep(dp, DemandProject.StepEnum.重点审查);
+        }
+
+
+        //不论通过与否设置下一步为步骤结束
+        if (DemandProject.StatusEnum.审查通过.status.equals(dp.getStatus())
+                || DemandProject.StatusEnum.审查退回.status.equals(dp.getStatus())) {
+
+            updateStep(dp, DemandProject.StepEnum.审查完成);
+        }
+
+        //保存项目信息
+        demandProjectDao.save(dp);
+        return 0;
+    }
+
+    @Override
+    public List<String> findByKeyword(DpFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            DemandProject.StatusEnum.getNoDelStatus().forEach(s -> ids.value(s));
+            predicates.add(ids);
+
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getUnitName())) {
+                predicates.add(criteriaBuilder.like(root.get("unitName"), "%" + finder.getUnitName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getProjectType())) {
+                predicates.add(criteriaBuilder.equal(root.get("projectType"), finder.getProjectType()));
+            }
+            if (!CheckUtil.isEmpty(finder.getWaySurvey())) {
+                predicates.add(criteriaBuilder.like(root.get("demandSurvey"), "%" + finder.getWaySurvey() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .getRestriction();
+        };
+
+        List<DemandProject> all = demandProjectDao.findAll(query);
+
+        return all.stream().map(dp -> dp.getId()).collect(Collectors.toList());
+    }
+
+    /**
+     * 设置采购项目下一步环节
+     */
+    @Override
+    @Transactional
+    public void updateNextStep(String demandProjectId, DemandProject.StepEnum stepEnum) {
+        DemandProject project = demandProjectDao.findOne(demandProjectId);
+        if (CheckUtil.isEmpty(project)) {
+            return;
+        }
+
+        setUpdateInfo(project);
+
+        updateStep(project, stepEnum);
+
+        demandProjectDao.save(project);
+    }
+
+
+    @Override
+    public boolean checkNeedReview(String demandProjectId) {
+        if (CheckUtil.isEmpty(demandProjectId)) {
+            return false;
+        }
+
+        DemandProject demandProject = demandProjectDao.findOne(demandProjectId);
+        if (CheckUtil.isEmpty(demandProject)) {
+            return false;
+        }
+
+        //根据系统控制变量，决定审查方式
+        List<XTKZMX> types = getXtkz("DEMAND_REVIEW_TYPE");
+        if (CheckUtil.isEmpty(types)) {
+            return false;
+        }
+
+        //查找用户系统控制变量中设置的审查类型限额
+        Optional<XTKZMX> any = types.stream().filter(xtkzmx -> "COMMON_REVIEW_AMOUNT".equals(xtkzmx.getKey())).findAny();
+        if (!any.isPresent()) {
+            return false;
+        }
+
+        XTKZMX xtkzmx = any.get();
+
+        //重点审查限定值
+        BigDecimal amount = new BigDecimal(xtkzmx.getSZ());
+
+        //如果采购需求金额超过系统控制变量设置的
+        if (demandProject.getAmount().compareTo(amount) > -1) {
+            return true;
+        }
+
+        return false;
+    }
+
+    @Override
+    @Transactional
+    public int setDemandProjectReviewType(String demandProjectId, Integer reviewType) {
+        DemandProject dp = demandProjectDao.findOne(demandProjectId);
+        if (CheckUtil.isEmpty(dp)) {
+            return 1;
+        }
+
+        //设置审查类型
+        dp.setReviewType(reviewType);
+
+        //设置变更信息
+        setUpdateInfo(dp);
+
+        //保存结果
+        demandProjectDao.save(dp);
+
+        return 0;
+    }
+
+
+    @Autowired
+    private INdAssetFormService assetFormService;
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+    @Autowired
+    IAuditRecordService recordService;
+
+    @Autowired
+    IAgencyFromExpDao agencyFromExpDao;
+
+    @Autowired
+    IProjectBidDao projectBidDao;
+
+    @Override
+    @Transactional
+    public Map createByAssetForm(NdAssetForm form) {
+        DemandProject project = new DemandProject();
+
+        project.setProjectName(form.getProgramName());
+        project.setProjectType(form.getProjectType().equals("1") ? "货物" : form.getProjectType().equals("2") ? "工程" : "服务");
+        project.setOverview("");
+        project.setUnitName(form.getPurchaseCompany());
+        project.setContact(form.getOperatorName());
+        project.setPhone(form.getOperatorTel());
+        project.setAmount(form.getProgramBudget());
+        project.setDeptId(form.getSysDeptId());
+
+
+        project.setId(form.getId());
+        project.setCreateBy(form.getCzy());
+        project.setCreateTime(new Date());
+        project.setUpdateBy(form.getCzy());
+        project.setUpdateTime(new Date());
+        project.setCreateName(form.getCzymc());
+        project.setUpdateName(form.getCzymc());
+
+
+        project.setAttachArray(Lists.newArrayList());
+        project.setPurchaseContentArray(getPurchaseContent(form.getItems()));
+
+        project.setPurchasePlan(new PurchasePlan());
+
+        project.setDemandSurvey(getDemandSurvey(form));
+
+        project.setContractInfo(getContractInfo(form));
+
+        project.setStatus(DemandProject.StatusEnum.待审查.status);
+
+        project.setNeedSurvey(1);
+        project.setReviewType(ReviewTypeEnum.待定.type);
+
+        updateStep(project, DemandProject.StepEnum.一般审查);
+
+        save(project);
+
+        reviewPlanSrv.createByDemandProjectId(project.getId(), ReviewTypeEnum.一般审查.type);
+
+        return project.toMap();
+    }
+
+    @Override
+    @Transactional
+    public Map createByAssetFormId(String id) {
+        NdAssetForm assetForm = assetFormService.selectNdAssetFormWitItemsById(id);
+
+        if (CheckUtil.isEmpty(assetForm)
+                || CheckUtil.isEmpty(assetForm.getItems())
+                || assetForm.getItems().stream().anyMatch(assetItems -> CheckUtil.isEmpty(assetItems.getPackageNo()))
+        ) {
+            return ResultUtil.error();
+        }
+
+        Map map = createByAssetForm(assetForm);
+
+        return map;
+    }
+
+
+    /**
+     * //合同信息
+     * //合同类型 1、货物类  2、服务（设计类）  3、工程类
+     * private String contractType;
+     * //定价方式 1、固定单价  2、固定总价
+     * private String pricingMethod;
+     * //合同主要条款
+     * private String contractTerms;
+     *
+     * @param form
+     * @return
+     */
+    ContractInfo getContractInfo(NdAssetForm form) {
+        ContractInfo contractInfo = new ContractInfo();
+        contractInfo.setContractType("1".equals(form.getContractType())?"货物类":"2".equals(form.getContractType())?"服务（设计类）":"工程类");
+        contractInfo.setPricingWay(form.getPricingMethod());
+        contractInfo.setMainTerms(form.getContractTerms());
+        return contractInfo;
+    }
+
+    /**
+     * //100万及以上   采购需求
+     * //调查方式 1、咨询  2、论证  3、问卷  4、其他
+     * private String waySurvey;
+     * //其他调查方式
+     * private String waySurveyOther;
+     * //调查对象
+     * private String surveyObject;
+     * //调查结果
+     * private String surveyResult;
+     * //技术要求
+     * private String technologyNeeds;
+     * //商务要求
+     * private String businessNeeds;
+     *
+     * @param form
+     * @return
+     */
+    private DemandSurvey getDemandSurvey(NdAssetForm form) {
+        DemandSurvey survey = new DemandSurvey();
+        survey.setAttachSurvey(Lists.newArrayList());
+        survey.setDemandProjectId(form.getId());
+        survey.setSurveyObject(form.getSurveyObject());
+        survey.setSurveyResult(form.getSurveyResult());
+        survey.setTechnologyNeeds(form.getTechnologyNeeds());
+        survey.setBusinessNeeds(form.getBusinessNeeds());
+        survey.setTypeSurvey("");
+        survey.setWaySurvey(form.getWaySurvey());
+        return survey;
+    }
+
+
+    /**
+     * 获取计划分包信息
+     * [{
+     * "amount": 1112340,
+     * "itemsArray": [{
+     * "amount": 1112340.00,
+     * "c": "代发撒的发生的",
+     * "itemId": "undefined",
+     * "name": "专用设备",
+     * "quantity": 1,
+     * "unit": "台"
+     * }],
+     * "packageName": "1包",
+     * "packageNo": "1"
+     * }]
+     *
+     * @return
+     */
+    List<PurchaseContent> getPurchaseContent(List<NdAssetItems> list) {
+        List<PurchaseContent> result = new ArrayList<>();
+        Map<String, List<NdAssetItems>> collect = list.stream().collect(Collectors.groupingBy(NdAssetItems::getPackageNo));
+        collect.entrySet().forEach(e -> {
+            PurchaseContent content = new PurchaseContent();
+            content.setPackageNo(e.getKey());
+            content.setPackageName(e.getValue().get(0).getPackageName());
+            content.setAmount(e.getValue().get(0).getAmount());
+            content.setItemsArray(getItemsArray(e.getValue()));
+            result.add(content);
+        });
+
+        return result;
+    }
+
+    List<PurchaseItems> getItemsArray(List<NdAssetItems> items) {
+        List<PurchaseItems> result = new ArrayList<>();
+        items.forEach(item -> {
+            PurchaseItems pItem = new PurchaseItems();
+            pItem.setItemId(item.getId());
+            pItem.setName(item.getItemName());
+            pItem.setParam(item.getParam());
+
+            /*
+            pItem.setA(item.getBrand());
+            pItem.setB(item.getModel());
+            pItem.setC(item.getParam());
+
+            pItem.setA1(item.getBrand2());
+            pItem.setB1(item.getModel2());
+            pItem.setC1(item.getParam2());
+
+            pItem.setA2(item.getBrand3());
+            pItem.setB2(item.getModel3());
+            pItem.setC2(item.getParam3());
+*/
+
+            pItem.setUnit(item.getMeasurement());
+
+            pItem.setQuantity(item.getPurchaseNum());
+            pItem.setPrice(item.getPrice());
+            pItem.setAmount(item.getTotal());
+
+            result.add(pItem);
+        });
+        return result;
+    }
+
+    /**
+     * 意见
+     */
+    @Override
+    public void updateAssetForm(DemandProject project, ReviewPlan reviewPlan) {
+        NdAssetForm af = new NdAssetForm();
+        af.setId(reviewPlan.getDemandProjectId());
+        // 90：组织审查
+        // 91：审查通过（项目回到采购人  进行上传附件）
+        // 92：审查不通过（项目回到国资处经办人）
+        // 10:
+        // 93: 采购人上传资料后提交  到 国资处经办人确认
+        // handleAudit:  国资处经办人
+
+        Integer agree = reviewPlan.getStatus().equals(ReviewPlan.StatusEnum.审查通过.status) ? 1 : 0;
+
+        //只要审查不通过
+        if (agree.equals(0)) {
+            af.setZt("10");
+            af.setZtmc("审查不通过");
+
+            assetFormService.updateNdAssetForm(af);
+            //审批记录
+            extracted1(reviewPlan.getDemandProjectId(), agree, reviewPlan.getOpinion());
+
+        }else
+        //以项目的审批类型为准,如果是审查全部结束(一般审查，重点审查)
+        if(project.getReviewType().equals(reviewPlan.getType())){
+
+            //采购形式  字典key = "oa_purchasing_form"
+            af.setPurchaseForm(getByDictByLabel("oa_purchasing_form",project.getImplementPlanMap().getProcurementForm()));
+            //组织形式  字典key = "oa_organizational_form"
+            af.setTissue(getByDictByLabel("oa_organizational_form",project.getImplementPlanMap().getOrganizationForm()));
+            //采购方式  字典key = "oa_buying_method"
+            af.setPurchaseMethod(getByDictByLabel("oa_buying_method",project.getImplementPlanMap().getProcurementWay()));
+
+            //如果有代理机构
+            af.setAgency(project.getImplementPlanMap().getAgencyId());
+            af.setAgencyName(project.getImplementPlanMap().getAgency());
+
+            af.setZt("91");
+            af.setZtmc("需求资料上传");
+
+            assetFormService.updateNdAssetForm(af);
+
+            //审批记录
+            extracted1(reviewPlan.getDemandProjectId(), agree, reviewPlan.getOpinion());
+        }
+    }
+
+    private void extracted1(String projectId, Integer agree, String opinion) {
+        //审批环节
+        Approve approve = new Approve();
+        approve.setTaskId(projectId);
+        approve.setTaskName("需求审查");
+        approve.setInstanceId(projectId);
+        approve.setAgree(""+agree);
+        approve.setComment(opinion);
+        approve.setApproveLink("需求审查");
+        approveServ.save(approve);
+    }
+
+
+    @Override
+    public List<DemandProject> findByReviewType(Integer type) {
+        return demandProjectDao.findByReviewType(type);
+    }
+}

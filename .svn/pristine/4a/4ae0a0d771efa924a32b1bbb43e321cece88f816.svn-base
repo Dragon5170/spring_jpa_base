@@ -1,0 +1,54 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.service.AssetMaintenanceSrv;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 审批流程结束后的监听器
+ * 审批通过：
+ * ${assetMaintenanceFlowEnd}
+ */
+@Service
+public class AssetMaintenanceFlowEnd implements ExecutionListener {
+
+    @Autowired
+    AssetMaintenanceSrv assetMaintenanceSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        //如果审批流程通过
+        Approve approve = new Approve();
+        approve.setTaskId(delegateExecution.getProcessInstanceId());
+        approve.setInstanceId(delegateExecution.getProcessBusinessKey());
+        approve.setAgree(delegateExecution.getVariable("agree").toString());
+        //如果没有通过
+        if (Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())) {
+            //设置不通过原因
+            approve.setComment(delegateExecution.getVariable("comment").toString());
+        }
+
+        assetMaintenanceSrv.approve(approve);
+
+
+        //通过
+        if (Approve.AgreeStatus.AGREE.status.equals(approve.getAgree())) {
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(), 1);
+        } else {
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(), 0);
+        }
+
+
+    }
+}

@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+<link href="../../css/styleList.css" rel="stylesheet">
+<style>
+    .staty table tr td:nth-child(1),.staty table tr td:nth-child(2),.staty table tr td:nth-child(3),.staty table tr td:nth-child(4),.staty table tr td:nth-child(5){
+        /*width: auto;*/
+        width: 6%;
+        font-size: 12px!important;
+        word-wrap : break-word
+    }
+    .staty table tr:nth-child(1) td{
+        font-size: 12px!important;
+        width: 80px;
+    }
+    #table_1{
+        width: 100%!important;
+        table-layout:fixed;
+    }
+    #table_1 td{
+        word-wrap:break-word;
+        text-align: center;
+    }
+    .count{
+        font-size: 12px!important;
+    }
+    .xian1{border-bottom: 2px solid #8e92aa;padding: 5px 0 10px;font-weight: 600;font-size: 16px; color: #180b0b;padding-left: 5px}
+    .sbboxI{margin-right: 10px;background: linear-gradient(135deg, red, blue);-webkit-background-clip: text;color: transparent;}
+    .ml20{margin-left: 20px}
+    .mt20{margin-top: 20px}
+</style>
+<body class="white-bg">
+
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header">
+        <div class="layui-col-xs6">
+            <i class="layui-icon layui-icon-list"></i>
+            统计分析
+        </div>
+    </div>
+<div class="layui-card-body">
+    <div style="display: flex;align-items: center;padding: 10px ;justify-content:space-between">
+        <div>
+            <div style="display: flex;">
+                <!-- 性别统计 -->
+                <div class="bg_c" style="padding: 8px 16px;border-radius:20px;">
+                    <div class="xian1"><i class="fa fa-th-large sbboxI"></i>性别统计</div>
+                    <div id="sex" style="width: 500px;height:300px;"></div>
+                </div>
+                <!-- 专家类型统计 -->
+                <div class="bg_c ml20" style="padding: 8px 16px;border-radius:20px;">
+                    <div class="xian1"><i class="fa fa-th-large sbboxI"></i>专家类型</div>
+                    <div id="type" style="width: 500px;height:300px;"></div>
+                </div>
+            </div>
+            <div class="mt20" style="display: flex;">
+                <!-- 政治面貌统计 -->
+                <div class="bg_c" style="padding: 8px 16px;border-radius:20px;">
+                    <div class="xian1"><i class="fa fa-th-large sbboxI"></i>政治面貌</div>
+                    <div id="politics" style="width: 500px;height:300px;"></div>
+                </div>
+
+                <!-- 学历统计 -->
+                <div class="bg_c ml20" style="padding: 8px 16px;border-radius:20px;">
+                    <div class="xian1"><i class="fa fa-th-large sbboxI"></i>学历统计</div>
+                    <div id="education" style="width: 500px;height:300px;"></div>
+                </div>
+            </div>
+        </div>
+        <div class="bg_c" style="height: 734px;padding: 8px 16px;border-radius:20px;" >
+            <div class="xian1"><i class="fa fa-th-large sbboxI"></i>抽取次数</div>
+            <div id="cqCount" style="width: 470px;height:400px"></div>
+        </div>
+
+    </div>
+</div>
+
+
+</div>
+
+
+<div th:include="include :: footer" style="height:120px;width:100%"></div>
+<script src="/static/ajax/libs/layui/layui.js" th:src="@{/ajax/libs/layui/layui.js}"></script>
+<script type="text/javascript" src="/js/echarts/echarts.min.js"
+        th:src="@{/js/echarts/echarts.min.js}"></script>
+<script type="text/javascript" src="/js/echarts/macarons.js" th:src="@{/js/echarts/macarons.js}"></script>
+
+
+<script type="text/javascript">
+    window.onload=function(body){
+        dwlx();
+    }
+
+    function dwlx() {
+
+        var dwlx = $("#dwlx").val();
+        if("1" == dwlx){
+            $("#ckdw").show();//显示
+        }else{
+            $("#ckdw").hide();//隐藏
+        }
+    };
+</script>
+
+<!--专家性别统计-->
+<script type="text/javascript" th:inline="javascript">
+    $(function(){
+        $.get("/system/statistics/count", function(result){
+            var sexData =   result.data.sex;
+            var categoryData =   result.data.category;
+            var categoryNames = result.data.categoryNames;
+            var educationList = result.data.education.list;
+            var educationNames = result.data.education.names;
+
+            var politicalList = result.data.political.list;
+            var politicalNames = result.data.political.names;
+            var extractData = result.data.extract;
+
+
+
+            // 基于准备好的dom，初始化echarts实例
+            var myChart = echarts.init(document.getElementById('sex'));
+
+            var app = {};
+            option = null;
+            // 指定图表的配置项和数据
+            var option = {
+                title : {
+                 /*   text: '性别统计',*/
+                    x: 'center'
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: "{a} <br/>{b} : {c} ({d}%)"
+                },
+                legend: {
+                    left: 'left',
+                    data: ['男','女','其他'],
+                    /*orient: 'vertical',*/
+                },
+                color: [
+                    '#37A2DA',
+                    '#FFDB5C',
+                    '#ff9f7f',
+                ],
+                series: [
+                    {
+                        name: '性别',
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        avoidLabelOverlap: false,
+                        itemStyle: {
+                            borderRadius: 10,
+                            borderColor: '#fff',
+                            borderWidth: 2
+                        },
+                        label: {
+                            show: false,
+                            position: 'center'
+                        },
+                        emphasis: {
+                            label: {
+                                show: true,
+                                fontSize: '20',
+                                fontWeight: 'bold'
+                            }
+                        },
+                        labelLine: {
+                            show: false
+                        },
+                        data: sexData,
+                        itemStyle: {
+                            borderRadius: 20,
+                            borderColor: '#fff',
+                            borderWidth: 2,
+                            emphasis: {
+                                shadowBlur: 10,
+                                shadowOffsetX: 0,
+                                shadowColor: 'rgba(0, 0, 0, 0.5)'
+                            }
+                        },
+                    }
+                ]
+            };
+
+
+
+            myChart.setOption(option, true);
+       /*******************专家类型**********************/
+
+           // 基于准备好的dom，初始化echarts实例
+       var typeMyChart = echarts.init(document.getElementById('type'));
+
+            var app1 = {};
+            option = null;
+            // 指定图表的配置项和数据
+            var option = {
+                title : {
+                   /* text: '类型统计',*/
+                    x: 'center'
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: "{a} <br/>{b} : {c} ({d}%)"
+                },
+                legend: {
+                   /* orient: 'vertical',*/
+                    left: 'left',
+                    data: categoryNames
+                },
+                color: [
+                    '#643980',
+                    '#c15891',
+                    '#f8a51b',
+                ],
+                series : [
+                    {
+                        name: '类型统计',
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        avoidLabelOverlap: false,
+                        itemStyle: {
+                            borderRadius: 10,
+                            borderColor: '#fff',
+                            borderWidth: 2
+                        },
+                        label: {
+                            show: false,
+                            position: 'center'
+                        },
+                        emphasis: {
+                            label: {
+                                show: true,
+                                fontSize: '20',
+                                fontWeight: 'bold'
+                            }
+                        },
+                        labelLine: {
+                            show: false
+                        },
+                        data:categoryData,
+                        itemStyle: {
+                            borderRadius: 20,
+                            borderColor: '#fff',
+                            borderWidth: 2,
+                            emphasis: {
+                                shadowBlur: 10,
+                                shadowOffsetX: 0,
+                                shadowColor: 'rgba(0, 0, 0, 0.5)'
+                            }
+                        },
+                    }
+                ]
+            };
+
+         /*   app1.currentIndex = -1;
+
+            setInterval(function () {
+                var dataLen = option.series[0].data.length;
+                // 取消之前高亮的图形
+                typeMyChart.dispatchAction({
+                    type: 'downplay',
+                    seriesIndex: 0,
+                    dataIndex: app.currentIndex
+                });
+                app1.currentIndex = (app.currentIndex + 1) % dataLen;
+                // 高亮当前图形
+                typeMyChart.dispatchAction({
+                    type: 'highlight',
+                    seriesIndex: 0,
+                    dataIndex: app.currentIndex
+                });
+                // 显示 tooltip
+                typeMyChart.dispatchAction({
+                    type: 'showTip',
+                    seriesIndex: 0,
+                    dataIndex: app.currentIndex
+                });
+            }, 1000);
+            if (option && typeof option === "object") {
+                typeMyChart.setOption(option, true);
+            }*/
+            typeMyChart.setOption(option,true);
+
+
+            /***********政治面貌*************/
+
+                // 基于准备好的dom，初始化echarts实例
+            var politicsMyChart = echarts.init(document.getElementById('politics'));
+
+            var app2 = {};
+            option = null;
+            // 指定图表的配置项和数据
+            var option = {
+                title : {
+                   /* text: '政治面貌统计',*/
+                    x: 'center'
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: "{a} <br/>{b} : {c} ({d}%)"
+                },
+                legend: {
+
+                   /* type: 'scroll',*/
+                    /*orient: 'vertical',*/
+                    left:"left",
+                  /*  bottom: 20,*/
+                    data: politicalNames
+                },
+                color: [
+                    '#00769a',
+                    '#f8a51b',
+                    '#65a35a',
+                    '#643980',
+                    '#9b81a6',
+                    '#e39c1c',
+                    '#2d4c78',
+                    '#178c7c',
+                    '#dba32a',
+                    '#b6207a',
+                    '#00769a',
+                    '#dd5b37',
+                    '#ec853a',
+                ],
+                series : [
+                    {
+                        name: '政治面貌统计',
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        avoidLabelOverlap: false,
+                        itemStyle: {
+                            borderRadius: 10,
+                            borderColor: '#fff',
+                            borderWidth: 2
+                        },
+                        label: {
+                            show: false,
+                            position: 'center'
+                        },
+                        emphasis: {
+                            label: {
+                                show: true,
+                                fontSize: '20',
+                                fontWeight: 'bold'
+                            }
+                        },
+                        labelLine: {
+                            show: false
+                        },
+                        data:politicalList,
+                        itemStyle: {
+                            borderRadius: 20,
+                            borderColor: '#fff',
+                            borderWidth: 2,
+                            emphasis: {
+                                shadowBlur: 10,
+                                shadowOffsetX: 0,
+                                shadowColor: 'rgba(0, 0, 0, 0.5)'
+                            }
+                        },
+                    }
+                ]
+            };
+
+         /*   app2.currentIndex = -1;
+
+            setInterval(function () {
+                var dataLen = option.series[0].data.length;
+                // 取消之前高亮的图形
+                politicsMyChart.dispatchAction({
+                    type: 'downplay',
+                    seriesIndex: 0,
+                    dataIndex: app.currentIndex
+                });
+                app2.currentIndex = (app.currentIndex + 1) % dataLen;
+                // 高亮当前图形
+                politicsMyChart.dispatchAction({
+                    type: 'highlight',
+                    seriesIndex: 0,
+                    dataIndex: app.currentIndex
+                });
+                // 显示 tooltip
+                politicsMyChart.dispatchAction({
+                    type: 'showTip',
+                    seriesIndex: 0,
+                    dataIndex: app.currentIndex
+                });
+            }, 1000);
+            if (option && typeof option === "object") {
+                politicsMyChart.setOption(option, true);
+            }
+*/
+            politicsMyChart.setOption(option, true);
+            /**************学历*************/
+                // 基于准备好的dom，初始化echarts实例
+            var educationMyChart = echarts.init(document.getElementById('education'));
+
+            var app3 = {};
+            option = null;
+            // 指定图表的配置项和数据
+            var option = {
+                title : {
+                  /*  text: '最高学历统计',*/
+                    x: 'center'
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: "{a} <br/>{b} : {c} ({d}%)"
+                },
+                legend: {
+                    /*orient: 'vertical',*/
+                    left: 'left',
+                    data: educationNames
+                },
+                color: [
+                    '#00769a',
+                    '#f8a51b',
+                    '#65a35a',
+                ],
+                series : [
+                    {
+                        name: '最高学历统计',
+                        type: 'pie',
+                        radius: ['40%', '70%'],
+                        avoidLabelOverlap: false,
+                        itemStyle: {
+                            borderRadius: 10,
+                            borderColor: '#fff',
+                            borderWidth: 2
+                        },
+                        label: {
+                            show: false,
+                            position: 'center'
+                        },
+                        emphasis: {
+                            label: {
+                                show: true,
+                                fontSize: '20',
+                                fontWeight: 'bold'
+                            }
+                        },
+                        labelLine: {
+                            show: false
+                        },
+                        data: educationList,
+                        itemStyle: {
+                            borderRadius: 20,
+                            borderColor: '#fff',
+                            borderWidth: 2,
+                            emphasis: {
+                                shadowBlur: 10,
+                                shadowOffsetX: 0,
+                                shadowColor: 'rgba(0, 0, 0, 0.5)'
+                            }
+                        },
+                    }
+                ]
+            };
+            educationMyChart.setOption(option, true);
+  /**抽取次数*/
+  var chartDom = document.getElementById('cqCount');
+            var myChart = echarts.init(chartDom);
+            var option;
+
+            var jrqyfbqyList = extractData;
+            var names = [];
+            var values = [];
+            $.each(jrqyfbqyList,function (idx,item) {
+                names.push(item.EXPERTNAME);
+                values.push(item.NUM);
+            });
+            option ={
+                title : {
+                  /*  text: '抽取次数',
+                    x: 'center'*/
+                },
+                grid: {
+                    top: '5%',
+                    left: '10%',
+                    right: '15%',
+                    bottom: '10%'
+                },
+                tooltip: {
+                    show: true,
+                    backgroundColor: 'rgba(0,0,0,.4)',
+                    padding:[5,10],
+                    textStyle: {
+                        fontSize: 12,
+                        color: '#fff',
+                        lineHeight: 50
+                    },
+                    formatter: function (params) {
+                        return params.name +'：'+ params.data +'次'
+                    }
+                },
+                xAxis: {
+                    show: false
+                },
+                yAxis: {
+                    type: 'category',
+                    data: names,
+                    inverse: true,
+                    axisLine: {
+                        show:false,
+                        interval:0
+                    },
+                    axisTick:{
+                        show:false
+                    }
+                },
+                series: [{
+                    type: 'bar',
+                    yAxisIndex: 0,
+                    data: values,
+                    barWidth: 10,
+                    barGap: '-100%',
+                    label: {
+                        normal: {
+                            show: true,
+                            position: 'right',
+                            formatter: function (value) {
+                                return value.value + '次'
+                            }
+                        }
+                    },
+                    itemStyle: {
+                        normal: {
+                            label: {
+                                show: true,
+                                position: 'top',
+                                textStyle: {
+                                    color: 'black',
+                                    fontSize: 16
+                                }
+                            },
+                            color: function (params) {
+                                var myColor = ['#43CFB4', '#2DB4F8', '#2D78D5', '#7C6BD3', '#E4A824','#F27B39'];
+                                var num = myColor.length
+                                return myColor[params.dataIndex % num]
+                            }
+                        }
+                    }
+                }]
+            };
+
+            option && myChart.setOption(option);
+
+        });
+    });
+
+
+</script>
+
+
+
+
+
+
+</body>
+</html>

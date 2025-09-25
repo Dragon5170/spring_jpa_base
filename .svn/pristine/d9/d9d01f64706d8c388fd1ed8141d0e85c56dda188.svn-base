@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产入库登记</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+
+    <script>
+        //启动加载数据
+        $(function () {
+            loadSourceType()
+
+            showPage();
+        });
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/asset/reg/search',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        name: $('[name="name"]').val(),
+                        sn: $('[name="sn"]').val(),
+                        status: $('[name="status"]').val(),
+                        assetCategoryNo: $('[name="assetCategoryNo"]').val(),
+                        sourceType: $('[name="sourceType"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'sn',
+                        align: 'center',
+                        title: '批次号'
+                    }, {
+                        field: 'inType',
+                        align: 'center',
+                        title: '入库类型',
+                        formatter(val, row, idx) {
+                            if(val == 1){
+                                return '批量入库'
+                            }else{
+                                return '登记入库'
+                            }
+                        }
+                    },{
+                        field: 'name',
+                        align: 'center',
+                        title: '资产名称'
+                    }, {
+                        field: 'assetCategory',
+                        align: 'center',
+                        title: '资产分类'
+                    },  {
+                        field: 'deptName',
+                        align: 'center',
+                        title: '申请单位'
+                    }, {
+                        field: 'createName',
+                        align: 'center',
+                        title: '申请人'
+                    }, {
+                        field: 'quantity',
+                        align: 'center',
+                        title: '数量'
+                    }, {
+                        field: 'amount',
+                        align: 'center',
+                        title: '总金额(元)'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '状态'
+                    }, {
+                        field: 'createTime',
+                        align: 'center',
+                        title: '创建时间'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            if(row.inType){
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="batchView(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+                            }else{
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+                            }
+
+                            if (row.status == 2 && row.inType !=1) {
+                                // actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="assetCardView(\'' + row.id + '\')" style="color:#7a05b9;"><i class="fa fa-edit"></i> 领用信息</button>\n');
+                                // actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:;" onclick="print(\'' + row.id + '\')" style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>&nbsp;标签打印</button>');
+                                // actions.push('<button class="btn btn-primary btn-sm" onclick="viewLabel(\'' + row.id + '\')" style="color: #089313;"><i class="fa fa-eye" aria-hidden="true"></i>查看标签</button>\n');
+                            }
+                            return actions.join('')
+
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status"]').val('')
+            $('[name="name"]').val('')
+            $('[name="sn"]').val('');
+
+            $('[name="assetCategoryNo"]').val('')
+            $('[name="sourceType"]').val('')
+
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+        function view(id) {
+            showLayerTopWin("资产入库查看", "/html/asset/regView.html?id="+id, 0, 0, 1)
+        }
+        function batchView(id) {
+            showLayerTopWin("资产入库查看", "/html/asset/batchRegView.html?id="+id, 0, 0, 1)
+        }
+
+        function assetCardView(id) {
+            showLayerTopWin("资产入库查看", "/html/asset/cardListPage.html?assetRegId="+id, 0, 0, 1)
+        }
+
+        function loadSourceType() {
+            //设备来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_sbly',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="sourceType"]').append(html);
+                },
+
+            });
+        }
+
+        function print(id) {
+            showLayerTopWin1('标签打印', '/html/asset/box.html?id='+id+'&source=reg', 910, 450, 0);
+        }
+
+        function selectCategoryTree(obj) {
+            let id = "A";
+            let url = "/asset/cATEGORY/selectAssetCategoryTree/" + id;
+            tree_layer_show_proB("选择资产目录", url, '480', '480');
+        }
+
+        function setAssetCategoryValue(assetCategoryNo, assetCategory) {
+            $('[name="assetCategory"]').val(assetCategory)
+            $('[name="assetCategoryNo"]').val(assetCategoryNo)
+        }
+
+        function viewLabel(id){
+            showLayerTopWin("查看标签", "/html/asset/regLabelView.html?id="+id, 0, 0,1)
+        }
+
+    </script>
+
+    <script>
+        function print_page() {
+            if (!window.ActiveXObject || "ActiveXObject" in window) { //是否ie
+                remove_ie_header_and_footer();
+            } else {
+                preview(10);
+            }
+        }
+
+        function remove_ie_header_and_footer() {
+            var hkey_root, hkey_path, hkey_key;
+            hkey_root = "HKEY_CURRENT_USER";
+            hkey_path = "\\Software\\Microsoft\\Internet Explorer\\PageSetup\\";
+
+            //设置网页打印的页眉页脚为空
+            function pagesetup_null() {
+                try {
+                    var RegWsh = new ActiveXObject("WScript.Shell");
+                    hkey_key = "header";
+                    RegWsh.RegWrite(hkey_root + hkey_path + hkey_key, "");
+                    hkey_key = "footer";
+                    RegWsh.RegWrite(hkey_root + hkey_path + hkey_key, "");
+                } catch (e) {
+                }
+            }
+
+            preview(10);
+        }
+
+        function preview(oper) {
+            if (oper < 5) {
+                let bdhtml = window.document.body.innerHTML;//获取当前页的html代码
+                let sprnstr = "<!--startprint" + oper + "-->";//设置打印开始区域
+                let eprnstr = "<!--endprint" + oper + "-->";//设置打印结束区域
+                let prnhtml = bdhtml.substring(bdhtml.indexOf(sprnstr) + 18); //从开始代码向后取html
+                prnhtml = prnhtml.substring(0, prnhtml.indexOf(eprnstr));//从结束代码向前取html
+
+                window.document.body.innerHTML = prnhtml;
+                window.print();
+                window.document.body.innerHTML = bdhtml;
+            } else {
+                window.print();
+            }
+        }
+    </script>
+</head>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right"
+                     style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">批次号:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="sn" required="" lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">资产名称:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="name" required="" lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">状&nbsp;&nbsp;态:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="status">
+                            <option value="">全部</option>
+                            <option value="0">待提交</option>
+                            <option value="1">待审核</option>
+                            <option value="2">标签待上传</option>
+                            <option value="-1">审核不通过</option>
+                            <option value="3">标签待审核 </option>
+                            <option value="4">标签审核通过</option>
+                            <option value="5">标签审核不通过</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">资产分类:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="assetCategory" onclick="selectCategoryTree(this)" class="form-control">
+                        <input type="hidden" name="assetCategoryNo">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">资产来源:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="sourceType">
+                            <option value="">全部</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"
+                                                          style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产入库列表
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                        <!--<thead style="background:#19a4ff;color: #FFFFFF">
+                        <tr>
+                            <th style="width: 60px;">
+                                <div class="th-inner">序号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">批次号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">资产名称</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">规格型号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">供应商</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">总金额(元)</div>
+                            </th>
+                            <th style="width: 100px;">
+                                <div class="th-inner">状态</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">创建时间</div>
+                            </th>
+                            <th style="width:160px">
+                                <div class="th-inner "><i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作</div>
+                            </th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>HNND-KT02-202305-1</td>
+                            <td>空调</td>
+                            <td>3P立式空调，海尔</td>
+                            <td>测试供应商21</td>
+                            <td>6</td>
+                            <td>69000</td>
+                            <td>待入库</td>
+                            <td>2023-04-19 16:46:19</td>
+                            <td>
+                                <button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit()"
+                                        style="color:#7a05b9;"><i class="fa fa-edit"></i> 编辑
+                                </button>
+                                <button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="发布"
+                                        onclick="remove()" style="color:#ffb400;"><i
+                                        class="layui-icon layui-icon-ok-circle"></i>&nbsp;提交
+                                </button>
+                                <button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="删除"
+                                        onclick="remove()" style="color:#ff0000;"><i class="fa fa-times"
+                                                                                     aria-hidden="true"></i>&nbsp;删除
+                                </button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>HNND-DN01-202305-1</td>
+                            <td>电脑</td>
+                            <td>戴尔系统</td>
+                            <td>测试供应商02</td>
+                            <td>20</td>
+                            <td>12500</td>
+                            <td>待审核</td>
+                            <td>2023-04-18 17:36:23</td>
+                            <td>
+                                <button class="btn btn-primary btn-sm" onclick="ck()" style="color: #009688;"><i
+                                        class="fa fa-eye" aria-hidden="true"></i>查看
+                                </button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>HNND-BG23-202305-3</td>
+                            <td>打印机</td>
+                            <td>HP-TRE320</td>
+                            <td>测试供应商</td>
+                            <td>5</td>
+                            <td>564</td>
+                            <td>已入库</td>
+                            <td>2023-04-18 19:36:23</td>
+                            <td>
+                                <button class="btn btn-primary btn-sm" onclick="ck()" style="color: #009688;"><i
+                                        class="fa fa-eye" aria-hidden="true"></i>查看
+                                </button>
+                                <button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="打印"
+                                        onclick="remove()" style="color:#ffb400;"><i
+                                        class="glyphicon glyphicon-hdd"></i>&nbsp;打印
+                                </button>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>HNND-BG23-202305-5</td>
+                            <td>打印机</td>
+                            <td>HP-TRE320</td>
+                            <td>测试供应商</td>
+                            <td>2</td>
+                            <td>3200</td>
+                            <td>审核不通过</td>
+                            <td>2023-04-18 09:36:13</td>
+                            <td>
+                                <button class="btn btn-primary btn-sm" onclick="ck()" style="color: #009688;"><i
+                                        class="fa fa-eye" aria-hidden="true"></i>查看
+                                </button>
+                                <button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit()"
+                                        style="color:#7a05b9;"><i class="fa fa-edit"></i> 编辑
+                                </button>
+                                <button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="发布"
+                                        onclick="remove()" style="color:#ffb400;"><i
+                                        class="layui-icon layui-icon-ok-circle"></i>&nbsp;提交
+                                </button>
+                                <button class="btn btn-primary btn-sm btnsc" href="javascript:;" title="删除"
+                                        onclick="remove()" style="color:#ff0000;"><i class="fa fa-times"
+                                                                                     aria-hidden="true"></i>&nbsp;删除
+                                </button>
+                            </td>
+                        </tr>
+                        </tbody>-->
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+</html>

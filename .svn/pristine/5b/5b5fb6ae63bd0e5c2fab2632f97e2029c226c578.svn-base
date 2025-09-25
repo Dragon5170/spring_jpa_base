@@ -1,0 +1,438 @@
+package com.huazhou.equipment.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.equipment.common.ChangeApplyStatus;
+import com.huazhou.equipment.common.RegStatusEnum;
+import com.huazhou.equipment.dao.EquipmentAttachDao;
+import com.huazhou.equipment.dao.EquipmentCardDao;
+import com.huazhou.equipment.dao.EquipmentRegDao;
+import com.huazhou.equipment.dto.EqFinder;
+import com.huazhou.equipment.entity.EquipmentAttach;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.equipment.entity.EquipmentReg;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FuncUtil;
+import com.huazhou.workflow.common.TaskFlowType;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import javax.transaction.Transactional;
+import java.util.*;
+
+@Service
+public class EquipmentRegServiceImpl extends BaseServiceImpl<EquipmentReg, String> implements EquipmentRegService {
+    @Autowired
+    EquipmentRegDao equipmentRegDao;
+    @Autowired
+    EquipmentCardDao equipmentCardDao;
+    @Autowired
+    EquipmentAttachDao equipmentAttachDao;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    private IFileDao fileDao;
+    @Autowired
+    private IFileLogDao iFileLogDao;
+
+    //TODO: 生成设备登记编号
+    String getRegNum(int code) {
+        return DateUtil.yearMonthDayTimeShort() + new Random().nextInt(10) + code;
+    }
+
+    //TODO: 生成设备编号
+    String getDeviceNum(String code,int offset) {
+        return  code + "-" + (offset + 1);
+    }
+
+    //TODO: 生成条码方法
+    String getBarCode() {
+        return FuncUtil.getRandCode(16);
+    }
+
+
+    @Override
+    @Transactional
+    public String save(EquipmentReg e) {
+        //新增
+        if (null == e.getId()) {
+            create(e);
+        } else {
+            update(e);
+        }
+        return e.getId();
+    }
+
+    //新增
+    void create(EquipmentReg e) {
+        e.setId(getAutoId());
+
+        User user = getUser();
+        //获取部门id
+        e.setDeptId(user.getDeptId());
+        //获取单位id
+        e.setDwId(getOrgan().getDeptId());
+
+        e.setCreateBy(user.getUserId());
+        e.setCreateTime(DateUtil.now());
+        e.setUpdateBy(user.getUserId());
+        e.setUpdateTime(DateUtil.now());
+
+
+
+        //TODO:设置领用人信息
+        User user1 = getUserById(e.getReceiverId());
+        if (null != user1) {
+            e.setReceiverName(user1.getUserName());
+            Dept dept = getDeptById(user1.getDeptId());
+            e.setReceivingOrganName(dept.getDeptName());
+
+            //登记编号
+            e.setRegNum(getRegNum(user1.getLoginName().hashCode()));
+        }
+
+
+        //如果未设置编号
+        if (CheckUtil.isEmpty(e.getRegNum())) {
+            e.setRegNum(getRegNum(0));
+        }
+
+        e.setStatus(RegStatusEnum.ACCEPTED.status);
+
+        equipmentRegDao.save(e);
+
+        //生成设备
+        createEquipmentCard(e);
+
+        //上传图片
+
+        saveFile(e);
+    }
+
+    //修改设备
+    void update(EquipmentReg e) {
+        EquipmentReg old = equipmentRegDao.findOne(e.getId());
+        e.setCreateBy(old.getCreateBy());
+        e.setCreateTime(old.getCreateTime());
+        e.setDeptId(old.getDeptId());
+        e.setDwId(old.getDwId());
+        if (CheckUtil.isEmpty(e.getRegNum())) {
+            e.setRegNum(old.getRegNum());
+        }
+        e.setStatus(RegStatusEnum.ACCEPTED.status);
+
+        e.setUpdateBy(getUser().getUserId());
+        e.setUpdateTime(DateUtil.now());
+
+
+        equipmentRegDao.save(e);
+
+        //生成设备
+        createEquipmentCard(e);
+        //上传图片
+        fileDao.deleteFILEBybussid(e.getId());
+        saveFile(e);
+    }
+
+    //生成设备
+    void createEquipmentCard(EquipmentReg e) {
+        //创建之前先删除
+        removeEquipmentCardByRegId(e.getId());
+
+        for (int i = 0; i < e.getQuantity(); i++) {
+            EquipmentCard card = new EquipmentCard();
+            //获取部门id
+            card.setDeptId(getUser().getDeptId());
+            //获取单位id
+            card.setDwId(getOrgan().getDeptId());
+            card.setName(e.getName());
+
+            //制造商
+            card.setManufacturer(e.getManufacturer());
+            card.setFactoryDate(e.getFactoryDate());
+            card.setFactoryNum(e.getFactoryNum());
+
+            //保修期
+            card.setWarrantyDate(e.getWarrantyDate());
+
+
+            card.setModel(e.getModel());
+            card.setSpecification(e.getSpecification());
+
+            card.setDeviceNum(getDeviceNum(e.getRegNum(),i));
+            card.setBarCode(getBarCode());
+            card.setDirectionType(e.getDirectionType());
+
+
+            //复制领用人信息
+            card.setReceiverId(e.getReceiverId());
+            card.setReceiverName(e.getReceiverName());
+
+            card.setReceivingOrganId(e.getReceivingOrganId());
+            card.setReceivingOrganName(e.getReceivingOrganName());
+
+            //复制存放地信息
+            card.setLocationNum(e.getLocationNum());
+
+            card.setImagesLnk(e.getImagesLnk());
+
+            card.setPrice(e.getPrice());
+            User user = getUser();
+            e.setCreateBy(user.getUserId());
+            e.setCreateTime(DateUtil.now());
+            e.setUpdateBy(user.getUserId());
+            e.setUpdateTime(DateUtil.now());
+
+            card.setMemo("");
+            card.setStatus(EquipmentCard.StatusEnum.REGED.status);
+            card.setId(getAutoId());
+            card.setEquipmentReg(e);
+            equipmentCardDao.save(card);
+        }
+    }
+
+    void removeEquipmentCardByRegId(String id) {
+        List<String> cardIds = equipmentCardDao.findIdsByEquipmentRegId(id);
+        if (CheckUtil.isEmpty(cardIds)) {
+            return;
+        }
+        removeEquipmentAttachByCardId(cardIds);
+        equipmentCardDao.deleteByRegId(id);
+    }
+
+    void removeEquipmentAttachByCardId(List<String> cardIds) {
+        equipmentAttachDao.deleteByCardIds(cardIds);
+    }
+
+    //按登记表批量添加附件
+    @Override
+    @Transactional
+    public int createAttachByEquipmentReg(String id, List<EquipmentAttach> equipmentAttaches) {
+        EquipmentReg reg = findById(id);
+        if (null == reg) {
+            return 1;
+        }
+        //根据登记找到所有设备，给设备添加附件
+        List<EquipmentCard> cards = equipmentCardDao.findByEquipmentRegId(id);
+        cards.forEach(card -> {
+            equipmentAttaches.forEach(attach -> {
+                saveAttach(attach, card);
+            });
+        });
+
+        return 0;
+    }
+
+    //保存附件
+    @Override
+    @Transactional
+    public void saveAttach(EquipmentAttach attach, EquipmentCard card) {
+        attach.setStatus(EquipmentAttach.StatusEnum.UNUSED.status);
+        attach.setId(getAutoId());
+        attach.setEquipmentCard(card);
+        User user = getUser();
+        attach.setCreateBy(user.getUserId());
+        attach.setCreateTime(DateUtil.now());
+        attach.setUpdateBy(user.getUserId());
+        attach.setUpdateTime(DateUtil.now());
+
+        equipmentAttachDao.save(attach);
+    }
+
+    @Override
+    public EquipmentReg findById(String id) {
+        return equipmentRegDao.findOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void delete(String[] ids) {
+        equipmentRegDao.deleteByIds(Arrays.asList(ids));
+    }
+
+    @Override
+    public Page<EquipmentReg> find(EqFinder f) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //判断状态
+            if(CheckUtil.isNotEmpty(f.getStatus())){
+                predicates.add(criteriaBuilder.equal(root.get("status"), f.getStatus()));
+            }
+
+            if(CheckUtil.isNotEmpty(getOrgan())){
+                predicates.add(criteriaBuilder.equal(root.get("dwId"), getOrgan().getDeptId()));
+            }
+
+            if(!CheckUtil.isEmpty(f.getSbName())){
+               // predicates.add(criteriaBuilder.equal(root.get("name"), f.getSbName()));
+                 predicates.add(criteriaBuilder.like(root.get("name"), "%"+f.getSbName()+"%"));
+
+            }
+            if(!CheckUtil.isEmpty(f.getRegNum())){
+               // predicates.add(criteriaBuilder.equal(root.get("regNum"), f.getRegNum()));
+                predicates.add(criteriaBuilder.like(root.get("regNum"), "%"+f.getRegNum()+"%"));
+
+            }
+            if(!CheckUtil.isEmpty(f.getReceiverName())){
+               // predicates.add(criteriaBuilder.equal(root.get("receiverName"),f.getReceiverName()));
+                predicates.add(criteriaBuilder.like(root.get("receiverName"), f.getReceiverName()));
+
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty()?null:criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("createTime")))
+                    .getRestriction();
+
+        };
+
+        return equipmentRegDao.findAll(query, new PageRequest(f.getPageNo(), f.getPageSize()));
+    }
+
+
+
+    @Override
+    public int startWorkflow(String id) {
+        EquipmentReg e = findById(id);
+        e.setUpdateTime(new Date());
+        e.setStatus(RegStatusEnum.AUDITED.status);
+        equipmentRegDao.save(e);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public void endWorkflow(String id, Boolean success) {
+        EquipmentReg e = findById(id);
+        e.setUpdateTime(new Date());
+        if (success) {
+            e.setStatus(RegStatusEnum.SIGNED.status);
+        } else {
+            e.setStatus(RegStatusEnum.ACCEPTED.status);
+        }
+
+        equipmentRegDao.save(e);
+
+
+        if (success) {
+            //todo 修改card表的状态
+            List<EquipmentCard> cards = equipmentCardDao.findByEquipmentRegId(e.getId());
+            cards.forEach(c -> {
+                c.setUpdateTime(new Date());
+                c.setStatus(EquipmentCard.StatusEnum.INUSE.status);
+                equipmentCardDao.save(c);
+            });
+        }
+
+    }
+
+    @Transactional
+    @Override
+    public int tjsq(EquipmentReg e) {
+        String instanceLink = "/html/zcgl/sbSPSon.html?id=" + e.getId();
+        String definitionKey = "1";
+        String title = "资产登记审核-[名称："+e.getName()+",数量："+e.getQuantity()+",金额："+e.getAmount()+"]";
+
+        String taskKey = TaskFlowType.TaskEquFlowTypeEnum.getKey(definitionKey);
+
+
+        WfTask t = new WfTask();
+        t.setInstanceId(e.getId());
+        t.setTaskType(ChangeApplyStatus.TASKTYPE);
+        t.setInstanceLink(instanceLink);
+        t.setDefinitionKey(taskKey);
+        t.setTitle(title);
+        int i = wfTaskService.startTask(t);
+        if (i == 0) {
+            e.setStatus(RegStatusEnum.AUDITED.status);
+            e.setUpdateBy(getUser().getUserId());
+            e.setUpdateTime(new Date());
+            equipmentRegDao.save(e);
+        }
+
+        return i;
+    }
+
+    @Override
+    public EquipmentReg getById(String id) {
+        EquipmentReg s = equipmentRegDao.findOne(id);
+        if(CheckUtil.isEmpty(s)){
+            return null;
+        }
+        return s;
+    }
+
+
+    void saveFile(EquipmentReg reg){
+        int i = 0;
+        for (File oafile : reg.getFileList()) {
+
+            if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+                if (StringUtils.isNotEmpty(oafile.getId())) {
+                    if ("1".equals(oafile.getFlag())) {
+                        fileDao.updateFILE(oafile);
+                        File file = fileDao.selectFILEById(oafile.getId());
+                        // 删除记录日志
+                        FileLog fileLog = new FileLog();
+                        fileLog.setId(StringUtils.uuid());
+                        fileLog.setFileName(file.getFileName());
+                        fileLog.setFilePath(file.getFilePath());
+                        fileLog.setBusinessId(file.getBusinessId());
+                        fileLog.setCreateId(file.getCreateId());
+                        fileLog.setCreateDate(file.getCreateDate());
+                        fileLog.setSequence(file.getSequence());
+                        fileLog.setCreateName(file.getCreateName());
+                        fileLog.setCopyUserName(getUser().getUserName());
+                        fileLog.setCopyUserId(getUser().getUserId());
+                        fileLog.setCopyDate(new Date());
+                        fileLog.setOid(file.getId());
+                        fileLog.setType(file.getType());
+                        fileLog.setInfo(file.getFlag());
+                        iFileLogDao.insertFileLog(fileLog);
+                    }
+                } else {
+                    oafile.setId(StringUtils.uuid());
+                    oafile.setCreateDate(new Date());
+                    oafile.setCreateId(getUser().getUserId());
+                    oafile.setCreateName(getUser().getUserName());
+                    oafile.setBusinessId(reg.getId());
+                    oafile.setSequence(i++);
+                    fileDao.insertFILE(oafile);
+                    // 新增记录日志
+                    FileLog fileLog = new FileLog();
+                    fileLog.setId(StringUtils.uuid());
+                    fileLog.setFileName(oafile.getFileName());
+                    fileLog.setFilePath(oafile.getFilePath());
+                    fileLog.setBusinessId(oafile.getBusinessId());
+                    fileLog.setCreateId(oafile.getCreateId());
+                    fileLog.setCreateDate(oafile.getCreateDate());
+                    fileLog.setSequence(oafile.getSequence());
+                    fileLog.setCreateName(oafile.getCreateName());
+                    fileLog.setCopyUserName(getUser().getUserName());
+                    fileLog.setCopyUserId(getUser().getUserId());
+                    fileLog.setCopyDate(new Date());
+                    fileLog.setOid(oafile.getId());
+                    fileLog.setType(oafile.getType());
+                    fileLog.setInfo("0");
+                    iFileLogDao.insertFileLog(fileLog);
+                }
+
+            }
+        }
+    }
+
+}

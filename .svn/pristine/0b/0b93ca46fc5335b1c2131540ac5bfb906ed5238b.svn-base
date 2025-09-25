@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+<script src="../../js/commonCss.js"></script>
+<script src="../../js/commonJs.js"></script>
+<link href="../../css/styleList.css" rel="stylesheet">
+<style>
+    .layui-layer-max.layui-layer-maxmin{
+        display: none;
+    }
+</style>
+
+<body class="white-bg">
+<div>
+    <form id="formId">
+        <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+            <div class="layui-colla-item">
+                <div class="layui-colla-title layui-row" onclick="toggle()">
+                    <div class="layui-col-xs6">
+                        <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                        查询条件
+                    </div>
+                    <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                        展开更多搜索条件
+                    </div>
+                </div>
+                <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                    <div class="layui-col-xs4">
+                        <div class="layui-form-item">
+                            <label class="layui-form-label w_100">专家名称：</label>
+                            <div class="layui-input-block ml_100">
+                                <input type="text" name="expertname" required="" lay-verify="required" placeholder="请输入专家名称" autocomplete="off" class="form-control">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <div class="layui-form-item">
+                            <label class="layui-form-label w_100">手机号：</label>
+                            <div class="layui-input-block ml_100">
+                                <input type="text" name="mobile" required="" lay-verify="required" placeholder="请输入专家手机号" autocomplete="off" class="form-control">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <div class="layui-form-item">
+                            <label class="layui-form-label w_100">账号：</label>
+                            <div class="layui-input-block ml_100">
+                                <input type="text" name="loginName" required="" lay-verify="required" placeholder="请输入专家登录账号" autocomplete="off" class="form-control">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <div class="layui-form-item">
+                            <label class="layui-form-label w_100">类别：</label>
+                            <div class="layui-input-block ml_100">
+                                <select class="form-contro2" name="zjlb" th:with="type=${@dict.getType('sc_zjlb')}">
+                                    <option value="">所有</option>
+                                    <option th:each="dict : ${type}" th:text="${dict.dictLabel}" th:value="${dict.dictValue}"></option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <div class="layui-form-item">
+                            <label class="layui-form-label w_100">状态：</label>
+                            <div class="layui-input-block ml_100">
+                                <select class="form-contro2" name="enabled" th:with="type=${@dict.getType('sc_zjzt')}">
+                                    <option value="">所有</option>
+                                    <option th:each="dict : ${type}" th:text="${dict.dictLabel}" th:value="${dict.dictValue}"></option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs2 layui-text-right" style="float: right;">
+                        <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                            <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius" onclick="javascript:form_search_refresh()"><i class="layui-icon layui-icon-search"></i>搜索</button>
+                            <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" th:onclick="'javascript:reset_form()'"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+    <!--table-->
+    <div class="layui-card layui-border-title" style="padding-bottom: 10px">
+        <div class="layui-card-header">
+            <div class="layui-col-xs6">
+                <i class="layui-icon layui-icon-list"></i>
+                专家列表
+            </div>
+            <div class="layui-col-xs6 text-right" id="toolbar">
+               <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"  onclick="add()" shiro:hasPermission="system:pszj:add" >
+                   <i class="layui-icon layui-icon-add-1"></i>新增
+                </button>
+
+            </div>
+        </div>
+       <div class="layui-card-body" style="padding-bottom: 0">
+            <table class="bootstrap-table table-striped" id="bootstrap-table"></table>
+        </div>
+    </div>
+</div>
+
+
+<!--<th:block th:include="include :: footer"/>-->
+<div th:include="include :: footer"></div>
+<script>
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+</script>
+<script th:inline="javascript">
+
+    function form_search_refresh() {
+
+        var assetForm_search_value = {};
+        var search_form = $("#formId").serializeArray();
+        $.each(search_form, function (i, field) {
+            assetForm_search_value[field.name] = field.value;
+        });
+
+        var opt = {
+            query: assetForm_search_value
+        };
+        $('.bootstrap-table').bootstrapTable('refresh', opt);
+
+    }
+
+    var editFlag = [[${@permissionService.hasPermi('system:pszj:edit')}]];
+    var removeFlag = [[${@permissionService.hasPermi('system:pszj:remove')}]];
+    var approveFlag = [[${@permissionService.hasPermi('system:pszj:approve')}]];
+    var disableFlag = [[${@permissionService.hasPermi('system:pszj:disable')}]];
+    var enableFlag = [[${@permissionService.hasPermi('system:pszj:enable')}]];
+    var prefix = ctx + "system/pszj";
+
+    function add() {
+    //    var url = prefix + '/add';
+        var url = '/html/pszj/add.html';
+        layer_showAuto("新增项目页面", url, '1100', '700', true);
+    }
+
+    $(function () {
+        // $('#bootstrap-table').bootstrapTable({
+            //url: prefix + "/list",
+            /*createUrl: prefix + "/add",
+            updateUrl: prefix + "/edit/{id}",
+            removeUrl: prefix + "/remove",
+            exportUrl: prefix + "/export",*/
+            /*modalName: "专家基本信息",
+            method: 'get',                // 请求方式（*）
+            dataType: "json",             // 返回格式（*）
+            pagination: true,             // 是否显示分页（*）
+            pageSize: 10,                 // 每页的记录行数（*）
+            pageNumber: 1,                // 初始化加载第一页，默认第一页
+            pageList: [10, 25, 50, 100],       // 可供选择的每页的行数（*）
+            sidePagination: "server",     // 启用服务端分页
+            cache: false,                 // 是否使用缓存*/
+            var columns= [
+
+                {
+                    checkbox: true
+                },
+                {
+                    field: 'id',
+                    title: '专家序号',
+                    visible: false
+                },
+                {
+                    title: '序号',//标题  可不加
+                    width:60,
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        return index + 1;
+                    }
+                },
+                {
+                    field: 'expertname',
+                    title: '专家姓名',
+                    align: 'center',
+                    width:150,
+                },
+                {
+                    field: 'mobile',
+                    title: '手机号码',
+                    align: 'center',
+                    width:150,
+                },
+                {
+                    field: 'zjlb',
+                    title: '专家类别',
+                    align: 'center',
+                    width:150,
+                    formatter: function (value, row) {
+                        if(value == "1"){
+                            return "经济类";
+                        }
+                        if(value == "2"){
+                            return "技术类";
+                        }
+                        if(value == "3"){
+                            return "法律类";
+                        }
+                    }
+                },
+                {
+                    field: 'cszy',
+                    title: '从事专业',
+                    align: 'center',
+                    width:200,
+                },
+                {
+                    field: 'hy',
+                    title: '所属行业',
+                    align: 'center',
+                    width:200,
+                },
+                {
+                    field: 'birthday',
+                    title: '出生日期',
+                    visible: false
+                },
+                {
+                    field: 'minz',
+                    title: '民族',
+                    visible: false
+                },
+                {
+                    field: 'Cszy',
+                    title: '所学专业',
+                    visible: false
+                },
+                {
+                    field: 'job',
+                    title: '工作单位',
+                    align: 'center',
+                    width:200
+                },
+                {
+                    field: 'loginName',
+                    title: '账号',
+                    align: 'center',
+
+                },{
+                    field: 'zjly',
+                    title: '账号来源',
+                    align: 'center',
+                    formatter: function (value, row) {
+                        if(value == "0"){
+                            return "外网注册";
+                        }
+                        if(value == "1"){
+                            return "内网增加";
+                        }
+                    }
+                    
+                },
+                {
+                    field: 'zjly',
+                    title: '专家来源',
+                    visible: false,
+                    formatter: function (value, row) {
+                        if(value == "0"){
+                            return "外网注册";
+                        }
+                        if(value == "1"){
+                            return "内网增加";
+                        }
+                    }
+                }, {
+                    field: 'sourceType',
+                    title: '来源类别',
+                    align: 'center',
+                    formatter: function (value, row) {
+                        if(value == "0"){
+                            return "院内专家";
+                        }else{
+                            return "院外专家";
+                        }
+                    }
+                },  {
+                    field: 'cqCount',
+                    title: '抽取次数',
+                    align: 'center',
+                /*    formatter: function(value, row) {
+                        return toCount(row, value);
+                    },*/
+                    formatter: function(value, row) {
+                        var actions = [];
+                        actions.push('<a class="btn btn-primary btn-sm" href="javascript:void(0)" style="color: #19a4ff;text-decoration:underline" onclick="count(\'' + row.id + '\')">'+ value +'</a> ');
+                        return actions.join('');
+                    },
+                },
+                {
+                    field: 'enabled',
+                    title: '专家状态',
+                    width:100,
+                    align: 'center',
+                    formatter: function (value, row) {
+                        if(value == "1"){
+                            return "启用";
+                        }
+                        if(value == "2"){
+                            return "未启用";
+                        }
+                        if(value == "3"){
+                            return "已禁用";
+                        }
+                        if(value == "0"){
+                            return "待审核";
+                        }
+                        if(value == "-1"){
+                            return "待提交";
+                        }
+                        if(value == "-2"){
+                            return "审核不通过";
+                        }
+                    }
+                },   {
+                    field: 'isAvoid',
+                    title: '是否回避',
+                    width:100,
+                    align: 'center',
+                    formatter: function (value, row) {
+                        if(value == "0"){
+                            return "<span class=\"label label-danger\">是</span>";
+                        }else{
+                            return "<span class=\"label label-success\">否</span>";
+                        }
+                    }
+                },  {
+                    field: 'isStop',
+                    title: '是否暂停',
+                    align: 'center',
+                    formatter: function (value, row) {
+                        if(value == "0"){
+                            return "<span class=\"label label-danger\">是</span>";
+                        }else {
+                            return "<span class=\"label label-success\">否</span>";
+                        }
+                    }
+                },
+                {
+                    title: '操作',
+                    align: 'center',
+                    formatter: function(value, row, index) {
+                        var actions = [];
+                        if(row.enabled == '0'){
+                            actions.push('<button class="btn btn-primary btn-sm eind " type="button"  onclick="view(\'' + row.id + '\')"><i class="fa fa-edit"></i> 查看</button> ');
+                            actions.push('<button class="btn btn-primary btn-sm eind '+approveFlag+'" type="button"  onclick="approve(\'' + row.id + '\')"><i class="fa fa-edit"></i> 审核</button> ');
+                        }
+                        if(row.enabled == '1'){
+                            actions.push('<button class="btn btn-primary btn-sm eind " type="button"  onclick="view(\'' + row.id + '\')"><i class="fa fa-edit"></i> 查看</button> ');
+                            actions.push('<button class="btn btn-primary btn-sm eind '+disableFlag+'" type="button"  onclick="disable(\'' + row.id + '\')"><i class="fa fa-edit"></i> 禁用</button> ');
+                        }
+                        if(row.enabled == '3'){
+                            actions.push('<button class="btn btn-primary btn-sm eind '+enableFlag+'" type="button"  onclick="enable(\'' + row.id + '\')"><i class="fa fa-edit"></i> 启用</button> ');
+                        }
+                        if(row.enabled == '-2'){
+                            actions.push('<button class="btn btn-primary btn-sm eind " type="button"  onclick="view(\'' + row.id + '\')"><i class="fa fa-edit"></i> 查看</button> ');
+                        }
+                        actions.push('<a class="btn btn-primary btn-sm" href="javascript:void(0)" style="color: #19a4ff" onclick="edit(\'' + row.id + '\')"><i class="fa fa-edit"></i>编辑</a> ');
+                        actions.push('<a class="btn btn-primary btn-sm  '+removeFlag+'" href="javascript:void(0)" style="color: red" onclick="remove(\'' + row.id + '\')"><i class="layui-icon layui-icon-delete"></i>删除</a>');
+                        if(row.isAvoid == 0){
+                            actions.push('<a class="btn btn-primary btn-sm  '+removeFlag+'" href="javascript:void(0)" style="color: red" onclick="avoid(\'' + row.id + '\',\'' + 1 + '\')"><i class="fa fa-remove"></i>重视</a>');
+                        }else{
+                            actions.push('<a class="btn btn-primary btn-sm  '+removeFlag+'" href="javascript:void(0)" style="color: red" onclick="avoid(\'' + row.id + '\',\'' + 0 + '\')"><i class="fa fa-remove"></i>回避</a>');
+                        }
+                        if(row.isStop == 0){
+                            actions.push('<a class="btn btn-primary btn-sm  '+removeFlag+'" href="javascript:void(0)" style="color: red" onclick="recovery(\'' + row.id + '\')"><i class="fa fa-remove"></i>恢复</a>');
+                        }else{
+                            actions.push('<a class="btn btn-primary btn-sm  '+removeFlag+'" href="javascript:void(0)" style="color: red" onclick="stop(\'' + row.id + '\')"><i class="fa fa-remove"></i>暂停</a>');
+                        }
+                            actions.push('<a class="btn btn-primary btn-sm  '+removeFlag+'" href="javascript:void(0)" style="color: red" onclick="stopLog(\'' + row.id + '\')"><i class="fa fa-remove"></i>暂停记录</a>');
+
+                        actions.push('<a class="btn btn-success btn-sm bun"  href="javascript:;" title="重置" onclick="resetPwd(\'' + row.loginName + '\')"><i class="fa fa-key">重置密码</i></a>');
+                        return actions.join('');
+                    }
+                }];
+
+        var url = prefix + "/list";
+        $.initTable(columns, url);
+       // })
+    });
+
+    /*用户管理-重置密码*/
+    function resetPwd(loginName) {
+        var url = '/system/agent/resetPwd/' + loginName;
+        layer_show("重置密码", url, '800', '300');
+    }
+
+   function edit(id) {
+       //var url = prefix + "/edit/" +id;
+       var url = '/html/pszj/edit.html?id='+id
+       layer_showAuto("编辑", url,'1100','700',true);
+   }
+
+   function count(id) {
+        var url = "system/statistics/detail/" +id;
+        layer_showAuto("抽取次数", url,'','',true);
+    }
+
+
+   function remove(id) {
+       $.modalConfirm("确定要删除选中的专家吗？", function() {
+           _ajax(prefix + "/remove/" + id, "", "post", table_refresh);
+       })
+   }
+
+   /**审核*/
+    function approve(id) {
+        //var url = prefix+'/zczjsh/' + id;
+        var  url = '/html/pszj/audit.html?id='+id
+        layer_showAuto("<i class='fa fa-align-left'></i>&nbsp;专家审核", url, '1100', '700', true);
+    }
+
+    /**查看*/
+    function view(id) {
+        //var url = prefix+'/view/' + id;
+        var url = '/html/pszj/view.html?id='+id;
+        layer_showAuto("<i class='fa fa-align-left'></i>&nbsp;查看", url, '1100', '700', true);
+    }
+    /**
+     * 禁用
+     * */
+    function disable(id){
+        $.modalConfirm("确定要禁用该专家吗？", function() {
+            _ajax(prefix + "/disable/" + id, "", "post", table_refresh);
+        })
+    }
+
+    /**
+     * 启用
+     * */
+    function enable(id){
+        $.modalConfirm("确定要启用该专家吗？", function() {
+            _ajax(prefix + "/enable/" + id, "", "post", table_refresh);
+        })
+    }
+    /** 回避、重试 **/
+    function avoid(id,status){
+        var  memo ='确定要回避该专家吗? ';
+        if(status == '1'){
+            memo ='确定要重视该专家吗? ';
+        }
+        $.modalConfirm(memo, function() {
+            _ajax(prefix + "/avoid/" + id+"/"+status, "", "get", table_refresh);
+        })
+    }
+
+
+    /**恢复**/
+    function recovery(id){
+        $.modalConfirm("确定要恢复该专家吗？", function() {
+            _ajax(prefix + "/recovery/"+id, "", "get", table_refresh);
+        })
+    }
+
+    function stop(id){
+           // showLayerTopWin("", prefix + "/toStop/"+id, 1200, 400, false)
+        layer_showAuto("暂停专家","/html/pszj/stop.html?id="+id, 1200, 450, false)
+    }
+
+    function stopLog(id){
+       // showLayerTopWin("", prefix + "/toStopLog/"+id, 1100, 700, true)
+        layer_showAuto("暂停记录","/html/pszj/stopLog.html?id="+id, 1200, 450, false)
+    }
+
+    /*通用树设计*/
+    function selectObjectTree(code,name) {
+        /* code 为查询代码 */
+        /* name 为回调方法名 */
+        var options = {
+            title: '请选择',
+            width: "380",
+            url: prefix + "/selectObjectTree/" + code,
+            callBack: eval(name)
+        };
+        $.modal.openOptions(options);
+    }
+
+    /*所学专业*/
+    function sxzy(index, layero){
+        var tree = layero.find("iframe")[0].contentWindow.$._tree;
+        if ($.tree.notAllowParents(tree)) {
+            var body = layer.getChildFrame('body', index);
+            $("#treeSxzyId").val(body.find('#treeId').val());
+            $("#treeSxzyName").val(body.find('#treeName').val());
+            layer.close(index);
+        }
+    }
+
+    function reset_form() {
+        $("#formId")[0].reset();
+        var del = $("#delFlag").val();
+        del = "";
+        $(".DropdownBox").trigger("change");
+        $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+    }
+</script>
+</body>
+</html>

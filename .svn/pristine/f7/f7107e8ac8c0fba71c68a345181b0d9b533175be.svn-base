@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../js/circles.min.js"></script>
+    <script src="../../js/base-func.js?v=7"></script>
+    <script src="../../js/load-data.js"></script>
+
+    <script>
+        let filePath = getUrlPara('filePath');
+        let type = getUrlPara('type');
+        //显示效果
+        let myCircle;
+        //切片
+        let fileSlices = [];
+        let check = {};
+        let fullBlob;
+
+        $(function () {
+            if (!filePath) {
+                return;
+            }
+
+            //如果需要之间展示doc=pdf
+            if(type=='1' && filePath.indexOf('.doc')>1){
+                doc2Pdf(filePath,startCheck)
+            }else{
+                startCheck(filePath)
+            }
+
+            showCircle();
+        });
+
+        function startCheck(filePath) {
+            //申请下载大文件
+            fetch(`/bigfile/download/check?filePath=${filePath}`)
+                .then(response => response.json())
+                .then(result => {
+                    if (result.code == 200) {
+                        check = result.data;
+
+                        let html = `<p><strong>文件名称:</strong> ${check.fileName}<br><strong>文件大小: </strong> ${(Number(check.totalSize) / 1024 / 1024).toFixed(2)} <strong>MB</strong></p>`;
+                        $('#fileInfo').append(html)
+
+                        startDownload().finally(result => {
+                            myCircle.update(Math.floor((fileSlices.length) / check.total * 100))
+
+                            //重新排序切片
+                            const chunks = fileSlices.sort((a, b) => a.index - b.index).map(a => a.data);
+                            // 合并所有切片数据
+                            fullBlob = new Blob(chunks, {type: 'application/octet-stream'});
+
+                            if (type != '1') {
+                                downloadFile()
+                            }
+
+                            endDownload()
+                        })
+                    } else {
+                        showAlert(result.msg)
+                    }
+                })
+                .catch(error => {
+                    ppp('Fetch error:', error);
+                });
+        }
+
+        async function startDownload() {
+            // 模拟从后端获取分块数据
+            for (let i = 1; i <= check.total; i++) {
+                await fetch(`/bigfile/download/slice?filePath=${filePath}&index=${i}`)
+                    .then(response => response.json())
+                    .then(result => {
+                        let data = {}
+                        data.index = result.index;
+                        data.data = generateBlob(result.data);
+
+                        fileSlices.push(data);
+
+                        myCircle.update(Math.floor((fileSlices.length) / check.total * 100))
+                    })
+                    .catch(error => {
+                        ppp('Fetch error:', error);
+                    });
+            }
+        }
+
+        function downloadFile() {
+            // 创建一个 Blob URL
+            const url = URL.createObjectURL(fullBlob);
+            // 创建一个隐藏的 <a> 标签来触发下载
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = check.fileName;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+
+            // 触发点击事件下载文件
+            link.click();
+
+            // 清理工作
+            let idx = setTimeout(() => {
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                clearTimeout(idx);
+            }, 0);
+        }
+
+        function generateBlob(data) {
+            // 假设 result.fileBase64 是一个 Base64 编码的字符串
+            const base64String = data;
+            const binaryString = atob(base64String); // 解码 Base64 字符串为二进制字符串
+            const length = binaryString.length;
+            const bytes = new Uint8Array(length);
+
+            // 将二进制字符串转换为 Uint8Array
+            for (let i = 0; i < length; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+
+            // 创建 Blob
+            return new Blob([bytes], {type: 'application/octet-stream'});
+        }
+
+        function getResult() {
+            return {'fileName': check.fileName, 'filePath': check.filePath, 'fullBlob': fullBlob};
+        }
+
+        function endDownload() {
+            fetch(`/bigfile/download/slice/clear`)
+                .catch(error => {
+                    ppp('Fetch error:', error);
+                });
+        }
+
+        function showCircle() {
+            myCircle = Circles.create({
+                id: 'circles-1',
+                radius: 40,
+                value: 0,
+                maxValue: 100,
+                width: 10,
+                text: function (value) {
+                    return value + '%';
+                },
+                colors: ['#cefdfa', '#158ae6'],
+                duration: 400,
+                wrpClass: 'circles-wrp',
+                textClass: 'circles-text',
+                valueStrokeClass: 'circles-valueStroke',
+                maxValueStrokeClass: 'circles-maxValueStroke',
+                styleWrapper: true,
+                styleText: true
+            });
+        }
+
+        function doc2Pdf(filePath,callback){
+            //如果是word文档
+            let upload = {}
+            upload.filePath = filePath
+            upload.fileName = ''
+            let url = '/system/change/word2pdf?' + $.param(upload)
+            loadData(url, function (item) {
+                if (item.data.filePath) {
+                    callback(item.data.filePath)
+                }
+            })
+        }
+
+    </script>
+</head>
+
+<body>
+
+<div class="circle" id="fileInfo"
+     style="text-align: center;height:200px;padding: 20px;">
+    <div class="circle" id="circles-1" style=""></div>
+</div>
+
+
+</body>
+</html>

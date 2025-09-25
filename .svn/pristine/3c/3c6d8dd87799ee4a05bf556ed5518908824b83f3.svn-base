@@ -1,0 +1,363 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 资产登记信息
+ * registration
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_REG")
+public class AssetReg extends BaseEntity {
+
+    //验收单号
+    String acceptanceNo;
+
+    //项目id
+    String projectId;
+    //项目名称
+    String projectName;
+    //项目编号
+    String projectNumber;
+
+    //采购方式
+    String purchaseWay;
+
+
+    //资产批次信息
+    //*资产名称:
+    String name;
+
+    //采购分类编号:
+    String categoryNo;
+    //采购分类名称
+    String category;
+
+    //资产分类编号:
+    String assetCategoryNo;
+    //资产分类名称
+    String assetCategory;
+
+    //资产顶级分类,现有的资产分类最多四级如无形资产类
+    String assetCategoryTop;
+
+    //资产分类全名称
+    String assetCategoryFull;
+
+    //资产批次号:
+    String sn;
+
+
+    //资产数量:
+    Integer quantity;
+
+    //单价:
+    BigDecimal price;
+
+    //总金额(资产原值)
+    BigDecimal amount;
+
+
+    //资产来源:
+    String sourceType;
+
+    //到货日期|旧系统记账日期:
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    Date arrivalDate;
+
+    //资产用途
+    String usedType;
+
+    //备注说明
+    String remarks;
+
+
+    //管理单位id
+    String deptId;
+    //资产登记单位(管理单位)
+    String deptName;
+    //登记一级单位
+    String unitName;
+
+    //经手人名称(录入人员名称)
+    String handler;
+    //经手人电话
+    String phone;
+
+    //单位资产管理员
+    String manager;
+
+    //当前领用人信息
+//    String receiverId;
+    String receiver;
+
+    //当前领用日期
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date receiveTime;
+
+    //存放地:
+    String location;
+
+    //当前审核结果描述
+    String reviewResultTips = "";
+
+    //状态:
+    Integer status = StatusEnum.待提交.status;
+
+    //经费来源:
+    String fundsType;
+
+    //采购组织形式:
+    String procurement;
+
+    //合同编号:
+    String contractNo;
+
+    //发票号:
+    String invoiceNum;
+
+    //发票附件:
+    @Lob
+    String invoiceAttach;
+
+    public List<UploadFile> getInvoiceAttach() {
+        return JSON.parseArray(invoiceAttach, UploadFile.class);
+    }
+
+    public void setInvoiceAttach(List<UploadFile> list) {
+        this.invoiceAttach = JSON.toJSONString(list);
+    }
+
+    //资产图片
+    @Lob
+    String assetImage;
+
+    public List<UploadFile> getAssetImage() {
+        return JSON.parseArray(assetImage, UploadFile.class);
+    }
+
+    public void setAssetImage(List<UploadFile> list) {
+        this.assetImage = JSON.toJSONString(list);
+    }
+
+    //资产附件:
+    @Lob
+    String assetAttach;
+
+    public List<UploadFile> getAssetAttach() {
+        return JSON.parseArray(assetAttach, UploadFile.class);
+    }
+
+    public void setAssetAttach(List<UploadFile> list) {
+        this.assetAttach = JSON.toJSONString(list);
+    }
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    //录入类型 0:单个录入  1:批量录入
+    Integer inType = 0;
+
+    //维护状态
+    @Transient
+    Integer amStatus;
+
+    @Transient
+    String amId;
+
+    /**
+     * 资产审核流程后
+     * 添加标签上传及上传审核功能
+     * 状态添加
+     * 1.标签待审核
+     * 2.标签审核通过状态
+     */
+    public enum StatusEnum {
+        使用中(-100), 审核不通过(-1), 待提交(0), 待审核(1), 标签待上传(2), 标签待审核(3), 审核通过(4), 标签审核不通过(5);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getReviewStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status != 待提交.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getPassedStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status == 审核通过.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getLabelStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status == 标签待上传.status
+                            || v.status == 标签待审核.status
+                            || v.status == 标签审核不通过.status
+                            || v.status == 审核通过.status
+                    )
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    /**
+     * 资产参数类型共分七种类型：[A.设备/家具、B.陈列品/动植物、C.交通运输车辆、D.图书、E.房屋、F.专利商标、G.软件/无形资产]
+     * 参数类型与资产类型无关,主要是为了归纳不同类型资产的参数类型
+     */
+    public enum TypeEnum {
+        设备("A"), 陈列品及动植物("B"), 交通运输车辆("C"), 图书("D"), 房屋("E"), 专利及商标("F"), 软件及无形资产("G");
+        public String type;
+
+        TypeEnum(String type) {
+            this.type = type;
+        }
+    }
+
+    public enum InTypeEnum {
+        单个(0), 批量(1);
+        public Integer type;
+
+        InTypeEnum(Integer type) {
+            this.type = type;
+        }
+    }
+
+    //===========================================资产参数信息======================================
+
+    //资产参数信息
+    @Lob
+    String astParamAttach;
+
+    //资产参数类型共分七种 [1.设备、2.陈列品/动植物、3.交通运输车辆、4.图书、5.房屋、6.专利/商标、7.软件/无形资产]
+    String type;
+
+    public JSONObject getAstParamAttach() {
+        return JSON.parseObject(astParamAttach, JSONObject.class);
+    }
+
+    public void setAstParamAttach(JSONObject astParam) {
+        this.astParamAttach = JSON.toJSONString(astParam);
+    }
+
+    /**
+     * 匹配资产参数分类函数
+     * A0806按照软件类参数，
+     * 其他A08的无形资产都按照专利/商标那一类参数。
+     * A01按照房屋类参数，
+     * A0203按照车辆类参数，
+     * A04按照图书类参数，
+     * A03和A06按照动植物类参数，
+     * 其他全部按照设备类参数。
+     */
+    public static String matchType(String categoryNo) {
+        if (categoryNo.contains("A0806")) {
+            return TypeEnum.软件及无形资产.type;
+        } else if (categoryNo.contains("A08")) {
+            return TypeEnum.专利及商标.type;
+        } else if (categoryNo.contains("A0203")) {
+            return TypeEnum.交通运输车辆.type;
+        } else if (categoryNo.contains("A04")) {
+            return TypeEnum.图书.type;
+        } else if (categoryNo.contains("A01")) {
+            return TypeEnum.房屋.type;
+        } else if (categoryNo.contains("A03") || categoryNo.contains("A06")) {
+            return TypeEnum.陈列品及动植物.type;
+        } else {
+            return TypeEnum.设备.type;
+        }
+    }
+
+    //===========================================资产参数信息======================================
+
+
+    /**
+     * 记账凭证号
+     * 审核通过后由财务人员同意添加
+     */
+    String voucherNo;
+
+    //修复资产明细状态时使用
+    @Transient
+    Integer cardStatus;
+    @Transient
+    String taskId;
+    @Transient
+    String taskName;
+
+    //面积、体积、容积等
+    BigDecimal volume;
+    //计量单位
+    String unit;
+
+    //是否进口产品{0:否,1:是}
+    Integer importedProduct;
+
+    //使用方向|资产用途
+    String usageDirection;
+
+    //记账日期
+    Date billingDate;
+
+
+    public String getUsageDirectionCode(){
+        return UsageEnum.getCode(usageDirection);
+    }
+
+    public enum UsageEnum {
+        办公("201000"),科研("202000"),教学("203000"),
+        医疗("204000"),培训("205000"),执法("206000"),
+        窗口("207000"),专用("208000"),其他("209000");
+
+        public String code;
+
+        UsageEnum(String code) {
+            this.code = code;
+        }
+
+        public static String getCode(String name) {
+            return Arrays.stream(values()).filter(v -> v.name().equals(name)).map(v -> v.code).findFirst().orElse("未知");
+        }
+
+        public static List<Map> getNames() {
+            return Arrays.stream(values())
+                    .map(v -> new HashFMap().p("code",v.code).p("name",v.name()))
+                    .collect(Collectors.toList());
+        }
+    }
+
+
+    public static void main(String[] args) {
+        System.out.println(UsageEnum.getCode("执法"));
+    }
+}

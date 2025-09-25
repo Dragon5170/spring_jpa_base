@@ -1,0 +1,152 @@
+package com.huazhou.bidding.common;
+
+import com.huazhou.common.utils.FileUploadUtils;
+import com.itextpdf.text.*;
+import com.itextpdf.text.pdf.*;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.text.NumberFormat;
+import java.util.Date;
+
+/**
+ * 基于itextpdf 实现的pdf打印抽象类
+ */
+public abstract class BiddingPdfUtil {
+    protected NumberFormat nf;
+    protected Font fontSmall,font;
+    protected Font fontBold, fontBig, fontBigBold;
+
+    public BiddingPdfUtil() {
+        setPdf();
+    }
+
+    void setPdf() {
+        try {
+            //中文字体,解决中文不能显示问题
+            BaseFont bfChinese = BaseFont.createFont("STSong-Light", "UniGB-UCS2-H", BaseFont.NOT_EMBEDDED);
+            font = new Font(bfChinese);//正常字体
+            font.setColor(BaseColor.DARK_GRAY);
+            fontSmall = new Font(bfChinese, 10);
+            fontSmall.setColor(BaseColor.DARK_GRAY);
+            fontBold = new Font(bfChinese, 12, Font.BOLD);//正常加粗字体
+            fontBig = new Font(bfChinese, 20);//大字体
+            fontBig.setColor(BaseColor.DARK_GRAY);
+            fontBigBold = new Font(bfChinese, 20, Font.BOLD);//加粗大字体
+
+            //数值
+            nf = NumberFormat.getNumberInstance();
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public File print(String uploadPath, String fileName) {
+        try {
+            //创建文件
+            Document document = new Document(PageSize.A4);
+            //A4横向展示
+//            Document document = new Document(new RectangleReadOnly(842F, 595F));
+
+            //文件存储位置
+            File file = FileUploadUtils.getAbsoluteFile(uploadPath, fileName);
+
+            //写盘工具
+            PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+
+            //打开文件
+            document.open();
+
+            //添加内容
+            addContent(document);
+
+            System.out.println("成功");
+            //关闭文档
+            document.close();
+
+            //关闭书写器
+            writer.close();
+
+            return file;
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return null;
+        }
+    }
+
+
+    protected abstract void addContent(Document document);
+
+
+
+
+
+    /**
+     * 加水印（图片）
+     *
+     * @param inputFile 需要加水印的PDF路径
+     * @param imageFile 水印图片路径
+     */
+    public String imageWaterMark(String inputFile, String imageFile) {
+        String path = "";
+        try {
+            String[] spe = separatePath(inputFile);
+            File file = new File(inputFile);
+            String outputFile = spe[0] + new Date().getTime() + "." + spe[1];
+            path = outputFile;
+            PdfReader reader = new PdfReader(inputFile);
+            PdfStamper stamper = new PdfStamper(reader, new FileOutputStream(outputFile));
+
+            int total = reader.getNumberOfPages() + 1;
+
+            Image image = Image.getInstance(imageFile);
+            image.setAbsolutePosition(0, 0);//坐标
+            image.scaleAbsolute(600, 900);//自定义大小
+            //image.setRotation(-20);//旋转 弧度
+            //image.setRotationDegrees(-45);//旋转 角度
+            //image.scalePercent(50);//依照比例缩放
+
+            PdfGState gs = new PdfGState();
+            //gs.setFillOpacity(0.2f);// 设置透明度为0.2
+
+
+            PdfContentByte under;
+            //给每一页加水印
+            for (int i = 1; i < total; i++) {
+                under = stamper.getUnderContent(i);
+                under.beginText();
+                // 添加水印图片
+                under.addImage(image);
+                under.setGState(gs);
+            }
+            stamper.close();
+            reader.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        File file1 = new File(inputFile);
+        if (file1.exists()) {
+            boolean a = file1.delete();
+            System.out.println(a);
+        }
+        return path;
+    }
+
+    /**
+     * 分割路径
+     *
+     * @param path
+     * @return 返回分割后的路径
+     */
+    public String[] separatePath(String path) {
+        if (org.apache.commons.lang.StringUtils.isBlank(path)) {
+            return null;
+        }
+        String[] sep = path.split("\\.");
+        return new String[]{sep[0], sep[1]};
+    }
+
+}

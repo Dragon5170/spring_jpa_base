@@ -1,0 +1,394 @@
+package com.huazhou.base;
+
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.util.FileUtil;
+import com.itextpdf.text.*;
+import com.itextpdf.text.Font;
+import com.itextpdf.text.Image;
+import com.itextpdf.text.Rectangle;
+import com.itextpdf.text.pdf.*;
+
+import javax.swing.*;
+import java.awt.*;
+import java.io.*;
+import java.text.NumberFormat;
+import java.util.Date;
+
+/**
+ * 基于itextpdf 实现的pdf打印抽象类
+ */
+public abstract class PdfUtil {
+    protected NumberFormat nf;
+    protected Font fontSmall,font;
+    protected Font fontBold, fontBig, fontBigBold;
+
+    //行高
+    protected float hight=30f;
+
+
+    public PdfUtil() {
+        setPdf();
+    }
+
+    void setPdf() {
+        try {
+            //中文字体,解决中文不能显示问题
+            BaseFont bfChinese = BaseFont.createFont("STSong-Light", "UniGB-UCS2-H", BaseFont.NOT_EMBEDDED);
+            font = new Font(bfChinese);//正常字体
+            font.setColor(BaseColor.DARK_GRAY);
+            fontSmall = new Font(bfChinese, 10);
+            fontSmall.setColor(BaseColor.DARK_GRAY);
+            fontBold = new Font(bfChinese, 12, Font.BOLD);//正常加粗字体
+            fontBig = new Font(bfChinese, 20);//大字体
+            fontBig.setColor(BaseColor.DARK_GRAY);
+            fontBigBold = new Font(bfChinese, 20, Font.BOLD);//加粗大字体
+
+            //数值
+            nf = NumberFormat.getNumberInstance();
+        } catch (DocumentException e) {
+            e.printStackTrace();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public File print(String uploadPath, String fileName) {
+        try {
+            //创建文件
+            Document document = new Document(PageSize.A4);
+            //A4横向展示
+//            Document document = new Document(new RectangleReadOnly(842F, 595F));
+
+            //文件存储位置
+            File file = FileUploadUtils.getAbsoluteFile(uploadPath, fileName);
+
+            //写盘工具
+            PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+
+            //打开文件
+            document.open();
+
+            //添加内容
+            addContent(document);
+
+            System.out.println("成功");
+            //关闭文档
+            document.close();
+
+            //关闭书写器
+            writer.close();
+
+            return file;
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            return null;
+        }
+    }
+
+    protected abstract void addContent(Document document);
+
+    public float getHight() {
+        return hight;
+    }
+
+    public void setHight(float hight) {
+        this.hight = hight;
+    }
+
+    /**
+     * 加水印（图片）
+     *
+     * @param inputFile 需要加水印的PDF路径
+     * @param imageFile 水印图片路径
+     */
+    public String imageWaterMark(String inputFile, String imageFile) {
+        String outputFile = "";
+        try {
+            String[] spe = separatePath(inputFile);
+            outputFile = spe[0] + new Date().getTime() + "." + spe[1];
+
+            PdfReader reader = new PdfReader(inputFile);
+            PdfStamper stamper = new PdfStamper(reader, new FileOutputStream(outputFile));
+
+            int total = reader.getNumberOfPages() + 1;
+
+            Image image = Image.getInstance(imageFile);
+
+            image.setAbsolutePosition(0, 0);//坐标
+//            image.scaleAbsolute(600, 900);//自定义大小
+            //image.setRotation(-20);//旋转 弧度
+//            image.setRotationDegrees(20);//旋转 角度
+//            image.scalePercent(110);//依照比例缩放
+
+            PdfGState gs = new PdfGState();
+            gs.setFillOpacity(0.1f);// 设置透明度为0.2
+
+
+            PdfContentByte under;
+            //给每一页加水印
+            for (int i = 1; i < total; i++) {
+                under = stamper.getUnderContent(i);
+                under.beginText();
+                // 添加水印图片
+                under.addImage(image);
+                under.setGState(gs);
+            }
+            stamper.close();
+            reader.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        File file1 = new File(inputFile);
+        if (file1.exists()) {
+            boolean a = file1.delete();
+            System.out.println(a);
+        }
+        return outputFile;
+    }
+    public String imageWaterMark(String inputFile, InputStream inputStream) {
+        String outputFile = "";
+        try {
+            String[] spe = separatePath(inputFile);
+//            outputFile = spe[0] + new Date().getTime() + "." + spe[1];
+
+            outputFile = spe[0] + "_img" + "." + spe[1];
+
+            PdfReader reader = new PdfReader(inputFile);
+            PdfStamper stamper = new PdfStamper(reader, new FileOutputStream(outputFile));
+
+            int total = reader.getNumberOfPages() + 1;
+
+            byte[] in = FileUtil.getByInputStream(inputStream);
+            if(in==null){
+                return outputFile;
+            }
+
+            Image image = Image.getInstance(in);
+
+            image.setAbsolutePosition(0, 0);//坐标
+//            image.scaleAbsolute(600, 900);//自定义大小
+            //image.setRotation(-20);//旋转 弧度
+//            image.setRotationDegrees(20);//旋转 角度
+//            image.scalePercent(110);//依照比例缩放
+
+            PdfGState gs = new PdfGState();
+            gs.setFillOpacity(0.1f);// 设置透明度为0.2
+
+
+            PdfContentByte under;
+            //给每一页加水印
+            for (int i = 1; i < total; i++) {
+                under = stamper.getUnderContent(i);
+                under.beginText();
+                // 添加水印图片
+                under.addImage(image);
+                under.setGState(gs);
+            }
+            stamper.close();
+            reader.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        File file1 = new File(inputFile);
+        if (file1.exists()) {
+            boolean a = file1.delete();
+            System.out.println(a);
+        }
+        return outputFile;
+    }
+
+    /**
+     * 分割路径
+     *
+     * @param path
+     * @return 返回分割后的路径
+     */
+    public String[] separatePath(String path) {
+        if (org.apache.commons.lang.StringUtils.isBlank(path)) {
+            return null;
+        }
+        String[] sep = path.split("\\.");
+        return new String[]{sep[0], sep[1]};
+    }
+
+
+    /**
+     * pdf添加水印
+     * @param inputFile 需要添加水印的文件
+     * @param outputFile 添加完水印的文件存放路径
+     * @param waterMarkName 需要添加的水印文字
+     * @param opacity 水印字体透明度
+     * @param fontsize 水印字体大小
+     * @param angle 水印倾斜角度（0-360）
+     * @param heightDensity 数值越大每页竖向水印越少
+     * @param widthDensity 数值越大每页横向水印越少
+     * @param cover 是否覆盖
+     * @return
+     */
+    public static boolean addWaterMark(String inputFile, String outputFile, String waterMarkName,
+                                       float opacity, int fontsize, int angle, int heightDensity, int widthDensity,boolean cover) {
+        if (!cover){
+            File file=new File(outputFile);
+            if (file.exists()){
+                return true;
+            }
+        }
+        File file=new File(inputFile);
+        if (!file.exists()){
+            return false;
+        }
+
+        try {
+            int interval = -5;
+            PdfReader reader = new PdfReader(inputFile);
+            PdfStamper stamper = new PdfStamper(reader, new FileOutputStream(outputFile));
+            BaseFont base = BaseFont.createFont("STSong-Light", "UniGB-UCS2-H", BaseFont.EMBEDDED);
+            Rectangle pageRect = null;
+            PdfGState gs = new PdfGState();
+            //这里是透明度设置
+            gs.setFillOpacity(opacity);
+            //这里是条纹不透明度
+            gs.setStrokeOpacity(0.2f);
+            int total = reader.getNumberOfPages() + 1;
+            System.out.println("Pdf页数：" + reader.getNumberOfPages());
+            JLabel label = new JLabel();
+            FontMetrics metrics;
+            int textH = 0;
+            int textW = 0;
+            label.setText(waterMarkName);
+            metrics = label.getFontMetrics(label.getFont());
+            //字符串的高,   只和字体有关
+            textH = metrics.getHeight();
+            //字符串的宽
+            textW = metrics.stringWidth(label.getText());
+            PdfContentByte under;
+            //循环PDF，每页添加水印
+            for (int i = 1; i < total; i++) {
+                pageRect = reader.getPageSizeWithRotation(i);
+                under = stamper.getOverContent(i);  //在内容上方添加水印
+                //under = stamper.getUnderContent(i);  //在内容下方添加水印
+                under.saveState();
+                under.setGState(gs);
+                under.beginText();
+                //under.setColorFill(BaseColor.PINK);  //添加文字颜色  不能动态改变 放弃使用
+                under.setFontAndSize(base, fontsize); //这里是水印字体大小
+                for (int height = textH; height < pageRect.getHeight() * 2; height = height + textH * heightDensity) {
+                    for (int width = textW; width < pageRect.getWidth() * 1.5 + textW; width = width + textW * widthDensity) {
+                        // rotation:倾斜角度
+                        under.showTextAligned(Element.ALIGN_LEFT, waterMarkName, width - textW, height - textH, angle);
+                    }
+                }
+                //添加水印文字
+                under.endText();
+            }
+            stamper.close();
+            reader.close();
+
+            System.out.println("添加水印成功！");
+            return true;
+        } catch (Exception e) {
+            System.out.println("添加水印失败！错误信息为: " + e);
+            e.printStackTrace();
+            return false;
+        }
+    }
+    /**
+     * PDF添加水印
+     * @param inputFile 你的PDF文件地址
+     * @param outputFile 添加水印后生成PDF存放的地址
+     * @param waterMarkName 你的中文水印
+     * @throws DocumentException
+     * @throws IOException
+     */
+    public static void addWatermark(String inputFile,String outputFile, String waterMarkName )
+            throws DocumentException, IOException {
+        BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(new File(outputFile)));
+        // 将pdf文件先加水印然后输出
+        setWatermark(bos, inputFile, waterMarkName, 16);
+    }
+
+
+    /**
+     * @param bos 输出文件的位置
+     * @param input 原PDF位置
+     * @param waterMarkName 页脚添加水印
+     * @param permission  权限码
+     * @throws DocumentException
+     * @throws IOException
+     */
+    public static void setWatermark(BufferedOutputStream bos, String input, String waterMarkName, int permission)
+            throws DocumentException, IOException {
+        PdfReader reader = new PdfReader(input);
+        PdfStamper stamper = new PdfStamper(reader, bos);
+        int total = reader.getNumberOfPages() + 1;
+        // PdfContentByte content;
+        BaseFont base = BaseFont.createFont("STSong-Light", "UniGB-UCS2-H", BaseFont.EMBEDDED);
+/*        PdfGState gs = new PdfGState();
+        for (int i = 1; i < total; i++) {
+            //content = stamper.getOverContent(i);// 在内容上方加水印
+             content = stamper.getUnderContent(i);//在内容下方加水印
+            gs.setFillOpacity(0.2f);
+           // content.setGState(gs);
+            content.beginText();
+            content.setColorFill(Color.LIGHT_GRAY);
+            content.setFontAndSize(base, 50);
+            content.setTextMatrix(70, 200);
+            content.showTextAligned(Element.ALIGN_CENTER, "仅供预览", 300, 350, 55);
+            //Image image = Image.getInstance("E:/test/预览.png");
+
+              img.setAlignment(Image.LEFT | Image.TEXTWRAP);
+              img.setBorder(Image.BOX); img.setBorderWidth(10);
+              img.setBorderColor(BaseColor.WHITE); img.scaleToFit(100072);//大小
+              img.setRotationDegrees(-30);//旋转
+
+//            image.setAbsolutePosition(200, 206); // set the first background
+//                                                    // image of the absolute
+//            image.scaleToFit(200, 200);
+//            content.addImage(image);
+            content.setColorFill(Color.BLACK);
+            content.setFontAndSize(base, 8);
+            content.showTextAligned(Element.ALIGN_CENTER, "下载时间：" + waterMarkName + "", 300, 10, 0);
+            content.endText();
+
+        }*/
+        PdfContentByte under;
+        @SuppressWarnings("unused")
+        com.lowagie.text.Rectangle pageRect = null;
+        for (int i = 1; i < total; i++) {
+            //pageRect = stamper.getReader().getPageSizeWithRotation(i);
+            // 计算水印X,Y坐标
+//           float x = pageRect.getWidth()/10;
+//            float y = pageRect.getHeight()/10-10;
+            // 获得PDF最顶层
+            // under = stamper.getOverContent(i);
+            under = stamper.getUnderContent(i);//在内容下方加水印
+            under.saveState();
+            // set Transparency
+            PdfGState gs = new PdfGState();
+            // 设置透明度为0.2
+//            gs.setFillOpacity(0.8f);
+            gs.setFillOpacity(0.3f);
+            gs.setStrokeOpacity(0.4f);
+            under.setGState(gs);
+            under.restoreState();
+            under.beginText();
+            under.setFontAndSize(base, 20);
+            under.setTextMatrix(30, 30);
+            under.setColorFill(BaseColor.GRAY);
+            for (int y = 0; y < 10; y++) {
+                for (int x = 0; x < 8; x++) {
+                    // 水印文字成45度角倾斜
+                    under.showTextAligned(Element.ALIGN_LEFT , waterMarkName, 100 + 300 * x, 300 * y, 45);
+                }
+            }
+
+            // 添加水印文字
+            under.endText();
+            under.setLineWidth(1f);
+            under.stroke();
+        }
+        stamper.close();
+    }
+
+
+}

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        let id = getUrlPara('id')
+        $(function () {
+            loadResult(id)
+            loadCardList(id)
+        })
+
+        function loadResult(id) {
+            loadData('/inventory/result/view?id=' + id, function (item) {
+                $('#form1').toForm(item.data.inventoryAnnounce, 1)
+
+                $('[name="quantity"]').val(item.data.quantity)
+
+                ppp('status',item.data.status)
+                //如果是已退回
+                if(item.data.status == -1){
+                    $('#send_back_list').show();
+                }
+
+
+                if (item.data.inventoryAnnounce.attach) {
+                    item.data.inventoryAnnounce.attach.forEach((data) => {
+                        addAttach1(data)
+                    })
+                }
+
+
+                $('#form').toForm(item.data)
+
+                if (item.data.attach) {
+                    item.data.attach.forEach((data) => {
+                        addAttach(data)
+                    })
+                }
+            })
+        }
+
+        function addAttach1(data) {
+            let html = '<a href="' + data.filePath + '" download="' + data.fileName + '"><span style="color: #2196F3;cursor: pointer;line-height: 2.2">' + data.fileName + '</span></a>'
+
+            $('#announceAttach').append(html)
+        }
+
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        function save() {
+            let list = $('#form').toJson(1)
+            let cardList = []
+            for(let cid in list){
+                if(list[cid].result){
+                    let param={}
+                    param.inventoryCardsId = cid
+                    param.checkResult = list[cid].result
+                    param.checkRemarks = list[cid].remarks
+                    cardList.push(param)
+                }
+            }
+            if(cardList){
+                list.reviewResultCards = cardList
+            }
+
+            postFormData('/inventory/result/save', JSON.stringify(list), function () {
+                showAlert('保存成功！')
+                reload()
+            })
+        }
+
+        function save2() {
+            let data = $('#form').toJson(1)
+            postFormData('/inventory/result/save', JSON.stringify(data), function () {
+                loadData('/inventory/result/submit?id=' + id, function () {
+                    closeWin('提交成功！')
+                })
+            })
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="attach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="attach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+
+        function loadCardList(resultId) {
+            $('#cards_table').bootstrapTable({
+                method: 'GET',
+                url: '/inventory/result/cardslist',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                pageSize: 5,
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        resultId: resultId,
+                        num: $('#num').val(),
+                        name: $('#name').val(),
+                        receiver: $('#receiver').val(),
+                        result: $('#result').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'assetCard.num',
+                        align: 'center',
+                        title: '编号'
+                    }, {
+                        field: 'assetCard.name',
+                        align: 'center',
+                        title: '名称'
+                    }, {
+                        field: 'assetCard.receiver',
+                        align: 'center',
+                        title: '领用人'
+                    }, {
+                        field: 'assetCard.location',
+                        align: 'center',
+                        title: '存放地'
+                    }, {
+                        field: 'assetCard.statusTips',
+                        align: 'center',
+                        title: '资产状态'
+                    }, {
+                        field: 'inventoryTime',
+                        align: 'center',
+                        title: '清查时间'
+                    }, {
+                        field: 'resultTips',
+                        align: 'center',
+                        title: '清查结果',
+                        formatter(value, row, index) {
+                            return '<input class="form-check-input" type="radio" name="'+row.id+'.result" value="1" ' + (row.result == 1 ? 'checked' : '') + '>正常\n' +
+                                '<input class="form-check-input" type="radio" name="'+row.id+'.result" value="-1" ' + (row.result == -1 ? 'checked' : '') + '>异常\n'
+                        }
+                    }, {
+                        field: 'remarks',
+                        align: 'center',
+                        title: '异常说明',
+                        formatter(value, row, index) {
+                            return '<textarea type="text" name="'+row.id+'.remarks" class="form-control" style="resize: none" >' + (value ? value : '') + '</textarea>'
+                        }
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            return '<button class="btn btn-primary btn-sm btnsc" href="javascript:void(0);" onclick="saveInventoryCards(\'' + row.id + '\')" style="color:#ffb400;"><i class="layui-icon layui-icon-ok-circle"></i>&nbsp;确认 </button>\n'
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#cards_table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function saveInventoryCards(id){
+            ppp('id',id)
+
+            let list= $('#form').toJson(1)
+
+            for(let cid in list){
+                if(cid==id){
+                    ppp('cid.result',list[cid].result)
+                    ppp('cid.remarks',list[cid].remarks)
+
+                    let param={}
+                    param.inventoryCardsId = id
+                    param.result = list[cid].result
+                    param.remarks = list[cid].remarks
+                    loadData('/inventory/result/cards/set?'+$.param(param),function (){
+                        showAlert('保存成功！')
+                        reload()
+                    })
+                }
+            }
+        }
+        function reload(){
+            $('#cards_table').bootstrapTable('refresh');
+        }
+
+        function reset_form() {
+            $('#num').val('')
+            $('#name').val('')
+            $('#receiver').val('')
+            $('#result').val('').trigger('change')
+            //重置页码
+            $('#cards_table').bootstrapTable('refresh');
+        }
+
+        function passedAll() {
+            $(':radio[value=1]').prop('checked', 'checked')
+        }
+
+        //导出待清查资产
+        function exportAll() {
+            let url = '/inventory/result/cards/export?id='+id
+            window.open(url)
+        }
+
+        //导入已清查资产
+        function importAll(data) {
+            let url = '/inventory/result/cards/import?id='+id+'&filePath='+data.filePath
+            loadData(url,function (){
+                showAlert('导入成功！')
+                $('#cards_table').bootstrapTable('refresh');
+            })
+        }
+
+        function sendBackList(){
+            let url = '/html/asset/announceSendBackList.html?resultId='+id
+            showLayerTopWin1('退回记录',url,50,60)
+        }
+
+    </script>
+</head>
+<body>
+<form id="form1" class="form-horizontal mform-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="layui-card-body">
+            <div class="table-form-width">
+                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;清查计划信息</div>
+                <div class=" layui-row toggle-content">
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>发起单位:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="deptName"  class="form-control noreadonly" placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>发起人:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="initiator"  class="form-control noreadonly" placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="phone"  class="form-control noreadonly" placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>计划名称:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="name"  class="form-control noreadonly" placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>计划完成时间:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="endTime"  class="form-control noreadonly" placeholder="" readonly="" aria-required="true">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>清查资产数量:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" name="quantity" class="form-control noreadonly" readonly>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs12">
+                        <label class="huazhou_text-justify"
+                               style="line-height: 3.5;"><span>清查计划说明:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div style="float: left;width:89%;">
+                            <textarea type="text" name="remarks"  class="form-control" style="resize: none" aria-required="true"></textarea>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs12">
+                        <label class="huazhou_text-justify"><span>相关附件:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div style="float: left;width:90%;" id="announceAttach"> </div>
+                    </div>
+                    <br class="clear">
+                </div>
+
+            </div>
+        </div>
+    </div>
+</form>
+<form id="form" class="form-horizontal mform-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="layui-card-body">
+            <div class="table-form-width">
+                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;盘点结果</div>
+                <div class=" layui-row toggle-content">
+                    <table class="table table-bordered">
+                        <tbody>
+                        <input type="hidden" name="id">
+                        <tr>
+                            <td class="biaoge" style="width: 10%;text-align: right;">盘点单位:&nbsp;&nbsp;&nbsp;</td>
+                            <td style="width: 40%;text-align: right;">
+                                <input type="text" name="deptName"  class="form-control noreadonly" placeholder="" readonly="" aria-required="true"></td>
+                            <td class="biaoge" style="width: 10%;text-align: right;">盘点结果说明:&nbsp;&nbsp;&nbsp;</td>
+                            <td style="width: 40%;text-align: right;"><textarea type="text" name="specification" class="form-control" style="resize: none" aria-required="true"></textarea></td>
+                        </tr>
+                        <tr>
+                            <td class="biaoge" style="width: 10%;text-align: right;">相关附件:&nbsp;&nbsp;&nbsp;</td>
+                            <td style="width: 40%;text-align: right;">
+                                <input style="position: absolute;right: 0;top: 0;opacity: 0;" class="fileupload col-md-2 f0" id="attach_upload_file" type="file" oninput="uploadFile(this.id,addAttach)" name="file" style="width: 90px">
+                                <button type="button" class="btn btn-sm fileinput-button" style="float: left;" onclick="$('#attach_upload_file').click()"> <i class="layui-icon" style="font-size: 12px;"></i>上传附件 </button>
+                                <ul class="access adjunct col-md-0" id="attach_files" style="float: left;line-height: 2.2;">
+                                </ul>
+                            </td>
+                            <td class="biaoge" style="width: 10%;text-align: right;"></td>
+                            <td style="width: 40%;text-align: right;">
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <br class="clear">
+                </div>
+            </div>
+            <div class="table-form-width form-bottom">
+                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;清查资产明细
+                    <input style="width: 1px;position: absolute;opacity: 0;" className="fileupload col-md-2 f0" id="import_file" type="file"
+                           onInput="uploadFile(this.id,importAll)" name="file">
+                    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                            onClick="$('#import_file').click()" style="float: right;height: 30px;width: 100px;font-size: 13px;background:#ef940b;margin-left: 5px;">导入清查结果 </button>
+                    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                            onclick="exportAll()" style="float: right;height: 30px;width: 70px;font-size: 13px;background:#2196f3;">导出 </button>
+                    <button id="send_back_list" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                            onclick="sendBackList()" style="display: none;float: right;height: 30px;width: 70px;font-size: 13px;background:#f80812;">退回记录 </button>
+                    <br class="clear">
+                </div>
+                <div class="layui-row toggle-content">
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>资产编号:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" id="num"  class="form-control" placeholder="">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>资产名称:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" id="name"  class="form-control" placeholder="">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>领用人:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box">
+                            <input type="text" id="receiver"  class="form-control" placeholder="">
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4">
+                        <label class="huazhou_text-justify"><span>清查结果:&nbsp;&nbsp;&nbsp;</span></label>
+                        <div class="input-box2">
+                            <select id="result" class="form-control">
+                                <option value="">全部</option>
+                                <option value="1">正常</option>
+                                <option value="-1">异常</option>
+                                <option value="0">待定</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs4 layui-text-right" style="float: right;text-align: right;">
+                        <button id="search" class="layui-btn layui-btn-sm layui-btn-radius" type="button"
+                                style="height: 32px;"><i
+                                class="layui-icon layui-icon-search"></i> 搜索 </button>
+                        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" type="button"
+                                onclick="reset_form()" style="height: 32px;"><i
+                                class="layui-icon layui-icon-refresh-3 "></i> 重置 </button>
+                    </div>
+                    <br class="clear">
+                </div>
+                <div class="layui-row toggle-content">
+                    <table id="cards_table" class="table table-bordered">
+                    </table>
+                    <p style="font-size: 12px;color: #F44336;line-height: 2;">资产清查说明：</p>
+                    <p style="font-size: 12px;color: #F44336;line-height: 2;"> 1、清查时确认资产的状态、领用人及存放地等信息是否正常，都无误标记为“正常”； </p>
+                    <p style="font-size: 12px;color: #F44336;line-height: 2;"> 2、资产在本部门领用人或存放地发生异常时，请在清查结束前完成资产变更流程，变更流程完成标记为“正常”； </p>
+                    <p style="font-size: 12px;color: #F44336;line-height: 2;"> 3、资产存在重大破损无法使用，资产丢失，资产调拨等情况时，标记为异常，并备注说明情况。</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background: #009688;"
+                    type="button">保存 </button>
+            <button onclick="save2()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin:0px 20px;background:#19a4ff;"
+                    type="button">提交 </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭 </button>
+        </div>
+    </div>
+</form>
+</body>
+</html>

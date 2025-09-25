@@ -1,0 +1,93 @@
+package com.huazhou.equipment.controller;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.Page;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.equipment.dto.EqFinder;
+import com.huazhou.equipment.entity.ChangeApply;
+import com.huazhou.equipment.service.ChangeApplyService;
+import com.huazhou.equipment.service.EquipmentCardService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+public class ChangeApplyApi extends BaseController {
+    
+	@Autowired
+    ChangeApplyService changeApplyService;
+	
+	@Autowired
+    EquipmentCardService equipmentCardService;
+	@Autowired
+    IDeptService deptService;
+
+
+    /*@RequestMapping("/system/change/save")
+    public Map save(@RequestBody @Valid ChangeApply changeApply, BindingResult validator){
+        //spring通用校验工具
+        if(validator.hasErrors()){
+            return ResultUtil.error(validator);
+        }
+
+        changeApplyService.save(changeApply);
+        return ResultUtil.success();
+    }*/
+
+    @RequestMapping("/system/change/find")
+    public Map save(EqFinder finder){
+        Page page = changeApplyService.find(finder);
+        List<ChangeApply> items = page.getItems();
+        for (ChangeApply a:items) {
+            String deptId = a.getDeptId();
+            Dept dept = deptService.selectDeptById(deptId);
+            a.setDeptName(dept.getDeptName());
+        }
+        return ResultUtil.success(page.getTotalCount(),page.getItems());
+    }
+    
+    @RequestMapping("/system/change/findsb")
+    public Map findsb(EqFinder finder){
+    	Page page = equipmentCardService.bdsqFind(finder);
+        return ResultUtil.success(page.getTotalCount(),page.getItems());
+    }
+    
+    
+    
+
+    @GetMapping("/system/change/edit/{id}")
+    public String editReg(Model model, @PathVariable("id") String id){
+    	ChangeApply changeApply = changeApplyService.findById(id);
+        if(CheckUtil.isEmpty(changeApply)){
+            return "error";
+        }
+        model.addAttribute("e",changeApply);
+        return "/system/zcgl/sbEdit";
+    }
+
+    @RequestMapping("/system/change/delete")
+    public Map delete(String[] ids){
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.error("id不能为空");
+        }
+
+        try{
+        	changeApplyService.delete(ids);
+        }catch (Exception e){
+            return ResultUtil.error("操作失败");
+        }
+
+        return ResultUtil.success();
+    }
+
+}

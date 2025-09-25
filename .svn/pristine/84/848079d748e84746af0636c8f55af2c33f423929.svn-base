@@ -1,0 +1,90 @@
+package com.huazhou.demand.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+import org.springframework.data.annotation.Transient;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 评委的对每一个审查计划的审查结果
+ */
+@Data
+@Entity
+@Table(name = "DP_REVIEW_RESULT")
+public class ReviewResult extends BaseEntity {
+
+    String reviewPlanId;
+
+    //评委id(ReviewJudge.id)
+    String judgeId;
+    //评委登录账号(ReviewJudge.loginName)
+    String loginName;
+    //评委姓名
+    String judgeName;
+
+    //保存评委审查结果
+    @Lob
+    String reviewItemArray;
+
+    //确认状态
+    Integer status = StatusEnum.未确认.status;
+
+    //当前评委的评分结果{-1:不通过,0:待定,1:通过}
+    Integer agree = 0;
+
+    @Lob
+    String signImage;
+
+    //审查进度
+    @Transient
+    BigDecimal progress = BigDecimal.ZERO;
+
+
+    public List<ReviewItem> getReviewItemArray() {
+        return JSON.parseArray(this.reviewItemArray, ReviewItem.class);
+    }
+    public void setReviewItemArray(List<ReviewItem> list) {
+        this.reviewItemArray = JSON.toJSONString(list);
+    }
+
+
+    public enum StatusEnum {
+        已确认(1), 未确认(0);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+    }
+    public enum AgreeEnum {
+        通过(1), 待定(0),不通过(-1);
+
+        public Integer agree;
+
+        AgreeEnum(Integer agree) {
+            this.agree = agree;
+        }
+    }
+
+
+    public Map toBaseMap() {
+        return new HashFMap<>()
+                .add("reviewPlanId", reviewPlanId)
+                .add("judgeId", judgeId)
+                .add("loginName", loginName)
+                .add("judgeName", judgeName)
+                .add("status", status)
+                .add("agree", agree)
+                .add("progress", progress)
+                .add("updateTime", updateTime)
+                .add("id", id);
+    }
+}

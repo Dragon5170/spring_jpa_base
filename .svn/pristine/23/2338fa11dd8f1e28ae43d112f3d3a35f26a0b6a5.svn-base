@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+        let acceptanceTitle = ''
+        let taskDefKey = ''
+        let taskName = ''
+
+        $(function () {
+            $('[name="acceptTaskArray[0].dateTime"]').val((new Date()).format("yyyy-MM-dd hh:mm:ss"))
+            showView(id)
+            $('[name="instanceId"]').val(id)
+
+            loadTask(id,function (data){
+                $('[name="taskId"]').val(data.taskId)
+                ppp('task',data)
+                taskDefKey = data.taskDefKey;
+
+                if (taskDefKey == 'check_step') {
+                    $('#review_select_div1').show();
+                    // loadLevelData()
+                }
+
+                if (data.definitionKey == 'hnyz_acceptance_review') {
+                    taskName = data.taskName
+                    showAcceptanceDiv()
+                }
+
+                addListener();
+            })
+        })
+
+/*
+        function loadTask(id) {
+            loadData('/task/instance_id/' + id, function (item) {
+                ppp('task', item.data)
+                if (item.data.definitionKey == 'hnyz_acceptance_review') {
+                    showAcceptanceDiv(item.data.taskName)
+                }
+            })
+        }
+*/
+
+        function showView(id) {
+            $('#external-frame').attr('src', '/html/acceptance/view1.html?id=' + id);
+        }
+
+        function setIframeHeight(iframe, height) {
+            if (iframe) {
+                function adjustIframeHeight() {
+                    //如果是同源的
+                    if (iframe.contentWindow.document.readyState === 'complete') {
+                        iframe.style.height = iframe.contentWindow.document.body.scrollHeight + 'px';
+                    } else {
+                        // 如果内容还没加载完，可以设置一个定时器来持续检查
+                        setTimeout(adjustIframeHeight, 500);
+                    }
+                }
+
+                if (iframe.contentWindow !== null && iframe.contentWindow !== undefined) {
+                    adjustIframeHeight();
+                }
+
+            } else if (height) {
+                $('#external-frame').height(height);
+            }
+        }
+
+        function approve() {
+            let data = $('#task_complete_form').toJson(1)
+            if (data.agree==1) {
+                if(taskDefKey == 'check_step'){
+                    if(!data.levelName){
+                        showAlert('请选择验收等级！')
+                        return;
+                    }
+                    saveAcceptanceLevel(approve1)
+                }else if(acceptanceTitle){
+                    saveAcceptance(approve1)
+                }else{
+                    approve1();
+                }
+            } else {
+                ppp('2')
+                approve1()
+            }
+        }
+
+        function approve1() {
+            let data = $('#task_complete_form').toJson(1)
+            //如果同意需要清空退回环节
+            if(data.agree == 1){
+                $('[name="thhj"]').val('')
+            }
+            if(taskDefKey == 'check_step'){
+                let level = data.levelName == '三级验收' ? 3
+                    : data.levelName == '二级验收' ? 2 : 1;
+                data.params = {};
+                data.params.level= level;
+            }
+            postFormData('/acceptance/review',JSON.stringify(data), function (r, item) {
+                ppp('item',item)
+                if(item.next){
+                    closeWin(item.next,20000);
+                }else {
+                    closeWin();
+                }
+            })
+        }
+
+        function showAcceptanceDiv() {
+            //提交验收信息
+            if (taskName == '一级资产管理员审核' || taskName == '二级采管员审核') {
+                    acceptanceTitle = taskName == '二级采管员审核' ? '二级采管员' : '一级资产管理员'
+                $('#acceptance_title').html('<i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;' + acceptanceTitle + '验收')
+                $('#acceptance_div').show()
+                getUserInfo()
+
+                if(acceptanceTitle == '一级资产管理员'){
+                    showAcceptanceModel1()
+                }else
+                if(acceptanceTitle == '二级采管员'){
+                    showAcceptanceModel2()
+                }
+            }
+
+            if (taskName == '归口部门负责人审核'
+                || taskName == '一级资产管理员审核'
+                || taskName == '资产处负责人审核') {
+                loadSelectTask()
+            }
+        }
+
+        function saveAcceptance(callback) {
+            let data = $('#task_complete_form').toJson(1)
+
+            if (!data.acceptTaskArray || !data.instanceId) {
+                showAlert('请上传验收信息')
+                return;
+            }
+
+            if (!data.acceptTaskArray[0].dateTime) {
+                showAlert('验收时间不能为空')
+                return;
+            }
+
+            if (!data.acceptTaskArray[0].group) {
+                showAlert('验收成员不能为空')
+                return;
+            }
+            if (!data.acceptTaskArray[0].comment) {
+                showAlert('验收意见不能为空')
+                return;
+            }
+
+            data.id = data.instanceId
+
+            if (acceptanceTitle == '二级采管员') {
+                data.acceptTaskArray[0].stepId = 3
+                data.acceptTaskArray[0].stepName = '二级验收'
+            } else {
+                data.acceptTaskArray[0].stepId = 5
+                data.acceptTaskArray[0].stepName = '一级验收'
+            }
+
+
+            postFormData("/acceptance/task/add", JSON.stringify(data), callback);
+        }
+
+        function getUserInfo() {
+            loadData('/system/organ/current_user/info', (item) => {
+                $('[name="acceptTaskArray[0].userId"]').val(item.data.userId)
+                $('[name="acceptTaskArray[0].userName"]').val(item.data.userName)
+            })
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="acceptTaskArray[0].attachList[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="acceptTaskArray[0].attachList[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+        function loadSelectTask() {
+            loadData('/acceptance/tasks/backSteps?id=' + id, function (item) {
+                ppp('tasks', item.data)
+                let html =''
+                item.data.forEach((map)=>{
+                    html+='<option value="'+(map.key?map.key:'')+'">'+map.name+'</option>'
+                })
+                $('[name="thhj"]').html(html)
+            })
+        }
+
+        function addListener(){
+            $('[name="agree"]').click(function (){
+                ppp('$(this).val()',$(this).val())
+
+                if($(this).val()==0){
+                    $('#review_select_div1').hide()
+
+                    if (taskName == '归口部门负责人审核'
+                        || taskName == '一级资产管理员审核'
+                        || taskName == '资产处负责人审核') {
+                        $('#review_select_div').show()
+                    }
+                }else{
+                    $('#review_select_div').hide()
+
+                    if (taskDefKey == 'check_step') {
+                        $('#review_select_div1').show()
+                    }
+                }
+            })
+        }
+
+        function loadLevelData() {
+            // 从字典中获取经费来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=oa_acceptance_level',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (item) {
+                    ppp(item);
+                    let levelData = []
+                    item.rows.forEach(r => {
+                        let c = {}
+                        c.dictValue = r.dictValue
+                        c.dictLabel = r.dictLabel
+                        levelData.push(c)
+                    })
+
+                    showLevel(levelData)
+                }
+            });
+        }
+
+        function showLevel(levelData) {
+            let html='<option value="">请选择</option>'
+            levelData.forEach(c => {
+                html+='<option value="' + c.dictLabel + '">' + c.dictLabel + '</option>'
+            })
+
+            $('[name="levelName"]').html(html)
+        }
+
+        function saveAcceptanceLevel(callback) {
+            let data = $('#task_complete_form').toJson(1)
+
+            if (!data.instanceId) {
+                showAlert('请上传验收信息')
+                return;
+            }
+
+            if (!data.levelName) {
+                showAlert('请选择验收等级！')
+                return;
+            }
+
+            data.id = data.instanceId
+
+            loadData('/acceptance/level/set?id='+data.id+'&levelName='+data.levelName, callback);
+        }
+
+        function showAcceptanceModel2(){
+            loadData('/docTemplate/findByNo?no=ACCPT_002',function (item) {
+                if(item.data && item.data.length>0){
+                    let html='<a href="'+item.data[0].docList[0].filePath+'" download="'+item.data[0].docList[0].fileName+'">'+item.data[0].docList[0].fileName+'</a>'
+                    $('#download_acceptance_model').html(html)
+                }
+            })
+        }
+        function showAcceptanceModel1(){
+            loadData('/docTemplate/findByNo?no=ACCPT_001',function (item) {
+                if(item.data && item.data.length>0){
+                    let html='<a href="'+item.data[0].docList[0].filePath+'" download="'+item.data[0].docList[0].fileName+'">'+item.data[0].docList[0].fileName+'</a>'
+                    $('#download_acceptance_model').html(html)
+                }
+            })
+        }
+    </script>
+</head>
+<body>
+<form class="form-horizontal m" id="task_complete_form" onsubmit="return false;">
+    <input type="hidden" name="instanceId">
+    <input type="hidden" name="taskId">
+    <input type="hidden" name="taskName">
+    <div class="form_div">
+        <div class="table-form-width">
+            <!--选项卡-->
+            <iframe src="" frameborder="0" scrolling="auto" style="width: 100%;" id="external-frame"
+                    onload="setIframeHeight(this)"></iframe>
+            <!--选项卡-->
+        </div>
+        <div class="table-form-width" id="acceptance_div" style="display: none">
+            <input type="hidden" name="acceptTaskArray[0].userId" value="">
+            <input type="hidden" name="acceptTaskArray[0].userName" value="">
+
+            <div class="table-form-title" id="acceptance_title"></div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>验收时间:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text"
+                               name="acceptTaskArray[0].dateTime"
+                               onclick='laydate({istime: true, format:"YYYY-MM-DD hh:mm:ss"})'
+                               class="form-control"
+                               value=""
+                               placeholder="">
+                        <!--min:new Date().format("yyyy-MM-dd hh:mm:ss")-->
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>验收成员:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:92%;">
+                    <textarea type="text" name="acceptTaskArray[0].group" required="" class="form-control" value=""
+                              placeholder="" style="resize:none"></textarea>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>验收意见:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:92%;">
+                    <textarea type="text" name="acceptTaskArray[0].comment" required="" class="form-control" value=""
+                              placeholder="" style="resize:none"></textarea>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="position: relative;"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>相关附件:&nbsp;&nbsp;&nbsp;</span>
+                        <p style="color: #ed5565; font-size: 12px;position: absolute;right: 20px;top: 27px;" id="download_acceptance_model">(模板下载)</p>
+                    </label>
+                    <div class="input-box2" style="width:92%;">
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="attach_upload_file"
+                                type="file"
+                                oninput="uploadBigFile(this.id,addAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#attach_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+                        <ul class="access adjunct col-md-0" id="attach_files" style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+
+<!--                <div class="layui-col-xs12">-->
+<!--                    <label class="huazhou_text-justify"><span>模板下载:&nbsp;&nbsp;&nbsp;</span></label>-->
+<!--                    <div class="input-box2" style="width:90%;" id="download_acceptance_model">-->
+
+<!--                    </div>-->
+<!--                </div>-->
+
+                <br class="clear">
+            </div>
+        </div>
+
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;验收审核</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>审核结果:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input class="form-check-input" type="radio" name="agree" value="1" checked>
+                        通过
+                        <input class="form-check-input" type="radio" name="agree" value="0">
+                        不通过
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4" id="review_select_div" style="display: none">
+                    <label class="huazhou_text-justify"><span>退回环节:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <select class="form-contro2" name="thhj"></select>
+                    </div>
+                    <br class="clear">
+                </div>
+                <div class="layui-col-xs4" id="review_select_div1" style="display: none">
+                    <label class="huazhou_text-justify"><span>验收等级:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <select class="form-contro2" name="levelName">
+                            <option value="">请选择</option>
+                            <option value="三级验收">三级验收</option>
+                            <option value="二级验收">二级验收</option>
+                            <option value="一级验收">一级验收</option>
+                        </select>
+                    </div>
+                    <br class="clear">
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"
+                           style="line-height: 3.5;"><span>审核意见:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:89%;">
+                        <textarea type="text" name="comment" required="" class="form-control" style="resize: none"
+                                  aria-required="true"></textarea>
+                    </div>
+                </div>
+
+                <br class="clear">
+            </div>
+        </div>
+        <div class="form-group">
+            <div class=" " style="text-align: center">
+                <button onclick="approve()"
+                        class="layui-btn layui-btn-sm layui-btn-radius" type="button">审核
+                </button>
+                <button onclick="layer_close()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+</body>
+</html>

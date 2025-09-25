@@ -1,0 +1,251 @@
+var prefix = "/system/xTKZ";
+
+function xtkzbl_search_form() {
+
+    var xtkzbl_search_form = {};
+    var search_form = $("#search_form").serializeArray();
+    $.each(search_form, function (i, field) {
+        xtkzbl_search_form[field.name] = field.value;
+    });
+
+    var opt = {
+        query: xtkzbl_search_form
+    };
+    $('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+
+
+$(function () {
+    var columns = [
+        {
+            field : 'xh',
+            align : 'center',
+            title : '序号',
+            formatter : function(value, row,index) {
+                return index + 1;
+            }
+        },
+
+        {
+            field : 'kzdm',
+            title : '控制代码',
+            align: 'center'
+        },
+        {
+            field : 'dmms',
+            title : '代码描述',
+            align: 'center'
+        },
+        {
+            field : 'dwbh',
+            title : '单位编号',
+            align: 'center'
+        },
+        {
+            field : 'sybz',
+            title : '使用标识',
+            align: 'center',
+            formatter: function(value, row, index) {
+                if (value == '1') {
+                    return '<span class="label label-success">启用</span>';
+                } else if (value == '0') {
+                    return '<span class="label label-danger">禁用</span>';
+                }
+            }
+        },
+        {
+            field : 'dmzlx',
+            title : '明细值类型',
+            align: 'center',
+            formatter: function(value, row, index) {
+                if (value == '1') {
+                    return '<span class="label label-success">字符串</span>';
+                } else if (value == '0') {
+                    return '<span class="label label-success">数值</span>';
+                }else if (value == '2') {
+                    return '<span class="label label-success">单选</span>';
+                }else if (value == '3') {
+                    return '<span class="label label-success">下拉框</span>';
+                }
+            }
+        },
+
+        {
+            field: 'id',
+            title: '操作',
+            align: 'center',
+            formatter: function (value, row, index) {
+                var actions = [];
+                actions.push('<a class="btn btn-primary btn-sm " href="javacript:;" title="编辑"  onclick="edit1(\'' + row.id + '\')"><i class="fa fa-edit"></i>&nbsp;编辑</a> ');
+
+                actions.push('<a class="btn btn-primary btn-sm " href="javacript:;" title="添加明细" style="color: #1913cd" onclick="kzmx(\'' + row.id + '\')"><i class="fa fa-eye"></i>&nbsp;添加明细</a> ');
+
+                actions.push('<a class="btn btn-primary btn-sm " href="javacript:;" title="删除" style="color: red" onclick="remove(\'' + row.id + '\')"><i class="fa fa-remove"></i>&nbsp;删除</a>');
+                return actions.join('');
+            }
+        }];
+    var url = prefix + "/list";
+    $('.bootstrap-table').bootstrapTable({
+        method: 'get',                // 请求方式（*）
+        dataType: "json",             // 返回格式（*）
+        url: url,                    // 请求后台的URL（*）
+        pagination: true,             // 是否显示分页（*）
+        pageSize: 10,                 // 每页的记录行数（*）
+        pageNumber: 1,                // 初始化加载第一页，默认第一页
+        pageList: [10, 25, 50, 100],       // 可供选择的每页的行数（*）
+        search: false,                 // 是否显示搜索框功能
+        singleSelect: false,          // 是否禁止多选
+        iconSize: 'outline',          // 图标大小：undefined默认的按钮尺寸 xs超小按钮sm小按钮lg大按钮
+        toolbar: '#tableToolbar',     // 指定工作栏
+        sidePagination: "server",     // 启用服务端分页
+        showRefresh: false,            // 是否显示刷新按钮
+        showColumns: false,            // 是否显示隐藏某列下拉框
+        showToggle: false,             // 是否显示详细视图和列表视图的切换按钮
+        cache: false,                 // 是否使用缓存
+        /* height: $(window).height() - 200, //自定义表格的高度*/
+        showExport: false,             // 是否支持导出文件
+        queryParams: function (params) {
+            debugger;
+            var search_value = {};
+            var search_form = $("#search_form").serializeArray();
+            $.each(search_form, function (i, field) {
+                search_value[field.name] = field.value;
+            });
+
+            search_value["pageSize"] = params.limit;
+            search_value["pageNum"] = params.offset / params.limit + 1;
+            search_value["orderByColumn"] = params.sort;
+            search_value["isAsc"] = params.order;
+
+            return search_value;
+
+        },
+        columns: columns
+    });
+});
+/*系统控制-新增*/
+function add() {
+    var url = prefix + '/add';
+    layer_showAuto("新增系统控制", url);
+}
+
+/*系统控制-修改*/
+function edit1(id) {
+    var url = prefix + '/edit/' + id;
+    layer_showAuto("编辑系统控制", url);
+}
+
+
+/*添加系统控制明细-*/
+function kzmx(id) {
+    var url = prefix + '/kzmx/' + id;
+    layer_showAuto("查看系统控制", url,1000,600);
+}
+
+
+// 单条删除
+function remove(id) {
+    $.modalConfirm("确定要删除选中系统控制吗？", function() {
+        _ajax(prefix + "/remove/" + id, "", "post");
+    })
+}
+
+// 批量删除
+function batchRemove() {
+    var rows = $.getSelections("iD");
+    if (rows.length == 0) {
+        $.modalMsg("请选择要删除的数据", "warning");
+        return;
+    }
+    $.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function() {
+        _ajax(prefix + '/batchRemove', { "ids": rows }, "post");
+    });
+}
+
+
+
+
+function table_refresh(){
+    $("#sYBZ").val("")
+    $("#dWBH").val("")
+    $("#kZDM").val("")
+    $('.bootstrap-table').bootstrapTable('refresh', {query :{}});
+}
+/*function reset_form() {
+    $("#xtkzbl_search_form")[0].reset();
+    $("#sYBZ").trigger("change");
+    $("#dWBH").trigger("change");
+    $("#kZDM").trigger("change");
+
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {
+            "pageNum": 1
+        }
+    });
+}
+
+function table_refresh() {
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {}
+    });
+};*/
+
+
+// 提交审核
+function submit(id) {
+    $.modalConfirm("确定要提交该条数据吗？", function() {
+        _ajax(prefix + "/updateYszt/" + id, "", "post");
+    });
+}
+
+//验收
+function ys(id) {
+    var url = prefix + '/ys/' + id;
+    layer_show("项目验收", url, "", "", true);
+}
+/*验收-查看*/
+function xmysView(id) {
+    var url = prefix + '/xmysView/' + id;
+    layer_showAuto("查看验收", url, '1100', '700', true);
+}
+
+function reloadZ() {
+    //layer_close;
+    window.parent.location.reload();
+}
+
+/*供应商主-修改*/
+function edit(id) {
+    var url = prefix + '/edit/' + id;
+    layer_showAuto("修改", url, '1100', '700', true);
+}
+
+
+
+// 单条删除
+function remove(id) {
+    $.modalConfirm("确定要删除选中项目吗？" , function() {
+        _ajax(prefix + "/remove/" + id, "", "post");
+
+    });
+}
+
+
+
+
+
+/*项目审核*/
+function xmsh(id) {
+    var url = prefix + '/xmsh/' + id;
+    layer_showAuto("修改", url, '1100', '700', true, reloadYM);
+}
+
+/*function table_refresh() {
+    $('.bootstrap-table').bootstrapTable('refresh', {query: {}});
+}*/
+
+function reloadYM() {
+    layer_close;
+    window.parent.location.reload();
+}

@@ -1,0 +1,441 @@
+package com.huazhou.project.system.workflow.controller;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.github.pagehelper.Page;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.PageDomain;
+import com.huazhou.framework.web.page.TableSupport;
+import com.huazhou.project.asset.assetFlow.domain.AuditRecord;
+import com.huazhou.project.asset.assetFlow.service.IAuditRecordService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.system.workflow.domain.Act;
+import com.huazhou.project.system.workflow.service.ActTaskService;
+import com.huazhou.project.system.workflow.utils.ActUtils;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+ 
+/**
+ * 流程个人任务相关Controller
+ 
+ */
+@Controller
+@RequestMapping(value = "/workflow/task")
+public class ActTaskController extends BaseController {
+
+	private String prefix = "system/act/model";
+	
+	@Autowired
+	private ActTaskService actTaskService;
+	@Autowired
+	private IAuditRecordService auditRecordService;
+
+
+
+	@Autowired
+	WfTaskService wfTaskService;
+	/**
+	 * G_
+	 * TODO: 审核详情页面等查看审批历史
+	 * 1.为了兼容农大的审批需要从wftask表中获取相应信息
+	 * @param act
+	 * @param startAct
+	 * @param endAct
+	 * @param model
+	 * @return
+	 */
+	@RequestMapping(value = "find_task_record")
+	public String findTaskRecord(Act act, String startAct, String endAct, Model model){
+		if (StringUtils.isNotBlank(act.getProcInsId())){
+			List<AuditRecord> records = new ArrayList<>();
+
+			//G_转换
+			trans2AuditRecord(act, records);
+
+			model.addAttribute("auditRecordList", records);
+		}
+		return  prefix+"/actTaskHistoricFlow";
+	}
+
+
+
+	//wftask表中
+	void trans2AuditRecord(Act act, List<AuditRecord> records) {
+		WfTask task = wfTaskService.findByInstanceId(act.getProcInsId());
+		if(CheckUtil.isEmpty(task) || CheckUtil.isEmpty(task.getSteps())){
+			return;
+		}
+
+		JSONArray ja = JSONArray.parseArray(task.getSteps());
+		ja.stream().forEach(o->{
+			JSONObject jo = JSONObject.parseObject(o.toString());
+			AuditRecord auditRecord = new AuditRecord();
+			auditRecord.setSpjgmc(Approve.AgreeStatus.getTips(jo.getString("agree")));
+			auditRecord.setId("");
+			auditRecord.setXmID(act.getProcInsId());
+			auditRecord.setSprzh(jo.getString("userId"));
+			auditRecord.setSprmc(jo.getString("userName"));
+			auditRecord.setSphj(jo.getString("taskId"));
+			auditRecord.setSphjmc(jo.getString("taskName"));
+			auditRecord.setSpjg(jo.getInteger("agree"));
+			auditRecord.setSpyj(jo.getString("comment"));
+			auditRecord.setSpsj(DateUtil.str2DateTime(jo.getString("dateTime")));
+			records.add(auditRecord);
+		});
+	}
+
+	//=============================以上是农大兼容============================================
+
+
+
+
+
+
+	/**
+	 * 获取待办列表
+	 * @param procDefKey 流程定义标识
+	 * @return
+	 */
+	@RequestMapping(value = {"todo", ""})
+	public String todoList(Act act, HttpServletResponse response, Model model) throws Exception {
+		List<Act> list = actTaskService.todoList(act);
+		model.addAttribute("list", list);
+	 
+		return  prefix+"/actTaskTodoList";
+	}
+	
+	
+	/**
+	 * 获取订单待办列表
+	 * @param procDefKey 流程定义标识
+	 * @return
+	 */
+	@RequestMapping(value = "todoOrderflow")
+	public String todoOrderFlowList(AssetForm act, HttpServletResponse response, Model model) throws Exception {
+		List<Act> list = actTaskService.todoOrderFlowList(act);
+		model.addAttribute("list", list);
+	 
+		return  prefix+"/orderFlowTaskTodoList";
+	}
+	
+	
+	/**
+	 * 获取订单待办列表
+	 * @param procDefKey 流程定义标识
+	 * @return
+	 */
+	@RequiresPermissions("act:task:delay")
+	@RequestMapping(value = "todoOrderflowDelay")
+	public String todoOrderFlowDelayList(AssetForm act, HttpServletResponse response, Model model) throws Exception {
+		List<Act> list = actTaskService.todoOrderFlowDelayList(act);
+		model.addAttribute("list", list);
+	  
+		
+		return prefix+"/orderFlowTaskTodoDelayList";
+	}
+	
+	/**
+	 * 获取已办任务
+	 * @param page
+	 * @param procDefKey 流程定义标识
+	 * @return
+	 */
+	@RequestMapping(value = "historic")
+	public String historicList(Act act, HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
+		PageDomain pageDomain = TableSupport.buildPageRequest();
+
+		Page<Act> page = new Page<Act>(pageDomain.getPageNum(),pageDomain.getPageSize());
+		page = actTaskService.historicList(page, act);
+		model.addAttribute("page", page);
+	 
+		return  prefix+"/actTaskHistoricList";
+	}
+
+	
+	/**
+	 * 获取已办任务
+	 * @param page
+	 * @param procDefKey 流程定义标识
+	 * @return
+	 */
+	@RequestMapping(value = "orderFlowHistoric")
+	public String orderFlowHistoric(AssetForm assetForm, HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
+		PageDomain pageDomain = TableSupport.buildPageRequest();
+		Page<Act> page = new Page<Act>(pageDomain.getPageNum(),pageDomain.getPageSize());
+		page = actTaskService.historicOrderFlowList(page, assetForm);
+		model.addAttribute("page", page);
+	 
+		return  prefix+"/orderFlowTaskHistoricList";
+	}
+
+
+	/**
+	 * 获取流转历史列表
+	 * @param procInsId 流程实例
+	 * @param startAct 开始活动节点名称
+	 * @param endAct 结束活动节点名称
+	 */
+	@RequestMapping(value = "histoicFlow")
+	public String histoicFlow(Act act, String startAct, String endAct, Model model){
+		if (StringUtils.isNotBlank(act.getProcInsId())){
+			//List<Act> histoicFlowList = actTaskService.histoicFlowList(act.getProcInsId(), startAct, endAct);
+			List<AuditRecord> records = auditRecordService.selectAudit(act.getProcInsId());
+			//model.addAttribute("histoicFlowList", histoicFlowList);
+			model.addAttribute("auditRecordList", records);
+		}
+		return  prefix+"/actTaskHistoricFlow";
+	}
+
+	@PostMapping(value = "auditLog/{procInsId}")
+	@ResponseBody
+	public FMap histoicFlow(@PathVariable("procInsId") String procInsId){
+			List<AuditRecord> records = auditRecordService.selectAudit(procInsId);
+		return ResultUtil.success(records);
+	}
+
+	/**
+	 * 获取流转历史列表
+	 * @param procInsId 流程实例
+	 * @param startAct 开始活动节点名称
+	 * @param endAct 结束活动节点名称
+	 */
+	@RequestMapping(value = "histoicFlowNd")
+	public String histoicFlowNd(Act act, String startAct, String endAct, Model model){
+		if (StringUtils.isNotBlank(act.getProcInsId())){
+			//List<Act> histoicFlowList = actTaskService.histoicFlowList(act.getProcInsId(), startAct, endAct);
+			List<AuditRecord> records = auditRecordService.selectNdAudit(act.getProcInsId());
+			//model.addAttribute("histoicFlowList", histoicFlowList);
+			model.addAttribute("auditRecordList", records);
+		}
+		return  prefix+"/actTaskHistoricFlow";
+	}
+
+
+	@RequestMapping(value = "auditRecords")
+	@ResponseBody
+	public FMap auditRecords(@RequestBody Act act, String startAct, String endAct, Model model){
+		if (StringUtils.isNotBlank(act.getProcInsId())){
+			List<AuditRecord> records = auditRecordService.selectNdAudit(act.getProcInsId());
+			return  ResultUtil.success(records);
+		}
+		return  ResultUtil.success();
+	}
+	
+	/**
+	 * 获取流转历史列表
+	 * @param procInsId 流程实例
+	 * @param startAct 开始活动节点名称
+	 * @param endAct 结束活动节点名称
+	 */
+	@RequestMapping(value = "histoicFlowPrint")
+	public String histoicFlowPrint(Act act, String startAct, String endAct, Model model){
+		if (StringUtils.isNotBlank(act.getProcInsId())){
+			List<Act> histoicFlowList = actTaskService.histoicFlowList(act.getProcInsId(), startAct, endAct);
+			model.addAttribute("histoicFlowList", histoicFlowList);
+		}
+		return  prefix+"/actTaskHistoricFlowPrint"; 
+	}
+	/**
+	 * 获取流程列表
+	 * @param category 流程分类
+	 */
+	@RequestMapping(value = "process")
+	public String processList(String category, HttpServletRequest request, HttpServletResponse response, Model model) {
+		PageDomain pageDomain = TableSupport.buildPageRequest();
+ 		Page<Object[]> page = new Page<Object[]>(pageDomain.getPageNum(),pageDomain.getPageSize());
+	    page = actTaskService.processList(page, category);
+		model.addAttribute("page", page);
+		model.addAttribute("category", category);
+		return  prefix+"/actTaskProcessList";
+	}
+	
+	/**
+	 * 获取流程表单
+	 * @param taskId	任务ID
+	 * @param taskName	任务名称
+	 * @param taskDefKey 任务环节标识
+	 * @param procInsId 流程实例ID
+	 * @param procDefId 流程定义ID
+	 * @throws UnsupportedEncodingException 
+	 */
+	@RequestMapping(value = "form")
+	public String form(Act act, HttpServletRequest request, Model model,String action,RedirectAttributes redirectAttributes) throws UnsupportedEncodingException{
+		
+	 
+		
+		// 获取流程XML上的表单KEY
+		String formKey = act.getTaskDefKey();
+
+		// 获取流程实例对象
+		if (act.getProcInsId() != null){
+			act.setProcIns(actTaskService.getProcIns(act.getProcInsId()));
+		}
+		return "redirect:" + ActUtils.getFormUrl(formKey, act);
+	}
+
+
+	@RequestMapping(value = "formNew")
+	@ResponseBody
+	public FMap form(@RequestBody Act act) throws UnsupportedEncodingException{
+
+		// 获取流程XML上的表单KEY
+		String formKey = act.getTaskDefKey();
+
+		// 获取流程实例对象
+		if (act.getProcInsId() != null){
+			act.setProcIns(actTaskService.getProcIns(act.getProcInsId()));
+		}
+		String formUrl = ActUtils.getFormUrl(formKey, act);
+		String subStr = formUrl.substring(0, formUrl.indexOf("?"));
+		int index =  subStr.lastIndexOf("/");
+		 formUrl = subStr.substring(index+1);
+		return ResultUtil.success(formUrl);
+	}
+
+	/**
+	 * 获取流程表单
+	 * @param taskId	任务ID
+	 * @param taskName	任务名称
+	 * @param taskDefKey 任务环节标识
+	 * @param procInsId 流程实例ID
+	 * @param procDefId 流程定义ID
+	 */
+	@RequestMapping(value = "hisform")
+	public String hisform(Act act, HttpServletRequest request, Model model){
+		
+		// 获取流程XML上的表单KEY
+		String formKey = actTaskService.getFormKey(act.getProcDefId(), act.getTaskDefKey());
+
+		// 获取流程实例对象
+		if (act.getProcInsId() != null){
+			act.setHisProcIns(actTaskService.getHisProcIns(act.getProcInsId()));
+		}
+		
+		return "redirect:" + ActUtils.getFormUrl(formKey+"View", act);
+		
+ 	}
+	
+	
+	/**
+	 * 启动流程
+	 * @param procDefKey 流程定义KEY
+	 * @param businessTable 业务表表名
+	 * @param businessId	业务表编号
+	 */
+	@RequestMapping(value = "start")
+	@ResponseBody
+	public String start(Act act, String table, String id, Model model) throws Exception {
+		actTaskService.startProcess(act.getProcDefKey(), act.getBusinessId(), act.getBusinessTable(), act.getTitle());
+		return "true";//adminPath + "/act/task";
+	}
+
+	/**
+	 * 签收任务
+	 * @param taskId 任务ID
+	 */
+	@RequestMapping(value = "claim")
+	@ResponseBody
+	public String claim(Act act) {
+		String userId = ShiroUtils.getUser().getLoginName();//ObjectUtils.toString(UserUtils.getUser().getId());
+		actTaskService.claim(act.getTaskId(), userId);
+		return "true";//adminPath + "/act/task";
+	}
+	
+	/**
+	 * 完成任务
+	 * @param taskId 任务ID
+	 * @param procInsId 流程实例ID，如果为空，则不保存任务提交意见
+	 * @param comment 任务提交意见的内容
+	 * @param vars 任务流程变量，如下
+	 * 		vars.keys=flag,pass
+	 * 		vars.values=1,true
+	 * 		vars.types=S,B  @see  PropertyType
+	 */
+	@RequestMapping(value = "complete")
+	@ResponseBody
+	public String complete(Act act) {
+		actTaskService.complete(act.getTaskId(), act.getProcInsId(), act.getComment(), act.getVars().getVariableMap());
+		return "true";//adminPath + "/act/task";
+	}
+	
+	/**
+	 * 读取带跟踪的图片
+	 */
+	@RequestMapping(value = "trace/photo/{procDefId}/{execId}")
+	public void tracePhoto(@PathVariable("procDefId") String procDefId, @PathVariable("execId") String execId, HttpServletResponse response) throws Exception {
+		InputStream imageStream = actTaskService.tracePhoto(procDefId, execId);
+		
+		// 输出资源内容到相应对象
+		byte[] b = new byte[1024];
+		int len;
+		while ((len = imageStream.read(b, 0, 1024)) != -1) {
+			response.getOutputStream().write(b, 0, len);
+		}
+	}
+	
+	/**
+	 * 输出跟踪流程信息
+	 * 
+	 * @param processInstanceId
+	 * @return
+	 * @throws Exception
+	 */
+	@ResponseBody
+	@RequestMapping(value = "trace/info/{proInsId}")
+	public List<Map<String, Object>> traceInfo(@PathVariable("proInsId") String proInsId) throws Exception {
+		List<Map<String, Object>> activityInfos = actTaskService.traceProcess(proInsId);
+		return activityInfos;
+	}
+
+	 
+	/**
+	 * 删除任务
+	 * @param taskId 流程实例ID
+	 * @param reason 删除原因
+	 */
+	@RequiresPermissions("act:process:edit")
+	@RequestMapping(value = "deleteTask")
+	public String deleteTask(String taskId, String reason, RedirectAttributes redirectAttributes) {
+		if (StringUtils.isBlank(reason)){
+			redirectAttributes.addFlashAttribute("message", "请填写删除原因");
+		}else{
+			actTaskService.deleteTask(taskId, reason);
+			redirectAttributes.addFlashAttribute("message","删除任务成功，任务ID=" + taskId);
+		}
+		return "redirect:/workflow/task";
+	}
+	
+	@RequiresPermissions("act:process:ProcessInstance")
+	@RequestMapping(value = "deleteProcessInstance")
+	public String deleteProcessInstance(String processInstanceId, String reason, RedirectAttributes redirectAttributes) {
+		if (StringUtils.isBlank(reason)){
+			redirectAttributes.addFlashAttribute("message","请填写删除原因");
+		}else{
+			actTaskService.deleteProcessInstance(processInstanceId, reason);
+			redirectAttributes.addFlashAttribute("message", "删除任务成功，任务ID=" + processInstanceId);
+		}
+		return "redirect:/workflow/task";
+	}
+}

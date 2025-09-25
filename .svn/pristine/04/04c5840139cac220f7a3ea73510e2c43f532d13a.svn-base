@@ -1,0 +1,290 @@
+var prefix = ctx + "system/user";
+
+
+function form_search_refresh() {
+
+/*
+    var user_search_value = {};
+    var search_form = $("#user_search_form").serializeArray();
+    $.each(search_form, function (i, field) {
+        user_search_value[field.name] = field.value;
+    });
+
+    var opt = {query: user_search_value};
+    $('.bootstrap-table').bootstrapTable('refresh', opt);
+*/
+
+    $('.bootstrap-table').bootstrapTable('refresh');
+}
+
+
+$(document).ready(function () {
+    $('body').layout({west__size: 185});
+    queryUserList();
+    queryDeptTreeDaTa();
+});
+
+var current_dept_id;
+var current_url;
+
+function queryUserList() {
+    var columns = [{
+        checkbox: true
+    },
+
+        {
+            field: 'loginName',
+            title: '登录名称',
+            align: 'center'
+        },
+        {
+            field: 'userName',
+            title: '用户名称',
+            align: 'center'
+        },
+        {
+            field: 'email',
+            title: '邮箱',
+            align: 'center'
+        },
+        {
+            field: 'phonenumber',
+            title: '手机',
+            align: 'center'
+        },
+        {
+            field: 'status',
+            title: '状态',
+            align: 'center',
+            formatter: function (value, row, index) {
+                if (value == '0') {
+                    return '<span class="label label-success">正常</span>';
+                } else if (value == '1') {
+                    return '<span class="label label-danger">禁用</span>';
+                }
+            }
+        },
+        {
+            field: 'createTime',
+            title: '创建时间',
+            align: 'center'
+        },
+        {
+            title: '操作',
+            align: 'center',
+            formatter: function (value, row, index) {
+                if (row.userType == "N" && row.hfflag == "admin" && row.delFlag == "1") {
+                    console.log(row.delFlag);
+                    var actions = [];
+                    actions.push('<a class="btn btn-success btn-sm bun' + editFlag + '" href="javascript:;" title="编辑" onclick="edit(\'' + row.userId + '\')"><i class="fa fa-edit">编辑</i></a> ');
+                    actions.push('<a class="btn btn-warning btn-sm bun' + removeFlag + '" href="javascript:;" title="删除" onclick="remove(\'' + row.userId + '\')"><i class="fa fa-remove">删除</i></a> ');
+                    actions.push('<a class="btn btn-success btn-sm bun' + resetPwdFlag + '"  href="javascript:;" title="重置" onclick="resetPwd(\'' + row.userId + '\')"><i class="fa fa-key">重置</i></a>');
+                    actions.push('<a class="btn btn-success btn-sm bun' + resetPwdFlag + '"  href="javascript:;" title="启用" onclick="qyuser(\'' + row.userId + '\')"><i class="fa fa-key">启用</i></a>');
+                    return actions.join('');
+                } else if (row.userType == "N") {
+                    console.log(row.delFlag);
+                    var actions = [];
+                    actions.push('<a class="btn btn-success btn-sm bun' + editFlag + '" href="javascript:;" title="编辑" onclick="edit(\'' + row.userId + '\')"><i class="fa fa-edit">编辑</i></a> ');
+                    actions.push('<a class="btn btn-warning btn-sm bun' + removeFlag + '" href="javascript:;" title="删除" onclick="remove(\'' + row.userId + '\')"><i class="fa fa-remove">删除</i></a> ');
+                    actions.push('<a class="btn btn-success btn-sm bun' + resetPwdFlag + '"  href="javascript:;" title="重置" onclick="resetPwd(\'' + row.userId + '\')"><i class="fa fa-key">重置</i></a>');
+                    return actions.join('');
+                } else {
+                    return "";
+                }
+            }
+        }];
+    var url = prefix + "/list";
+    $.initTable(columns, url);
+}
+
+var opt;
+function tableRefresh() {
+    if(opt){
+        $('.bootstrap-table').bootstrapTable('refresh', opt);
+    }else{
+        $('.bootstrap-table').bootstrapTable('refresh');
+    }
+}
+
+function queryDeptTreeDaTa() {
+    // 树结构初始化加载
+    var setting = {
+        view: {selectedMulti: false}, data: {key: {title: "title"}, simpleData: {enable: true}},
+        callback: {
+            onClick: function (event, treeId, treeNode) {
+                tree.expandNode(treeNode);
+                opt = {query: {deptId: treeNode.id, parentId: treeNode.pId}};
+                tableRefresh();
+                current_dept_id = treeNode.id;
+                $("#deptId").val(treeNode.id);
+                $("#parentId").val(treeNode.pId);
+            }
+        }
+    }, tree, loadTree = function () {
+
+        $.get(ctx + "system/dept/treeData", function (data) {
+            tree = $.fn.zTree.init($("#tree"), setting, data); //.expandAll(true);
+            // 展开第一级节点
+            var nodes = tree.getNodesByParam("level", 0);
+            for (var i = 0; i < nodes.length; i++) {
+                tree.expandNode(nodes[i], true, false, false);
+            }
+            // 展开第二级节点
+            nodes = tree.getNodesByParam("level", 1);
+            for (var i = 0; i < nodes.length; i++) {
+                tree.expandNode(nodes[i], true, false, false);
+            }
+        }, null, null, "正在加载，请稍后...");
+    };
+    loadTree();
+
+    $('#btnExpand').click(function () {
+        tree.expandAll(true);
+        $(this).hide();
+        $('#btnCollapse').show();
+    });
+    $('#btnCollapse').click(function () {
+        tree.expandAll(false);
+        $(this).hide();
+        $('#btnExpand').show();
+    });
+    $('#btnRefresh').click(function () {
+        loadTree();
+    });
+}
+
+/*用户管理-部门*/
+function dept() {
+    var url = ctx + "system/dept";
+    createMenuItem(url, "部门管理");
+}
+
+/*用户管理-删除*/
+function remove(userId) {
+    $.modalConfirm("确定要删除选中用户吗？", function () {
+        _ajax(prefix + "/remove/" + userId, "", "post", table_refresh);
+    })
+}
+
+/*用户管理-删除*/
+function qyuser(userId) {
+    $.modalConfirm("确定要重新启用选中用户吗？", function () {
+        _ajax(prefix + "/qyuser/" + userId, "", "post", table_refresh);
+    })
+}
+/*用户管理-修改*/
+function edit(userId) {
+    var url = prefix + '/edit/' + userId;
+    showLayerWin("<i class='fa fa-navicon'></i>&nbsp;修改用户", url,'800', '660',false,0);
+}
+
+/*用户管理-新增*/
+function add() {
+    if(current_dept_id == undefined){
+        $.modalAlert('请先选择机构', "error");
+        return;
+    }
+    var url = prefix + '/add?deptId=' + current_dept_id;
+    showLayerWin("<i class='fa fa-navicon'></i>&nbsp;新增用户", url,'800', '660',false,0);
+}
+
+/*用户管理-重置密码*/
+function resetPwd(userId) {
+    var url = prefix + '/resetPwd/' + userId;
+    layer_show("重置密码", url, '800', '300');
+}
+
+// 批量强退
+function batchRemove() {
+    var rows = $.getSelections("userId");
+    if (rows.length == 0) {
+        $.modalMsg("请选择要删除的数据", "warning");
+        return;
+    }
+    $.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function () {
+        _ajax_close(prefix + '/batchRemove', {"ids": rows}, "post");
+    });
+}
+
+
+function table_refresh() {
+    $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+}
+
+function reset_form() {
+
+    $('[name="loginName"]').val('')
+    $('[name="userName"]').val('')
+    $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+
+/*
+    $("#search_form")[0].reset();
+    var del = $("#delFlag").val();
+    del = "";
+    $(".DropdownBox").trigger("change");
+    $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+  */
+}
+
+
+
+function importExcel() {
+    layer.open({
+        type: 1,
+        area: ['400px', '230px'],
+        fix: false,
+        //不固定
+        maxmin: true,
+        shade: 0.3,
+        title: '导入excel数据',
+        content: $('#importTpl').html(),
+        btn: ['<i class="fa fa-check"></i> 导入', '<i class="fa fa-remove"></i> 取消'],
+        // 弹层外区域关闭
+        shadeClose: true,
+        btn1: function(index, layero){
+            var file = layero.find('#file').val();
+            if (file == '' || (!flag(file, '.xls') && !flag(file, '.xlsx'))){
+                $.modalAlert("请选择后缀为 “xls”或“xlsx”的文件。");
+                return false;
+            }
+            var index = layer.load(2, {shade: false});
+            disable();
+            var formData = new FormData();
+            formData.append("file", layero.find('#file')[0].files[0]);
+            // formData.append("updateSupport", $("input[name='updateSupport']").is(':checked'));
+            $.ajax({
+                url: prefix + '/importExcel',
+                data: formData,
+                cache: false,
+                contentType: false,
+                processData: false,
+                type: 'POST',
+                success: function (result) {
+                    if (result.code == web_status.SUCCESS) {
+                        showMsg("导入成功",800, 1,function () {
+                            location.reload();
+                            layer_close();
+                        });
+                        //  enable();
+                    }else {
+                        $.modalAlert("导入失败", "error");
+                        showMsg("导入失败",800, 1,function () {
+                            location.reload();
+                            layer_close();
+                        });
+                    }
+                }
+            });
+        }
+    })
+}
+
+function flag(value, end){
+    var reg = new RegExp(end);
+    return reg.test(value);
+}
+
+function disable() {
+    var doc = window.top == window.parent ? window.document : window.parent.document;
+    $("a[class*=layui-layer-btn]", doc).addClass("layer-disabled");
+}

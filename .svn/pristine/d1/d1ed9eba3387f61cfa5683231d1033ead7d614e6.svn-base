@@ -1,0 +1,116 @@
+package com.huazhou.workflow.entity;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Map;
+
+
+/**
+ * 审批批复类
+ */
+@Data
+@Entity
+@Table(name = "WF_APPROVE")
+public class Approve{
+
+    @Id
+    String id;
+
+    //审批任务id(如果不走工作流可存业务实例id)
+    String taskId;
+    //环节名称
+    String taskKey;
+    //环节名称
+    String taskName;
+
+
+    //业务实例id
+    String instanceId;
+    //流程实例id
+    String taskInstanceId;
+
+    //审批结果{Approve.AgreeStatus}
+    String agree;
+
+    //评审意见
+    @Column(name = "COMMENTS")
+    String comment;
+
+    //办理人id
+    String userId;
+
+    String userName;
+
+    String dateTime;
+
+    //存放审核环节
+    String approveLink="审核";
+
+    //是否需要下一步审批{0:不需要下一步，1:需要做进一步审批}
+    Integer isNext=0;
+
+    //指定下一个办理人的id
+    String nextUserId;
+
+    @Transient
+    String openId;
+
+    //指定下一个环节key(工作流中审批环节的key)
+    @Transient
+    String thhj;
+
+    @Transient
+    String agreeName;
+
+    //流程变量
+    @Transient
+    Map params;
+
+    //发起人链接
+    String  sponsorLink;
+
+    public Map<String,Object> toMap() {
+        return new HashFMap<>()
+                .add("taskId", taskId)
+                .add("taskName", taskName)
+                .add("userId", userId)
+                .add("userName", userName)
+                .add("dateTime", dateTime)
+                .p("comment",comment)
+                .p("approveLink",approveLink)
+                .add("statusTips", AgreeStatus.getTips(agree))
+                .add("params", params);
+    }
+
+    public Date getCompareDateTime() {
+        return null!=dateTime?DateUtil.str2DateTime(dateTime):null;
+    }
+
+    public enum AgreeStatus {
+        SUBMIT("-1", "-"),
+        SUPPLEMENT("10", "补充材料"),
+        DISAGREE("0", "不同意"),
+        AGREE("1", "同意");
+
+        public String status;
+        public String tips;
+
+        AgreeStatus(String status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(String status) {
+            return Arrays.stream(AgreeStatus.values())
+                    .filter(agreeStatus -> agreeStatus.status.equals(status))
+                    .findFirst()
+                    .map(agreeStatus->agreeStatus.tips)
+                    .orElse("未知");
+        }
+    }
+}

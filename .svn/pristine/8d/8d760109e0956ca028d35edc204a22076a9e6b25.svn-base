@@ -1,0 +1,59 @@
+package com.huazhou.asset.aop;
+
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.project.asset.assetForm.domain.Progress;
+import com.huazhou.project.asset.assetForm.service.IProgressService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.aspectj.lang.JoinPoint;
+import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.annotation.Before;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * 资产入库审批通过后更新项目进度
+ */
+
+@Component
+@Aspect
+public class AssetRegDone {
+    @Autowired
+    AssetRegSrv assetRegSrv;
+    @Autowired
+    IProgressService progressService;
+
+    @Before("execution(* com.huazhou.asset.service.AssetRegSrv.passedReview(..))")
+    public void onPassedReview(JoinPoint joinPoint) throws Throwable {
+        AssetReg assetReg = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            assetReg = (AssetReg) args[0];
+        } else {
+            return;
+        }
+
+        AssetReg a = assetRegSrv.get(assetReg.getId());
+        if(CheckUtil.isNotEmpty(a)){
+            onAssetRegDone(a);
+        }
+
+        return;
+    }
+
+    //验收完成
+    void onAssetRegDone(AssetReg assetReg){
+        if(!CheckUtil.isEmpty(assetReg.getProjectId())){
+            Progress p = new Progress();
+            p.setAssetFormId(assetReg.getProjectId());
+            p.setLinkId(assetReg.getId());
+            //资产入库完成  6
+            p.setStatus("6");
+            p.setCreateDate(DateUtil.now());
+            progressService.deleteProgressById(p.getAssetFormId(),p.getStatus());
+            progressService.insertProgress(p);
+        }
+    }
+
+}

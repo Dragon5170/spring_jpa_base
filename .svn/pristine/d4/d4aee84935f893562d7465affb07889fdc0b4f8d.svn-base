@@ -1,0 +1,286 @@
+package com.huazhou.bulletin.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bulletin.dao.BulletinDao;
+import com.huazhou.bulletin.dao.NoticeTipsDao;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.entity.NoticeTips;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import javax.transaction.Transactional;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class BulletinServImpl extends BaseServiceImpl<Bulletin, String> implements BulletinServ {
+    @Autowired
+    BulletinDao bulletinDao;
+    @Autowired
+    NoticeTipsDao noticeTipsDao;
+
+    @Autowired
+    private IAssetFormService assetFormService;
+
+
+    @Override
+    @Transactional
+    public int save(Bulletin bulletin) {
+        User user = getUser();
+        if (CheckUtil.isEmpty(bulletin.getId())) {
+            bulletin.setId(getAutoId());
+            bulletin.setCreateTime(DateUtil.now());
+            bulletin.setCreateBy(user.getUserId());
+
+            Dept organ = getOrgan();
+            if (CheckUtil.isNotEmpty(organ)) {
+                bulletin.setOrganId(organ.getDeptId());
+            }
+        } else {
+            Bulletin old = bulletinDao.findOne(bulletin.getId());
+            bulletin.setOrganId(old.getOrganId());
+
+            bulletin.setCreateTime(old.getCreateTime());
+            bulletin.setCreateBy(old.getCreateBy());
+
+            //补充项目信息
+            if(CheckUtil.isNotEmpty(bulletin.getProjectId())){
+                AssetForm assetForm = assetFormService.selectAssetFormById(bulletin.getProjectId());
+                if (CheckUtil.isNotEmpty(assetForm)){
+                    bulletin.setProjectNumber(assetForm.getNumberRule());
+                    bulletin.setProjectName(assetForm.getProgramName());
+                    bulletin.setProjectType(assetForm.getProjectType().equals("1")?"货物":assetForm.getProjectType().equals("2")?"工程":"服务");
+                    bulletin.setPurchaseMethod(assetForm.getPurchaseMethodTips());
+                }
+            }
+        }
+
+        bulletin.setUpdateBy(user.getUserId());
+        bulletin.setUpdateTime(new Date());
+        bulletin.setUpdateName(user.getUserName());
+        bulletinDao.save(bulletin);
+        return 0;
+    }
+
+    @Override
+    public Bulletin getById(String id) {
+        return bulletinDao.findOne(id);
+    }
+
+    @Override
+    @Transactional
+    public int delete(String ids) {
+        List<Bulletin> list = bulletinDao.findByIds(Arrays.asList(ids.split(",")));
+
+        //第二次删除
+        list
+                .stream()
+                .filter(bulletin -> bulletin.getStatus().equals(Bulletin.StatusEnum.DELETE.status))
+                .forEach(bulletin -> bulletinDao.delete(bulletin.getId()));
+
+
+        User user = getUser();
+        //第一次删除
+        list
+                .stream()
+                .filter(bulletin -> !bulletin.getStatus().equals(Bulletin.StatusEnum.DELETE.status))
+                .forEach(bulletin -> {
+                    bulletin.setStatus(Bulletin.StatusEnum.DELETE.status);
+                    bulletin.setUpdateTime(DateUtil.now());
+                    bulletin.setUpdateBy(user.getUserId());
+                    bulletinDao.save(bulletin);
+                });
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int online(String ids) {
+        List<Bulletin> list = bulletinDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(bulletin -> {
+            bulletin.setStatus(Bulletin.StatusEnum.ONLINE.status);
+        });
+        bulletinDao.save(list);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int offline(String ids) {
+        List<Bulletin> list = bulletinDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(bulletin -> {
+            bulletin.setStatus(Bulletin.StatusEnum.OFFILINE.status);
+        });
+        bulletinDao.save(list);
+        return 0;
+    }
+
+    @Override
+    public Page<Bulletin> find(Finder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"), Bulletin.StatusEnum.DELETE.status));
+            }
+
+            //关键词搜索
+            if (CheckUtil.isNotEmpty(finder.getKeyword())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getKeyword() + "%"));
+            }
+
+            //获取当前单位的公告
+            Dept organ = getOrgan();
+            if (CheckUtil.isNotEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.get("organId"), organ.getDeptId()));
+            }
+
+            //查询分类
+            if (CheckUtil.isNotEmpty(finder.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), finder.getType()));
+            }
+
+            //查询开始时间
+            if (CheckUtil.isNotEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createTime"), DateUtil.str2Date(finder.getStartTime())));
+            }
+            //查询结束时间
+            if (CheckUtil.isNotEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createTime"), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return bulletinDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+
+    @Override
+    public List<Bulletin> findByProjectIds(List<String> projectIds) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //按项目id集合查询
+            if(!CheckUtil.isEmpty(projectIds)){
+                CriteriaBuilder.In projectIdsIn = criteriaBuilder.in(root.get("projectId"));
+                projectIds.forEach(s -> projectIdsIn.value(s));
+                predicates.add(projectIdsIn);
+            }
+
+            Dept organ = getOrgan();
+            if (!CheckUtil.isEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.get("organId"), getOrgan().getDeptId()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return bulletinDao.findAll(query);
+    }
+
+    @Override
+    public List<Bulletin> findByIds(List<String> ids) {
+        return bulletinDao.findByIds(ids);
+    }
+
+    @Override
+    public Map typeCount() {
+
+        List<Bulletin> list;
+
+        Dept organ = getOrgan();
+        if (CheckUtil.isNotEmpty(organ)) {
+            list = bulletinDao.findByOrganId(organ.getDeptId());
+        } else {
+            list = bulletinDao.findAll();
+        }
+
+        Map map = new HashFMap();
+        if (!CheckUtil.isEmpty(list)) {
+            Map<String, List<Bulletin>> collect = list
+                    .stream()
+//                    .filter(bulletin -> bulletin.getStatus().equals(Bulletin.StatusEnum.WAIT.status)
+//                            || bulletin.getStatus().equals(Bulletin.StatusEnum.ONLINE.status))
+                    .collect(Collectors.groupingBy(bulletin -> Bulletin.TypeEnum.getName(bulletin.getType()) + "_" + Bulletin.StatusEnum.getName(bulletin.getStatus())));
+            collect.keySet().forEach((k) -> map.put(k, collect.get(k).size()));
+        }
+
+        return map;
+    }
+
+
+    @Override
+    public List<Bulletin> findOnlineByTime(Finder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.equal(root.get("status"), Bulletin.StatusEnum.ONLINE.status));
+
+            //查询开始时间
+            if (CheckUtil.isNotEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("createTime"), DateUtil.str2Date(finder.getStartTime())));
+            }
+            //查询结束时间
+            if (CheckUtil.isNotEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("createTime"), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return bulletinDao.findAll(query);
+    }
+
+    /**審核**/
+    @Transactional
+    @Override
+    public int audit(Bulletin bulletin) {
+        bulletinDao.update(bulletin.getStatus(),bulletin.getFailInfo(),bulletin.getId());
+        NoticeTips  noticeTips = new NoticeTips();
+        noticeTips.setId(StringUtils.uuid());
+        noticeTips.setBulletinId(bulletin.getId());
+        noticeTips.setBulletinTitle("公告审核提醒");
+        noticeTips.setCreateTime(new Date());
+        noticeTips.setStatus(0);
+        noticeTips.setUserId(bulletin.getCreateBy());
+        noticeTips.setAuditUserId(ShiroUtils.getUserId());
+        noticeTips.setState(bulletin.getStatus());
+        NoticeTips save = noticeTipsDao.save(noticeTips);
+        if(CheckUtil.isNotEmpty(save)){
+            return 1;
+        }
+        return  0;
+    }
+
+}

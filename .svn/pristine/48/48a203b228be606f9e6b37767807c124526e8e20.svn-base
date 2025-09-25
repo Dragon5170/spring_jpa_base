@@ -1,0 +1,62 @@
+package com.huazhou.project.asset.assetForm.statisticsController;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+
+import javax.servlet.http.HttpServletRequest;
+
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+
+@Controller
+@RequestMapping("/asset/graphics")
+public class graphicsController extends BaseController {
+	private String prefix = "asset/assetForm";
+
+	@Autowired
+	private IAssetFormService assetFormService;
+	@Autowired
+	private IDeptService deptService;
+
+	@GetMapping()
+	@RequiresPermissions("asset:manySided:view")
+	public String assetForm(AssetForm assetForm, Model model) {
+		return prefix + "/graphics";
+	}
+	
+	@PostMapping("/list")
+	@ResponseBody
+	public String assetFromList(AssetForm assetForm, Model model) {
+		List<Map<String, Object>> assetFormList = assetFormService.selectAssetSumMap(assetForm);
+		for(Map<String,Object> map : assetFormList){
+			String deptId = (String)map.get("SYS_DEPT_ID");
+			Dept dept = deptService.selectDeptOnlyById(deptId);
+			String deptName = dept.getDeptName();
+			map.put("SYS_DEPT_ID",deptName);
+		}
+		String json = JSONObject.toJSONString(assetFormList);
+		return json;
+	}
+
+}

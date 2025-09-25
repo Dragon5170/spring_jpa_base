@@ -1,0 +1,254 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.dto.ScoreFinder;
+import com.huazhou.bid.judge.entity.JudgeScoreSteps;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.entity.RoundsSteps;
+import com.huazhou.bid.judge.service.JudgeScoreStepsServ;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.judge.service.RoundsJudgeServ;
+import com.huazhou.bid.judge.service.ScoreDetailsServ;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@RestController
+public class PackageStepsApi extends BaseController {
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    JudgeScoreStepsServ judgeScoreStepsServ;
+    @Autowired
+    ScoreDetailsServ scoreDetailsServ;
+    @Autowired
+    RoundsJudgeServ roundsJudgeServ;
+
+    @RequestMapping("/packageSteps/save")
+    public Map save(@RequestBody PackageSteps packageSteps) {
+        PackageSteps r = packageStepsServ.save(packageSteps);
+
+        return ResultUtil.success(r);
+    }
+
+    //评委评标用
+    @RequestMapping("/packageSteps/review/find")
+    public Map find4Review(BidFinder finder) {
+
+        BidFinder finder1 = new BidFinder();
+        finder1.setPageNo(finder.getPageNo());
+        finder.setPageSize(finder.getPageSize());
+
+
+        //客户端分页
+        finder.setPageNo(0);
+        finder.setPageSize(200);
+
+        //获取分包分页
+        Page<PackageSteps> page = packageStepsServ.find(finder);
+
+        //获取当前评委信息(当前用户即评委)
+        User user = getUser();
+
+        //包含当前用户的评审进度的集合
+        List<JudgeScoreSteps> jsses = judgeScoreStepsServ.findByUserId(user.getUserId());
+
+        //动态获取分包进度
+        List<PackageSteps> collect = page.getContent()
+                .stream()
+                .filter(packageSteps ->
+                        jsses.stream().filter(
+                                jss -> jss.getRoundsId().equals(packageSteps.getRoundsSteps().getRoundsId())
+                                        && jss.getPackageNumber().equals(packageSteps.getPackageNumber())
+                        ).findAny().isPresent()
+                )
+                .collect(Collectors.toList());
+
+
+        List<Map> result = collect.stream()
+                .skip(finder1.getStartIndex())
+                .limit(finder1.getPageSize())
+                .map(packageSteps -> {
+
+                    //构建查询进度的查询条件
+                    ScoreFinder f = new ScoreFinder();
+                    f.setRoundsId(packageSteps.getRoundsSteps().getRoundsId());
+                    f.setPackageNumber(packageSteps.getPackageNumber());
+
+                    //只获取当前评委的评审进度
+                    f.setJudgeUserId(user.getUserId());
+                    //获取当前评委的分包进度
+                    Map<String, Object> progress = scoreDetailsServ.findScoringProgress(f);
+                    //当前评委的分包进度回填
+                    packageSteps.setProgress(new BigDecimal(progress.get("progress").toString()));
+
+
+                    //如果当前评委初审已确认则不能再初审
+                    if (jsses
+                            .stream()
+                            .filter(jss -> packageSteps.getRoundsSteps().getRoundsId().equals(jss.getRoundsId()))
+                            .filter(jss -> packageSteps.getPackageNumber().equals(jss.getPackageNumber()))
+                            .filter(jss -> user.getUserId().equals(jss.getUserId()))
+                            .filter(jss -> Score.TypeEnum.审查项.type.equals(jss.getType()))
+                            .anyMatch(jss -> JudgeScoreSteps.StatusEnum.已确认.status.equals(jss.getStatus()))) {
+                        //当前评委初审已确认
+                        packageSteps.setPreviewStatus(JudgeScoreSteps.StatusEnum.已确认.status);
+                    } else {
+                        packageSteps.setPreviewStatus(JudgeScoreSteps.StatusEnum.未确认.status);
+                    }
+
+                    //如果当前评委评审已确认则不能再评审
+                    if (jsses
+                            .stream()
+                            .filter(jss -> packageSteps.getRoundsSteps().getRoundsId().equals(jss.getRoundsId()))
+                            .filter(jss -> packageSteps.getPackageNumber().equals(jss.getPackageNumber()))
+                            .filter(jss -> user.getUserId().equals(jss.getUserId()))
+                            .filter(jss -> Score.TypeEnum.报价项.type.equals(jss.getType()) || Score.TypeEnum.评分项.type.equals(jss.getType()))
+                            .noneMatch(jss -> JudgeScoreSteps.StatusEnum.未确认.status.equals(jss.getStatus()))) {
+                        //当前评委评审已确认
+                        packageSteps.setReviewStatus(JudgeScoreSteps.StatusEnum.已确认.status);
+                    } else {
+                        packageSteps.setReviewStatus(JudgeScoreSteps.StatusEnum.未确认.status);
+                    }
+
+                    return packageSteps.toMap();
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect.size(), result);
+    }
+
+    /**
+     * 评标事项管理
+     * 1.只返回当前用户是评审组长的项目
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/packageSteps/manager/find")
+    public Map find4Manager(BidFinder finder) {
+
+        BidFinder finder1 = new BidFinder();
+        finder1.setPageNo(finder.getPageNo());
+        finder1.setPageSize(finder.getPageSize());
+
+        //设置过滤前的查询范围
+        finder.setPageNo(0);
+        finder.setPageSize(200);
+
+
+        //获取分包分页
+        Page<PackageSteps> page = packageStepsServ.find(finder);
+
+        //过滤当前用户为评审组长的
+        List<String> roundsIds = roundsJudgeServ.findRoundsIdByCurrentUser(getUser().getUserId());
+
+        List<PackageSteps> collect1 = page.getContent()
+                .stream()
+                .filter(packageSteps -> roundsIds.stream().anyMatch(roundsId -> roundsId.equals(packageSteps.getRoundsSteps().getRoundsId())))
+                .collect(Collectors.toList());
+
+
+        //动态获取分包进度
+        List<Map> collect = collect1
+                .stream()
+                .skip(finder1.getStartIndex())
+                .limit(finder1.getPageSize())
+                .map(packageSteps -> {
+                    ScoreFinder f = new ScoreFinder();
+                    f.setRoundsId(packageSteps.getRoundsSteps().getRoundsId());
+                    f.setPackageNumber(packageSteps.getPackageNumber());
+                    Map<String, Object> progress = scoreDetailsServ.findScoringProgress(f);
+                    //进度回填
+                    packageSteps.setProgress(new BigDecimal(progress.get("progress").toString()));
+                    return packageSteps.toMap();
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect1.size(), collect);
+    }
+
+    @RequestMapping("/packageSteps/find")
+    public Map find(BidFinder finder) {
+        if (!CheckUtil.isEmpty(finder.getStatus()) && 200 == finder.getStatus()) {
+            finder.setStatus(null);
+            finder.setStatusList(PackageSteps.StatusEnum.getReviewStatusList());
+        }
+
+        //获取分包分页
+        Page<PackageSteps> page = packageStepsServ.find(finder);
+
+        //动态获取分包进度
+        page.getContent().forEach(packageSteps -> {
+            ScoreFinder f = new ScoreFinder();
+            f.setRoundsId(packageSteps.getRoundsSteps().getRoundsId());
+            f.setPackageNumber(packageSteps.getPackageNumber());
+            Map<String, Object> progress = scoreDetailsServ.findScoringProgress(f);
+            //进度回填
+            packageSteps.setProgress(new BigDecimal(progress.get("progress").toString()));
+
+        });
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(PackageSteps::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/packageSteps/view")
+    public Map view(String roundsId, String packageNumber) {
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+
+        PackageSteps roundsSteps = packageStepsServ.get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(roundsSteps)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(roundsSteps.toMap());
+    }
+
+    @RequestMapping("/packageSteps/show/pdf")
+    public void showPdfDoc(String roundsId, String packageNumber) {
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+//            return ResultUtil.error();
+            return;
+        }
+
+        List<UploadFile> documents = packageStepsServ.findDocuments(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(documents)) {
+//            return ResultUtil.error("文件没找到！");
+            return;
+        }
+
+        Optional<UploadFile> any = documents.stream().filter(f -> f.getFileName().contains(".pdf")).findAny();
+        if (!any.isPresent() || CheckUtil.isEmpty(any.get().getFilePath())) {
+//            return ResultUtil.error("文件没找到！");
+            return;
+        }
+
+//        return ResultUtil.success().p("data", any.get().getFilePath());
+        download(new File(any.get().getLocalPath()));
+    }
+
+
+}

@@ -1,0 +1,209 @@
+package com.huazhou.asset.service;
+
+
+import com.huazhou.asset.dto.*;
+import com.huazhou.asset.entity.*;
+import com.huazhou.base.Finder;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import org.springframework.data.domain.Page;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+public interface AssetCardSrv {
+
+    //根据资产登记生成资产编号
+    
+    void setDeviceNum(AssetReg assetReg);
+
+    void createByAsset(AssetReg assetReg);
+
+    /**
+     * 资产明细领用
+     *
+     * @param assetCard
+     * @return
+     */
+    int receive(AssetCard assetCard);
+
+    List<AssetCard> list(String assetRegId);
+
+    //分页查询
+    Page<AssetCard> find(AssetFinder finder);
+
+    /**
+     * 根据登记id删除
+     *
+     * @param assetRegId
+     */
+    void deleteByAssetRegId(String assetRegId);
+
+    AssetCard getById(String id);
+
+    void setStatusByAllot(AssetAllot allot);
+
+    void setStatusByDisposal(AssetDisposal disposal);
+
+    void setStatusByChange(AssetChange change);
+
+    /**
+     * 设置资产在途状态
+     *
+     * @param assetCardIds
+     */
+    void setCardWait(List<String> assetCardIds);
+
+    /**
+     * 资产变更取消后恢复资产原来状态
+     *
+     * @param logs
+     */
+    void recover(List<AssetCardLog> logs);
+
+    /**
+     * 根据id集合查询
+     *
+     * @param cardIds
+     * @return
+     */
+    List<AssetCard> findByIds(List<String> cardIds);
+
+    List<AssetCard> findAll();
+
+    List<AssetCard> findLeaveUnused(AssetFinder finder);
+
+
+    void setLabel(AssetCard assetCard);
+
+    void deleteLabel(Integer type, String id);
+
+    List<AssetCard> findByAssetRegId(String id);
+
+    void setName(String newName, String id);
+
+    void setInventoryTIme(Date date, String id);
+
+
+    /**
+     * 复合条件查询(满足资产盘点发布时过滤资产明细)
+     * 1.单位集合
+     * 2.入库时段
+     * 3.资产编号集合
+     * 4.资产状态集合
+     * 5.排除资产id集合
+     */
+    Page<AssetCard> find(AssetCompoundFinder finder);
+
+
+    int importAssetCard(AssetCard assetCard, User user);
+
+    void updateDeptIdByDeptName(String deptId, String name);
+
+    void updateDeptIdByDeptName(String deptId, String newName, String oldName);
+/*
+
+    void updateReceiverIdByName(String userId, String name);
+*/
+
+    List<StaticDeptCategory> findStatistic(AssetCompoundFinder finder);
+
+    /*
+    List<String> findDeptNames(AssetCompoundFinder finder);
+    */
+
+
+    /**
+     * 二级资产管理员分配确认后变更资产状态
+     * todo: 是否生成校内调拨记录?
+     * 资产状态为销账
+     */
+    void setClaimByShipmentConfirm(AssetClaim assetClaim);
+
+    void setClaimByReceiptConfirm(AssetClaim assetClaim);
+
+    /**
+     * 确认出库
+     * @param assetCards
+     */
+    void setByShipmentConfirm(List<AssetCard> assetCards);
+
+    /**
+     * 确认入库
+     * @param sourceType   入库原因
+     * @param dept   入库管理单位
+     * @param assetCards  入库明细
+     * @param location   存放位置
+     */
+    void setByReceiptConfirm(String sourceType,Dept dept, List<AssetCard> assetCards, String location);
+
+
+    long findTotalNumber(Integer status);
+
+    long findTypeTotalNumber(String id, int intValue);
+
+    long findByAssetCount();
+
+    void updateAssetCard(AssetReg assetReg);
+
+    /**
+     * 修复资产信息
+     * @param assetCard
+     */
+    int save(AssetCard assetCard);
+
+
+    /**
+     * 根据资产编号获取折旧中的资产集合
+     * todo 如果资产折旧不绑定资产编号,怎么处理？
+     */
+    List<AssetCard> findDepreciatingByAssetCategoryNos(List<String> assetCategoryNos);
+
+    List<AssetCard> findByAcceptanceNo(String acceptanceNo);
+
+    List<AssetCard> findPassedByAcceptanceNo(String acceptanceNo);
+
+    /**
+     * 选择一个根据更新时间倒序的最新的资产信息
+     */
+    AssetCard findByNum(String num);
+
+    Long findTotalAssetCardExcel(AssetFinder finder);
+
+    /**
+     * 更新资产折旧信息
+     */
+//    void updateByDepreciationRecord(List<DepreciationRecord> assetCards);
+
+
+    com.huazhou.base.Page findAssetCardExcel(AssetFinder finder);
+
+    List<StaticResult> findStaticResultByAssetCard(AssetFinder finder);
+
+    List<StaticResult> findStaticResultByDept(AssetFinder finder);
+
+    List<StaticResult> findStaticResultByAssetCategory(AssetFinder finder);
+
+    List<StaticResult> findStaticResultByReceiver(AssetFinder finder);
+
+
+    /**
+     *查询是实验室需要导出资产信息
+     *  数据提取要求：
+     * 1、提取系统系统中，单价在人民币800元(含)以上，使用方向为教学或科研的所有仪器设备；
+     * 2、01类(房屋和构筑物)、02类(土地及植物)、11类(图书)、13类(家具)、15类(被服装具)、16类(牲畜)不在提取范围；
+     * 3、系统上线前，历史资产数据有【使用方向】字段，按1、2要求提取资产数据即可；系统上线后无【使用方向】字段，需提取全部资产明细发医专杨老师确认资产使用方向。
+     *
+     * 排除
+     * 房屋和构筑物
+     * 特种动植物
+     * 图书和档案
+     * 家具
+     *
+     */
+    List<AssetCardDto> findByLab();
+
+    Map repairAssetCardName(Finder f);
+}

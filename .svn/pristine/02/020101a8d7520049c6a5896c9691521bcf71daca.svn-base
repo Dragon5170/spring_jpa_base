@@ -1,0 +1,112 @@
+package com.huazhou.bid.judge.util.packs;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.HashFMap;
+import com.huazhou.common.utils.Encodes;
+import com.huazhou.util.*;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.nio.charset.Charset;
+import java.util.Date;
+import java.util.Map;
+
+/**
+ * 操作客户端打包中的info.txt
+ */
+public class BidInfoUtil {
+    static final String prikey = "MIICdQIBADANBgkqhkiG9w0BAQEFAASCAl8wggJbAgEAAoGBAKl7L+EuOVwNUMF1LSzGUPknJYjWqhVJWd1ClYrwt1hGT78VfZM+/M7e9jzoezcdQw3HgjfYGXB/LOxXKc3ph5+YdPgd2o74q6SvVWxlDjzHmW090w6WLEV/LiHGESxTnvhKhzSOZ3uwzo4lU3QugYZJ2rL93BVzCJjQv3JahFotAgMBAAECgYAve3TRmLq3QH/Eg4ixh6o986q/aKzkI9XKeJIfCAvF7oT/Gw1AiKAZcTv5moSSz17u6FtiO+f8rZSvbkgnCWtWZY5WST230gQaSFcZ0U9AR13JpPNFhRifOCNVcurm89H+D7wBFiyk5ssuKsBaT+pQcIapTsD5wPJjz3qd5qtYHQJBANKZtRUwhUd1S3syBmauEsfe2cpNGQrAZrqnE6WF09gGSkq/L/2ZpcmOMGJ7QlkV/3e28n0UlhQx1chGTtbbkwcCQQDOBEFaSLtL9lV1+9rh9a0e1XUIPHYP9SwnBjeomu9t4K5PR/UkhAIqOwNJ3w20ZS2FUIYiMFMo2eb+LXeK1hgrAkAppKkw8nI4ShJN3vtzDFK8YO2R2iLshFUL7YOuBEN6gOvp0dpMfDhTHaGlp5fcA8SLSIq0fwCaJ6yNOJHYXHy7AkACVR4ATa6BL6rMCSvzPvrUzInkq/qSN65mSrW6nPZ1AgQ3NZNa9Hupyr1Aytu23SZkygKaxH1MixsIaa9ezQm9AkAbJHEF716M/rzIwOdC2zS8zYoxSPB/zAm/sK4GEZ4eMQLUa9Qxo+1EuoC/9k/vv/5C47bZ58b7MPdltdFcFbdg";
+    static final String pubkey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCpey/hLjlcDVDBdS0sxlD5JyWI1qoVSVndQpWK8LdYRk+/FX2TPvzO3vY86Hs3HUMNx4I32BlwfyzsVynN6YefmHT4HdqO+Kukr1VsZQ48x5ltPdMOlixFfy4hxhEsU574Soc0jmd7sM6OJVN0LoGGSdqy/dwVcwiY0L9yWoRaLQIDAQAB";
+
+    BidInfoKey bidInfoKey = null;
+
+    String tmpDir = null;
+
+    public BidInfoUtil(BidInfoKey bidInfoKey, String tmpDir) {
+        this.bidInfoKey = bidInfoKey;
+        this.tmpDir = tmpDir;
+    }
+
+    /**
+     * 将密钥中提取的信息加载到内存
+     *
+     * @param map
+     */
+    public void setVal(Map map) {
+        bidInfoKey = new BidInfoKey();
+        bidInfoKey.setProjectNumber(map.get("projectNumber").toString());
+        bidInfoKey.setProjectName(map.get("projectName").toString());
+        bidInfoKey.setRoundsId(map.get("roundsId").toString());
+        bidInfoKey.setPackageNumber(map.get("packageNumber").toString());
+        bidInfoKey.setBudgetAmount(null == map.get("budgetAmount") ? BigDecimal.TEN : new BigDecimal(map.get("budgetAmount").toString()));
+        bidInfoKey.setStartTime(DateUtil.str2DateTime(map.get("startTime").toString()));
+        bidInfoKey.setEndTime(DateUtil.str2DateTime(map.get("endTime").toString()));
+        bidInfoKey.setPackTime(DateUtil.str2DateTime(map.get("packTime").toString()));
+        bidInfoKey.setPackSn(map.get("packSn").toString());
+        bidInfoKey.setAppSn(map.get("appSn").toString());
+    }
+
+
+    public File saveInfo() throws Exception {
+        String savePath = tmpDir + "\\info.txt";
+        File file = FileUtil.createFileOrFolder(savePath);
+
+        String encode1 = CodeUtil.urlEncode(bidInfoKey.toString());
+        System.out.println("Encodes.byteCrypt=" + encode1);
+
+        byte[] bytes = RsaUtil.encryptByPrivateKey(encode1.getBytes(), prikey);
+        String encode = Base64.encode(bytes);
+        System.out.println(encode);
+        FileUtil.save2File(encode, file.getAbsolutePath());
+        return file;
+    }
+
+    public JSONObject getInfo() {
+        try {
+            String savePath = tmpDir + "\\info.txt";
+            String json = FileUtil.readFile(savePath);
+            System.out.println(json);
+            byte[] decode = Base64.decode(json);
+            byte[] bytes = RsaUtil.decryptByPublicKey(decode, pubkey);
+
+            JSONObject jsonObject = JSON.parseObject(CodeUtil.urlDecode(new String(bytes)));
+            System.out.println(jsonObject);
+
+            setVal(jsonObject);
+            return jsonObject;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+
+    public static void main(String[] args) throws Exception {
+/*
+
+        BidInfoKey bidInfoKey = new BidInfoKey();
+        bidInfoKey.setProjectNumber("123456");
+        bidInfoKey.setProjectName("AAA招标项目");
+        bidInfoKey.setRoundsId("9f8079");
+        bidInfoKey.setPackageNumber("BBB");
+        bidInfoKey.setBudgetAmount(BigDecimal.valueOf(500000));
+        bidInfoKey.setStartTime(DateUtil.now());
+        bidInfoKey.setEndTime(DateUtil.now());
+        bidInfoKey.setPackTime(DateUtil.now());
+        bidInfoKey.setPackSn("123456");
+        bidInfoKey.setAppSn( "v1.0.0");
+
+        String tmpDir = "C:/EnxiBidData/zbc123456";
+        BidInfoUtil bidInfoUtil = new BidInfoUtil(bidInfoKey,tmpDir);
+
+        File file = bidInfoUtil.saveInfo();
+
+        System.out.println(file.getAbsolutePath());
+
+        JSONObject userKey = bidInfoUtil.getInfo();
+        System.out.println(userKey);
+*/
+
+    }
+}

@@ -1,0 +1,265 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.bid.judge.dao.RoundsStepsDao;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.entity.RoundsSteps;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class RoundsStepsServImpl extends BaseServiceImpl implements RoundsStepsServ {
+    @Autowired
+    RoundsStepsDao roundsStepsDao;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+
+    /**
+     * 轮次公告发布以后，生成轮次评审进度
+     *
+     * @param rounds
+     * @return
+     */
+    @Override
+    @Transactional
+    public int create(Rounds rounds, List<PackageInformation> packageInformations) {
+
+        //todo: 公告发布后补充完整,同时生成轮次进度，分包进度
+        RoundsSteps roundsSteps = trans(rounds, packageInformations);
+
+        save(roundsSteps);
+
+        packageStepsServ.create(roundsSteps, packageInformations);
+
+         return 0;
+    }
+
+    /**
+     * 轮次信息转换为轮次进度信息
+     *
+     * @param rounds
+     * @param packageInformations
+     * @return
+     */
+    @Override
+    public RoundsSteps trans(Rounds rounds, List<PackageInformation> packageInformations) {
+        RoundsSteps roundsSteps = new RoundsSteps();
+        roundsSteps.setRoundsId(rounds.getId());
+
+        roundsSteps.setRoundsName(rounds.getRoundsName());
+        roundsSteps.setRoundsNumber(rounds.getRoundsNumber());
+        roundsSteps.setPackageNumbers(packageInformations.stream().filter(p -> !CheckUtil.isEmpty(p.getId())).map(PackageInformation::getPackageNumber).collect(Collectors.joining(",")));
+        roundsSteps.setProjectNumber(rounds.getNumberRule());
+        roundsSteps.setProjectName(rounds.getEntryName());
+
+        roundsSteps.setProjectType(rounds.getProjectTypeName());
+
+        roundsSteps.setOrganName(rounds.getBuyingUnit());
+        roundsSteps.setAgencyName(rounds.getOrganizationalUnits());
+        roundsSteps.setPurchaseWay(rounds.getPurchaseWayName());
+        roundsSteps.setReviewMethod(rounds.getReviewMethod());
+        roundsSteps.setBudgetAmount(rounds.getRoundsMoney());
+
+        roundsSteps.setBidOpeningTime(rounds.getBidOpeningTime());
+        return roundsSteps;
+    }
+
+    @Override
+    @Transactional
+    public RoundsSteps save(RoundsSteps roundsSteps) {
+        User user = getUser();
+
+        RoundsSteps old = null;
+        if (!CheckUtil.isEmpty(roundsSteps.getRoundsId())) {
+            old = roundsStepsDao.findByRoundsId(roundsSteps.getRoundsId());
+        } else if (!CheckUtil.isEmpty(roundsSteps.getId())) {
+            old = roundsStepsDao.findOne(roundsSteps.getId());
+        }
+
+        if (!CheckUtil.isEmpty(old)) {
+            roundsSteps.setId(old.getId());
+            roundsSteps.setCreateName(old.getCreateName());
+            roundsSteps.setCreateBy(old.getCreateBy());
+            roundsSteps.setCreateTime(old.getCreateTime());
+        } else {
+            roundsSteps.setId(getAutoId());
+            roundsSteps.setCreateName(user.getUserName());
+            roundsSteps.setCreateBy(user.getUserId());
+            roundsSteps.setCreateTime(DateUtil.now());
+        }
+
+        roundsSteps.setUpdateBy(user.getUserId());
+        roundsSteps.setUpdateName(user.getUserName());
+        roundsSteps.setUpdateTime(DateUtil.now());
+
+        roundsStepsDao.save(roundsSteps);
+
+        return roundsSteps;
+    }
+
+    @Override
+    public Page<RoundsSteps> find(BidFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            }
+
+            //按采购单位查询
+            if(!CheckUtil.isEmpty(finder.getOrganName())){
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" +finder.getOrganName() + "%"));
+            }
+
+            //按轮次编号查询
+            if (CheckUtil.isNotEmpty(finder.getRoundsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsNumber"), "%" + finder.getRoundsNumber() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("bidOpeningTime")))
+                    .getRestriction();
+        };
+        return roundsStepsDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Page<RoundsSteps> findByPlan(BidFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("planStatus"), finder.getStatus()));
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("planStatus"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            }
+
+            //按采购单位查询
+            if(!CheckUtil.isEmpty(finder.getOrganName())){
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" +finder.getOrganName() + "%"));
+            }
+
+            //按轮次编号查询
+            if (CheckUtil.isNotEmpty(finder.getRoundsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsNumber"), "%" + finder.getRoundsNumber() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("bidOpeningTime")))
+                    .getRestriction();
+        };
+        return roundsStepsDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public RoundsSteps getByRoundsId(String roundsId) {
+        return roundsStepsDao.findByRoundsId(roundsId);
+    }
+
+    @Override
+    @Transactional
+    public int judgePlaned(String roundsId) {
+        RoundsSteps r = roundsStepsDao.findByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(r)) {
+            return 1;
+        }
+
+        updatePlanStatus(r, RoundsSteps.PlanStatusEnum.JUDGE_HAVE_PLANED);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int judgeTaskPlaned(String roundsId) {
+        RoundsSteps r = roundsStepsDao.findByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(r)) {
+            return 1;
+        }
+
+        updatePlanStatus(r, RoundsSteps.PlanStatusEnum.TASK_HAVE_PLANED);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int startReview(String roundsId) {
+        RoundsSteps r = roundsStepsDao.findByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(r)) {
+            return 1;
+        }
+
+        //状态切换为评审中
+        updateStatus(r, RoundsSteps.StatusEnum.JUDGING);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int finishReview(String roundsId) {
+        RoundsSteps r = roundsStepsDao.findByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(r)) {
+            return 1;
+        }
+
+        //状态切换为评审中
+        updateStatus(r, RoundsSteps.StatusEnum.FINISHED);
+
+        return 0;
+    }
+
+    void updateStatus(RoundsSteps roundsSteps, RoundsSteps.StatusEnum statusEnum) {
+        User user = getUser();
+        roundsSteps.setStatus(statusEnum.status);
+        roundsSteps.setUpdateTime(DateUtil.now());
+        roundsSteps.setUpdateBy(user.getUserId());
+        roundsSteps.setUpdateName(user.getUserName());
+        roundsStepsDao.save(roundsSteps);
+    }
+
+    void updatePlanStatus(RoundsSteps roundsSteps, RoundsSteps.PlanStatusEnum statusEnum) {
+        User user = getUser();
+        roundsSteps.setPlanStatus(statusEnum.status);
+        roundsSteps.setUpdateTime(DateUtil.now());
+        roundsSteps.setUpdateBy(user.getUserId());
+        roundsSteps.setUpdateName(user.getUserName());
+        roundsStepsDao.save(roundsSteps);
+    }
+
+}

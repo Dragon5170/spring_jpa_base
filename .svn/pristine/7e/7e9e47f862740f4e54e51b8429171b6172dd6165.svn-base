@@ -1,0 +1,137 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.InventoryAnnounceDao;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.entity.InventoryAnnounce;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FuncUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+@Service
+public class InventoryAnnounceSrvImpl extends BaseSrvImpl implements InventoryAnnounceSrv {
+    @Autowired
+    InventoryAnnounceDao inventoryAnnounceDao;
+
+    String getNum() {
+        return "QC"+DateUtil.yyyymmdd() + (new Random().nextInt(9999-1001)+1001);
+    }
+
+    @Override
+    @Transactional
+    public int save(InventoryAnnounce inventoryAnnounce) {
+        InventoryAnnounce old = null;
+        if(!CheckUtil.isEmpty(inventoryAnnounce.getId())){
+            old = inventoryAnnounceDao.findOne(inventoryAnnounce.getId());
+        }
+        setBaseInfo(inventoryAnnounce,old);
+
+        inventoryAnnounce.setNum(getNum());
+
+        inventoryAnnounceDao.save(inventoryAnnounce);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        inventoryAnnounceDao.delete(id);
+        return 0;
+    }
+
+    @Override
+    public InventoryAnnounce getById(String id) {
+        return inventoryAnnounceDao.findOne(id);
+    }
+
+
+    @Override
+    public Page find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                InventoryAnnounce.StatusEnum.getAllStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+            if (!CheckUtil.isEmpty(finder.getNum())) {
+                predicates.add(criteriaBuilder.like(root.get("num"), "%" + finder.getNum() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("name"), "%" + finder.getName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return inventoryAnnounceDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+
+    @Override
+    @Transactional
+    public InventoryAnnounce submit(String id) {
+        InventoryAnnounce one = inventoryAnnounceDao.findOne(id);
+        if(CheckUtil.isEmpty(one)){
+            return one;
+        }
+
+        one.setStatus(InventoryAnnounce.StatusEnum.已发布.status);
+        one.setStartTime(DateUtil.now());
+
+        setUpdateInfo(one);
+        return one;
+    }
+
+    @Override
+    @Transactional
+    public int confirm(String id) {
+        InventoryAnnounce one = inventoryAnnounceDao.findOne(id);
+        if(CheckUtil.isEmpty(one)){
+            return 1;
+        }
+
+        one.setStatus(InventoryAnnounce.StatusEnum.已确认.status);
+        //设置清查完成时间，不是endTime
+        one.setUpdateTime(DateUtil.now());
+
+        setUpdateInfo(one);
+        return 0;
+    }
+}

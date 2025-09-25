@@ -1,0 +1,166 @@
+package com.huazhou.project.system.workflow.controller;
+
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import com.github.pagehelper.Page;
+import com.github.pagehelper.PageHelper;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.PageDomain;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.workflow.service.ActModelService;
+import com.huazhou.project.system.workflow.service.ActTaskService;
+
+ 
+
+/**
+ * 流程模型相关Controller
+ 
+ */
+@Controller
+@RequestMapping(value = "/workflow/model")
+public class ActModelController extends BaseController {
+
+	
+	 private static final Logger logger = LoggerFactory.getLogger(ActTaskService.class);
+	
+   private String prefix = "system/act";
+	
+	@Autowired
+	private ActModelService actModelService;
+	
+	@GetMapping()
+	@RequiresPermissions("act:model:edit")
+	String area()
+	{
+	    return prefix + "/model/actModelList";
+	}
+	/**
+	 * 流程模型列表
+	 */
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value ="list")
+	@ResponseBody
+	public TableDataInfo modelList(String category,PageDomain pageDomain, HttpServletRequest request, HttpServletResponse response, Model model) {
+
+		setPageInfo(pageDomain);
+		Page<org.activiti.engine.repository.Model> page = actModelService.modelList(
+				new Page<org.activiti.engine.repository.Model>(pageDomain.getPageNum(),pageDomain.getPageSize()), category);
+
+		model.addAttribute("page", page);
+		model.addAttribute("category", category);
+
+		return getDataTable(page.getResult());
+	}
+
+ @RequestMapping(value = "/createModel", method = RequestMethod.GET)
+ public String createModel(@RequestParam("modelId") String modelId  ) {
+		 return "redirect:../../activiti/modeler.html?modelId=" + modelId;
+ }
+
+	 
+	
+	
+    protected void setPageInfo(Object obj)
+    {
+        PageDomain page = (PageDomain) obj;
+        if (StringUtils.isNotNull(page.getPageNum()) && StringUtils.isNotNull(page.getPageSize()))
+        {
+            int pageNum = Integer.valueOf(page.getPageNum());
+            int pageSize = Integer.valueOf(page.getPageSize());
+            String orderBy = page.getOrderBy();
+            PageHelper.startPage(pageNum, pageSize, orderBy);
+        }
+    }
+	
+	
+	/**
+	 * 创建模型
+	 */
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value = "create", method = RequestMethod.GET)
+	public String create(Model model) {
+		return prefix+"/model/actModelCreate";
+	}
+	
+	/**
+	 * 创建模型
+	 */
+	@ResponseBody
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value = "save", method = RequestMethod.POST)
+	public Message save(String name, String key, String description, String category,
+			HttpServletRequest request, HttpServletResponse response) {
+		try {
+		    
+			actModelService.create(name, key, description, category);
+		    
+			return Message.ok();
+		} catch (Exception e) {
+			e.printStackTrace();
+			logger.error("创建模型失败：", e);
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 根据Model部署流程
+	 */
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value = "deploy")
+	public String deploy(String id, RedirectAttributes redirectAttributes) {
+		String message = actModelService.deploy(id);
+		redirectAttributes.addFlashAttribute("message", message);
+		return "redirect:/workflow/model";
+	}
+	
+	/**
+	 * 导出model的xml文件
+	 */
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value = "export")
+	public void export(String id, HttpServletResponse response) {
+		actModelService.export(id, response);
+	}
+
+	/**
+	 * 更新Model分类
+	 */
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value = "updateCategory")
+	public String updateCategory(String id, String category, RedirectAttributes redirectAttributes) {
+		actModelService.updateCategory(id, category);
+		redirectAttributes.addFlashAttribute("message", "设置成功，模块ID=" + id);
+		return "redirect:/workflow/model";
+	}
+	
+	/**
+	 * 删除Model
+	 * @param id
+	 * @param redirectAttributes
+	 * @return
+	 */
+	@RequiresPermissions("act:model:edit")
+	@RequestMapping(value = "delete")
+	public String delete(String id, RedirectAttributes redirectAttributes) {
+		actModelService.delete(id);
+		redirectAttributes.addFlashAttribute("message", "删除成功，模型ID=" + id);
+		return "redirect:/workflow/model";
+	}
+}

@@ -1,0 +1,139 @@
+package com.huazhou.project.asset.file.controller;
+
+import java.util.List;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 文件上传管理 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-10-26
+ */
+@Controller
+@RequestMapping("/asset/file")
+public class FileController extends BaseController
+{
+    private String prefix = "asset/file";
+	
+	@Autowired
+	private IFileService fILEService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:fILE:view")
+	String file()
+	{
+	    return prefix + "/file";
+	}
+	
+	/**
+	 * 查询文件上传管理列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:fILE:list")
+	@ResponseBody
+	public TableDataInfo list(File file)
+	{
+		setPageInfo(file);
+        List<File> list = fILEService.selectFILEList(file);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增文件上传管理
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:fILE:add")
+	public String add()
+	{
+	    return prefix + "/fileAdd";
+	}
+
+	/**
+	 * 修改文件上传管理
+	 */
+	@GetMapping("/edit/{iD}")
+	@RequiresPermissions("asset:fILE:edit")
+	public String edit(@PathVariable("iD") String iD, Model model)
+	{
+		File file = fILEService.selectFILEById(iD);
+		model.addAttribute("file", file);
+	    return prefix + "/fileEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看文件上传管理
+	 */
+	@GetMapping("/view/{iD}")
+	@RequiresPermissions("asset:fILE:view")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		File file = fILEService.selectFILEById(iD);
+		model.addAttribute("file", file);
+	    return prefix + "/fileView";
+	}
+	
+	
+	/**
+	 * 保存文件上传管理
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	//@RequiresPermissions("asset:fILE:add")
+	public Message save(File file)
+	{
+		if (fILEService.saveFILE(file) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除文件上传管理
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("asset:fILE:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (fILEService.deleteFILEById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除文件上传管理
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:fILE:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = fILEService.batchDeleteFILE(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	
+}

@@ -1,0 +1,148 @@
+var prefix = ctx + "xj/xMXX"
+
+function form_search_refresh() {
+
+    var assetFlow_search_value = {};
+    var search_form = $("#assetFlow_search_form").serializeArray();
+    $.each(search_form, function (i, field) {
+        assetFlow_search_value[field.name] = field.value;
+    });
+
+    var opt = {
+        query: assetFlow_search_value
+    };
+    $('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+
+$(function () {
+    var columns = [
+        {
+            field: 'num',
+            title: '序号',
+            align: 'center'
+        },
+        {
+            field: 'programName',
+            title: '项目名称',
+            align: 'center'
+        },
+        {
+            field: 'purchaseCompany',
+            title: '采购单位',
+            align: 'center'
+        },
+        {
+            field: 'programBudget',
+            title: '项目总金额(元)',
+            align: 'center',
+            formatter: function (value, row, index) {
+                if (isNumber(value)) {
+                    return fmoney(value, 2);
+                }
+                return value;
+            }
+        },
+        {
+            field: 'declareDate',
+            title: '提交时间',
+            align: 'center'
+        },
+        {
+            title: '操作',
+            align: 'center',
+            formatter: function (value, row, index) {
+                var actions = [];
+                actions.push('<a class="btn btn-primary btn-sm" href="javascript:;" title="查看"  onclick="xz(\'' + row.id + '\')"><i class="fa fa-edit"></i>选择</a> ');
+
+                return actions.join('');
+            }
+        }];
+    var url = prefix + "/listxzxm";
+    $.initTable(columns, url);
+    priceScope();
+});
+
+/*金额区间范围-选择其他*/
+function priceScope() {
+    $("#moneyScope").change(function () {
+        var moneyScopeVal = $(this).val();
+        if (moneyScopeVal != null) {
+            if (moneyScopeVal == '-1') {
+                $("#priceScope").remove();
+                $("#conditionForm").append("<td id='priceScope' class='layui-title-search-line'>" +
+                    "<span class='title-length' style='float:left;margin-top: 5px;'>金额区间：</span>" +
+                    "<input type='number' class='layui-input input-small' name='startPrice' value='' maxlength='20'/>" +
+                    "<span style='display: inline-block;vertical-align: -webkit-baseline-middle;margin: 8px 6px;'>~ </span>" +
+                    "<input type='number' class='layui-input input-small' name='endPrice' value='' maxlength='20'/>" +
+                    "</td>")
+            } else {
+                $("#priceScope").remove();
+            }
+        }
+    });
+}
+
+function xz(id) {
+    parent.xuanze(id);
+    layer_close();
+}
+
+
+
+/* 资产审批流程-修改 */
+function assetAudit(taskId, taskDefKey, procInsId, procDefId) {
+    var url = ctx + 'workflow/task/form?taskId=' + taskId + "&taskDefKey="
+        + taskDefKey + "&procInsId=" + procInsId + "&procDefId="
+        + procDefId + "&status=todo";
+
+    /*layer_showAuto("项目申报", url, '1100', '900', true);*/
+    layer_showmin("项目申报", url, '1100', '900', true, false);
+}
+
+/* 更改审批人 */
+function updateSpr(id) {
+    var url = ctx + 'asset/assetFlow/updateSpr?id=' + id;
+
+    /*layer_showAuto("项目申报", url, '1100', '900', true);*/
+    layer_showmin("更改审批人", url, '1100', '900', true, false);
+}
+
+
+// 单条删除
+function remove(id) {
+    $.modalConfirm("确定要删除选中资产审批流程吗？", function () {
+        _ajax(prefix + "/remove/" + id, "", "post");
+    })
+}
+
+// 批量删除
+function batchRemove() {
+    var rows = $.getSelections("taskId");
+    if (rows.length == 0) {
+        $.modalMsg("请选择要删除的数据", "warning");
+        return;
+    }
+    $.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function () {
+        _ajax(prefix + '/batchRemove', {
+            "ids": rows
+        }, "post");
+    });
+}
+
+function reset_form() {
+    $("#search_form")[0].reset();
+    $("#actTaskDefKey").trigger("change");
+    $("#moneyScope").trigger("change");
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {
+            "pageNum": 1
+        }
+    });
+}
+
+function table_refresh() {
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {}
+    });
+}

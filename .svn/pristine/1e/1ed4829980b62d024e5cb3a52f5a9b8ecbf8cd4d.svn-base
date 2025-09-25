@@ -1,0 +1,1005 @@
+package com.huazhou.project.asset.cgyx.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.message.util.WebSocketClient;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.cgyx.domain.*;
+import com.huazhou.project.asset.cgyx.service.ICgyxJlService;
+import com.huazhou.project.asset.cgyx.service.ICgyxNoticeRecordService;
+import com.huazhou.project.asset.cgyx.service.ICgyxService;
+import com.huazhou.project.asset.cgyx.task.IntentionFlowStart;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.post.dao.IPostDao;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.project.system.user.dao.IUserPostDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ActivitiServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.bpmn.model.FlowNode;
+import org.activiti.engine.RepositoryService;
+import org.activiti.engine.RuntimeService;
+import org.activiti.engine.TaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 采购意向 控制层处理
+ *
+ * @author ssf
+ * @date 2021-05-08
+ */
+@Controller
+@RequestMapping("/asset/cgyx")
+public class CgyxController extends BaseController
+{
+    private String prefix = "asset/cgyx";
+    
+    @Autowired
+    private ICgyxService cgyxService;
+
+	@Autowired
+	private IFileService ifileService;
+
+	@Autowired
+	private ICgyxJlService cgyxJlService;
+
+	@Autowired
+	private IAssetFormService assetFormService;
+
+	@Autowired
+	private ICgyxNoticeRecordService cgyxNoticeRecordService;
+	@Autowired
+	WfTaskService wfTaskService;
+
+	@Autowired
+	ActivitiServ  activitiServ;
+
+	@Autowired
+	private IPostService postService;
+	
+
+
+
+	@GetMapping()
+    public String assetForm(Model model)
+	{
+		
+	    return prefix + "/cgyx";
+	}
+
+	/**
+	 * 采购人查询
+	 */
+	@GetMapping("/viewAll")
+	public String view1()
+	{
+
+	    return prefix + "/cgyxViewAll";
+	}
+
+
+	@GetMapping("/gentralizedView")
+	public String gentralizedView()
+	{
+
+		return prefix + "/cgyxCentralizedAll";
+	}
+
+	@GetMapping("/secondManagerView")
+	public String secondManagerView()
+	{
+
+		return prefix + "/secondManagerView";
+	}
+
+
+	/**
+	 * 本部门查询
+	 */
+	@GetMapping("/viewBbmAll")
+	public String viewBbmAll()
+	{
+
+		return prefix + "/cgyxBbmAll";
+	}
+
+	/**
+	 * 意向审核
+	 */
+	@GetMapping("/examine")
+	public String examine()
+	{
+
+		return prefix + "/cgyxBbmExamineAll";
+	}
+
+	/**
+	 * 意向发布
+	 */
+	@GetMapping("/cgyxRelease")
+	public String cgyxRelease()
+	{
+
+		return prefix + "/cgyxRelease";
+	}
+
+	/**
+	 * 本单位查询
+	 */
+	@GetMapping("/viewBdwAll")
+	public String viewBdwAll()
+	{
+
+		return prefix + "/cgyxBdwAll";
+	}
+
+
+	/**
+	 * 查询全部
+	 */
+	@GetMapping("/viewAll2")
+	public String view2()
+	{
+
+	    return prefix + "/cgyxViewAll2";
+	}
+	
+	@GetMapping("/cgyxGl")
+	public String cgyxGl()
+	{
+
+	    return prefix + "/cgyxGl";
+	}
+
+	/**
+	 * 国资处和管理员查询所有采购意向
+	 */
+	@GetMapping("/CgyxlistAll")
+	@ResponseBody
+	public TableDataInfo CgyxlistAll(Cgyx cgyx, Model model){
+			
+		setPageInfo(cgyx);
+		List<Cgyx> list = cgyxService.selectCgyxList(cgyx);
+		return getDataTable(list);
+	}
+
+	/**
+	 * 归口部门/二级采管员查询采购意向
+	 */
+	@GetMapping("/gentralizedList")
+	@ResponseBody
+	public TableDataInfo gentralizedList(Cgyx cgyx){
+		cgyx.setApproveUserId(ShiroUtils.getUserId());
+		setPageInfo(cgyx);
+		List<Cgyx> list = cgyxService.selectApproveList(cgyx);
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 二级采管员查询采购意向
+	 */
+//	@GetMapping("/secondaryManagerList")
+//	@ResponseBody
+//	public TableDataInfo secondaryManagerList(Cgyx cgyx){
+//		cgyx.setDirector(getUser().getDept().getDeptId());
+//		getUser().setPostCode("projectHandledbyLeader");
+//		setPageInfo(cgyx);
+//		List<Cgyx> list = cgyxService.selectCgyxList(cgyx);
+//		return getDataTable(list);
+//	}
+
+
+	/**
+	 * 采购人查询采购意向列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(Cgyx cgyx)
+	{
+
+		if(!getUserId().equals("1")){
+			cgyx.setCjr(getUserId());
+		}
+		//查询发布时间超过30天的
+		if(cgyx.getZt().equals("99")){
+			cgyx.setZt("");
+			cgyx.setFbsj(DateUtil.dateBefore(new Date(),30));
+		}
+		setPageInfo(cgyx);
+        List<Cgyx> list = cgyxService.selectCgyxList(cgyx);
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 采购人查询采购意向发布列表
+	 */
+	@GetMapping("/cgyxReleaselist")
+	@ResponseBody
+	public TableDataInfo cgyxReleaselist(Cgyx cgyx)
+	{
+
+//		if(!getUserId().equals("1")){
+//			cgyx.setCjr(getUserId());
+//		}
+		setPageInfo(cgyx);
+		List<Cgyx> list = cgyxService.selectCgyxReleaseList(cgyx);
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 采购人查询待提交采购意向列表
+	 */
+	@GetMapping("/dtjList")
+	@ResponseBody
+	public TableDataInfo dtjList(Cgyx cgyx)
+	{
+
+		if(!getUserId().equals("1")){
+			cgyx.setCjr(getUserId());
+		}
+		setPageInfo(cgyx);
+		List<Cgyx> list = cgyxService.selectCgyxDtjList(cgyx);
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 本部门查询采购意向列表
+	 */
+	@GetMapping("/bbmList")
+	@ResponseBody
+	public TableDataInfo bbmList(Cgyx cgyx)
+	{
+
+		if(!getUserId().equals("1")){
+			//cgyx.setCjr(getUserId());
+			User user = getUser();
+			cgyx.setDeptid(user.getDeptId());
+		}
+		setPageInfo(cgyx);
+		List<Cgyx> list = cgyxService.selectCgyxList(cgyx);
+		return getDataTable(list);
+	}
+
+
+
+
+    /**
+     * 本部门查询采购意向待审核列表
+     */
+    @GetMapping("/bbmExamineList")
+    @ResponseBody
+    public TableDataInfo bbmExamineList(Cgyx cgyx)
+    {
+
+        if(!getUserId().equals("1")){
+            //cgyx.setCjr(getUserId());
+            User user = getUser();
+            cgyx.setDeptid(user.getDeptId());
+
+        }
+        setPageInfo(cgyx);
+        List<Cgyx> list = cgyxService.selectCgyxExamineList(cgyx);
+        return getDataTable(list);
+    }
+
+
+	@GetMapping("/bbmExamineListNew")
+	@ResponseBody
+	public TableDataInfo bbmExamineListNew(Cgyx cgyx)
+	{
+      Map<String,String>  taskIdMap = new HashMap<>();
+		List<Cgyx> list = new ArrayList<>();
+		if(!getUserId().equals("1")){
+			//cgyx.setCjr(getUserId());
+			User user = getUser();
+		//	cgyx.setDeptid(user.getDeptId());
+			List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.PURCHASE_INTENTION, user.getUserId());
+		     if(CheckUtil.isEmpty(waitList)){
+				 return getDataTable(new ArrayList<>());
+			 }
+			List<String>  ids = new ArrayList<>(waitList.size());
+			if(CheckUtil.isNotEmpty(waitList)){
+				waitList.stream().forEach(item -> {
+					ids.add(item.getInstanceId());
+					taskIdMap.put(item.getInstanceId(),item.getTaskId());
+				});
+			}else{
+				return getDataTable(list);
+			}
+			cgyx.setIds(ids);
+		}else{
+			cgyx.setZt("2");
+		}
+		setPageInfo(cgyx);
+		list = cgyxService.selectCgyxExamineList(cgyx);
+		if(CheckUtil.isNotEmpty(list)){
+			for (Cgyx item:list) {
+				item.setTaskId(taskIdMap.get(item.getId()));
+			}
+		}
+		return getDataTable(list);
+	}
+
+	/**
+	 * 本单位查询采购意向列表
+	 */
+	@GetMapping("/bdwList")
+	@ResponseBody
+	public TableDataInfo bdwList(Cgyx cgyx)
+	{
+
+		if(!getUserId().equals("1")){
+			Dept dept = getOrgan();
+			cgyx.setParentid(dept.getDeptId());
+		}
+		setPageInfo(cgyx);
+		List<Cgyx> list = cgyxService.selectCgyxList(cgyx);
+		return getDataTable(list);
+	}
+
+
+	
+	/**
+	 * 查询采购意向关联列表
+	 */
+	@RequestMapping("/cgyxGlList")
+	@ResponseBody
+	public Map cgyxGlList(Cgyx cgyx)
+	{
+			
+		if(!getUserId().equals("1")){
+			cgyx.setCjr(getUserId());
+		}
+		setPageInfo(cgyx);
+        List<Cgyx> list = cgyxService.cgyxGlList(cgyx);
+        List<Cgyx> collect = list.stream().skip(cgyx.getStartIndex()).limit(cgyx.getPageSize2()).collect(Collectors.toList());
+
+        return ResultUtil.success(list.size(),collect);
+	}
+
+	/**
+	 * 查询项目关联列表
+	 */
+	@ResponseBody
+	@RequestMapping("/xmGlList")
+	public Map xmGlList(Cgyx cgyx)
+	{
+		FormCgyx fc = new FormCgyx();
+		setPageInfo(fc);
+		List<FormCgyx> list = cgyxService.selectXmlbList(cgyx.getId());
+		if(list.size() != 0){
+			for (FormCgyx form:list) {
+				AssetForm af = assetFormService.selectAssetFormById(form.getXmId());
+				form.setXmmc(af.getProgramName());
+				form.setCgbh(af.getNumberRule());
+				form.setCgdw(af.getPurchaseCompany());
+				form.setXmje(af.getProgramBudget());
+			}
+		}
+		List<FormCgyx> collect = list.stream().skip(fc.getStartIndex()).limit(fc.getPageSize2()).collect(Collectors.toList());
+
+		return ResultUtil.success(list.size(),collect);
+	}
+
+
+	@ResponseBody
+	@RequestMapping("/xmGlListNew")
+	public Map xmGlListNew(Cgyx cgyx)
+	{
+		AssetForm af = new AssetForm();
+		af.setCgyxId(cgyx.getId());
+		List<AssetForm>  assetFormList = assetFormService.selectAssetFormList(af);
+		return ResultUtil.success(assetFormList);
+	}
+
+
+
+	/**
+	 * 新增采购意向
+	 */
+	@GetMapping("/add")
+	public String add(Model model)
+	{
+		/*Dept dept =  getUser().getDept();
+		model.addAttribute("dept", "河南省科学院"+dept.getDeptName());*/
+        Dept dept = getOrgan();
+        model.addAttribute("dept", dept.getDeptName());
+	    return prefix + "/cgyxAdd";
+	}
+
+	/**
+	 * 保存采购意向
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public Message save(@RequestBody Cgyx cgyx)
+	{
+		if(CheckUtil.isEmpty(cgyx.getYsje()) || cgyx.getYsje().equals("0")){
+			return Message.error("预算金额不能为空");
+		}
+		if(CheckUtil.isEmpty(cgyx.getCgyxMxs())){
+			return Message.error("采购意向明细不能为空");
+		}
+		boolean flagGk = cgyx.getCgyxMxs().stream().anyMatch(item -> CheckUtil.isEmpty(item.getCgxqGk()));
+        if(flagGk){
+			return Message.error("采购意向明细概况不能为空");
+		}
+		boolean flagTime = cgyx.getCgyxMxs().stream().anyMatch(item -> CheckUtil.isEmpty(item.getYjcgy()));
+		if(flagTime){
+			return Message.error("采购意向明细预计采购时间不能为空");
+		}
+		Dept dept = getOrgan();
+        cgyx.setCgyxName(dept.getDeptName()+cgyx.getStartDate()+"至"+cgyx.getEndDate()+"采购意向");
+        cgyx.setCgyxNumber("YXGK-"+getNowDate()+getRandom());
+		CgyxMx cgyxMx = cgyx.getCgyxMxs().stream().findFirst().get();
+		cgyx.setProjectName(cgyxMx.getCgxmMc());
+		if(cgyx.getCgyxMxs().size() > 1){
+			cgyx.setProjectName(cgyxMx.getCgxmMc() + "等");
+		}
+		int i = cgyxService.insertCgyx(cgyx) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	/**
+	 * 修改采购意向
+	 */
+//	@GetMapping("/edit/{id}")
+//	public String edit(@PathVariable("id") String id, Model model)
+//	{
+//
+//		Cgyx cgyx = cgyxService.selectCgyxById(id);
+//		cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+//
+//
+//		model.addAttribute("cgyx", cgyx);
+//
+//	    return prefix + "/cgyxEdit";
+//	}
+
+
+	@ResponseBody
+	@PostMapping("/edit/{id}")
+	public FMap edit(@PathVariable("id") String id)
+	{
+		Cgyx cgyx = cgyxService.selectCgyxById(id);
+		List<CgyxMx> cgyxMx = cgyxService.selectCgyxMxById(id);
+		if(CheckUtil.isNotEmpty(cgyx)){
+			cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+			cgyx.setCgyxMxs(cgyxMx);
+		}
+		return ResultUtil.success(cgyx);
+	}
+
+	@ResponseBody
+	@PostMapping("/getView/{id}")
+	public FMap getView(@PathVariable("id") String id)
+	{
+		Cgyx cgyx = cgyxService.selectCgyxById(id);
+		List<CgyxMx> cgyxMx = cgyxService.selectCgyxMxById(id);
+		List<CgyxNoticeRecord> cgyxNoticeRecords = cgyxNoticeRecordService.findByNoticeId(cgyx.getId());
+		if(CheckUtil.isNotEmpty(cgyx)){
+			cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+			cgyx.setCgyxMxs(cgyxMx);
+			cgyx.setRecordList(cgyxNoticeRecords);
+		}
+		return ResultUtil.success(cgyx);
+	}
+
+	/**
+	 * 保存采购意向
+	 */
+	@ResponseBody
+	@PostMapping("/update")
+	public Message update(@RequestBody Cgyx cgyx)
+	{
+		if(CheckUtil.isEmpty(cgyx.getYsje()) || cgyx.getYsje().equals("0")){
+			return Message.error("预算金额不能为空");
+		}
+		if(CheckUtil.isEmpty(cgyx.getCgyxMxs())){
+			return Message.error("采购意向明细不能为空");
+		}
+		boolean flagGk = cgyx.getCgyxMxs().stream().anyMatch(item -> CheckUtil.isEmpty(item.getCgxqGk()));
+		if(flagGk){
+			return Message.error("采购意向明细概况不能为空");
+		}
+		boolean flagTime = cgyx.getCgyxMxs().stream().anyMatch(item -> CheckUtil.isEmpty(item.getYjcgy()));
+		if(flagTime){
+			return Message.error("采购意向明细预计采购时间不能为空");
+		}
+        Dept dept = getOrgan();
+        cgyx.setCgyxName(dept.getDeptName()+cgyx.getStartDate()+"至"+cgyx.getEndDate()+"采购意向");
+		CgyxMx cgyxMx = cgyx.getCgyxMxs().stream().findFirst().get();
+		cgyx.setProjectName(cgyxMx.getCgxmMc());
+		if(cgyx.getCgyxMxs().size() > 1){
+			cgyx.setProjectName(cgyxMx.getCgxmMc() + "等");
+		}
+		int i = cgyxService.updateCgyx(cgyx) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 保存采购意向公告
+	 */
+	@ResponseBody
+	@PostMapping("/updateRelease")
+	public Message updateRelease(@RequestBody Cgyx cgyx)
+	{
+		/*Dept dept = getOrgan();
+		cgyx.setCgyxName(dept.getDeptName()+cgyx.getStartDate()+"至"+cgyx.getEndDate()+"采购意向");*/
+		int i = cgyxService.updateRelease(cgyx) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+	/**
+	 * 发布采购意向公告
+	 */
+	@ResponseBody
+	@PostMapping("/fbRelease")
+	public Message fbRelease(@RequestBody Cgyx cgyx)
+	{
+		/*Dept dept = getOrgan();
+		cgyx.setCgyxName(dept.getDeptName()+cgyx.getStartDate()+"至"+cgyx.getEndDate()+"采购意向");*/
+		cgyx.setZt(Cgyx.Status.已发布.status);
+		int i = cgyxService.updateRelease(cgyx) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	/**
+	 * 查看资产审批单管理
+	 */
+	@GetMapping("/view/{id}")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+
+
+
+		Cgyx cgyx = cgyxService.selectCgyxById(id);
+		cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+		
+
+		model.addAttribute("cgyx", cgyx);
+		
+	    return prefix + "/cgyxView";
+	}
+
+    /**
+     * 编辑采购意向公开公告
+     */
+    @GetMapping("/releaseBj/{id}")
+    public String releaseBj(@PathVariable("id") String id, Model model)
+    {
+
+
+
+        Cgyx cgyx = cgyxService.selectCgyxById(id);
+        //cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+
+
+        model.addAttribute("cgyx", cgyx);
+
+        return prefix + "/releaseBj";
+    }
+
+
+	/**
+	 * 查看采购意向公开公告
+	 */
+	@GetMapping("/releaseView/{id}")
+	public String releaseView(@PathVariable("id") String id, Model model)
+	{
+
+
+
+		Cgyx cgyx = cgyxService.selectCgyxById(id);
+		//cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+
+
+		model.addAttribute("cgyx", cgyx);
+
+		return prefix + "/releaseView";
+	}
+
+
+
+	
+	/**
+	 * 提交
+	 * @param id
+	 * @return
+	 */
+	@PostMapping( "/submit/{id}")
+	@ResponseBody
+	public Message submit(@PathVariable("id") String id)
+	{
+		CgyxJl cgyxJl = new CgyxJl();
+		cgyxJl.setId(StringUtils.uuid());
+		cgyxJl.setYxId(id);
+		cgyxJl.setClhj("采购意向申请");
+		cgyxJl.setClbm(getUser().getDeptName());
+		cgyxJl.setClry(getUser().getUserName());
+		cgyxJl.setShsj(new Date());
+		cgyxJlService.insertCgyxJl(cgyxJl);
+
+		//判断结束
+		if (cgyxService.tjCgyx(id) > 0) {
+			//启动审批流程
+			startTask(id);
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+
+
+
+		private  void  startTask(String id){
+
+			Cgyx cgyx = cgyxService.selectCgyxById(id);
+			//启动流程
+			WfTask t = new WfTask();
+			t.setInstanceId(cgyx.getId());
+			//t.setInstanceLink("/html/asset/cgyxView.html?id=" + cgyx.getId());
+			t.setInstanceLink("/html/cgyx/cgyxAudit.html?id=" + cgyx.getId());
+			t.setSponsorLink("/html/cgyx/cgyxView.html?id=" + cgyx.getId());
+			t.setTitle(cgyx.getProjectName());
+			//转换成真实的key
+			t.setDefinitionKey(WorkFlowUtil.PURCHASE_INTENTION);
+			t.setDefinitionName(WorkFlowUtil.TaskType.PURCHASE_INTENTION.name);
+			//设置任务类型
+			t.setTaskType(WorkFlowUtil.PURCHASE_INTENTION);
+			//启动工作流审批流程
+			 wfTaskService.startTask(t);
+		}
+
+
+	/**
+	 * 发布
+	 * @param id
+	 * @return
+	 */
+	@PostMapping( "/fb/{id}")
+	@ResponseBody
+	public Message fb(@PathVariable("id") String id)
+	{
+
+		Cgyx cg = new Cgyx();
+		cg.setId(id);
+		cg.setZt(Cgyx.Status.已发布.status);
+		cg.setFbsj(new Date());
+		//判断结束
+		if (cgyxService.thCgyx(cg) > 0) {
+			Cgyx cg1 = cgyxService.selectCgyxById(id);
+			/*SendMessage msg = new SendMessage();
+			msg.setContent();*/
+			saveRecord(cg1,CgyxNoticeRecord.TypeEnum.RELEASE.type);
+			WebSocketClient.send("dili_01", cg1.getCgyxName()+"已发布!");
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	private void  saveRecord(Cgyx cgyx,Integer type){
+		CgyxNoticeRecord  record = new CgyxNoticeRecord();
+		record.setNoticeId(cgyx.getId());
+		record.setId(StringUtils.uuid());
+		record.setType(type);
+		record.setCreateTime(cgyx.getFbsj());
+		record.setCreateBy(ShiroUtils.getUser().getUserName());
+		String info = type == CgyxNoticeRecord.TypeEnum.RELEASE.type ? "发布":"下线";
+		record.setInfo(record.getCreateBy()+"于 "+record.getCreateTime()+info+"了公告");
+		cgyxNoticeRecordService.save(record);
+	}
+
+	/**
+	 * 下线
+	 * @param id
+	 * @return
+	 */
+	@PostMapping( "/offline/{id}")
+	@ResponseBody
+	public Message offline(@PathVariable("id") String id)
+	{
+
+		Cgyx cg = new Cgyx();
+		cg.setId(id);
+		cg.setZt(Cgyx.Status.下线.status);
+		cg.setFbsj(new Date());
+		//判断结束
+		if (cgyxService.thCgyx(cg) > 0) {
+			saveRecord(cg,CgyxNoticeRecord.TypeEnum.OFFLINE.type);
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	/**
+	 * 退回
+	 * @param id
+	 * @return
+	 */
+	/*@PostMapping( "/cgyxth/{id}")
+	@ResponseBody
+	public Message cgyxth(@PathVariable("id") String id)
+	{
+
+		
+		//判断结束
+		if (cgyxService.thCgyx(id) > 0) {
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	*/
+	/**
+	 * 删除
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (cgyxService.deleteCgyxById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+	/**
+	 * 采购意向审核
+	 */
+	@GetMapping("/cgyxSh/{id}")
+	public String cgyxSh(@PathVariable("id") String id, Model model)
+	{
+
+
+
+		Cgyx cgyx = cgyxService.selectCgyxById(id);
+		cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+
+
+		model.addAttribute("cgyx", cgyx);
+
+		return prefix + "/cgyxSh";
+	}
+
+
+
+	/**
+	 * 保存采购意向审核记录
+	 */
+	@ResponseBody
+	@PostMapping("/saveShjl")
+	public Message saveShjl(@RequestBody CgyxJl cgyxJl)
+	{
+		Cgyx cgyx = new Cgyx();
+		cgyx.setId(cgyxJl.getYxId());
+		cgyx.setZt(cgyxJl.getShjg());
+		User user = getUser();
+		cgyx.setXgr(user.getUserId());
+		cgyx.setXgrmc(user.getUserName());
+		cgyx.setXgsj(new Date());
+		cgyx.setShsj(new Date());
+		cgyxService.thCgyx(cgyx);
+
+		cgyxJl.setId(StringUtils.uuid());
+		cgyxJl.setClbm(getUser().getDeptName());
+		cgyxJl.setClry(getUser().getUserName());
+		cgyxJl.setClhj("采购意向审核");
+		int i = cgyxJlService.insertCgyxJl(cgyxJl) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+
+	/**
+	 * 保存采购意向审核
+	 */
+	@ResponseBody
+	@PostMapping("/audit")
+	public Message saveShjl(@RequestBody Approve approve)
+	{
+		DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+		if(approveCheck.hasErrors()){
+			return Message.error(approveCheck.getMsg());
+		}
+		if(approve.getAgree().equals(Cgyx.Status.不通过.status) && CheckUtil.isEmpty(approve.getComment())){
+			return Message.error("审核意见不能为空");
+		}
+		User user = getUser();
+		approve.setUserId(user.getUserId());
+		approve.setUserName(user.getUserName());
+		approve.setDateTime(DateUtil.yearMonthDayTime());
+
+
+		if (CheckUtil.isEmpty(approve.getParams())) {
+			approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+		} else {
+			approve.getParams().put("agree", approve.getAgree());
+		}
+
+		if (!CheckUtil.isEmpty(approve.getComment())) {
+			approve.getParams().put("comment", approve.getComment());
+		}
+
+
+		//执行审批
+		Map resultMap = wfTaskService.complete(approve);
+		//添加审批记录
+		saveRecord(approve);
+
+		return Message.ok();
+	}
+
+
+	private void saveRecord(Approve approve){
+		
+	//添加审核记录
+		User user = getUser();
+		List<Post> posts = postService.selectPostsByUserId(user.getUserId());
+	 String  clhj = user.getDeptName();
+	 if(CheckUtil.isNotEmpty(posts)){
+		 Post  post = posts.stream().filter(item -> item.isFlag() == true).findFirst().get();
+		 clhj = post.getPostName();
+	 }
+	  CgyxJl  cgyxJl = new CgyxJl();
+	 cgyxJl.setId(StringUtils.uuid());
+	 cgyxJl.setClbm(user.getDeptName());
+	 cgyxJl.setClry(user.getUserName());
+	 cgyxJl.setYxId(approve.getInstanceId());
+	 cgyxJl.setClhj(clhj+"审核");
+	 cgyxJl.setShjg(approve.getAgree().equals(Cgyx.Status.不通过.status) ? "不通过":"通过");
+	 cgyxJl.setShsj(new Date());
+	 cgyxJl.setShyj(approve.getComment());
+	 cgyxJlService.insertCgyxJl(cgyxJl) ;
+ }
+
+
+
+
+
+	//意向审核记录
+	@ResponseBody
+	@RequestMapping("/findShjl")
+	public List<CgyxJl> findShjl(CgyxJl cgyxJl) {
+
+		//查询审核记录
+		List<CgyxJl> cgyxJls = cgyxJlService.selectCgyxJlList(cgyxJl);
+		if(cgyxJls != null && cgyxJls.size() > 0){
+			for (CgyxJl cj : cgyxJls) {
+				String shjg = cj.getShjg();
+				String shyj = cj.getShyj();
+				if ("3".equals(shjg)) {
+					cj.setShjg("通过");
+				}
+				if ("-1".equals(shjg)){
+					cj.setShjg("不通过");
+				}
+				if ("".equals(shjg) || null == shjg) {
+					cj.setShjg("");
+				}
+				if("".equals(shyj) || null == shyj){
+					cj.setShyj("");
+				}
+			}
+		}
+		return cgyxJls;
+	}
+
+//	@Autowired
+//	private RuntimeService runtimeService;
+//	@Autowired
+//	private RepositoryService repositoryService;
+//	@Autowired
+//	private TaskService taskService;
+	//意向审核记录
+	@ResponseBody
+	@RequestMapping("/findShjl/{id}")
+	public FMap findShjl(@PathVariable("id") String id) {
+		CgyxJl cgyxJl = new CgyxJl();
+		cgyxJl.setYxId(id);
+		//查询审核记录
+		List<CgyxJl> cgyxJls  = cgyxJlService.selectByYxId(id);
+		if(cgyxJls != null && cgyxJls.size() > 0){
+			for (CgyxJl cj : cgyxJls) {
+				String shjg = cj.getShjg();
+				String shyj = cj.getShyj();
+				if ("3".equals(shjg)) {
+					cj.setShjg("通过");
+				}
+				if ("-1".equals(shjg)){
+					cj.setShjg("不通过");
+				}
+				if ("".equals(shjg) || null == shjg) {
+					cj.setShjg("");
+				}
+				if("".equals(shyj) || null == shyj){
+					cj.setShyj("");
+				}
+			}
+		}
+		return ResultUtil.success(cgyxJls);
+	}
+
+
+    private static String getNowDate(){//实现获取年月日时分秒并转为string类型
+        Date data=new Date();
+        SimpleDateFormat simpleDateFormat =new SimpleDateFormat("yyyyMMdd");
+        String dateNowStr =simpleDateFormat.format(data);
+        return dateNowStr;
+    }
+    private static String getRandom(){//获取8位随机数
+		String randomNum="";
+		for(int i=1;i<=8;i++){
+			int x= (int)(Math.random()*9);
+			randomNum =Integer.toString(x) + randomNum;
+		}
+		return randomNum;
+	}
+
+	@ResponseBody
+	@RequestMapping("/getMinPrice")
+	public FMap getMinPrice(){
+		List<XTKZMX> mxDetails = super.getXtkz("PROCURE_MIN_TOTAL");
+		JSONObject obj = new JSONObject(1);
+		String minPrice = "0";
+		if(CheckUtil.isNotEmpty(mxDetails)){
+			minPrice = mxDetails.stream().findFirst().get().getSZ();
+		}
+		obj.put("minPrice",minPrice);
+		return ResultUtil.success(obj);
+	}
+}
+

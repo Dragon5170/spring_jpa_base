@@ -1,0 +1,157 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.dao.JjProjectMapper;
+import com.huazhou.bidding.entity.JjProject;
+import com.huazhou.bidding.entity.JjProjectDetail;
+import com.huazhou.bidding.entity.Jj_cgxm;
+import com.huazhou.bidding.entity.Jj_xmfb;
+import com.huazhou.bidding.service.IJjProjectDetailService;
+import com.huazhou.bidding.service.IJj_cgxmService;
+import com.huazhou.bidding.service.IJj_xmfbService;
+import com.huazhou.bidding.service.JjProjectService;
+import com.huazhou.common.utils.StringUtils;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+
+import java.util.*;
+
+@Service
+public class JjProjectServiceImpl implements JjProjectService {
+
+    @Autowired
+    private JjProjectMapper jjProjectMapper;
+    @Autowired
+    private IJjProjectDetailService detailService;
+    @Autowired
+    private IJj_xmfbService  xmfbService;
+    @Autowired
+    private IJj_cgxmService cgxmService;
+
+    @Override
+    public List<JjProject> slectAllList(JjProject jjProject) {
+        List<JjProject> jjProjects = jjProjectMapper.selectAllList(jjProject);
+        if(!CollectionUtils.isEmpty(jjProjects)){
+            List<String>  ids = new ArrayList<>(jjProjects.size());
+            for (JjProject pro: jjProjects){
+                ids.add(pro.getProId());
+            }
+            Jj_cgxm  findCgxm = new Jj_cgxm();
+            findCgxm.setIds(ids);
+            if(StringUtils.isNotEmpty(jjProject.getCgxmStatus())){
+                findCgxm.setSybz(jjProject.getCgxmStatus());
+            }
+            if(jjProject.getBeginTime() != null){
+                findCgxm.setBeginTime(jjProject.getBeginTime());
+            }
+            if(jjProject.getEndTime() != null){
+                findCgxm.setEndTime(jjProject.getEndTime());
+            }
+         List<Jj_cgxm>  cgxmList =   cgxmService.selectByProIds(findCgxm);
+           Map<String,List<Jj_cgxm>> cgxmMap = new HashMap<>();
+            if(!CollectionUtils.isEmpty(cgxmList)){
+                for (Jj_cgxm cgxm: cgxmList){
+                    List<Jj_cgxm>  cgxms = new ArrayList<>();
+                      if(cgxmMap.containsKey(cgxm.getProjectId())){
+                          cgxms = cgxmMap.get(cgxm.getProjectId());
+                      }
+                    cgxms.add(cgxm);
+                    cgxmMap.put(cgxm.getProjectId(),cgxms);
+                }
+            }
+            for (JjProject pro: jjProjects){
+                if(cgxmMap.containsKey(pro.getProId())){
+                    pro.setCgxmList(cgxmMap.get(pro.getProId()));
+                }
+            }
+        }
+        return  jjProjects;
+    }
+
+    @Override
+    public JjProject slectById(String id) {
+        return jjProjectMapper.selectById(id);
+    }
+
+    @Transactional
+    @Override
+    public int insertProject(JjProject jjProject) {
+        //添加项目信息
+        jjProject.setCreateTime(new Date());
+        jjProject.setProModeType(2);
+        jjProject.setProSourceType(1);
+        JjProject project = jjProjectMapper.selectById(jjProject.getProId());
+        if(project != null){
+            return 0;
+        }
+        jjProject.setCgxmStatus(JjStatuEnum.SybzEnum.STATE_ZONE.status);
+        jjProject.setFpkssj(jjProject.getBeginTime());
+        jjProject.setFpjssj(jjProject.getEndTime());
+        int i = jjProjectMapper.insertProject(jjProject);
+        //添加明细
+        saveProjectDetail(jjProject.getId(),jjProject.getProId());
+        //添加项目子类
+        saveCgxm(jjProject);
+        return i;
+    }
+
+    /**
+     * 添加项目明细
+     * **/
+    private void saveProjectDetail(String projectId,String uuid){
+        List<Jj_xmfb> xmfbList = xmfbService.selectJj_xmfbListByXmid(projectId);
+        if(!CollectionUtils.isEmpty(xmfbList)){
+           for (Jj_xmfb detail: xmfbList){
+                  JjProjectDetail  projectDetail = new JjProjectDetail();
+                   BeanUtils.copyProperties(detail,projectDetail);
+                   projectDetail.setXmxh(uuid);
+                   detailService.insertProdectDetail(projectDetail);
+           }
+        }
+    }
+
+
+    private void saveCgxm(JjProject jjProject){
+        Jj_cgxm  cgxm = new Jj_cgxm();
+        cgxm.setId(jjProject.getId());
+        cgxm.setXmbh(jjProject.getProNumber());
+        cgxm.setXmmc(jjProject.getProName());
+        cgxm.setCgdwmc(jjProject.getUnitName());
+        cgxm.setLxr(jjProject.getProContacts());
+        cgxm.setLxdh(jjProject.getProPhone());
+        cgxm.setTbsj(new Date());
+        cgxm.setZje(Double.valueOf(jjProject.getProBalance().toPlainString()));
+        cgxm.setProjectId(jjProject.getProId());
+        cgxm.setOrderNumber(jjProject.getOrderNumber());
+        cgxm.setBmType(jjProject.getIsExtract());
+        cgxm.setSybz(JjStatuEnum.SybzEnum.STATE_ZONE.status);
+        cgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_ZONE.status);
+        cgxm.setIsConfirm(0);
+        cgxm.setIsAbnormal(1);
+        cgxm.setFpkssj(jjProject.getFpkssj());
+        cgxm.setFpjssj(jjProject.getFpjssj());
+        cgxm.setBeiz(jjProject.getRemark());
+        cgxmService.insertJj_cgxm(cgxm);
+    }
+
+
+    @Override
+    public int updateProject(JjProject jjProject) {
+        return jjProjectMapper.updateProject(jjProject);
+    }
+
+    @Override
+    public int selectCount(JjProject jjProject) {
+        return jjProjectMapper.selectCount(jjProject);
+    }
+
+    @Override
+    public int deleteById(String projectId) {
+        return jjProjectMapper.deleteById(projectId);
+    }
+
+
+}

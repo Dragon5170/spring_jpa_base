@@ -1,0 +1,67 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.entity.AssetChange;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetChangeSrv;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.base.OrganService;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 审批流程结束后的监听器
+ * 审批通过：
+ * 1.更新资产登记的状态
+ * 审批失败：
+ * 1.更新资产登记状态
+ * 2.更新任务状态
+ * ${assetRegFlowEnd}
+ */
+@Service
+public class AssetChangeFlowEnd implements ExecutionListener {
+
+    @Autowired
+    AssetChangeSrv assetChangeSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        //获取资产入库登记信息
+        AssetChange change = assetChangeSrv.get(delegateExecution.getProcessBusinessKey());
+
+        //如果审批流程通过
+        Approve approve = new Approve();
+        approve.setTaskId(delegateExecution.getProcessInstanceId());
+        approve.setInstanceId(delegateExecution.getProcessBusinessKey());
+        approve.setAgree(delegateExecution.getVariable("agree").toString());
+        //如果没有通过
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())){
+            //设置不通过原因
+            approve.setComment(delegateExecution.getVariable("comment").toString());
+        }
+
+        assetChangeSrv.approve(approve);
+
+        if(Approve.AgreeStatus.AGREE.status.equals(approve.getAgree())){
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),1);
+        }else{
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),0);
+        }
+
+    }
+}

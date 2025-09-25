@@ -1,0 +1,123 @@
+package com.huazhou.project.system.tools;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.util.CodeUtil;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.multipart.MultipartFile;
+
+import cn.hutool.core.io.FileUtil;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+
+@Controller
+public class UploadController extends BaseController {
+
+    @Autowired
+    private HuazhouConfig huazhouConfig;
+
+    @ResponseBody
+    @RequestMapping("/system/upload/uploadfile")
+    public String uploadfile(MultipartFile file, String subFolder) {
+
+        Map<String, Object> imgMap = new HashMap<String, Object>();
+
+        try {
+            String ext = "." + FileUtil.extName(file.getOriginalFilename());
+            imgMap.put("state", "FAILED");
+
+            if (HuazhouConfig.fileExt.contains(ext)) {
+                subFolder = StringUtils.isBlank(subFolder) ? "uploadfile" : subFolder;
+               // String path = FileUploadUtils.upload(subFolder, file);
+                String path = FileUploadUtils.upload(getUpladPath(subFolder), file);
+                imgMap.put("url", path);
+                imgMap.put("state", "SUCCESS");
+                imgMap.put("title", CodeUtil.urlDecode(file.getOriginalFilename()));
+                imgMap.put("original", CodeUtil.urlDecode(file.getOriginalFilename()));
+            } else {
+                imgMap.put("msg", "不支持上传" + ext + "类型文件");
+            }
+
+
+        } catch (IOException e) {
+            // TODO Auto-generated catch block
+            e.printStackTrace();
+        }
+
+        return JSON.toJSONString(imgMap);
+    }
+
+    @RequestMapping("/system/upload/ueditor/config")
+    public String getUeditorConfig() {
+        return "redirect:/html/cggg2/ueditor/config.json";
+    }
+
+
+    @RequestMapping("/system/upload/ueditor/uploadfile")
+    @ResponseBody // 这里upfile是config.json中图片提交的表单名称
+    public Map uploadImage(@RequestParam("upfile") MultipartFile file) {
+        try {
+
+            String fileName = file.getOriginalFilename();
+            String ext = "." + FileUtil.extName(file.getOriginalFilename());
+
+            if (HuazhouConfig.fileExt.contains(ext)) {
+                  String path = FileUploadUtils.upload(getUpladPath(""), file);
+
+                // 返回结果信息(UEditor需要)
+                return new HashFMap()
+                        .add("state", "SUCCESS")
+                        .add("title", fileName)
+                        .add("original", fileName)
+                        .add("type", ext)
+                        .add("url", path.substring(1))
+                        .add("size", file.getSize());
+            } else {
+                return new HashFMap()
+                        .add("state", "ERROR");
+            }
+
+
+        } catch (IOException e) {
+            // TODO Auto-generated catch block
+            e.printStackTrace();
+        }
+
+        return new HashFMap()
+                .add("state", "ERROR");
+
+    }
+
+
+
+//    public static String getUpladPath(String subFolder){
+//        if(!StringUtils.isBlank(subFolder)){
+//            return subFolder+File.separator+ DateUtils.dateTime();
+//        }
+//        return "uploadfile" +File.separator+ DateUtils.dateTime();
+//    }
+
+    public static String getUpladPath(String subFolder){
+        if(!StringUtils.isBlank(subFolder)){
+            return subFolder+"/"+ DateUtils.dateTime();
+        }
+        return "uploadfile" +"/"+ DateUtils.dateTime();
+    }
+
+
+
+
+}
+

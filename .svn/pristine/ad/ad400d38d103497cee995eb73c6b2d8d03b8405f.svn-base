@@ -1,0 +1,172 @@
+package com.huazhou.project.asset.agency.controller;
+
+import java.util.List;
+
+import com.huazhou.project.asset.agency.domain.NdAgency;
+import com.huazhou.project.asset.agency.service.INdAgencyService;
+import com.huazhou.project.asset.agencyformExp.domain.NdAgencyFormExp;
+import com.huazhou.project.asset.agencyformExp.service.INdAgencyFromExpService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 代理机构管理 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Controller
+@RequestMapping("/ndasset/agency")
+public class NdAgencyController extends BaseController
+{
+    private String prefix = "ndasset/agency";
+	
+	@Autowired
+	private INdAgencyService agencyService;
+	@Autowired
+	private INdAgencyFromExpService agencyFromExpService;
+	
+	@GetMapping()
+	@RequiresPermissions("asset:agency:view")
+	String agency()
+	{
+	    return prefix + "/agency";
+	}
+	
+	/**
+	 * 查询代理机构管理列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:agency:list")
+	@ResponseBody
+	public TableDataInfo list(NdAgency agency)
+	{
+		setPageInfo(agency);
+        List<NdAgency> list = agencyService.selectNdAgencyList(agency);
+		return getDataTable(list);
+	}
+	@ResponseBody
+	@PostMapping("/selectAgencyName")
+	public List<NdAgency> selectNdAgencyName(NdAgency agency)
+	{
+		List<NdAgency> list = agencyService.selectNdAgencyName(agency);
+       
+		return list;
+	}
+	/**
+	 * 新增代理机构管理
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:agency:add")
+	public String add()
+	{
+	    return prefix + "/agencyAdd";
+	}
+
+	/**
+	 * 修改代理机构管理
+	 */
+	@GetMapping("/edit/{id}")
+	@RequiresPermissions("asset:agency:edit")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		NdAgency agency = agencyService.selectNdAgencyById(id,"","");
+		model.addAttribute("agency", agency);
+	    return prefix + "/agencyEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看代理机构管理
+	 */
+	@GetMapping("/view/{iD}")
+	@RequiresPermissions("asset:agency:view")
+	public String view(@PathVariable("iD") String iD, Model model)
+	{
+		NdAgency agency = agencyService.selectNdAgencyById(iD,"","");
+		model.addAttribute("agency", agency);
+	    return prefix + "/agencyView";
+	}
+	
+	
+	/**
+	 * 保存代理机构管理
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("asset:agency:add")
+	public Message save(NdAgency agency)
+	{
+		if (agencyService.saveNdAgency(agency) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除代理机构管理
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("asset:agency:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		NdAgencyFormExp exp=new NdAgencyFormExp();
+		exp.setAgencyId(iD);
+		List<NdAgencyFormExp> list = agencyFromExpService.selectNdAgencyFormExpListBy(exp);
+		if(list!=null&&list.size()>0){
+			return Message.error("此代理机构下有项目，不能删除此代理机构");
+		}
+		if (agencyService.deleteNdAgencyById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除代理机构管理
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:agency:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = agencyService.batchDeleteNdAgency(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	/**
+	 * 停用启用
+	 */
+	@ResponseBody
+	@PostMapping("/updateZt")
+	@RequiresPermissions("asset:agency:add")
+	public Message updateZt(NdAgency agency)
+	{
+		if (agencyService.updateNdAgency(agency) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+}

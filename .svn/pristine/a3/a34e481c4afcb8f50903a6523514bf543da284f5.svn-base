@@ -1,0 +1,103 @@
+package com.huazhou.demand.service;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.demand.dao.ReviewJudgeDao;
+import com.huazhou.demand.entity.ReviewJudge;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+public class ReviewJudgeSrvImpl extends BaseSrvImpl<ReviewJudge, String> implements ReviewJudgeSrv {
+
+    @Autowired
+    ReviewJudgeDao reviewJudgeDao;
+
+    @Override
+    public int save(List<ReviewJudge> list) {
+        reviewJudgeDao.deleteByReviewPlanId(list.get(0).getReviewPlanId());
+        list.forEach(reviewJudge -> {
+            setBaseInfo(reviewJudge, null);
+            reviewJudgeDao.save(reviewJudge);
+        });
+        return 0;
+    }
+
+    @Override
+    public int remove(String id) {
+        reviewJudgeDao.delete(id);
+        return 0;
+    }
+
+    @Override
+    public int setLeader(String id) {
+
+        ReviewJudge reviewJudge = reviewJudgeDao.findOne(id);
+
+        List<ReviewJudge> list = reviewJudgeDao.findByReviewPlanId(reviewJudge.getReviewPlanId());
+
+        //原组长设为组员
+        list
+                .stream()
+                .filter(r -> ReviewJudge.JudgeType.汇总人员.type.equals(r.getJudgeType()))
+                .forEach(r -> {
+                    r.setJudgeType(ReviewJudge.JudgeType.审查人员.type);
+
+                    setUpdateInfo(r);
+
+                    reviewJudgeDao.save(r);
+                });
+
+
+        //当前设为组长
+        reviewJudge.setJudgeType(ReviewJudge.JudgeType.汇总人员.type);
+
+        setUpdateInfo(reviewJudge);
+
+        reviewJudgeDao.save(reviewJudge);
+        return 0;
+    }
+
+    @Override
+    public List<ReviewJudge> list(String reviewPlanId) {
+        return reviewJudgeDao.findByReviewPlanId(reviewPlanId);
+    }
+
+    @Override
+    public Map<String, List<ReviewJudge>> findByReviewPlanIds(List<String> reviewPlanIds) {
+        List<ReviewJudge> list = reviewJudgeDao.findByReviewPlanIds(reviewPlanIds);
+        return list.stream().collect(Collectors.groupingBy(ReviewJudge::getReviewPlanId));
+    }
+
+    /**
+     * 按照评委登录账号及评委身份类型查找reviewPlanId集合
+     *
+     * @param loginName
+     * @param type
+     * @return
+     */
+    @Override
+    public List<String> findByLoginNameAndJudgeType(String loginName, Integer type) {
+        return reviewJudgeDao.findByLoginNameAndJudgeType(loginName, type);
+    }
+
+    @Override
+    @Transactional
+    public void copyCommonJudge(String commonReviewPlanId,String importantReviewPlanId) {
+        List<ReviewJudge> list = reviewJudgeDao.findByReviewPlanId(commonReviewPlanId);
+
+        list.forEach(r->{
+            ReviewJudge reviewJudge = r.clone();
+
+            reviewJudge.setReviewPlanId(importantReviewPlanId);
+
+            setBaseInfo(reviewJudge,null);
+
+            reviewJudgeDao.save(reviewJudge);
+        });
+    }
+}

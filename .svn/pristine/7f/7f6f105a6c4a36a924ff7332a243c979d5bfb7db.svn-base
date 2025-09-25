@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+
+<link href="/ajax/libs/jquery-layout/jquery.layout-latest.css"
+      th:href="@{/ajax/libs/jquery-layout/jquery.layout-latest.css}" rel="stylesheet"/>
+<link href="/ajax/libs/jquery-ztree/3.5/css/metro/zTreeStyle.css"
+      th:href="@{/ajax/libs/jquery-ztree/3.5/css/metro/zTreeStyle.css}" rel="stylesheet"/>
+<body class="white-bg">
+
+<div class="ui-layout-west">
+    <div class="main-content">
+        <div class="box box-main">
+            <div class="box-header">
+                <div class="box-title">
+                    <i class="fa icon-grid"></i> 组织机构
+                </div>
+                <div class="box-tools pull-right">
+                    <button type="button" class="btn btn-box-tool" id="btnExpand" title="展开" style="display:none;"><i
+                            class="fa fa-chevron-up"></i></button>
+                    <button type="button" class="btn btn-box-tool" id="btnCollapse" title="折叠"><i
+                            class="fa fa-chevron-down"></i></button>
+                    <button type="button" class="btn btn-box-tool" id="btnRefresh" title="刷新机构"><i
+                            class="fa fa-refresh"></i></button>
+                </div>
+            </div>
+            <div class="ui-layout-content">
+                <div id="tree" class="ztree"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="  ui-layout-center">
+
+    <form id="search_form">
+        <div class="layui-collapse layui-form layui-border-title layui-card" style="margin-bottom: 20px;">
+            <div class="layui-colla-item">
+                <div class="layui-colla-title layui-row">
+                    <div class="layui-col-xs6">
+                        <i class="layui-icon layui-icon-search"></i>
+                        查询条件
+                    </div>
+                    <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                        <!--                    <div class="layui-form-item" pane style="float: right;margin-right: 30px;width: 280px;">-->
+                        <!--                        <div class="layui-input-inline">-->
+                        <!--                            <input type="text" class="layui-input" placeholder="请输入项目名称" name="programName" value="" style="height: 30px;margin-top: 5px;width: 200px;" maxlength="30"/>-->
+                        <!--                        </div>-->
+                        <!--                        <label class="layui-bg-blue" style="font-weight: 400;text-align: center;width: 80px;line-height: 30px;font-size: 16px;" th:onclick="'javascript:assetFlow_search()'"><i class="layui-icon layui-icon-search"></i>搜索</label>-->
+                        <!--                    </div>-->
+                        展开更多搜索条件
+                    </div>
+                </div>
+                <div class="layui-colla-content layui-row">
+                    <div class="layui-col-xs3">
+                        <label for="loginName" class="huazhou_text-justify">
+                            <span class="">登录名称：</span>
+                        </label>
+                        <div style="margin:0px 10px 0px 100px">
+                            <input type="text" class="layui-input huazhou_input input-small" id="loginName"
+                                   name="loginName" value="" maxlength="30"/>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs3">
+                        <label for="userName" class="huazhou_text-justify">
+                            <span>用户名称：</span>
+                        </label>
+                        <div style="margin:0px 10px  0px 100px">
+                            <input type="text" class="layui-input huazhou_input input-small" id="userName"
+                                   name="userName" value="" maxlength="30"/>
+                        </div>
+                    </div>
+                    <!--<div class="layui-col-xs3">
+                        <label for="userName" class="huazhou_text-justify">
+                            <span> 账号状态：</span>
+                        </label>
+                        <div style="margin:0px 10px  0px 100px">
+                            <select name="delFlag" id="delFlag" class="form-control  select2-hidden-accessible"
+                                    style="height:30px;">
+                                <option value="" selected="selected" disabled>请选择</option>
+                                <option value="0">未删除</option>
+                                <option value="1">已删除</option>
+
+                            </select>
+                        </div>
+                    </div>-->
+                    <div class="layui-col-xs6 layui-text-right">
+                        <button id="searchButton" class="layui-btn layui-btn-sm layui-bg-blue" type="button"
+                                th:onclick="'javascript:form_search_refresh()'"><i
+                                class="layui-icon layui-icon-search"></i> 搜索
+                        </button>
+
+                        <button class="layui-btn layui-btn-sm layui-bg-orange" type="button"
+                                th:onclick="'javascript:reset_form()'"><i class="layui-icon layui-icon-refresh-3 "></i>
+                            重置
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <div class="layui-card layui-border-title">
+        <div class="layui-card-header">
+            <div class="layui-col-xs6">
+                <i class="layui-icon layui-icon-list"></i>
+                数据列表
+            </div>
+            <div class="layui-col-xs6 text-right">
+            </div>
+        </div>
+        <div class="layui-card-body" style="padding-top: 0;">
+            <table class="bootstrap-table table-striped" data-mobile-responsive="true" data-sort-name="create_time"
+                   data-sort-order="desc"></table>
+        </div>
+    </div>
+
+</div>
+<div th:include="include :: footer"></div>
+<script src="/static/ajax/libs/layui/layui.js" th:src="@{/ajax/libs/layui/layui.js}"></script>
+<script>
+    let prefix = ctx + "system/user"
+
+    function form_search_refresh() {
+
+        let user_search_value = {};
+        let search_form = $("#user_search_form").serializeArray();
+        $.each(search_form, function (i, field) {
+            user_search_value[field.name] = field.value;
+        });
+
+        let opt = {query: user_search_value};
+        $('.bootstrap-table').bootstrapTable('refresh', opt);
+
+    }
+
+    $(function () {
+        $('body').layout({west__size: 185});
+
+        if (parent.getJudgeList) {
+            list = parent.getJudgeList()
+        }
+
+        // queryUserList();
+        showJudge()
+        queryDeptTreeDaTa();
+    });
+
+    function showJudge() {
+        let url = prefix + "/list2";
+        $('.bootstrap-table').bootstrapTable({
+            method: 'GET',
+            url: url,
+            cache: false,
+            contentType: "application/json",
+            pagination: true, //是否显示分页（*）
+            sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+            detailView: false, //是否显示父子表
+            // dataField: "data",
+            sortable: true, //是否启用排序
+            sortOrder: "desc", //排序方式
+            queryParamsType: '',
+            onCheck: function (row) {
+                add(row)
+            },
+            onUncheck: function (row) {
+                remove(row)
+            },
+            queryParams: function (params) {
+                return {
+                    userName: $('[name="userName"]').val(),
+                    loginName: $('[name="loginName"]').val(),
+                    pageNum: params.pageNumber,
+                    pageSize: params.pageSize
+                }
+            },
+            columns: [
+                {
+                    checkbox: true,
+                    formatter: function (v, row) {
+                        let result = false
+                        if (list) {
+                            list.forEach(function (item) {
+                                if (item.loginName == row.loginName) {
+                                    result = true
+                                }
+                            })
+                        }
+
+                        if (result) {
+                            // add(row)
+                            return {checked: true}
+                        } else {
+                            return {checked: false}
+                        }
+                    }
+                }, {
+                    field: 'loginName',
+                    title: '登录名称',
+                    align: 'center'
+                }, {
+                    field: 'userName',
+                    title: '用户名称',
+                    align: 'center'
+                }, {
+                    field: 'deptName',
+                    title: '部门',
+                    align: 'center'
+                }, {
+                    field: 'status',
+                    title: '状态',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        if (value == '0') {
+                            return '<span class="label label-success">正常</span>';
+                        } else if (value == '1') {
+                            return '<span class="label label-danger">禁用</span>';
+                        }
+                    }
+                }]
+        })
+    }
+
+    function queryDeptTreeDaTa() {
+        // 树结构初始化加载
+        let setting = {
+            view: {selectedMulti: false}, data: {key: {title: "title"}, simpleData: {enable: true}},
+            callback: {
+                onClick: function (event, treeId, treeNode) {
+                    tree.expandNode(treeNode);
+                    let opt = {query: {deptId: treeNode.id, parentId: treeNode.pId}};
+                    $('.bootstrap-table').bootstrapTable('refresh', opt);
+                }
+            }
+        }, tree, loadTree = function () {
+
+            $.get(ctx + "system/dept/treeData", function (data) {
+                tree = $.fn.zTree.init($("#tree"), setting, data); //.expandAll(true);
+                // 展开第一级节点
+                let nodes = tree.getNodesByParam("level", 0);
+                for (let i = 0; i < nodes.length; i++) {
+                    tree.expandNode(nodes[i], true, false, false);
+                }
+                // 展开第二级节点
+                nodes = tree.getNodesByParam("level", 1);
+                for (let i = 0; i < nodes.length; i++) {
+                    tree.expandNode(nodes[i], true, false, false);
+                }
+            }, null, null, "正在加载，请稍后...");
+        };
+        loadTree();
+
+        $('#btnExpand').click(function () {
+            tree.expandAll(true);
+            $(this).hide();
+            $('#btnCollapse').show();
+        });
+        $('#btnCollapse').click(function () {
+            tree.expandAll(false);
+            $(this).hide();
+            $('#btnExpand').show();
+        });
+        $('#btnRefresh').click(function () {
+            loadTree();
+        });
+    }
+
+    /*用户管理-部门*/
+    function dept() {
+        let url = ctx + "system/dept";
+        createMenuItem(url, "部门管理");
+    }
+
+    function table_refresh() {
+        $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+    }
+
+    function reset_form() {
+        $("#search_form")[0].reset();
+        let del = $("#delFlag").val();
+        del = ""
+        $(".DropdownBox").trigger("change");
+        $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+    }
+
+
+    let list = []
+
+    function add(row) {
+        let r ={}
+        r.userId = row.userId
+        r.loginName = row.loginName
+        r.userName = row.userName
+        r.unitName = row.deptName
+        r.phone = row.phone
+        r.judgeType = 0
+
+        remove(r)
+        list.push(r)
+    }
+
+    function remove(row) {
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].userName == row.userName) {
+                list.splice(i, 1)
+            }
+        }
+    }
+
+    function result() {
+        return list
+    }
+
+</script>
+<script src="/ajax/libs/jquery-layout/jquery.layout-latest.js"
+        th:src="@{/ajax/libs/jquery-layout/jquery.layout-latest.js}"></script>
+<script src="/ajax/libs/jquery-ztree/3.5/js/jquery.ztree.all-3.5.js"
+        th:src="@{/ajax/libs/jquery-ztree/3.5/js/jquery.ztree.all-3.5.js}"></script>
+<script th:inline="javascript">
+    let editFlag = [[${@permissionService.hasPermi('system:user:edit')}]];
+    let removeFlag = [[${@permissionService.hasPermi('system:user:remove')}]];
+    let resetPwdFlag = [[${@permissionService.hasPermi('system:user:resetPwd')}]];
+    layui.use('element', function () {
+        let element = layui.element;
+    });
+</script>
+</body>
+</html>

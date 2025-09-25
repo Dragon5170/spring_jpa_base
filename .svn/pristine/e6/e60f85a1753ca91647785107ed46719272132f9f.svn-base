@@ -1,0 +1,250 @@
+package com.huazhou.room.entity;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Map;
+
+/**
+ * 场地预约
+ *
+ * 项目分包信息对应 xj.XjwjFbxx 数据库 XJ_XJWJ_FBXX
+ */
+@Entity
+@Table(name = "ZB_ROOM_BOOKING")
+public class RoomBooking extends AbstractEntity {
+
+    //项目分包id -> XjwjFbxx.id
+    @Column(name = "PROJECT_ID")
+    String projectId;
+    //项目分包名称 -> XjwjFbxx.bMC
+    @Column(name = "PROJECT_NAME")
+    String projectName;
+    //项目分包编号 -> XjwjFbxx.bBH
+    @Column(name = "PROJECT_NUMBER")
+    String projectNumber;
+
+    //预约标题
+    @Column(name = "TITLE",nullable = false)
+    String title;
+
+    //预约类型
+    @Column(name = "type",nullable = false)
+    Integer type;
+
+    //开始时间
+    @JsonFormat(pattern="yyyy-MM-dd HH:mm",timezone="GMT+8")
+    @Temporal(TemporalType.DATE)
+    @Column(name = "START_TIME",nullable = false)
+    Date startTime;
+
+    //结束时间
+    @JsonFormat(pattern="yyyy-MM-dd HH:mm",timezone="GMT+8")
+    @Temporal(TemporalType.DATE)
+    @Column(name = "END_TIME",nullable = false)
+    Date endTime;
+
+    //预定人
+    String creator;
+
+    //联系人
+    String contacts;
+    //联系电话
+    String phone;
+
+    //备注
+    String remarks;
+
+    //会议室主键
+    @ManyToOne
+    @JoinColumn(name = "ROOM_ID")
+    ConferenceRoom conferenceRoom;
+
+    //预约状态(手动取消预约)
+    @Column(name = "status",nullable = false)
+    public Integer status;
+
+    public RoomBooking() {
+    }
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("projectId", projectId)
+                .append("projectName", projectName)
+                .append("projectNumber", projectNumber)
+                .append("title", title)
+                .append("type", type)
+                .append("typeTips", TypeEnum.getTips(type))
+                .append("startDate", DateUtil.date2Str(startTime))
+                .append("startTime", DateUtil.time2MinuteStr(startTime))
+                .append("endTime", DateUtil.time2MinuteStr(endTime))
+                .append("contacts", contacts)
+                .append("createBy", createBy)
+                .append("creator", creator)
+                .append("phone", phone)
+                .append("remarks", remarks)
+                .append("roomId", conferenceRoom.getId())
+                .append("roomName", conferenceRoom.getName())
+                .append("statusTips", getStatusTips())
+                .append("id", id);
+    }
+
+    public String getProjectId() {
+        return projectId;
+    }
+
+    public void setProjectId(String projectId) {
+        this.projectId = projectId;
+    }
+
+    public String getProjectName() {
+        return projectName;
+    }
+
+    public void setProjectName(String projectName) {
+        this.projectName = projectName;
+    }
+
+    public String getProjectNumber() {
+        return projectNumber;
+    }
+
+    public void setProjectNumber(String projectNumber) {
+        this.projectNumber = projectNumber;
+    }
+
+    public Integer getType() {
+        return type;
+    }
+
+    public void setType(Integer type) {
+        this.type = type;
+    }
+
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public Date getStartTime() {
+        return startTime;
+    }
+
+    public void setStartTime(Date startTime) {
+        this.startTime = startTime;
+    }
+
+    public Date getEndTime() {
+        return endTime;
+    }
+
+    public void setEndTime(Date endTime) {
+        this.endTime = endTime;
+    }
+
+    public String getContacts() {
+        return contacts;
+    }
+
+    public void setContacts(String contacts) {
+        this.contacts = contacts;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public String getRemarks() {
+        return remarks;
+    }
+
+    public void setRemarks(String remarks) {
+        this.remarks = remarks;
+    }
+
+    public ConferenceRoom getConferenceRoom() {
+        return conferenceRoom;
+    }
+
+    public void setConferenceRoom(ConferenceRoom conferenceRoom) {
+        this.conferenceRoom = conferenceRoom;
+    }
+
+    public Integer getStatus() {
+        return status;
+    }
+
+    public void setStatus(Integer status) {
+        this.status = status;
+    }
+
+    public String getCreator() {
+        return creator;
+    }
+
+    public void setCreator(String creator) {
+        this.creator = creator;
+    }
+
+    String getStatusTips(){
+        return DateUtil.compareTimeNow(this.startTime)<0?"未开始":DateUtil.compareTimeNow(this.endTime)>0?"已结束":"进行中";
+    }
+
+    public enum StatusEnum {
+        CANCEL(0, "取消"),
+        ENABLE(1, "正常");
+
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+    }
+
+    public enum TypeEnum {
+        CONFERENCE(1, "会议"),
+        BIDDING(2, "开标"),
+        CLARIFY(3, "评标");
+
+
+        public Integer type;
+        public String tips;
+
+        TypeEnum(Integer type, String tips) {
+            this.type = type;
+            this.tips = tips;
+        }
+
+        public static String getTips(Integer type) {
+            return Arrays.stream(TypeEnum.values())
+                    .filter(t -> t.type.equals(type))
+                    .findFirst()
+                    .map(t -> t.tips)
+                    .orElse("未知");
+        }
+    }
+}

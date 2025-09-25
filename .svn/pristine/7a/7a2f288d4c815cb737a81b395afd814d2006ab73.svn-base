@@ -1,0 +1,314 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.dto.AssetResultFinder;
+import com.huazhou.asset.entity.InventoryCards;
+import com.huazhou.asset.entity.InventoryResult;
+import com.huazhou.asset.service.InventoryCardsSrv;
+import com.huazhou.asset.service.InventoryResultSrv;
+import com.huazhou.asset.util.InventoryCardsCheckUtil;
+import com.huazhou.asset.util.InventoryCardsUtil;
+import com.huazhou.base.*;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@RestController
+public class InventoryCardsApi extends BaseController {
+
+    @Autowired
+    InventoryResultSrv inventoryResultSrv;
+    @Autowired
+    InventoryCardsSrv inventoryCardsSrv;
+
+    @RequestMapping("/inventory/result/card/view")
+    public Map view(String cardId) {
+        if(CheckUtil.isEmpty(cardId)){
+            return ResultUtil.error();
+        }
+
+        List<InventoryCards> inventoryCards = inventoryCardsSrv.findByCardId(cardId);
+        if(CheckUtil.isEmpty(inventoryCards)){
+            return ResultUtil.error("暂无盘点数据");
+        }
+
+        InventoryCards ic = inventoryCards.get(0);
+        String resultId = ic.getInventoryResultId();
+        InventoryResult result = inventoryResultSrv.getById(resultId);
+
+        return ResultUtil.success().p("inventoryResult",result).p("inventoryCards",ic);
+    }
+
+
+    /**
+     * 根据清查结果id,查询本次清查的资产明细
+     * @return
+     */
+    @RequestMapping("/inventory/result/cardslist")
+    public Map find(AssetResultFinder finder) {
+        if(CheckUtil.isEmpty(finder.getResultId())){
+            return ResultUtil.error();
+        }
+        Page<InventoryCards> page = inventoryCardsSrv.find(finder);
+        /*
+        List<InventoryCards> collect = list
+                .stream()
+                .filter(ic -> CheckUtil.isEmpty(num) ? true : ic.getAssetCard().getNum().equals(num))
+                .filter(ic -> CheckUtil.isEmpty(name) ? true : ic.getAssetCard().getName().equals(name))
+                .filter(ic -> CheckUtil.isEmpty(receiver) ? true : ic.getAssetCard().getReceiver().equals(receiver))
+                .filter(ic -> CheckUtil.isEmpty(result) ? true : ic.getResult().equals(result))
+                .collect(Collectors.toList());
+                */
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    /**
+     * 设置资产明细清查结果
+     */
+    @RequestMapping("/inventory/result/cards/set")
+    public Map setCardResult(String inventoryCardsId,Integer result,String remarks) {
+        if(CheckUtil.isEmpty(inventoryCardsId)
+                || CheckUtil.isEmpty(result)){
+            return ResultUtil.error("请选择清查结果！");
+        }
+
+        if(result.equals(-1) && CheckUtil.isEmpty(remarks)){
+            return ResultUtil.error("异常说明不能为空！");
+        }
+
+        int r = inventoryCardsSrv.setResult(inventoryCardsId,result,remarks);
+        if(r>0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+/**
+     * 设置资产明细复查结果
+     */
+    @RequestMapping("/inventory/result/cards/review/set")
+    public Map setCardReviewResult(String inventoryCardsId,Integer checkResult,String checkRemarks) {
+        if(CheckUtil.isEmpty(inventoryCardsId)
+                || CheckUtil.isEmpty(checkResult)){
+            return ResultUtil.error("请选择清查结果！");
+        }
+
+        if(checkResult.equals(-1) && CheckUtil.isEmpty(checkRemarks)){
+            return ResultUtil.error("复查结果不一致，说明不能为空！");
+        }
+
+        int r = inventoryCardsSrv.setReviewResult(inventoryCardsId,checkResult,checkRemarks);
+        if(r>0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 导出本次盘点所有异常资产明细
+     * @param announceId
+     * @return
+     */
+    @RequestMapping("/inventory/result/cards/export/abnormal")
+    public Map exportAbnormalCardResult(String announceId) {
+        if(CheckUtil.isEmpty(announceId)){
+            return ResultUtil.error();
+        }
+
+        List<InventoryCards> cards = new ArrayList<>();
+        List<InventoryResult> results = inventoryResultSrv.findByAnnounceId(announceId);
+
+        results.forEach(r->{
+            List<InventoryCards> rs = inventoryCardsSrv.findByResultIdWithAbnormal(r.getId());
+            cards.addAll(rs);
+        });
+
+        if(CheckUtil.isEmpty(cards)){
+            return ResultUtil.error("没有异常数据！");
+        }
+
+        String path= HuazhouConfig.getProfile() + "/uploadExcel/" + "IC_AB_"+ announceId +".xlsx";
+        InventoryCardsUtil util = new InventoryCardsUtil();
+        Result result = util.write(path, cards);
+
+
+        if(result.getCode().equals(200)){
+
+//            download("资产清查异常资产明细单.xlsx",new File(path));
+
+            return  ResultUtil.success().p("fileName","资产清查异常资产明细单.xlsx").p("url",path.replaceAll(HuazhouConfig.getProfile(),HuazhouConfig.getStaticAccess()));
+        }
+
+        return  ResultUtil.success(result.getMsg());
+    }
+
+    /**
+     * 按单位导出清查资产明细
+     * @param id
+     * @return
+     */
+    @RequestMapping("/inventory/result/cards/export")
+    public Map export(String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+        List<InventoryCards> list = inventoryCardsSrv.findByResultId(id);
+
+        String path= HuazhouConfig.getProfile() + "/uploadExcel/" + "IC_"+id +".xlsx";
+        InventoryCardsUtil util = new InventoryCardsUtil();
+        Result result = util.write(path, list);
+
+
+        if(result.getCode().equals(200)){
+            download("资产清查明细单.xlsx",new File(path));
+
+            return  ResultUtil.success().p("url",path.replaceAll(HuazhouConfig.getProfile(),HuazhouConfig.getStaticAccess()));
+        }
+
+        return  ResultUtil.success(result.getMsg());
+    }
+
+    @RequestMapping("/inventory/result/cards/import")
+    public Map impResult(UploadFile uploadFile,String id) {
+        if(CheckUtil.isEmpty(uploadFile.getLocalPath()) || CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+
+        List<InventoryCards> inventoryCardsList = inventoryCardsSrv.findByResultId(id);
+        if(CheckUtil.isEmpty(inventoryCardsList)){
+            return ResultUtil.error("未找到资产清查的结果");
+        }
+
+
+        List<InventoryCards> list = new ArrayList<>();
+        Result read = new InventoryCardsUtil().read(uploadFile.getLocalPath(), list);
+
+        if (!read.getCode().equals(200)) {
+            return ResultUtil.error(read.getMsg());
+        }
+
+        list.stream().forEach(ic -> {
+            Optional<InventoryCards> first = inventoryCardsList.stream().filter(icl -> icl.getAssetCard().getNum().equals(ic.getAssetCard().getNum())).findFirst();
+            if(first.isPresent()){
+                inventoryCardsSrv.setResult(first.get().getId(),ic.getResult(),ic.getRemarks());
+            }
+        });
+
+        return ResultUtil.success(read.getMsg());
+    }
+
+    @RequestMapping("/inventory/check/cards/export")
+    public Map exportCheck(String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+        List<InventoryCards> list = inventoryCardsSrv.findByResultId(id);
+
+        String path= HuazhouConfig.getProfile() + "/uploadExcel/" + "IC_"+id +".xlsx";
+        InventoryCardsCheckUtil util = new InventoryCardsCheckUtil();
+        Result result = util.write(path, list);
+
+
+        if(result.getCode().equals(200)){
+            download("资产清查明细单.xlsx",new File(path));
+
+            return  ResultUtil.success().p("url",path.replaceAll(HuazhouConfig.getProfile(),HuazhouConfig.getStaticAccess()));
+        }
+
+        return  ResultUtil.success(result.getMsg());
+    }
+
+    @RequestMapping("/inventory/check/cards/import")
+    public Map impCheck(UploadFile uploadFile,String id) {
+        if(CheckUtil.isEmpty(uploadFile.getLocalPath()) || CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+
+        List<InventoryCards> inventoryCardsList = inventoryCardsSrv.findByResultId(id);
+        if(CheckUtil.isEmpty(inventoryCardsList)){
+            return ResultUtil.error("未找到资产清查的结果");
+        }
+
+
+        List<InventoryCards> list = new ArrayList<>();
+        Result read = new InventoryCardsCheckUtil().read(uploadFile.getLocalPath(), list);
+
+        if (!read.getCode().equals(200)) {
+            return ResultUtil.error(read.getMsg());
+        }
+
+
+        list.stream().forEach(ic -> {
+            Optional<InventoryCards> first = inventoryCardsList.stream().filter(icl -> icl.getAssetCard().getNum().equals(ic.getAssetCard().getNum())).findFirst();
+            if(first.isPresent()){
+                inventoryCardsSrv.setReviewResult(first.get().getId(),ic.getCheckResult(),ic.getCheckRemarks());
+            }
+        });
+
+        return ResultUtil.success(read.getMsg());
+    }
+
+
+
+    /**
+     * 查询本次清查的资产明细
+     * @return
+     */
+    @RequestMapping("/inventory/result/cardslist2")
+    public Map find2() {
+        AssetFinder finder = new AssetFinder();
+        finder.setDeptId(getUser().getDeptId());
+        Page<InventoryResult> p = inventoryResultSrv.find(finder);
+        if(CheckUtil.isEmpty(p)){
+            return ResultUtil.error("未找到资产清查信息");
+        }
+        AssetResultFinder af = new AssetResultFinder();
+        String resultId = p.getContent().get(0).getId();
+        af.setResultId(resultId);
+        af.setPageNo(0);
+        af.setLimit(10000);
+        Page<InventoryCards> page = inventoryCardsSrv.find(af);
+        return ResultUtil.success(page.getTotalElements(), page.getContent()).p("resultId",p.getContent().get(0).getInventoryAnnounce().getId());
+    }
+
+
+    /**
+     * 查询本次已清查的资产明细
+     * @return
+     */
+    @RequestMapping("/inventory/result/cardslist3")
+    public Map find3(Integer result) {
+        AssetFinder finder = new AssetFinder();
+        finder.setDeptId(getUser().getDeptId());
+        Page<InventoryResult> p = inventoryResultSrv.find(finder);
+        if(CheckUtil.isEmpty(p)){
+            return ResultUtil.error("未找到资产清查信息");
+        }
+        AssetResultFinder af = new AssetResultFinder();
+        String resultId = p.getContent().get(0).getId();
+        af.setResultId(resultId);
+        if(CheckUtil.isNotEmpty(result)){
+            af.setResult(result);
+        }
+        af.setPageNo(0);
+        af.setLimit(10000);
+        Page<InventoryCards> page = inventoryCardsSrv.find(af);
+        return ResultUtil.success(page.getTotalElements(), page.getContent()).p("resultId",p.getContent().get(0).getInventoryAnnounce().getId());
+    }
+
+}

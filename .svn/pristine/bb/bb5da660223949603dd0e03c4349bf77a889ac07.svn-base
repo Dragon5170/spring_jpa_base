@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="/js/commonCss.js"></script>
+    <script src="/js/commonJs.js"></script>
+    <link id="styleAddCss" href="/css/styleAdd.css" rel="stylesheet">
+    <script src="/js/changSkinAdd.js"></script>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+    </script>
+
+    <script>
+        var roundsId = getUrlPara('roundsId')
+
+        function showProject(roundsId) {
+            loadData('/roundsSteps/view?roundsId=' + roundsId, function (item) {
+                console.log(item.data)
+                $('#project_name').html('评分办法&nbsp;&nbsp;&nbsp;' + item.data.projectName)
+
+                showPackageTree(roundsId, item.data.packageNumbers)
+            })
+        }
+
+        function showPackageTree(roundsId, packageNumbers) {
+            let html = '<li style="text-align: left;line-height: 2;font-size: 18px;">' +
+                '<span class="glyphicon glyphicon-file" aria-hidden="true"></span>&nbsp;标段\n' +
+                '</li>\n'
+            packageNumbers.split(',').forEach(function (pn, idx) {
+                if (idx == 0) {
+                    html += '<li class="active"><a data-toggle="pill" onclick="loadScoreRule(\'' + roundsId + '\',\'' + pn + '\')">\n' +
+                        '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;' + pn + '</a>' +
+                        '</li>'
+                } else {
+                    html += '<li><a data-toggle="pill" onclick="loadScoreRule(\'' + roundsId + '\',\'' + pn + '\')"><span class="glyphicon glyphicon-modal-window"\n' +
+                        'aria-hidden="true"></span>&nbsp;&nbsp;' + pn + '</a>\n' +
+                        '</li>'
+                }
+            })
+            $('#package_numbers').html(html)
+
+            var index = setTimeout(function () {
+                $('#package_numbers > li:eq(1) > a').click()
+                clearTimeout(index)
+            },5)
+        }
+
+
+        var ruleScores = []
+
+        function loadScoreRule(roundsId, packageNumber) {
+            loadData('/roundsScoreConfig/findScore?roundsId=' + roundsId + '&packageNumber=' + packageNumber, function (item) {
+                ruleScores = item.data
+
+                console.log('ruleScores', ruleScores)
+
+                showMainItemHead(ruleScores)
+            })
+        }
+
+        function showMainItemHead(ruleScores) {
+
+            let html = ''
+            ruleScores.forEach(function (data, idx) {
+                if (idx == 0) {
+                    html += '<li class="layui-this" onclick="showScoreItem(\'' + data.sn + '\')">' + data.mainItem + '</li>\n'
+                } else {
+                    html += '<li class=""  onclick="showScoreItem(\'' + data.sn + '\')">' + data.mainItem + '</li>'
+                }
+            })
+
+            $('#main_item_head').html(html)
+
+            var index = setTimeout(function () {
+                $('#main_item_head > li:first').click()
+                clearTimeout(index)
+            },5)
+        }
+
+        function showScoreItem(sn) {
+            console.log('sn',sn)
+            ruleScores.forEach(function (data) {
+                if (data.sn == sn) {
+                    $('#score_tab').html(data.mainItem)
+                    showScore(data)
+                }
+            })
+        }
+
+        function showScore(score) {
+            console.log('score', score)
+            let html = ''
+            html += '<tr>\n' +
+                '<td rowspan="' + score.scoreItems.length + '">' + score.sn + '</td>\n' +
+                '<td rowspan="' + score.scoreItems.length + '">' + score.mainItem + '</td>\n'
+            score.scoreItems.forEach(function (item,idx) {
+                html += idx!=0 ? '<tr>\n' : ''
+                html += '<td>' + item.subItem + '</td>\n' +
+                '<td>' + item.terms + '</td>\n' +
+                    '</tr>'
+            })
+            $('#score_table > tbody').html(html)
+        }
+
+
+        $(function () {
+            showProject(roundsId)
+        })
+
+    </script>
+
+</head>
+<body>
+<form class="layui-card-box">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title" onclick="toggle()">
+                <div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;"><strong> <i
+                        class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>
+                    <span id="project_name">评分办法&nbsp;&nbsp;&nbsp;河南农业大学机电工程学院教学科研设备采购项目</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+<form class="form-horizontal m box-overflow" id="form-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class=" layui-row toggle-content">
+                <div class="col-md-2 borderboxh">
+                    <ul id="package_numbers" class="nav nav-pills nav-stacked">
+                    </ul>
+                </div>
+                <div class="col-md-10 borderboxi">
+                    <div class="tab-content">
+                        <div id="label1" class="tab-pane fade in active">
+                            <div class="table-form-width">
+                                <!--选项卡-->
+                                <div class="layui-tab layui-tab-card">
+                                    <ul id="main_item_head" class="layui-tab-title">
+
+                                    </ul>
+                                    <div class="layui-tab-content">
+                                        <!--资格/符合项-->
+                                        <div class="layui-tab-item layui-show">
+                                            <div class="table-form-width">
+                                                <div class="table-form-title">
+                                                    <div class="layui-col-xs6 text-left"><i
+                                                            class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;
+                                                        <span id="score_tab">资格性审查</span>
+                                                    </div>
+                                                    <br class="clear">
+                                                </div>
+                                                <table class="table table-bordered" style="margin: 0px;">
+                                                    <thead>
+                                                    <tr>
+                                                        <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                                        <th scope="col" style="text-align: center;width: 160px">评审项目
+                                                        </th>
+                                                        <th scope="col" style="text-align: center;width: 160px">评审因素
+                                                        </th>
+                                                        <th scope="col" style="text-align: center;">评审标准</th>
+                                                    </tr>
+                                                    </thead>
+                                                </table>
+                                                <div class="table_mine6">
+                                                    <table id="score_table" class="table table-bordered"
+                                                           style="margin-top: -45px;margin-bottom: 0px;">
+                                                        <thead style="opacity: 0;">
+                                                        <tr>
+                                                            <th scope="col" style="text-align: center;width: 60px;">序号
+                                                            </th>
+                                                            <th scope="col" style="text-align: center;width: 160px">
+                                                                评审项目
+                                                            </th>
+                                                            <th scope="col" style="text-align: center;width: 160px">
+                                                                评审因素
+                                                            </th>
+                                                            <th scope="col" style="text-align: center;">评审标准</th>
+                                                        </tr>
+                                                        </thead>
+                                                        <tbody style="text-align: center;">
+
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <!--选项卡-->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <!--<button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e;" type="button">确定
+            </button>-->
+
+                <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+        </div>
+    </div>
+</form>
+</body>
+</html>

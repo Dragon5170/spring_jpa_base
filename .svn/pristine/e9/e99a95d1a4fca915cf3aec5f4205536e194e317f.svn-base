@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <style>
+
+    </style>
+    <script>
+        let id = getUrlPara('id')
+        $(function () {
+            view(id)
+            $('[name="acceptTaskArray[0].dateTime"]').val(getDateTimeStr())
+            $('[name="acceptTaskArray[0].stepId"]').val(1)
+            // $('[name="acceptTaskArray[0].stepName"]').val('三级资产管理员验收')
+            $('[name="acceptTaskArray[0].stepName"]').val('三级验收')
+            loadDirector();
+
+            getUserInfo();
+
+            loadComplexity()
+
+            loadLevelData()
+        })
+
+        let goodsList = []
+        function view(id) {
+            loadData('/acceptance/view?id=' + id, function (item) {
+                ppp('acceptance', item.data)
+
+                showContract(item.data.contract)
+
+                $('#form-add').toForm(item.data)
+
+                $('[name="purchaseWay"]').val(item.data.purchaseWay).trigger('change')
+
+                if (item.data.goodsList) {
+                    addGoods(item.data.goodsList)
+                }
+
+                if (item.data.officialArray) {
+                    item.data.officialArray.forEach((data) => {
+                        addOfficialAttach(data)
+                    })
+                }
+                if (item.data.recruitmentAttach) {
+                    item.data.recruitmentAttach.forEach((data) => {
+                        addRecruitmentAttach(data)
+                    })
+                }
+
+
+                if (item.data.acceptTaskArray) {
+                    let html = ''
+                    item.data.acceptTaskArray.forEach((data, idx) => {
+                        if (data.stepId == 1) {
+                            setCurrentStep(data)
+                        }
+
+                        html += '<tr>\n' +
+                            '<td>' + (++idx) + '</td>\n' +
+                            '<td>' + data.stepName + '</td>\n' +
+                            '<td>' + data.dateTime + '</td>\n' +
+                            '<td>' + data.group + '</td>\n' +
+                            '<td>' + addAttaches(data.attachList) + '</td>\n' +
+                            '<td>' + data.comment + '</td>\n' +
+                            '</tr>'
+                    })
+                    $('#task_table > tbody').html(html)
+                }
+
+                if (item.data.step == 1) {
+                    $('#task_table_div').hide()
+                }
+
+                if(item.data.director){
+                    let index = setTimeout(()=>{
+                        $('[name="targetId"]').val(item.data.director).trigger('change')
+                        clearTimeout(index);
+                    },5);
+                }
+            })
+        }
+
+        function setCurrentStep(data) {
+            ppp('currentStep', data)
+
+            $('[name="acceptTaskArray[0].dateTime"]').val(data.dateTime)
+            $('[name="acceptTaskArray[0].comment"]').val(data.comment)
+            $('[name="acceptTaskArray[0].group"]').val(data.group)
+            $('[name="acceptTaskArray[0].stepId"]').val(data.stepId)
+            $('[name="acceptTaskArray[0].stepName"]').val(data.stepName)
+
+            if (data.attachList) {
+                data.attachList.forEach((data) => {
+                    addAttach(data)
+                })
+            }
+        }
+        function addAttaches(attachList) {
+            let html = ''
+            attachList.forEach((data) => {
+                html += '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+            })
+            return html
+        }
+
+
+        function showContract(contract) {
+            if (!contract) {
+                return
+            }
+
+            //附件
+            if (contract.officialArray) {
+                contract.officialArray.forEach(function (data) {
+                    let html = '<li><a href="' + data.filePath + '" target="_blank">' + data.fileName + '</a></li>'
+                    $('#attach_file').append(html);
+                })
+            }
+        }
+
+        function getUserInfo() {
+            loadData('/system/organ/current_user/info', (item) => {
+                $('[name="acceptTaskArray[0].userId"]').val(item.data.userId)
+                $('[name="acceptTaskArray[0].userName"]').val(item.data.userName)
+            })
+        }
+
+        function save() {
+            let data = $('#form-add').toJson(1)
+
+            if (!data.acceptTaskArray) {
+                showAlert('验收时间不能为空')
+                return;
+            }
+
+            if (!data.acceptTaskArray[0].dateTime) {
+                showAlert('验收时间不能为空')
+                return;
+            }
+
+            if (!data.acceptTaskArray[0].group) {
+                showAlert('验收成员不能为空')
+                return;
+            }
+            if (!data.acceptTaskArray[0].comment) {
+                showAlert('验收意见不能为空')
+                return;
+            }
+            if (!data.goodsList) {
+                showAlert('验收明细不能为空')
+                return;
+            }
+
+            if (data.targetId==100) {
+                showAlert("请选择归口管理部门")
+                return;
+            }
+
+            if (data.targetId) {
+                data.director = data.targetId
+                data.directorName = getTarget(data.targetId)
+            }
+
+            /*
+            data.goodsList = goodsList
+            */
+            ppp('xxx', data)
+
+            postFormData("/acceptance/save", JSON.stringify(data), function (r, item) {
+                closeWin(item.msg);
+            });
+        }
+
+        //第三方验收合同
+        function selectContract() {
+            resetXm()
+
+            let url = '/html/acceptance/select3rdContract.html';
+            layer.open({
+                type: 2,
+                area: [1280 + 'px', 580 + 'px'],
+                fix: false,
+                //不固定
+                maxmin: true,
+                shade: 0.4,
+                title: title('选择合同'),
+                content: url,
+                btnAlign: 'c',
+                btn: ['确定', '关闭'],
+                yes: function (index, layero) {
+                    let contract = layero.find('iframe')[0].contentWindow.getResult();
+                    ppp('contract', contract)
+                   /*
+                   $('[name="contractId"]').val(contract.id)
+
+                    $('[name="managerLeader"]').val(contract.creatorName);
+
+                    $('#form-add').toForm(contract)
+
+                    $('#contract-table > tbody').html('');
+                    $('#attach_file').html('');
+
+                    //合同明细
+                    if (contract.goodsList) {
+                        addGoods(contract.goodsList)
+                    }
+
+                    //项目信息
+                    if(contract.project){
+                        if(contract.project.complexity){
+                            showComplexity(contract.project.complexity)
+                        }
+
+                        if(contract.project.acceptanceLevel){
+                            showLevel(contract.project.acceptanceLevel)
+                        }
+
+                        if(contract.project.director != null && contract.project.director != 1){
+                            showDirector(contract.project.director)
+                        }else{
+                            showDirectorNull()
+                        }
+                    }else{
+                        if(contract.complexity){
+                            showComplexity(contract.complexity)
+                        }
+
+                        if(contract.acceptanceLevel){
+                            showLevel(contract.acceptanceLevel)
+                        }
+
+                        if(contract.director != null && contract.director != 1){
+                            showDirector(contract.director)
+                        }else{
+                            showDirectorNull()
+                        }
+                    }
+
+                    //附件
+                    if (contract.officialArray) {
+                        contract.officialArray.forEach(function (data) {
+                            let html = '<li><a href="' + data.filePath + '" target="_blank">' + data.fileName + '</a></li>'
+                            $('#attach_file').append(html);
+                        })
+                    }
+
+*/
+                    layer.close(index); //如果设定了yes回调，需进行手工关闭
+                }
+            });
+        }
+
+  /*      function addGoods(list) {
+            goodsList = list
+            if (!list) {
+                return
+            }
+            let html = ''
+            $('#contract-table > tbody').html(html);
+            goodsList.forEach(function (data,index) {
+                html += '<tr>' +
+                    '<td>' + (index + 1) + '</td>   ' +
+                    '<td>' + data.name + '</td>   ' +
+                    '<td>' + (data.brand ? data.brand : '') + (data.model ? data.model : '') + data.specification + '</td>   ' +
+                    '<td>' + data.quantity + '</td>   ' +
+                    '<td>' + (data.unit ? data.unit : '') + '</td>   ' +
+                    '<td>' + data.price + '</td>' +
+                    '<td>' + (Number(data.price) * Number(data.quantity)) + '</td>' +
+                    '</tr>';
+            })
+            $('#contract-table > tbody').html(html);
+        }
+*/
+        function addGoods(list) {
+            goodsList = list
+            if (!list) {
+                return
+            }
+            let html = ''
+            $('#contract-table > tbody').html(html);
+            goodsList.forEach(function (data, index) {
+                html += '<tr>' +
+                    '<td>' + (index + 1) + '</td>   ' +
+                    '<td>' +
+                    '<input class="form-control" type="hidden" name="goodsList[' + (index) + '].categoryNo" value="' + data.categoryNo + '">' +
+                    '<input class="form-control" type="text" name="goodsList[' + (index) + '].name" value="' + data.name + '">' +
+                    '</td>' +
+                    '<td><input class="form-control"  type="text" name="goodsList[' + (index) + '].brand" value="' + (data.brand ? data.brand : '') + '"></td>   ' +
+                    '<td><input class="form-control"  type="text" name="goodsList[' + (index) + '].model" value="' + (data.model ? data.model : '') + '"></td>   ' +
+                    '<td><input class="form-control"  type="text" name="goodsList[' + (index) + '].specification" value="' + data.specification + '"></td>   ' +
+                    '<td><input class="form-control chang-quantity-ipt"  type="number" name="goodsList[' + (index) + '].quantity" value="' + (data.quantity?data.quantity:'') + '"></td>   ' +
+                    '<td><input class="form-control"  type="text" name="goodsList[' + (index) + '].unit" value="' + (data.unit ? data.unit : '') + '"></td>   ' +
+                    '<td><input class="form-control chang-price-ipt"  type="text" name="goodsList[' + (index) + '].price" value="' + data.price + '"></td>' +
+                    '<td><input class="form-control chang-amount-ipt"  type="text" name="goodsList[' + (index) + '].amount" value="' + (Number(data.price) * Number(data.quantity)) + '"></td>' +
+                    '<td align="center"><a href="javascript:;" title="删除" onclick="deleRowa(this)" style="color:red;"><i class="layui-icon layui-icon-delete"></i>&nbsp;删除</a></td>' +
+                    '</tr>';
+            })
+            $('#contract-table > tbody').html(html);
+            changeListener()
+        }
+
+
+        function addRow() {
+            let data = {
+                name: '',
+                brand: '',
+                model: '',
+                specification: '',
+                unit: '',
+                quantity: '',
+                price: '0',
+                amount: '0',
+                onlinePrice: '',
+                url: ''
+            }
+
+            let html = ''
+            let index = $("#contract-table > tbody > tr").length;
+            html += '<tr>' +
+                '<td>' + (index + 1) + '</td>   ' +
+                '<td><input class="form-control" type="text" name="goodsList[' + (index) + '].name" value="' + data.name + '"></td>' +
+                '<td><input class="form-control" type="text" name="goodsList[' + (index) + '].brand" value="' + (data.brand ? data.brand : '') + '"></td>   ' +
+                '<td><input class="form-control" type="text" name="goodsList[' + (index) + '].model" value="' + (data.model ? data.model : '') + '"></td>   ' +
+                '<td><input class="form-control" type="text" name="goodsList[' + (index) + '].specification" value="' + data.specification + '"></td>   ' +
+                '<td><input class="form-control chang-quantity-ipt" type="number" name="goodsList[' + (index) + '].quantity" value="' + data.quantity + '"></td>   ' +
+                '<td><input class="form-control" type="text" name="goodsList[' + (index) + '].unit" value="' + (data.unit ? data.unit : '') + '"></td>   ' +
+                '<td><input class="form-control chang-price-ipt" type="text" name="goodsList[' + (index) + '].price" value="' + data.price + '"></td>' +
+                '<td><input class="form-control chang-amount-ipt" type="text" name="goodsList[' + (index) + '].amount" value="' + (Number(data.price) * Number(data.quantity)) + '"></td>' +
+                '<td align="center"><a href="javascript:;" title="删除" onclick="deleRowa(this)" style="color:red;"><i class="layui-icon layui-icon-delete"></i>&nbsp;删除</a></td>' +
+                '</tr>';
+
+            $('#contract-table > tbody').append(html);
+            changeListener()
+        }
+
+        function deleRowa(obj) {
+            $(obj).parent().parent().remove();
+            calcAmount()
+        }
+        function changeListener() {
+            $('.chang-price-ipt').on('change', function () {
+                let quantity = $(this).parents('tr').find('.chang-quantity-ipt').val();
+                $(this).parents('tr').find('.chang-amount-ipt').val(Number($(this).val() * quantity).toFixed(2));
+                calcAmount()
+            });
+            $('.chang-quantity-ipt').on('change', function () {
+                let price = $(this).parents('tr').find('.chang-price-ipt').val();
+                $(this).parents('tr').find('.chang-amount-ipt').val(Number($(this).val() * price).toFixed(2));
+
+                calcAmount()
+            })
+        }
+
+        function calcAmount() {
+            let data = $('#form-add').toJson(1);
+            let amount = 0;
+            $.each(data.goodsList, function (index, item) {
+                amount += Number(item.amount)
+            });
+
+            $('[name="amount"]').val(Number(amount).toFixed(2));
+        }
+
+        function delFile(obj) {
+            $(obj).parent("li").remove();
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="acceptTaskArray[0].attachList[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="acceptTaskArray[0].attachList[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+        function selectProject() {
+            resetXm()
+            let url = '/html/acceptance/selectProject.html';
+            layer.open({
+                type: 2,
+                area: [1280 + 'px', 580 + 'px'],
+                fix: false,
+                //不固定
+                maxmin: true,
+                shade: 0.4,
+                title: title('选择项目'),
+                content: url,
+                btnAlign: 'c',
+                btn: ['保存', '关闭'],
+                yes: function (index, layero) {
+                    let data = layero.find('iframe')[0].contentWindow.getResult();
+                    ppp('project', data)
+
+                    $('[name="projectId"]').val(data.id);
+                    $('[name="projectName"]').val(data.name);
+                    $('[name="projectNumber"]').val(data.number);
+                    $('[name="organId"]').val(data.organId);
+                    $('[name="deptName"]').val(data.deptName);
+                    $('[name="managerLeader"]').val(data.operatorName);
+                    $('[name="creatorPhone"]').val(data.operatorTel);
+                    $('[name="projectType"]').val(data.projectType);
+                    $('[name="purchaseWay"]').val(data.purchaseWay);
+
+                    $('[name="amount"]').val(Number(data.programBudget).toFixed(2));
+
+                    $("#add-table > tbody").html('')
+
+                    let list = []
+                    data.items.forEach((item) => {
+                        let data = {};
+                        data.name = item.itemName;
+                        data.categoryNo = item.purchaseItem ? item.purchaseItem : '';
+                        data.specification = item.param ? item.param : '';
+                        data.quantity = item.purchaseNum;
+                        data.unit = item.measurement;
+                        data.price = Number(item.price).toFixed(2);
+                        data.amount = Number(item.total).toFixed(2);
+                        list.push(data)
+                    });
+
+                    addGoods(list);
+
+                    if(data.complexity){
+                        showComplexity(data.complexity)
+                    }
+
+                    if(data.director){
+                        let index = setTimeout(()=>{
+                            $('[name="targetId"]').val(data.director).trigger('change')
+                            clearTimeout(index);
+                        },5);
+                    }
+
+                    layer.close(index);
+                },
+                success: function (layero, index) {
+
+                }
+            });
+        }
+
+        function resetXm() {
+            $('[name="projectId"]').val('');
+            $('[name="projectName"]').val('');
+            $('[name="projectNumber"]').val('');
+            $('[name="contractName"]').val('');
+            $('[name="contractNo"]').val('');
+            $('[name="contractAmount"]').val('');
+            $('[name="supplier"]').val('');
+            $('[name="organId"]').val('');
+            $('[name="deptName"]').val('');
+            $('[name="managerLeader"]').val('');
+            $('[name="creatorPhone"]').val('');
+            $('[name="projectType"]').val('');
+            $('[name="complexity"]').val('');
+
+            $('[name="directorName"]').val('');
+            $('[name="purchaseWay"]').val('');
+            $('[name="amount"]').val('');
+            $('[name="director"]').val('').trigger('change');
+            $('#amount').val('');
+
+            $('#add-table tbody').html('');
+            $('#contract-table > tbody').html('');
+            $("#attach_file").html('');
+        }
+
+        let complexityData=[]
+        function loadComplexity() {
+            complexityData=[]
+            // 从字典中获取经费来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=oa_complexity',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (item) {
+                    ppp(item);
+                    item.rows.forEach(r=>{
+                        let c={}
+                        c.dictValue=r.dictValue
+                        c.dictLabel=r.dictLabel
+                        complexityData.push(c)
+                    })
+                }
+            });
+        }
+        function showComplexity(key){
+            complexityData.forEach(c=>{
+                if(c.dictValue == key){
+                    $('[name="complexity"]').val(c.dictLabel)
+                }
+            })
+        }
+        let levelData=[]
+        function loadLevelData() {
+            levelData=[]
+            // 从字典中获取经费来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=oa_acceptance_level',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (item) {
+                    ppp(item);
+                    item.rows.forEach(r=>{
+                        let c={}
+                        c.dictValue=r.dictValue
+                        c.dictLabel=r.dictLabel
+                        levelData.push(c)
+                    })
+                }
+            });
+        }
+        function showLevel(key){
+            levelData.forEach(c=>{
+                if(c.dictValue == key){
+                    $('[name="levelName"]').val(c.dictLabel)
+                }
+            })
+        }
+
+        function showDirector(deptId) {
+            if (deptId != null && deptId != 1) {
+                loadData('/system/dept/getById?deptId=' + deptId, function (item) {
+                    $('[name="directorName"]').val(item.data.deptName)
+                })
+            } else {
+                showDirectorNull()
+            }
+        }
+
+        function showDirectorNull(){
+            $('[name="director"]').val('')
+            $('[name="directorName"]').val('无管理部门')
+        }
+
+
+        function setContract(contract){
+            $('[name="contractId"]').val(contract.id)
+
+            $('[name="managerLeader"]').val(contract.creatorName);
+
+            $('#form-add').toForm(contract)
+
+            $('#contract-table > tbody').html('');
+            $('#attach_file').html('');
+
+            //合同明细
+            if (contract.goodsList) {
+                addGoods(contract.goodsList)
+            }
+
+            ppp('contract',contract)
+            //项目信息
+            if(contract.project){
+                if(contract.project.complexity){
+                    ppp(1,contract.project.complexity)
+                    showComplexity(contract.project.complexity)
+                }
+
+                if(contract.project.acceptanceLevel){
+                    showLevel(contract.project.acceptanceLevel)
+                }
+
+                showDirector(contract.project.director)
+
+            }else{
+                if(contract.complexity){
+                    showComplexity(contract.complexity)
+                }
+
+                if(contract.acceptanceLevel){
+                    showLevel(contract.acceptanceLevel)
+                }
+
+                showDirector(contract.director)
+
+            }
+
+            //附件
+            if (contract.officialArray) {
+                contract.officialArray.forEach(function (data) {
+                    let html = '<li><a href="' + data.filePath + '" target="_blank">' + data.fileName + '</a></li>'
+                    $('#attach_file').append(html);
+                })
+            }
+        }
+
+        function setProject(data){
+            $('[name="projectId"]').val(data.id);
+            $('[name="projectName"]').val(data.name);
+            $('[name="projectNumber"]').val(data.number);
+            $('[name="organId"]').val(data.organId);
+            $('[name="deptName"]').val(data.deptName);
+            $('[name="managerLeader"]').val(data.operatorName);
+            $('[name="creatorPhone"]').val(data.operatorTel);
+            $('[name="projectType"]').val(data.projectType);
+            $('[name="purchaseWay"]').val(data.purchaseWay);
+
+            $('[name="amount"]').val(Number(data.programBudget).toFixed(2));
+
+            $("#add-table > tbody").html('')
+
+            let list = []
+            data.items.forEach((item) => {
+                let data = {};
+                data.name = item.itemName;
+                data.categoryNo = item.purchaseItem ? item.purchaseItem : '';
+                data.specification = item.param ? item.param : '';
+                data.quantity = item.purchaseNum;
+                data.unit = item.measurement;
+                data.price = Number(item.price).toFixed(2);
+                data.amount = Number(item.total).toFixed(2);
+                list.push(data)
+            });
+
+            addGoods(list);
+
+            if(data.complexity){
+                showComplexity(data.complexity)
+            }
+
+            if(data.director){
+                let index = setTimeout(()=>{
+                    $('[name="targetId"]').val(data.director).trigger('change')
+                    clearTimeout(index);
+                },5);
+            }
+        }
+
+        function addOfficialAttach(data) {
+            let index = $("#official_upload_file > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="officialArray[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="officialArray[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#official_files").append(v_li);
+        }
+
+        function addRecruitmentAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="recruitmentAttach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="recruitmentAttach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '<span class="fa fa-close" onclick="delFile(this);"></span>'
+                + '</li>                                                                                  ';
+            $("#recruitment_files").append(v_li);
+        }
+
+
+        let targets = []
+
+        function loadDirector() {
+            loadData('/ndasset/assetForm/getDirector', function (item) {
+                addDirectorOption(item.data);
+            })
+        }
+
+        function addDirectorOption(data) {
+            targets = []
+            let html = '<option value="100">请选择</option>'
+            html += '<option value="1">无归口管理部门</option>'
+            data.forEach(item => {
+                let target = {}
+                target.id = item.deptId
+                target.name = item.deptName
+                targets.push(target)
+
+                html += '<option value="' + target.id + '">' + target.name + '</option>'
+            })
+            $('[name="targetId"]').html(html)
+        }
+
+        function getTarget(targetId) {
+            return targetId == 1 ? '无归口管理部门' : targets.find(target => target.id == targetId).name
+        }
+
+    </script>
+</head>
+<body>
+
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <input type="hidden" name="id">
+    <input type="hidden" name="contractId">
+    <input type="hidden" name="acceptTaskArray[0].stepId">
+    <input type="hidden" name="acceptTaskArray[0].stepName">
+    <input type="hidden" name="acceptTaskArray[0].userId" value="">
+    <input type="hidden" name="acceptTaskArray[0].userName" value="">
+
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目基本信息
+
+                <!--<span class="layui-btn layui-btn-sm layui-btn-normal" onclick="selectProject()" type="button" style="float: right;height: 27px;width: 65px;font-size: 12px;">
+                    <i class="layui-icon layui-icon-add-1"></i> 新增
+                </span>-->
+
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="display: flex;">
+                        <input type="hidden" name="projectId" class="form-control" value="" >
+                        <input type="text" name="projectName" class="form-control" value="" >
+                        <a onclick="selectProject()" style="margin-left: 25px"><i class="layui-icon layui-icon-search"></i></a>
+                        <a onclick="resetXm()" style="margin-left: 25px"><i class="layui-icon layui-icon-refresh"></i></a>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="projectNumber"  class="form-control"
+                                value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购方式：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="purchaseWay"  class="form-control"
+                                value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>采购单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="deptName"  class="form-control"
+                               value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>负责人:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text"
+                               name="managerLeader"
+                               
+                               class="form-control"
+                               value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>金额(元)：</span></label>
+                    <div class="input-box">
+                        <input type="number" name="amount"  class="form-control"
+                                value="">
+                    </div>
+                </div>
+
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>合同名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="contractName" class="form-control" value=""
+                               placeholder="">
+<!--                        <a onclick="selectContract()" style="margin-left: 25px"><i-->
+<!--                                class="layui-icon layui-icon-search"></i></a>-->
+<!--                        <a onclick="resetXm()" style="margin-left: 25px"><i-->
+<!--                                class="layui-icon layui-icon-refresh"></i></a>-->
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>合同编号：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="contractNo"  class="form-control"
+                                value="">
+                    </div>
+                </div>
+
+                <!--
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同金额(元)：</span></label>
+                    <div class="input-box">
+                        <input type="number" min="1" class="form-control" name="contractAmount">
+                    </div>
+                </div>
+                -->
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>供应商名称：</span></label>
+                    <div class="input-box">
+                        <input type="text" class="form-control" name="supplier">
+                    </div>
+                </div>
+
+
+
+<!--
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>交付日期：</span></label>
+                    <div class="input-box">
+                        <input type="text"  class="form-control"
+                                name="deliveryTime">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目复杂度：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="complexity"  class="form-control"
+                                value="">
+                    </div>
+                </div>
+-->
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>验收等级：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="levelName" readonly class="form-control"
+                                value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>归口管理部门：</span></label>
+                    <div class="input-box">
+<!--                        <input type="hidden" name="director" readonly class="form-control" value="">-->
+<!--                        <input type="text" name="directorName" readonly class="form-control" value="">-->
+
+                        <select name="targetId" class="form-contro2"></select>
+                    </div>
+                </div>
+
+                <br class="clear">
+            </div>
+            </div>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i> 验收明细
+                <button onclick="addRow()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+                        type="button"
+                        style="float: right;height: 30px;width: 70px;font-size: 14px;"><i
+                        class="layui-icon layui-icon-add-1"></i> 新增
+                </button>
+            </div>
+            <table id="contract-table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 5%;">序号</th>
+                    <th scope="col" style="text-align: center;width: 20%;">项目内容</th>
+                    <th scope="col" style="text-align: center;width: 10%;">品牌</th>
+                    <th scope="col" style="text-align: center;width: 10%;">型号</th>
+                    <th scope="col" style="text-align: center;width: 20%;">规格参数</th>
+                    <th scope="col" style="text-align: center;width: 10%;">数量</th>
+                    <th scope="col" style="text-align: center;width: 5%;">计量单位</th>
+                    <th scope="col" style="text-align: center;width: 6%;">单价（元）</th>
+                    <th scope="col" style="text-align: center;width: 10%;">总价（元）</th>
+                    <th scope="col" style="text-align: center;width: 5%;">操作</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+
+            <div class="layui-col-xs12 isShowNotEq" style="display: none">
+                <label class="huazhou_text-justify"><span>设备清单：</span></label>
+                <div class="input-box2" style="width:90%;">
+                    <ul id="equipment_list"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12 isShowNotEq" style="display: none">
+                <label class="huazhou_text-justify"><span>设备参数：</span></label>
+                <div class="input-box2" style="width:90%;">
+                    <ul id="equipment_parameters"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12 isShowEq" style="display: none">
+                <label class="huazhou_text-justify"><span>零星采购报价单：</span></label>
+                <div class="input-box2" style="width:90%;">
+                    <ul id="quotation"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12 isShowEq" style="display: none">
+                <label class="huazhou_text-justify"><span>进口产品参数附件：</span></label>
+                <div class="input-box2" style="width:90%;">
+                    <ul id="imports_file"></ul>
+                </div>
+            </div>
+
+        </div>
+        <div class="table-form-width" style="display: none" id="agreement_supplier">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;协议供应商信息
+            </div>
+            <table id="agreement_supplier_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;">序号</th>
+                    <th scope="col" style="text-align: center;">供应商名称</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;验收记录
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>验收时间:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="acceptTaskArray[0].dateTime" 
+                               onclick='laydate({istime: true, format:"YYYY-MM-DD hh:mm:ss"})'
+                               class="form-control" value=""
+                               autocomplete="off"
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>验收成员:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:90%;">
+                    <textarea type="text" name="acceptTaskArray[0].group"  class="form-control" value=""
+                              placeholder="" style="resize:none"></textarea>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>验收意见:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:90%;">
+                    <textarea type="text" name="acceptTaskArray[0].comment"  class="form-control" value=""
+                              placeholder="" style="resize:none"></textarea>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span
+                            style="color: #FF0004;width: 5px;">*</span>相关附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2" style="width:90%;">
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="attach_upload_file"
+                                type="file"
+                                oninput="uploadBigFile(this.id,addAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#attach_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+                        <ul class="access adjunct col-md-0" id="attach_files" style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="width: 120px"><span>合同正文：</span></label>
+                    <div class="input-box2" style="width:90%;">
+
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="official_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addOfficialAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#official_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+                        <ul id="official_files" class="access adjunct col-md-0" style="float: left;line-height: 2.2;">
+                        </ul>
+
+                    </div>
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="width: 120px"><span>招采依据：</span></label>
+                    <div class="input-box2" style="width:90%;">
+
+                        <input
+                                style="position: absolute;right: 0;top: 0;opacity: 0;"
+                                class="fileupload col-md-2 f0"
+                                id="recruitment_upload_file"
+                                type="file"
+                                oninput="uploadFile(this.id,addRecruitmentAttach)"
+                                name="file"
+                                style="width: 90px">
+
+                        <button type="button" class="btn btn-sm fileinput-button" style="float: left;"
+                                onclick="$('#recruitment_upload_file').click()">
+                            <i class="layui-icon" style="font-size: 12px;"></i>上传
+                        </button>
+                        <ul id="recruitment_files" class="access adjunct col-md-0" style="float: left;line-height: 2.2;">
+                        </ul>
+
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="form-group">
+            <div class=" " style="text-align: center">
+                <button onclick="save()"
+                        class="layui-btn layui-btn-sm layui-btn-radius" type="button">保存
+                </button>
+                <button onclick="layer_close()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+</body>
+</html>

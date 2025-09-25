@@ -1,0 +1,346 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.asset.util.JQAssetImportUtil;
+import com.huazhou.asset.util.JQAssetExportUtil;
+import com.huazhou.asset.util.RepairDpUtil;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+@RestController
+public class AssetRepairApi extends BaseController {
+    @Autowired
+    AssetRegSrv assetRegSrv;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    ICategoryService categoryService;
+
+    @Autowired
+    IDeptService deptService;
+    @Autowired
+    IUserService userService;
+
+    
+/*
+     * 1.提医专数据
+     * 2.入库
+     * 3.修复不全缺失数据
+    @RequestMapping("/asset/reg/import/yz")
+    public Map importyz() {
+
+        String xlsx = getClass().getResource("/").getPath() + "202311资产admin.xlsx";
+
+        List<AssetReg> list = new ArrayList<>();
+        List<AssetCard> list1 = new ArrayList<>();
+        YzAssetImportUtil util = new YzAssetImportUtil();
+        util.read(xlsx, list, list1);
+
+        User user = getUser();
+
+        list.forEach(a -> {
+            assetRegSrv.importAssetReg(a, user);
+        });
+
+
+        list1.forEach(c -> {
+            assetCardSrv.importAssetCard(c, user);
+        });
+
+        return ResultUtil.success(list1.size());
+    }
+*/
+
+
+
+    /**
+     * 1.提久其数据
+     * 2.入库
+     * 3.修复不全缺失数据
+     */
+    @RequestMapping("/asset/reg/import/jq")
+    public Map importjq(String filePath) {
+
+        File file = FileUtil.getFileBySavePath(filePath);
+        if(CheckUtil.isEmpty(file) || !file.isFile()){
+            return ResultUtil.error();
+        }
+
+//        String xlsx = getClass().getResource("/").getPath() + "九其2.xlsx";
+        String xlsx = file.getAbsolutePath();
+
+        List<AssetReg> list = new LinkedList<>();
+        List<AssetCard> list1 = new LinkedList<>();
+        JQAssetImportUtil util = new JQAssetImportUtil();
+        util.read(xlsx, list, list1);
+
+        User user = getUser();
+
+        new ArrayList<>(list).forEach(a -> {
+            assetRegSrv.importAssetReg(a, user);
+        });
+
+        new ArrayList<>(list1).forEach(c -> {
+            assetCardSrv.importAssetCard(c, user);
+        });
+
+        return ResultUtil.success();
+    }
+
+    //修复资产名称与资产编号对应关系
+    @RequestMapping("/asset/reg/repair/category")
+    public Map repairCategory() {
+        List<String> list = assetRegSrv.getAssetCategory();
+        System.out.println(list.size());
+
+        List<Map<String, Object>> maps = categoryService.selectAssetCategoryTreeData();
+        int count = 0;
+        for (String name : list) {
+            List<Map> collect = maps.stream().filter(c -> c.get("name").equals(name)).collect(Collectors.toList());
+            //仅匹配唯一
+            if (!CheckUtil.isEmpty(collect) && collect.size() == 1) {
+                assetRegSrv.updateAssetCategoryNoByAssetCategory(collect.get(0).get("id").toString(), name);
+                count += 1;
+            } else {
+                System.out.println("name=" + name);
+            }
+        }
+
+        return ResultUtil.success(count);
+    }
+
+    //修复资产名称及顶级分录，逐级分类显示
+    @RequestMapping("/asset/reg/repair/category1")
+    public Map repair1() {
+        assetRegSrv.repair1();
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 修复久其资产
+     * 1.寻找部门名称对应的信息
+     */
+    @RequestMapping("/asset/reg/repair/dept")
+    public Map repairDept() {
+        List<String> deptNames = assetRegSrv.getDeptNames();
+
+        System.out.println("deptNames.size()=" + deptNames.size());
+
+        List<Dept> depts = deptService.selectDeptAll();
+        System.out.println("depts.size()=" + depts.size());
+
+        int c = 0;
+        for (String name : deptNames) {//按部门名称匹配
+            List<Dept> collect = depts.stream().filter(dept -> dept.getDeptName().equals(name)).collect(Collectors.toList());
+            //仅匹配唯一
+            if (!CheckUtil.isEmpty(collect) && collect.size() == 1) {
+                assetRegSrv.updateDeptIdByDeptName(collect.get(0).getDeptId(), name);
+//                assetCardSrv.updateDeptIdByDeptName(collect.get(0).getDeptId(), name);
+                c += 1;
+            }
+        }
+
+        System.out.println("update size=" + c);
+
+
+        return ResultUtil.success(c);
+    }
+/*
+
+    @RequestMapping("/asset/reg/repair/receiver")
+    public Map repairReceiver() {
+        List<Map> list = assetRegSrv.getReceiverIdIsNull();
+        System.out.println(list.size());
+
+        List<User> users = userService.selectAll();
+
+        int c = 0;
+        for (Map<String, String> u : list) {
+            //仅匹配唯一
+            if (CheckUtil.isEmpty(u.get("0"))) {
+                continue;
+            }
+
+            System.out.println("name=" + (u.get("0") == null));
+            System.out.println("name=" + (u.get("1") == null));
+
+            User user1 = users
+                    .stream()
+                    .filter(user -> u.get("0").equals(user.getUserName()))
+                    .filter(user -> null == u.get("1") ? true : u.get("1").equals(user.getDeptName()))
+                    .findAny()
+                    .orElse(null);
+
+            if (CheckUtil.isEmpty(user1)) {
+                System.out.println("name=" + u);
+                continue;
+            }
+
+            //已删除领用人id
+//            assetCardSrv.updateReceiverIdByName(user1.getUserId(), user1.getUserName());
+            c += 1;
+        }
+
+        return ResultUtil.success(c);
+    }
+
+*/
+
+
+    @RequestMapping("/asset/reg/repair/type")
+    public Map repairType() {
+
+        List<String> list = assetRegSrv.getCategoryNoWithTypeIsNull();
+        int count = 0;
+        for (String categoryNo : list) {
+            String type = AssetReg.matchType(categoryNo);
+            //仅匹配唯一
+            if (!CheckUtil.isEmpty(type)) {
+                assetRegSrv.updateAssetTypeByAssetCategoryNo(type,categoryNo);
+                count += 1;
+            } else {
+                System.out.println("type=" + type);
+            }
+        }
+
+        return ResultUtil.success(count);
+    }
+
+
+    @RequestMapping("/asset/reg/repair")
+    public Map repair() {
+        assetRegSrv.repair();
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/reg/repair/arrival_date")
+    public Map repairArrivalDate() {
+        Finder f = new Finder();
+        f.setPageSize(50);
+        IntStream.range(1, 100).forEach(i -> {
+            //设置当前页
+            f.setPageNo(i);
+            assetRegSrv.repairArrivalDate(f);
+        });
+
+        return ResultUtil.success(5000);
+    }
+
+    
+    /**
+     * 修复部门找不到的资产数据
+     * 1.包含资产登记的管理部门 deptName
+     * 2.包含资产明细使用部门 deptName
+     */
+    @RequestMapping("/asset/reg/repair/dept1")
+    public Map repairDept1(String filePath) {
+
+        File file = FileUtil.getFileBySavePath(filePath);
+        if(CheckUtil.isEmpty(file) || !file.isFile()){
+            return ResultUtil.error();
+        }
+
+//        String xlsx = getClass().getResource("/").getPath() + "医专部门修复.xlsx";
+
+        //未对应,系统部门
+        List<Map> list = new ArrayList<>();
+
+        RepairDpUtil util = new RepairDpUtil();
+        Result read = util.read(filePath, list);
+        System.out.println("read=" + read);
+
+        if(read.getCode().equals(400)){
+            return ResultUtil.error(read.getMsg());
+        }
+
+        List<Dept> depts = deptService.selectDeptAll();
+        System.out.println("depts.size()=" + depts.size());
+
+        int c = 0;
+        for (Map m:list){
+            String dp1=m.get("未对应").toString();
+            String dp2=m.get("系统部门").toString();
+
+            //找到系统对应的部门信息
+            Dept dept1 = depts.stream().filter(dept -> dept.getDeptName().equals(dp2)).findFirst().orElse(null);
+            if(CheckUtil.isEmpty(dept1)){
+                System.out.println("未找到系统部门："+dp2);
+                continue;
+            }
+
+            assetRegSrv.updateDeptIdByDeptName(dept1.getDeptId(), dept1.getDeptName(),dp1);
+            assetCardSrv.updateDeptIdByDeptName(dept1.getDeptId(), dept1.getDeptName(),dp1);
+
+            c+=1;
+        }
+
+
+        System.out.println("update size=" + c);
+
+
+        return ResultUtil.success(c);
+    }
+
+
+    @RequestMapping("/asset/reg/export/jq")
+    public Map exportJq(AssetFinder finder) {
+
+        finder.setPageSize(1000);
+
+        String path = HuazhouConfig.getProfile() + "/uploadExcel/" + "IC_" + DateUtil.yyyymmdd() + ".xlsx";
+
+//        Page<AssetCard> page = assetCardSrv.find(finder);
+
+        com.huazhou.base.Page page = assetCardSrv.findAssetCardExcel(finder);
+
+        JQAssetExportUtil util = new JQAssetExportUtil();
+        Result result = util.write(path, page.getItems());
+
+        if (result.getCode().equals(200)) {
+//            download("久其资产明细单.xlsx", new File(path));
+
+            return ResultUtil.success().p("url", path.replaceAll(HuazhouConfig.getProfile(), HuazhouConfig.getStaticAccess()));
+        }
+
+        return ResultUtil.success(result.getMsg());
+    }
+
+    @RequestMapping("/asset/reg/repair/sn")
+    public Map repairSn() {
+        return assetRegSrv.repairSn();
+    }
+
+    @RequestMapping("/asset/reg/repair/depreciation")
+    public Map repairDepreciation() {
+        assetRegSrv.repairDepreciation();
+        return assetRegSrv.repairDepreciation1();
+    }
+}

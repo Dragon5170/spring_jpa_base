@@ -1,0 +1,59 @@
+package com.huazhou.workflow.api;
+
+import com.huazhou.base.ResultUtil;
+import com.huazhou.taskCenter.domain.ParamTask;
+import com.huazhou.taskCenter.service.TaskMsgService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfFailedTask;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfFailedTaskService;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @Description
+ **/
+@RestController
+@RequestMapping("/failedTask/")
+public class WfFailedTaskController {
+
+    @Autowired
+    WfFailedTaskService  wfFailedTaskService;
+    @Autowired
+    TaskMsgService taskMsgService;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    ApproveServ approveServ;
+
+    @RequestMapping("findAll")
+    public Map findAll(WfFailedTask wfFailedTask) {
+        Page<WfFailedTask> page = wfFailedTaskService.findAll(wfFailedTask);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    @RequestMapping("deleteMsg/{instanceId}")
+    public Map deleteMsg(@PathVariable("instanceId") String  instanceId) {
+        WfTask wafTask = wfTaskService.findByInstanceId(instanceId);
+        List<Approve> approves = approveServ.findByInstanceId(instanceId);
+        if(CheckUtil.isNotEmpty(approves)){
+            taskMsgService.sendTask(wafTask, ParamTask.UPDATE,  approves.get(0));
+        }
+        WfFailedTask wfFailedTask = wfFailedTaskService.findByInstanceId(instanceId);
+        if(CheckUtil.isNotEmpty(wfFailedTask)){
+            wfFailedTaskService.deleteTask(wfFailedTask);
+        }
+        return ResultUtil.success();
+    }
+
+}

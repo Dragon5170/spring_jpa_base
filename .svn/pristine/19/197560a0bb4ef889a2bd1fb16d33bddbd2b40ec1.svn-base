@@ -1,0 +1,138 @@
+package com.huazhou.project.system.change.controller;
+
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.change.domain.ChangeDiagram;
+import com.huazhou.project.system.change.service.IChangeDiagramService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 换图控制层处理
+ * 
+ * @author huazhou
+ * @date 2021-10-22
+ */
+@Controller
+@RequestMapping("/system/changeDiagram")
+public class ChangeController extends BaseController
+{
+    private String prefix = "system/changeDiagram";
+	
+	@Autowired
+	private IChangeDiagramService changeDiagramService;
+
+	@Autowired
+	private IFileService ifileService;
+	
+	@GetMapping()
+	String changeDiagram()
+	{
+	    return prefix + "/changeDiagram";
+	}
+	
+	/**
+	 * 查询单位列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(ChangeDiagram change)
+	{
+		setPageInfo(change);
+        List<ChangeDiagram> list = changeDiagramService.selectChangeList(change);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 新增单位
+	 */
+	@GetMapping("/add")
+	public String add()
+	{
+	    return prefix + "/changeDiagramAdd";
+	}
+
+
+	/**
+	 * 修改单位
+	 */
+	@GetMapping("/edit/{id}")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		ChangeDiagram change = changeDiagramService.selectChangeById(id);
+		change.setFileList(ifileService.selectFILEByBusId(change.getId()));
+		model.addAttribute("change", change);
+	    return prefix + "/changeDiagramEdit";
+	}
+
+	/**
+	 * 查看单位
+	 */
+	@GetMapping("/view/{id}")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		ChangeDiagram change = changeDiagramService.selectChangeById(id);
+		change.setFileList(ifileService.selectFILEByBusId(change.getId()));
+		model.addAttribute("change", change);
+		return prefix + "/changeDiagramView";
+	}
+
+	/**
+	 * 保存单位
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public Message save(ChangeDiagram change)
+	{
+		if (changeDiagramService.saveChange(change) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 停用启用
+	 */
+	@ResponseBody
+	@PostMapping("/updateZt")
+	public Message updateZt(ChangeDiagram change)
+	{
+		if (changeDiagramService.updateZt(change) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 加载图片
+	 */
+	@PostMapping("/loadPicture")
+	@ResponseBody
+	public ChangeDiagram loadPicture() {
+		ChangeDiagram cd = changeDiagramService.loadPicture();
+		return cd;
+	}
+
+	/**
+	 * 删除单位信息
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (changeDiagramService.deleteChangeDiagramById(id) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+}

@@ -1,0 +1,436 @@
+var prefix = ctx + "xj/xMXX"
+$(function () {
+	if ($("#ndid").val().length > 1) {
+		alert("1")
+		$("#ndxmid").val($("#ndid").val());
+		xuanze($("#ndid").val());1
+	}
+});
+
+/*项目-选择*/
+function xzxm() {
+	var url = prefix + '/xzxmList';
+	parent_layer_show("查看", url, '', '');
+}
+
+function cxxm() {
+	var xmmcstr = $('#xmmc').val();
+	var url = "/xj/xMXX/findXmxx";
+	$.ajax({
+		url: url,
+		type: "post",
+		data: {xmmc: xmmcstr},
+		success: function (data) {
+
+			$('#xm_table').html('');
+
+			var strKs = '';
+			if (data.length > 0) {
+				strKs += '  <colgroup>\n' +
+					'                        <col width="7%">\n' +
+					'                        <col width="17%">\n' +
+					'                        <col width="17%">\n' +
+					'                        <col width="17%">\n' +
+					'                        <col width="10%">\n' +
+					'                        <col width="17%">\n' +
+					'                        <col width="10%">\n' +
+					'                    </colgroup>\n' +
+					'                    <tr>\n' +
+					'                        <th><div class="a2">序号</div></th>\n' +
+					'                        <th><div class="a2">项目名称</div></th>\n' +
+					'                        <th><div class="a2">项目金额(元)</div></th>\n' +
+					'                        <th><div class="a2">采购单位</div></th>\n' +
+					'                        <th><div class="a2">提交时间</div></th>\n' +
+					'                        <th><div class="a2">审核时间</div></th>\n' +
+					'                        <th><div class="a2">操作</div></th>\n' +
+					'                    </tr>'
+				$('#xm_table').append(strKs)
+			}
+
+			var str = '';
+			for (var i = 0; i < data.length; i++) {
+				str += '<tr>\n' +
+					'   <td>' + parseInt(parseInt(i) + 1) + '</td>\n' +
+					'   <td>' + data[i].programName + '</td>\n' +
+					'   <td>' + data[i].programBudget + '</td>\n' +
+					'   <td>' + data[i].purchaseCompany + '</td>\n' +
+					'   <td>' + data[i].declareDate + '</td>\n' +
+					'   <td>' + data[i].auditDate + '</td>\n' +
+					'   <td><button type="button" title="选择" onclick="xuanze(\'' + data[i].id + '\')" style="color:red;font-weight:600" class="layui-btn layui-btn-sm">选择</button></td>\n' +
+					'</tr>'
+			}
+			$('#xm_table').append(str)
+		}
+
+	});
+}
+
+
+//选择项目填充信息
+function xuanze(id) {
+	var url = "/xj/xMXX/findXmSpxx";
+	$.ajax({
+		url: url,
+		type: "post",
+		data: {id: id},
+		success: function (data) {
+
+			//封装信息
+			$("#xmmc").val(data.programName);
+			$("#xmmc").attr({readonly:'true'});
+			// $("#xmjbr").val(data.responPerson);
+			// $("#xmjbr").attr({readonly:'true'});
+			// $("#xmbh").val(data.numberRule);
+			// $("#xmbh").attr({readonly:'true'});
+			$("#xmcgzje").val(data.programBudget);
+			$("#xmcgzje").attr({readonly:'true'});
+			$("#xmje").val(data.programBudget);
+			$("#xmje").attr({readonly:'true'});
+			$("#zjly").val(data.fundsLb);
+			$("#zjly").attr({readonly:'true'});
+			// $("#csndr").val(data.protocolPerson);
+			// $("#csndr").attr({readonly:'true'});
+			$("#dwmc").val(data.purchaseCompany);
+			$("#dwmc").attr({readonly:'true'});
+			// $("#lxr").val(data.responPerson);
+			// $("#lxr").attr({readonly:'true'});
+			// $("#lxrdh").val(data.responTel);
+			// $("#lxrdh").attr({readonly:'true'});
+
+			$("#ndxmid").val(data.id);
+			$("#xmlb").children('option').each(function () {
+				if ($(this).val() == data.projectType) {
+					$(this).prop('selected', true);
+				}
+			});
+
+			$("#xmlb").attr({disabled:'disabled'});
+
+			var num = 0;
+
+			for (var i = 0; i < data.items.length; i++) {
+				var html = '<tr>\n' +
+					'   <td>' + parseInt(parseInt(i) + 1) + '</td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="items[' + num + '].itemName" maxlength="30" placeholder="请输入项目内容" value="' + data.items[i].itemName + '"></td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="items[' + num + '].measurement" maxlength="30" placeholder="请输入商品单位" value="' + data.items[i].measurement + '"></td>\n' +
+					/*'   <td><input readonly class="form-control" type="text" name="items[' + num + '].price" maxlength="30" placeholder="请输入商品单价" value="' + data.items[i].price + '"></td>\n' +*/
+					'   <td><input readonly class="form-control" type="text" name="items[' + num + '].purchaseNum" maxlength="30" placeholder="请输入购买数量" value="' + data.items[i].purchaseNum + '"></td>\n' +
+					'   <td><input readonly class="form-control" type="text" name="items[' + num + '].total" maxlength="30" placeholder="请输入商品总价" value="' + data.items[i].total + '"></td>\n' +
+					'   <td align="center"><a href="javascript:;"  title="删除"  style="color:red;"><i class="layui-icon layui-icon-delete"></i>&nbsp;删除</a></td>\n' +
+					'</tr>'
+				$('#add-table').append(html)
+				num++;
+			}
+
+			$('#numid').val(num);
+		}
+
+	});
+}
+
+var numa = 0;
+function addRow() {
+
+
+	if ($('#numid').val() == null || $('#numid').val() == undefined || $('#numid').val() == '') {
+		numa = 0;
+	} else {
+		numa = $('#numid').val();
+	}
+
+	var html = '<tr>\n' +
+		'   <td style="text-align: center">' + parseInt(parseInt(numa) + 1) + '</td>\n' +
+		'   <td><input class="form-control" type="text" name="items[' + numa + '].itemName" maxlength="30" placeholder="请输入采购商品名称" ></td>\n' +
+		'   <td><input class="form-control" type="text" name="items[' + numa + '].measurement" maxlength="30" placeholder="请输入规格/参数" ></td>\n' +
+		/*'   <td><input class="form-control" type="text" name="items[' + numa + '].price" maxlength="30" placeholder="请输入商品单价" ></td>\n' +*/
+		'   <td><input class="form-control" type="text" name="items[' + numa + '].purchaseNum" maxlength="30" placeholder="请输入购买数量" ></td>\n' +
+		'   <td><input class="form-control" type="text" name="items[' + numa + '].total" maxlength="30" placeholder="请输入控制金额" ></td>\n' +
+		'   <td align="center"><a href="javascript:;" title="删除" onclick="deleRowa(this)" style="color:red;"><i class="layui-icon layui-icon-delete"></i>&nbsp;删除</a></td>\n' +
+		'</tr>'
+	$('#add-table').append(html);
+	numa++;
+	$('#numid').val(numa);
+}
+
+function deleRowa(obj) {
+	$(obj).parent().parent().remove();
+}
+
+
+//提交数据
+$("#form-xmxx-add").validate({
+	rules: {
+		xmmc: {
+			required: true,
+			maxlength: 50
+		},
+		cgdwmc: {
+			required: true,
+			maxlength: 50
+		},
+		cgrbh: {
+			required: true,
+			maxlength: 50
+		},
+		xmje: {
+			required: true,
+			maxlength: 50,
+			number: true,
+			min: 0
+		},
+
+	},
+	submitHandler: function (form) {
+		if($("#kbjzsj").val() == null || $("#kbjzsj").val() == ""){
+			layer.alert('文件截止时间不能为空!', {
+				icon: 2,
+				title: '温馨提示',
+				btn: '关闭',
+				btnAlign: 'center'
+			});
+			return false;
+		}
+		if($("#kbsj").val() == null || $("#kbsj").val() == ""){
+			layer.alert('开标时间不能为空!', {
+				icon: 2,
+				title: '温馨提示',
+				btn: '关闭',
+				btnAlign: 'center'
+			});
+			return false;
+		}
+
+		if($("#xjwjhqsj").val() == null || $("#xjwjhqsj").val() == ""){
+			layer.alert('文件获取时间不能为空', {
+				icon: 2,
+				title: '温馨提示',
+				btn: '关闭',
+				btnAlign: 'center'
+			});
+			return false;
+		}
+
+		if($(".f0c").length < 1){
+			layer.alert('请上传文件附件', {
+				icon: 2,
+				title: '温馨提示',
+				btn: '关闭',
+				btnAlign: 'center'
+			});
+			return false;
+		}
+
+		if ($('input:radio[name="wj.sfsf"]:checked').val() == '1') {
+
+			if ($("#sfje").val() == "" || $("#sfje").val() == null) {
+				layer.alert('收费金额不能为空', {
+					icon: 2,
+					title: '温馨提示',
+					btn: '关闭',
+					btnAlign: 'center'
+				});
+				return false;
+			}
+
+		}
+
+
+		_ajax_save("/xj/xMXX/save", $('#form-xmxx-add').serialize(), layer_close);
+	}
+
+});
+
+function add() {
+	_ajax_save("/xj/xMXX/save", $('#form-xmxx-add').serialize(), reloadZ);
+}
+
+function reloadZ() {
+	window.parent.location.reload();
+}
+
+
+function qx() {
+	layer_close;
+	window.parent.location.reload();
+}
+
+function parentData(id) {
+	xuanze(id);
+}
+
+
+function delFile(obj) {
+	$(obj).parent("li").remove();
+}
+
+$(document).ready(function () {
+	$("#xmmcSelect").select2({
+		placeholder: "请输入项目名称...",
+		allowClear: true,
+		ajax: {
+			url: ctx + "asset/xJWJ/listxm",
+			dataType: 'json',
+			delay: 250,
+			method: "post",
+			data: function (params) {　　　　　　　　//这里可以将sql的定位标签与查询输入内容、其它参数，以json形式传入后台
+				return {"xmmc": params.term};
+			},
+			processResults: function (data, params) {
+				var options = new Array();
+				$(data).each(function (i, o) {
+					options.push({
+						id: o.iD,
+						text: o.xmmc
+					});
+				});
+				return {
+					results: options    //获取查询后的结果
+				};
+			},
+			cache: false　　　　　　　　　　//开启缓存
+		},
+		language: "zh-CN",
+		minimumInputLength: 2      //最少2个字符，select2才显示查询的内容
+	});
+})
+
+$("#xmmcSelect").on("select2:select", function () {
+	var xjwjid = $(this).val();
+	var config = {
+		url: ctx + "asset/xJWJ/xmwjByid",
+		type: "post",
+		dataType: "json",
+		data: {"iD": xjwjid},
+		success: function (result) {
+			$("#xmje").val(result.xMJE);
+			$("#xmbh").val(result.xMBH);
+			$("#dwlxr").val(result.cGDWLXR);
+			$("#dwlxrdh").val(result.cGRDH);
+			$("#dwmc").val(result.cGDWMC);
+			$("#xmlb").val(result.xMLB);
+			$("#iD").val(result.iD);
+		}
+	};
+	$.ajax(config)
+});
+
+var index = 1;
+var abtn='<a href="javascript:;" title="删除" onclick="deleRowa(this)" style="color:red;"><i class="layui-icon layui-icon-delete"></i>&nbsp;删除</a>'
+function addRow1() {
+	var html = '<tr>\n' +
+		'                            <td>' + index + '</td>\n' +
+		'                            <td><input class="form-control" type="text" maxlength="30" name="wj.fbxxs[' + index + '].bMC" placeholder="请输入包名称"></td>\n' +
+		'                            <td><input class="form-control" type="text" maxlength="30" name="wj.fbxxs[' + index + '].bBH" placeholder="请输入包编号"></td>\n' +
+		'                            <td>'+abtn+'</td>\n' +
+		'                        </tr>'
+	$("#add-table1").before(html);
+	index++;
+}
+
+function deleRowa1(obj) {
+	$(obj).parent().parent().remove();
+	index--;
+}
+
+layui.use('laydate', function () {
+	var laydate = layui.laydate;
+	//执行一个laydate实例
+	laydate.render({
+		elem: '#kbjzsj', //指定元素
+		type: 'datetime',
+		format: 'yyyy-MM-dd HH:mm:ss'
+	});
+	laydate.render({
+		elem: '#kbsj', //指定元素
+		type: 'datetime',
+		format: 'yyyy-MM-dd HH:mm:ss'
+	});
+
+	laydate.render({
+		elem: '#xjwjhqsj', //指定元素
+		type: 'datetime',
+		format: 'yyyy-MM-dd HH:mm:ss'
+	});
+});
+
+$("input:radio[name='wj.sffba']").change(function () {
+	if ($(this).val() == '1') {
+		$(".fbxx").show();
+	} else {
+		$(".fbxx").hide();
+	}
+});
+
+var _files_num = 0;
+$(function () {
+	$('.f0')
+		.fileupload(
+			{
+				url: ctx + "system/upload/uploadfile",
+				dataType: 'json',
+				add: function (e, data) {
+					data.submit();
+				},
+				done: function (e, data) {
+					if (data.result.state == "SUCCESS") {
+						var v_li = '<li class="f0c">                                                                                   '
+							+ '					<input    type="hidden" name="wj.fileList[' + _files_num + '].fileName"  value="' + data.result.title + '" />              '
+							+ '                  <input    type="hidden" name="wj.fileList[' + _files_num + '].type"  value="77" />'
+							+ '					<input    type="hidden" name="wj.fileList[' + _files_num + '].filePath"  value="' + data.result.url + '" />              '
+							+ '					<a href="' + ctx + data.result.url + '">'
+							+ data.result.title
+							+ '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+							+ '</li>                                                                                  ';
+
+						$("#_files").append(v_li);
+
+						_files_num++;
+					} else if (data.result.state == "FAILED") {
+						$.modalAlert(data.result.msg, "error");
+					}
+				}
+			});
+});
+
+function submitXmwj() {
+	var val = $("#iD").val();
+	$.ajax({
+		url: ctx + 'asset/xJWJ/count',
+		type: "post",
+		dataType: "json",
+		data: {
+			"id": val
+		},
+		success: function (result) {
+			if (result > 1) {
+				layer.alert('询价项目已存在', {
+					icon: 2,
+					title: '温馨提示',
+					btn: '关闭',
+					btnAlign: 'center'
+				});
+				return false;
+			} else {
+				_ajax_save(ctx + "asset/xJWJ/add", $('#xjwjForm').serialize(), layer_close);
+			}
+		}
+	})
+}
+
+
+$("input:radio[name='wj.sfsf']").change(function () {
+	if ($(this).val() == '1') {
+		$("#sfje").removeAttr("readonly");
+	} else {
+		$("#sfje").attr("readonly", "readonly");
+		$("#sfje").val('');
+	}
+});
+
+function num(obj) {
+	obj.value = obj.value.replace(/[^\d.]/g, ""); //清除"数字"和"."以外的字符
+	obj.value = obj.value.replace(/^\./g, ""); //验证第一个字符是数字
+	obj.value = obj.value.replace(/\.{2,}/g, "."); //只保留第一个, 清除多余的
+	obj.value = obj.value.replace(".", "$#$").replace(/\./g, "").replace("$#$", ".");
+	obj.value = obj.value.replace(/^(\-)*(\d+)\.(\d\d).*$/, '$1$2.$3'); //只能输入两个小数
+}

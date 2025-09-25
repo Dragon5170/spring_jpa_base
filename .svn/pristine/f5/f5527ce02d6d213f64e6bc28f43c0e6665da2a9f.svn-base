@@ -1,0 +1,219 @@
+package com.huazhou.demand.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.demand.entity.ReviewJudge;
+import com.huazhou.demand.entity.ReviewResult;
+import com.huazhou.demand.service.PurchasePlanSrv;
+import com.huazhou.demand.service.ReviewJudgeSrv;
+import com.huazhou.demand.service.ReviewPlanSrv;
+import com.huazhou.demand.service.ReviewResultSrv;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@RestController
+public class ReviewResultApi extends BaseController {
+
+    @Autowired
+    PurchasePlanSrv purchasePlanSrv;
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+    @Autowired
+    ReviewJudgeSrv reviewJudgeSrv;
+    @Autowired
+    ReviewResultSrv reviewResultSrv;
+
+    @RequestMapping("/demand/project/reviewResult/save")
+    public Map save(@RequestBody ReviewResult reviewResult){
+        //评委id不能为空
+        if(CheckUtil.isEmpty(reviewResult.getJudgeId())
+                || CheckUtil.isEmpty(reviewResult.getLoginName())
+                || CheckUtil.isEmpty(reviewResult.getReviewPlanId())
+                || CheckUtil.isEmpty(reviewResult.getReviewItemArray())
+        ){
+            return ResultUtil.error();
+        }
+
+        //判断评委是否是当前用户
+        if(!reviewResult.getLoginName().equals(getUser().getLoginName())){
+            return ResultUtil.error();
+        }
+
+        //判断评分标准中如果score为-1（不通过），是否给出理由
+        boolean hasNoMemo = reviewResult
+                .getReviewItemArray()
+                .stream()
+                .filter(reviewItem -> {
+                    return reviewItem
+                            .getTermsArray()
+                            .stream()
+                            .filter(reviewTerms -> reviewTerms.getScore().equals(-1))
+                            .filter(reviewTerms -> CheckUtil.isEmpty(reviewTerms.getMemo()))
+                            .findAny()
+                            .isPresent();
+                })
+                .findAny()
+                .isPresent();
+        //如果由没有给出不通过理由的返回错误
+        if(hasNoMemo){
+            return ResultUtil.error("请给出不合格理由！");
+        }
+
+        reviewResult = reviewResultSrv.save(reviewResult);
+        if(CheckUtil.isEmpty(reviewResult.getId())){
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(reviewResult);
+    }
+
+    @RequestMapping("/demand/project/reviewResult/findByJudge")
+    public Map findByJudge(String reviewPlanId, String judgeId){
+        if(CheckUtil.isEmpty(reviewPlanId) || CheckUtil.isEmpty(judgeId)){
+            return ResultUtil.error();
+        }
+
+        //找到已保存的审查记录
+        ReviewResult reviewResult = reviewResultSrv.findByReviewPlanIdAndJudgeId(reviewPlanId,judgeId);
+
+        return ResultUtil.success(reviewResult);
+    }
+
+
+
+    @RequestMapping("/demand/project/reviewResult/check")
+    public Map resultCheck(String reviewPlanId){
+        if(CheckUtil.isEmpty(reviewPlanId)){
+            return ResultUtil.success().p("status",ReviewResult.AgreeEnum.不通过.agree);
+        }
+
+        List<ReviewResult> reviewResultList = reviewResultSrv.findByReviewPlanId(reviewPlanId);
+        if(CheckUtil.isEmpty(reviewResultList)){
+            return ResultUtil.success().p("status",ReviewResult.AgreeEnum.不通过.agree);
+        }
+
+        //有未确认或者不通过的
+        Optional<ReviewResult> any = reviewResultList
+                .stream()
+                .filter(reviewResult -> ReviewResult.StatusEnum.未确认.status.equals(reviewResult.getStatus())
+                        || ReviewResult.AgreeEnum.不通过.agree.equals(reviewResult.getAgree()))
+                .findAny();
+
+
+        if(any.isPresent()){
+            return ResultUtil.success().p("status",ReviewResult.AgreeEnum.不通过.agree);
+        }
+
+
+        return ResultUtil.success().p("status",ReviewResult.AgreeEnum.通过.agree);
+    }
+
+    @RequestMapping("/demand/project/reviewResult/get")
+    public Map get(String id){
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error();
+        }
+
+        ReviewResult reviewResult = reviewResultSrv.findById(id);
+        if(CheckUtil.isEmpty(reviewResult)){
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(reviewResult);
+    }
+
+    //评委确认审查意见前校验
+    @RequestMapping("/demand/project/reviewResult/confirm/check")
+    public Map checkBeforeConfirm(String reviewPlanId, String judgeId){
+        //评委id不能为空
+        if(CheckUtil.isEmpty(reviewPlanId)
+                || CheckUtil.isEmpty(judgeId)
+        ){
+            return ResultUtil.error();
+        }
+
+
+        int r = reviewResultSrv.checkBeforeConfirm(reviewPlanId,judgeId);
+        if(r==1){
+            return ResultUtil.error("请先保存审查结果！");
+        }
+        if(r==2){
+            return ResultUtil.error("审查未完成！");
+        }
+
+        return ResultUtil.success();
+    }
+
+    //评委确认审查结果
+    @RequestMapping("/demand/project/reviewResult/confirm")
+    public Map confirm(@RequestBody ReviewResult reviewResult){
+        //评委id不能为空
+        if(CheckUtil.isEmpty(reviewResult.getJudgeId())
+                || CheckUtil.isEmpty(reviewResult.getLoginName())
+                || CheckUtil.isEmpty(reviewResult.getReviewPlanId())
+                || CheckUtil.isEmpty(reviewResult.getAgree())
+        ){
+            return ResultUtil.error();
+        }
+
+        //判断评委是否是当前用户
+        if(!reviewResult.getLoginName().equals(getUser().getLoginName())){
+            return ResultUtil.error();
+        }
+
+        //评委签字必填
+        if(CheckUtil.isEmpty(reviewResult.getSignImage())){
+            return ResultUtil.error("评委没有签字！");
+        }
+
+        int r = reviewResultSrv.confirm(reviewResult);
+        if(r==1){
+            return ResultUtil.error("请保存审查结果！");
+        }
+        if(r==2){
+            return ResultUtil.error("审查未完成不能提交！");
+        }
+        return ResultUtil.success();
+    }
+
+    //组长退回重审
+    @RequestMapping("/demand/project/reviewResult/return")
+    public Map returnModify(String reviewPlanId, String judgeId){
+        //评委id不能为空
+        if(CheckUtil.isEmpty(reviewPlanId)){
+            return ResultUtil.error();
+        }
+        //获取评委信息
+        List<ReviewJudge> list = reviewJudgeSrv.list(reviewPlanId);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.error();
+        }
+
+        //判断是审查组长
+        boolean isLeader = list
+                .stream()
+                .filter(judge -> judge.getJudgeType().equals(ReviewJudge.JudgeType.汇总人员.type))
+                .filter(judge -> judge.getLoginName().equals(getUser().getLoginName()))
+                .findAny()
+                .isPresent();
+
+        if (!isLeader) {
+            return ResultUtil.error("当前用户不是审查组长！");
+        }
+
+
+        int r = reviewResultSrv.returnModify(reviewPlanId,judgeId);
+        if(r!=0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+}

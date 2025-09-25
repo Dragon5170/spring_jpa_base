@@ -1,0 +1,155 @@
+package com.huazhou.contract.util;
+
+import com.huazhou.base.Goods;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.ExcelUtil;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 合同明细导入工具类
+ */
+public class ContractExcelUtil extends ExcelUtil {
+
+    public Map read(String path) {
+        try (InputStream is = new FileInputStream(path)){
+            Workbook workbook = getWorkBook(is, new File(path));
+            //获取sheet
+            Sheet sheet = workbook.getSheetAt(0);
+            if (sheet == null) {
+                return ResultUtil.error("文件为空");
+            }
+
+            /**
+             * 读取excel中的标题
+             */
+            Row hrow = getTitleRow(sheet, "采购内容");
+
+            //判断文件是否可用(标题行必须有序号)
+            if (null == hrow) {
+                return ResultUtil.error("导入失败，请检查导入文件！");
+            }
+
+            List<Goods> goodsList = new ArrayList<>();
+            //如果当前行没有数据跳出循环,第二层循环sheet表中所有行
+            for (int rowIndex = hrow.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+                Row row = sheet.getRow(rowIndex);
+
+                //根据文件头可以控制从哪一行读取,在下面if中进行控制
+                if (null == row
+                        || (CheckUtil.isEmpty(row.getCell(1).toString())
+                        && CheckUtil.isEmpty(row.getCell(2).toString())
+                        && CheckUtil.isEmpty(row.getCell(3).toString()))){
+                    break;
+                }
+
+                System.out.println("xxx1"+row.getCell(1).toString());
+                System.out.println("xxx2"+CheckUtil.isEmpty(row.getCell(1).toString()));
+
+                Goods goods = getByRow(hrow, row);
+                //添加到集合
+                goodsList.add(goods);
+            }
+
+
+            if(goodsList.stream().anyMatch(goods -> !check(goods))){
+                return ResultUtil.error("导入失败，请检查导入文件！");
+            }
+
+
+            return ResultUtil.success(goodsList);
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResultUtil.error("导入失败，请检查导入文件！");
+        }
+    }
+
+    boolean check(Goods goods){
+        if(CheckUtil.isEmpty(goods.getName())
+                ||CheckUtil.isEmpty(goods.getBrand())
+                ||CheckUtil.isEmpty(goods.getModel())
+                ||CheckUtil.isEmpty(goods.getSpecification())
+                ||CheckUtil.isEmpty(goods.getUnit())
+                ||CheckUtil.isEmpty(goods.getQuantity())
+                ||CheckUtil.isEmpty(goods.getPrice())
+                ||CheckUtil.isEmpty(goods.getAmount())
+        ){
+            return false;
+        }else {
+            return true;
+        }
+    }
+
+    //逐行读取excel文件
+    Goods getByRow(Row hrow, Row row) {
+        Goods goods = new Goods();
+
+        //按excel中的列标题读取某一行的字段
+        int index = getIndexByTitle(hrow, "采购内容");
+        String val = getCellValue(row.getCell(index));
+        goods.setName(CheckUtil.isEmpty(val)?"":val);
+
+        //品牌
+        index = getIndexByTitle(hrow, "品牌");
+        val = getCellValue(row.getCell(index));
+        goods.setBrand(CheckUtil.isEmpty(val)?"":val);
+
+        //型号
+        index = getIndexByTitle(hrow, "型号");
+        val = getCellValue(row.getCell(index));
+        goods.setModel(CheckUtil.isEmpty(val)?"":val);
+
+        //规格/参数*
+        index = getIndexByTitle(hrow, "规格/参数");
+        val = getCellValue(row.getCell(index));
+        goods.setSpecification(CheckUtil.isEmpty(val)?"":val);
+
+        //计量单位*
+        index = getIndexByTitle(hrow, "计量单位");
+        val = getCellValue(row.getCell(index));
+        goods.setUnit(CheckUtil.isEmpty(val)?"":val);
+
+
+        //数量*
+        index = getIndexByTitle(hrow, "数量");
+        val = getCellValue(row.getCell(index));
+        goods.setQuantity(new BigDecimal(val));
+
+
+        //单价（元）*
+        index = getIndexByTitle(hrow, "单价");
+        val = getCellValue(row.getCell(index));
+        goods.setPrice(new BigDecimal(val));
+
+
+        //小计（元）*
+        index = getIndexByTitle(hrow, "小计");
+        val = getCellValue(row.getCell(index));
+        goods.setAmount(new BigDecimal(val));
+
+
+        return goods;
+    }
+
+
+    public static void main(String[] args) {
+        String xlsl ="C:\\Users\\Lenovo\\Desktop\\合同明细导入模板.xlsx";
+
+        ContractExcelUtil u = new ContractExcelUtil();
+        Map map = u.read(xlsl);
+
+        System.out.println(map);
+
+    }
+}

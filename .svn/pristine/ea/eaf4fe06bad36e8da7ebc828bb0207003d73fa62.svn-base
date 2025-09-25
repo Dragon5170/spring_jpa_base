@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+    <script>
+        //注意进度条依赖 element 模块，否则无法进行正常渲染和功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+
+        function toggle() {
+            $('.toggle-content').toggle()
+        }
+
+    </script>
+
+    <script>
+
+        //启动加载数据
+        $(function () {
+            showPage();
+            $('#search').on('click', function () {
+                reload();
+            })
+        });
+
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: ' /demand/project/reviewPlan/summary/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        projectName: $('#projectName').val(),
+                        type: $('[name="type"]').val(),
+                        status: $('[name="status"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'projectName',
+                        align: 'center',
+                        title: '项目名称'
+                    }, {
+                        field: 'unitName',
+                        align: 'center',
+                        title: '采购单位'
+                    }, {
+                        field: 'typeTips',
+                        align: 'center',
+                        title: '审查类型'
+                    }, {
+                        field: 'amount',
+                        align: 'center',
+                        title: '项目金额'
+                    }, {
+                        field: 'progress',
+                        align: 'center',
+                        title: '进度',
+                        formatter: function (val, row) {
+                            let actions = []
+                            actions.push(
+                                '<div class="layui-progress layui-progress-big" lay-showpercent="true">\n' +
+                                '<div class="layui-progress-bar" lay-percent="' + val + '%" style="width: ' + val + '%;">\n' +
+                                '<span class="layui-progress-text">' + val + '%</span>\n' +
+                                '</div>\n' +
+                                '</div>'
+                            )
+                            return actions.join('')
+                        }
+                    }, {
+                        field: 'reviewTime',
+                        align: 'center',
+                        title: '评审开始时间'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '结果'
+                    }, {
+                        field: 'status',
+                        align: 'center',
+                        title: '状态',
+                        formatter(value, row, index) {
+                            return (value == 1) ? '待汇总' : '已汇总'
+                        }
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+
+                            if (row.status > 0 && row.status < 2) {
+                                actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="showProgress(\'' + row.id + '\')" style="color:#7a05b9;"><i class="fa fa-eye" aria-hidden="true"></i>审查进度 </button>');
+                                if (row.progress == 100)
+                                    actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="showSummary(\'' + row.id + '\')" style="color:#e91e63;"><i class="fa fa-edit"></i>汇总</button>');
+                            }
+
+                            if (row.status == 2 || row.status == -2) {
+                                actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="view(\'' + row.id + '\')"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>');
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="viewOpinion(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>审查意见书</button>');
+                            }
+
+                            return actions.join('')
+
+                        }
+                    }]
+            })
+        }
+
+        function reset_form() {
+            //重置名称
+            $('#projectName').val('')
+            $('[name="type"]').val('')
+            $('[name="status"]').val('')
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+        function showProgress(id) {
+            showLayerTopWin('审查进度', '/html/scjghz/scjghzJd.html?id=' + id, 0,0, 1)
+        }
+
+        function showSummary(id) {
+            showLayerTopWin('审查汇总', '/html/scjghz/scjghzHz.html?id=' + id, 0,0, 1,1)
+        }
+
+
+        function view(id) {
+            showLayerTopWin('汇总查看', '/html/scjghz/scjghzHzView.html?id=' + id, 0,0, 1)
+        }
+
+        function viewOpinion(id) {
+            loadData('/demand/project/reviewPlan/summary/print?id='+id,function (item) {
+                if(item.url){
+                    console.log(item.url)
+                    window.open(item.url, '_blank')
+                }
+            })
+        }
+
+    </script>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">项目名称:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <input type="text" id="projectName" required="" lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">审查类型:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="type">
+                            <option value="">全部</option>
+                            <option value="1">一般审查</option>
+                            <option value="2">重点审查</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">状&nbsp;&nbsp;态:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="status">
+                            <option value="">全部</option>
+                            <option value="1">待汇总</option>
+                            <option value="2">已汇总</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3" style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i> 项目列表
+        </div>
+    </div>
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                        <!-- <thead style="background:#19a4ff;color: #FFFFFF">
+                         <tr>
+                             <th style="width: 60px;">
+                                 <div class="th-inner">序号</div>
+                             </th>
+                             <th style="width:180px">
+                                 <div class="th-inner">项目名称</div>
+                             </th>
+                             <th style="width:180px;">
+                                 <div class="th-inner">采购单位</div>
+                             </th>
+                             <th>
+                                 <div class="th-inner">审查类型</div>
+                             </th>
+                             <th style="width:220px;">
+                                 <div class="th-inner">进度</div>
+                             </th>
+                             <th>
+                                 <div class="th-inner">状态</div>
+                             </th>
+                             <th style="width:190px">
+                                 <div class="th-inner "><i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作</div>
+                             </th>
+                         </tr>
+                         </thead>
+                         <tbody>
+                         <tr>
+                             <td>1</td>
+                             <td>xxx测试项目1001</td>
+                             <td>计算中心</td>
+                             <td>一般性审查</td>
+                             <td>
+                                 <div class="layui-progress layui-progress-big" lay-showpercent="true">
+                                     <div class="layui-progress-bar" lay-percent="30%" style="width: 30%;">
+                                         <span class="layui-progress-text">30%</span>
+                                     </div>
+                                 </div>
+                             </td>
+                             <td>待汇总</td>
+                             <td><a href="scjghzJd.html">
+                                 <button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit()"
+                                         style="color:#7a05b9;"><i class="fa fa-eye" aria-hidden="true"></i>审核进度
+                                 </button>
+                             </a></td>
+                         </tr>
+                         <tr>
+                             <td>2</td>
+                             <td>xxx测试项目1002</td>
+                             <td>计算中心</td>
+                             <td>一般性审查</td>
+                             <td>
+                                 <div class="layui-progress layui-progress-big" lay-showpercent="true">
+                                     <div class="layui-progress-bar" lay-percent="100%" style="width:100%;"><span
+                                             class="layui-progress-text">100%</span></div>
+                                 </div>
+                             </td>
+                             <td>待汇总</td>
+                             <td><a href="scjghzHz.html">
+                                 <button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit()" style="color:#e91e63;"><i class="fa fa-edit"></i>汇总</button>
+                             </a></td>
+                         </tr>
+                         <tr>
+                             <td>3</td>
+                             <td>xxx测试项目1003</td>
+                             <td>计算中心</td>
+                             <td>重点性审查</td>
+                             <td>
+                                 <div class="layui-progress layui-progress-big" lay-showpercent="true">
+                                     <div class="layui-progress-bar" lay-percent="100%" style="width:100%;"><span
+                                             class="layui-progress-text">100%</span></div>
+                                 </div>
+                             </td>
+                             <td>已汇总</td>
+                             <td><a href="scjghzHzcheck.html">
+                                 <button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit()"><i
+                                         class="fa fa-eye" aria-hidden="true"></i>查看
+                                 </button>
+                             </a>
+                                 <a href="http://117.160.150.159:28080/profile/upload/20230331/2023331144023_1608061119.pdf"
+                                    target="_blank">
+                                     <button class="btn btn-primary btn-sm" onclick="ck()" style="color: #009688;"><i
+                                             class="fa fa-eye" aria-hidden="true"></i>审查意见书
+                                     </button>
+                                 </a></td>
+                         </tr>
+                         </tbody>-->
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+
+</html>

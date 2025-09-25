@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+<style>
+        .text-s {
+            text-shadow: 5px 5px 5px #c5baba;
+        }
+    </style>
+</head>
+
+<script src="/js/commonCss.js"></script>
+<script src="/js/commonJs.js"></script>
+<link href="/css/styleList.css" rel="stylesheet">
+<body class="white-bg">
+<form id="sbdj_form">
+
+    <!--查询表头-->
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6">
+                    <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                    查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                    展开更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none">
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">项目名称：</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" id="programName" name="programName" required lay-verify="required" placeholder=""
+                               autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">代理机构：</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" id="agencyname" name="agencyname" required lay-verify="required" placeholder=""
+                                   autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">状态：</label>
+                    <div class="layui-input-block ml_100">
+                        <select name="isEvaluate" id="isEvaluate"
+                                class="form-control" style="height: 38px!important;">
+                            <option value="">全部</option>
+                            <option value="0">待评价</option>
+                            <option value="2">待提交</option>
+                            <option value="1">已评价</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search"></i>搜索</button>
+                        <button type="button"  id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</form>
+<!--供应商列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s">
+            <i class="layui-icon layui-icon-list c_e01f1f"></i>
+            评价列表
+        </div>
+  <!--      <div class="layui-col-xs6 text-right">
+            <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+                    type="button" onclick="add()">
+                <i class="layui-icon layui-icon-add-1" style=""></i>
+            </button>
+        </div>-->
+    </div>
+    <input type="hidden" value="1" id="evaluatedObject">
+    <!--table-->
+    <div class="layui-card-body">
+        <table id="table" class="bootstrap-table table-striped"></table>
+    </div>
+
+</div>
+
+
+<script>
+    $(function() {
+        showPage()
+    });
+
+    function showPage() {
+        $('.bootstrap-table').bootstrapTable({
+            method: 'get',
+            url: '/evaluate/agency/projectList',
+            cache: false,
+            contentType: "application/json",
+            pagination: true, //是否显示分页（*）
+            sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+            detailView: false, //是否显示父子表
+            dataField: "rows",
+            sortable: true, //是否启用排序
+            sortOrder: "desc", //排序方式
+            queryParamsType: '',
+            queryParams: function (params) {
+                return {
+                    programName: $('#programName').val(),
+                    isEvaluate:$('#isEvaluate').val(),
+                    agencyname:$('#agencyname').val(),
+                    pageNum: params.pageNumber -1,
+                    pageSize: params.pageSize,
+                }
+            },
+            columns : [
+                  {
+                    field: 'agencyname',
+                    title: '代理机构',
+                    align: 'center',
+                }, {
+                    field: 'programName',
+                    title: '项目名称',
+                    align: 'center',
+                }, {
+                    field: 'numberRule',
+                    title: '采购编号',
+                    align: 'center',
+
+                }, {
+                    field: 'purchaseCompany',
+                    title: '采购单位',
+                    align: 'center',
+                }, {
+                    field: 'programBudget',
+                    title: '项目金额(元)',
+                    align: 'center',
+                    width:160
+                }, {
+                    field: 'auditDate',
+                    title: '审核时间',
+                    align: 'center',
+                    width:160
+                }, {
+                    field: 'isEvaluate',
+                    title: '状态',
+                    align: 'center',
+                    width:160,
+                    formatter: function (value, row, index) {
+                        if (value == 1) {
+                            return '<span >已评价</span>';
+                        }else if (value == 2) {
+                            return '<span >待提交</span>';
+                        }else {
+                            return '<span >待评价</span>';
+                        }
+                    }
+                },  {
+                    field: 'cz',
+                    title: '<i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        var actions = [];
+                        if(row.isEvaluate == 0){
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;" style="color: #ff9800" onclick="pj(\'' + row.id + '\',\'' + row.agency + '\',\'' + row.programName + '\') " ><i class="fa fa-map-marker"></i> 评价</button> ');
+                        }
+                        if(row.isEvaluate == 1){
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;"  onclick="ck(\'' + row.id + '\') " ><i class="fa fa-eye"></i> 查看</button> ');
+                        }
+                        if(row.isEvaluate == 2){
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;" style="color: #ff9800" onclick="pj(\'' + row.id + '\',\'' + row.agency + '\',\'' + row.programName + '\') " ><i class="fa fa-map-marker"></i> 评价</button> ');
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;"  onclick="ck(\'' + row.id + '\') " ><i class="fa fa-eye"></i> 查看</button> ');
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;" style="color: #ff9800" onclick="submit(\'' + row.id + '\') " ><i class="fa fa-map-marker"></i> 提交</button> ');
+                        }
+                        return actions.join('')
+                    }
+                }]
+        });
+    }
+
+    //评价
+    function pj(id,agencyId,programName) {
+        var url = '/html/evaluate/agency/evaluate.html?id='+id+'&agencyId='+agencyId+'&projectName='+programName
+        layer_showAuto('评价',url,1100,900,true);
+    }
+
+    function submit(id) {
+        doConfirm("确定要提交选中评价吗？", function () {
+            loadData("/evaluate/agency/submit/" + id, function (r, item) {
+                reload();
+                closeWin("操作成功");
+            })
+        })
+    }
+
+    function submit(id) {
+        doConfirm("确定要提交选中评价吗？", function () {
+            loadData("/evaluate/agency/projectSubmit/" + id, function (r, item) {
+                reload();
+                closeWin("操作成功");
+            })
+        })
+    }
+
+    //查看
+    function ck(id) {
+        var url = '/html/evaluate/agency/view.html?id='+id
+        layer_showAuto('查看',url,1100,900,true);
+    }
+
+
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+    //启动加载数据
+    $(function () {
+        $('#search').click(function () {
+            reload();
+        });
+
+        $('#keyword').keyup(function (event) {
+            if (event.keyCode == '13') {
+                reload();
+            }
+        });
+
+    });
+
+
+    function reset_form() {
+        $("#programName").val('');
+        $("#isEvaluate").val('').trigger('change');
+        $("#agencyname").val('');
+        $('.bootstrap-table').bootstrapTable('refresh', {
+            query: {
+                "pageNo": 0
+            }
+        });
+    }
+
+
+    //刷新数据
+    function reload() {
+        var user_search_value = {};
+        var search_form = $("#sbdj_form").serializeArray();
+        $.each(search_form, function (i, field) {
+            user_search_value[field.name] = field.value;
+        });
+
+        var opt = {query: user_search_value};
+        $('#table').bootstrapTable('refresh', opt);
+        //$('#table').bootstrapTable('refresh');
+    }
+
+
+</script>
+</body>
+</html>

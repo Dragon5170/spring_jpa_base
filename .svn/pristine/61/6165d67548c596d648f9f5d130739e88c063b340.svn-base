@@ -1,0 +1,179 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.DepreciationSettFinder;
+import com.huazhou.asset.entity.DepreciationSett;
+import com.huazhou.asset.service.DepreciationSettSrv;
+import com.huazhou.asset.util.DepreciationSettUtil;
+import com.huazhou.base.*;
+import com.huazhou.contract.util.ContractExcelUtil;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.validation.Valid;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+@RestController
+public class DepreciationSettApi extends BaseController {
+
+    @Autowired
+    DepreciationSettSrv depreciationSettSrv;
+
+    @Autowired
+    private ICategoryService categoryService;
+
+
+    @RequestMapping("/asset/depreciationCategorySett/save")
+    public Map save(@RequestBody @Valid DepreciationSett depreciationSett, BindingResult result) {
+        //校验参数
+        valid(result);
+
+        //如果折旧类型为提折旧类型
+        if (!DepreciationSett.TypeEnum.不提折旧.type.equals(depreciationSett.getDepreciationType())) {
+            //如果折旧年限为空
+            if (CheckUtil.isEmpty(depreciationSett.getDepreciationMonths())) {
+                return ResultUtil.error("折旧年限不能为空！");
+            }
+        } else {
+            //如果是不提折旧类型，折旧年限置空
+            depreciationSett.setDepreciationMonths(0);
+        }
+
+        if (CheckUtil.isEmpty(depreciationSett.getId())) {
+            int r = depreciationSettSrv.create(depreciationSett);
+            if (r == 1) {
+                return ResultUtil.error("【" + depreciationSett.getAssetCategory() + "】分类设置已启用，不能新建！");
+            }
+        } else {
+            depreciationSettSrv.update(depreciationSett);
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/depreciationCategorySett/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        depreciationSettSrv.delete(id);
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/depreciationCategorySett/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        DepreciationSett depreciationCategorySett = depreciationSettSrv.getById(id);
+
+        return ResultUtil.success(depreciationCategorySett);
+    }
+
+    @RequestMapping("/asset/depreciationCategorySett/find")
+    public Map find(DepreciationSettFinder finder) {
+        Page<DepreciationSett> page = depreciationSettSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/depreciationCategorySett/assetCategoryNo/get")
+    public Map getByAssetCategoryNo(String assetCategoryNo) {
+        DepreciationSett ds = depreciationSettSrv.findByAssetCategoryNo(assetCategoryNo, DepreciationSett.StatusEnum.启用.status);
+        return ResultUtil.success(ds);
+    }
+
+    @RequestMapping("/asset/assetCategory/findTop")
+    public Map assetCategoryfindTop() {
+        List<Category> categories = categoryService.selectAssetCartCategoryData();
+        return ResultUtil.success(categories);
+    }
+
+    @RequestMapping("/asset/depreciationSett/import")
+    public Map depreciationSettImport(String filePath) {
+        File file = FileUtil.getFileBySavePath(filePath);
+        if (CheckUtil.isEmpty(file) || !file.isFile()) {
+            return ResultUtil.error();
+        }
+
+        String xlsx = file.getAbsolutePath();
+
+        DepreciationSettUtil u = new DepreciationSettUtil();
+
+        Map map = u.read(xlsx);
+
+        FileUtil.deleteFromDisk(filePath);
+
+        if (map.get("code").equals(400)) {
+            return map;
+        }
+
+        List<DepreciationSett> list = (List<DepreciationSett>) map.get("data");
+
+        List<String> collect = list.stream().map(DepreciationSett::getAssetCategoryNo).collect(Collectors.toList());
+
+        Finder finder = new Finder();
+        finder.setPageSize(1000);
+        int numbers = (int) Math.ceil((double) collect.size() / finder.getPageSize());
+
+        for (int i = 0;i<numbers;i++){
+            //设置当前页
+            finder.setPageNo(i);
+
+            //先检查是否可以导入
+            Result result = depreciationSettSrv.check(collect.stream().skip(finder.getStartIndex()).limit(finder.getPageSize()).collect(Collectors.toList()));
+            //如果有已经启用的
+            if (result.getCode().equals(400)) {
+                return ResultUtil.error(result.getMsg());
+            }
+        }
+
+
+        List<String> msgs = new ArrayList<>();
+        for (DepreciationSett depreciationSett : list) {
+            int r = depreciationSettSrv.create(depreciationSett);
+            if (r == 1) {
+                msgs.add("【" + depreciationSett.getAssetCategory() + "】分类设置已启用，不能新建！");
+            }
+        }
+
+        return ResultUtil.success().p("msgs", msgs);
+    }
+
+    @RequestMapping("/asset/depreciationSett/export")
+    public Map depreciationSettExport(DepreciationSettFinder finder) {
+
+        finder.setPageSize(10000);
+        Page<DepreciationSett> page = depreciationSettSrv.find(finder);
+        if (page.getTotalElements() < 1) {
+            return ResultUtil.error("请先设置折旧数据！");
+        }
+
+        String filePath = HuazhouConfig.getProfile() + "/uploadExcel/" + "DPS_" + DateUtil.yyyymmdd() + ".xlsx";
+        DepreciationSettUtil u = new DepreciationSettUtil();
+        Result write = u.write(filePath, page.getContent());
+
+        if (write.getCode().equals(400)) {
+            return ResultUtil.error(write.getMsg());
+        }
+
+        return ResultUtil.success().p("filePath", FileUtil.getFilePath(filePath));
+    }
+
+}

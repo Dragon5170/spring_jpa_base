@@ -1,0 +1,144 @@
+package com.huazhou.inquiry.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Page;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.util.CheckUtil;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.EntityManager;
+import javax.persistence.PersistenceContext;
+import java.util.Arrays;
+import java.util.List;
+import java.util.StringJoiner;
+import java.util.stream.Collectors;
+
+@Service
+public class InquiryBulletinServImpl extends BaseServiceImpl<Inquiry, String> implements InquiryBulletinServ {
+
+    @PersistenceContext
+    protected EntityManager em;
+
+    @Override
+    public Page<Inquiry> findByBulletin(InquiryFinder finder) {
+
+        //查询全部
+        if (CheckUtil.isEmpty(finder.getStatus())) {
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_BULLETIN.status);
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_SIGN_UP.status);
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_DECRYPT.status);
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_CONFIRM.status);
+            finder.addStatusList(Inquiry.StatusEnum.FINISHED.status);
+        } else if (finder.getStatus().equals(Bulletin.StatusEnum.WAIT.status)) {
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_BULLETIN.status);
+        } else {
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_SIGN_UP.status);
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_DECRYPT.status);
+            finder.addStatusList(Inquiry.StatusEnum.WAIT_CONFIRM.status);
+            finder.addStatusList(Inquiry.StatusEnum.FINISHED.status);
+        }
+
+
+        StringJoiner sql = new StringJoiner(" ");
+
+        sql.add("SELECT I.* FROM OA_INQUIRY I");
+
+        //查待发布的
+        if (CheckUtil.isEmpty(finder.getStatus())
+                || (CheckUtil.isNotEmpty(finder.getStatus()) && finder.getStatus().equals(Bulletin.StatusEnum.WAIT.status))) {
+            sql.add("LEFT");
+        }
+
+        sql.add("JOIN BULLETIN B ON I.PROJECT_ID = B.PROJECT_ID ");
+
+
+        if (CheckUtil.isNotEmpty(finder.getType())) {
+            sql.add(" AND B.TYPE =" + finder.getType());
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getStatus()) && finder.getStatus().equals(Bulletin.StatusEnum.WAIT.status)) {
+            sql.add(" AND B.STATUS =" + finder.getStatus());
+        }
+
+        sql.add("WHERE I.STATUS IN (" + finder.getStatusList().stream().map(s -> s + "").collect(Collectors.joining(",")) + ")");
+
+        if (CheckUtil.isNotEmpty(finder.getStatus()) && !finder.getStatus().equals(Bulletin.StatusEnum.WAIT.status)) {
+            sql.add(" AND B.STATUS =" + finder.getStatus());
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+            sql.add(" AND I.INQUIRY_NO ='" + finder.getInquiryNo() + "'");
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getTitle())) {
+            sql.add(" AND I.TITLE ='" + finder.getTitle() + "'");
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getOrganId())) {
+            sql.add(" AND I.ORGAN_ID ='" + finder.getOrganId() + "'");
+        }
+
+        sql.add(" ORDER BY I.UPDATE_TIME DESC");
+
+        List<Inquiry> list = em.createNativeQuery(sql.toString(), Inquiry.class).getResultList();
+
+        return new Page(list.stream().skip(finder.getStartIndex()).limit(finder.getPageSize()).collect(Collectors.toList()), list.size());
+    }
+
+    @Override
+    public Page<Inquiry> findByBulletinByDone(InquiryFinder finder) {
+        //成交公告
+        finder.setType(Bulletin.TypeEnum.DEAL.type);
+
+        //询价状态集合
+        List<Integer> statusList = Arrays.asList(Inquiry.StatusEnum.FINISHED.status, Inquiry.StatusEnum.PUBLISHED.status);
+
+        StringJoiner sql = new StringJoiner(" ");
+
+        sql.add("SELECT I.* FROM OA_INQUIRY I");
+
+        //查待发布的或者是全部的
+        if (CheckUtil.isEmpty(finder.getStatus())
+                || (CheckUtil.isNotEmpty(finder.getStatus()) && finder.getStatus().equals(Bulletin.StatusEnum.WAIT.status))) {
+            sql.add("LEFT");
+        }
+
+        sql.add("JOIN BULLETIN B ON I.PROJECT_ID = B.PROJECT_ID ");
+
+
+        if (CheckUtil.isNotEmpty(finder.getType())) {
+            sql.add(" AND B.TYPE =" + finder.getType());
+        }
+
+        sql.add("WHERE I.STATUS IN (" + statusList.stream().map(s -> s + "").collect(Collectors.joining(",")) + ")");
+
+        if (CheckUtil.isNotEmpty(finder.getStatus())) {
+            if (finder.getStatus().equals(Bulletin.StatusEnum.WAIT.status)) {
+                sql.add(" AND (B.STATUS =" + finder.getStatus() + " OR B.STATUS IS NULL)");
+            } else {
+                sql.add(" AND B.STATUS =" + finder.getStatus());
+            }
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+            sql.add(" AND I.INQUIRY_NO ='" + finder.getInquiryNo() + "'");
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getTitle())) {
+            sql.add(" AND I.TITLE ='" + finder.getTitle() + "'");
+        }
+
+        if (CheckUtil.isNotEmpty(finder.getOrganId())) {
+            sql.add(" AND I.ORGAN_ID ='" + finder.getOrganId() + "'");
+        }
+
+        sql.add(" ORDER BY I.UPDATE_TIME DESC");
+
+        List<Inquiry> list = em.createNativeQuery(sql.toString(), Inquiry.class).getResultList();
+
+        return new Page(list.stream().skip(finder.getStartIndex()).limit(finder.getPageSize()).collect(Collectors.toList()), list.size());
+    }
+
+}

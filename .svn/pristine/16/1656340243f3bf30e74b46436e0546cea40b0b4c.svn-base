@@ -1,0 +1,117 @@
+var prefix = ctx + "monitor/operlog"
+//搜索按钮
+function operlog_search() {
+
+    var assetForm_search_value = {};
+    var search_form = $("#assetForm_search_form").serializeArray();
+    $.each(search_form, function (i, field) {
+        assetForm_search_value[field.name] = field.value;
+    });
+
+    var opt = {
+        query: assetForm_search_value
+    };
+    $('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+//重置按钮
+function reset_operlog() {
+
+    $("#search_form")[0].reset();
+
+    $("#loginName").trigger("change");
+
+
+    $('.bootstrap-table').bootstrapTable('refresh', {
+        query: {
+            "pageNum": 1
+        }
+    });
+}
+$(function() {
+		var columns = [{
+            field: 'xh',
+            title: '序号',
+            align: 'center',
+            width:60,
+            formatter:function(value, row, index){
+                return index+1
+            }
+        },
+        {
+            field: 'operId',
+            title: '日志编号',
+            align: 'center'
+        },
+        {
+            field: 'title',
+            title: '模块',
+            align: 'center'
+        },
+        {
+            field: 'action',
+            title: '功能',
+            align: 'center'
+        },
+        {
+            field: 'loginName',
+            title: '登录名称',
+            align: 'center'
+        },
+        {
+            field: 'deptName',
+            title: '部门名称',
+            align: 'center'
+        },
+        {
+            field: 'operIp',
+            title: '主机',
+            align: 'center'
+        },
+        {
+            field: 'status',
+            title: '操作状态',
+            align: 'center',
+            formatter: function(value, row, index) {
+                if (value == 0) {
+                    return '<span class="label label-success">成功</span>';
+                } else if (value == 1) {
+                    return '<span class="label label-danger">异常</span>';
+                }
+            }
+        },
+        {
+            field: 'operTime',
+            title: '操作时间',
+            align: 'center'
+        },
+        {
+            title: '操作',
+            align: 'center',
+            formatter: function(value, row, index) {
+            	var actions = [];
+            	actions.push('<a class="btn btn-success btn-sm ' + detailFlag + '" href="javascript:;" title="详细信息" onclick="detail(\'' + row.operId + '\')"><i class="fa fa-eye" style="margin-right: 10px"></i>详细信息</a>');
+            	return actions.join('');
+            }
+        }];
+	var url = prefix + "/list";
+	$.initTable(columns, url);
+});
+
+/*操作日志-详细*/
+function detail(id) {
+    var url = prefix + '/detail/' + id;
+    layer_showAuto("操作日志详细", url,900,400);
+}
+
+// 批量删除
+function batchRemove() {
+	var rows = $.getSelections("operId");
+	if (rows.length == 0) {
+		$.modalMsg("请选择要删除的数据", "warning");
+		return;
+	}
+	$.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function() {
+		_ajax(prefix + '/batchRemove', { "ids": rows }, "post");
+	});
+}

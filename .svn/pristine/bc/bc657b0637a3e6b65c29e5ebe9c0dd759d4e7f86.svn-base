@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+        let assetCards = []
+        $(function () {
+            loadClaim()
+            uploadFile();
+        })
+
+        function loadClaim() {
+            loadData('/asset/regCard/getLabel?id=' + id, (item) => {
+                $('#form').toForm(item.data.reg, 1)
+                assetCards = item.data.cardsAttach;
+                addCards()
+            })
+        }
+
+        function addCards() {
+            let html=''
+            assetCards.forEach((c,i)=>{
+                html+='<tr>\n' +
+                    '                    <td>'+(++i)+'</td>\n' +
+                    '                    <td>'+c.num+'</td>\n' +
+                    '                    <td>'+c.name+'</td>\n' +
+                    '                    <td>'+(c.assetReg.assetCategory?c.assetReg.assetCategory:'')+'</td>\n' +
+                    '                    <td>'+(c.assetReg.deptName?c.assetReg.deptName:'')+'</td>\n' +
+                    '                    <td>'+(c.receiver?c.receiver:'')+'</td>\n' +
+                    '                    <td>'+addAttach(c.labelImages,c.id)+'</td>\n' +
+                    '                    <td>\n' +
+                    '                        <button type="button" class="btn btn-sm fileinput-button" id="'+c.id+'"  onclick="upload(this)">\n' +
+                    '                            <i class="layui-icon" style="font-size: 12px;"></i>上传\n' +
+                    '                        </button></td>\n' +
+                    '                </tr>'
+            })
+
+            $('#cards_table > tbody').html(html)
+        }
+
+        function addAttach(data,id) {
+            let html = '';
+            if(data != null){
+                $.each(data,function (i,item){
+                    // html += '<a href="' + item.filePath + '" download="' + item.fileName + '">' + item.fileName + '</a><span class="fa fa-close" id="'+id+'" onclick="delFile(this,'+item.type+');"></span></br>';
+                    html+='<img src="' + item.filePath + '" onclick="showPhotos(\'' + item.filePath + '\')" width="62" height="62"/>'
+                    html+='<span class="fa fa-close" id="'+id+'" onclick="delFile(this,'+item.type+');"></span></br>'
+                })
+            }
+            return html;
+        }
+
+        function getImageFile(files){
+            let html=''
+            if(files){
+                files.forEach(data=>{
+                    html+='<img src="' + data.filePath + '" onclick="showPhotos(\'' + data.filePath + '\')" width="62" height="62" download="' + data.fileName + '"/>'
+                })
+            }
+            return html
+        }
+
+        function submitLabel() {
+            doConfirm('是否确定提交？', function () {
+                let data = $('#form').toJson()
+
+                postFormData('/asset/claim/regImages/submit', data, function () {
+                    closeWin('提交成功！')
+                })
+            })
+        }
+
+        var obj;
+        function upload(objThis){
+            obj = objThis;
+            $("#upload_file").trigger('click');
+        }
+
+        function uploadFile() {
+            $('#upload_file').fileupload({
+                url: "/system/upload/save",
+                dataType: 'json',
+                add: function (e, data) {
+                    data.submit();
+                },
+                done: function (e, data) {
+                    let r = data.result
+                    if (r.code != 200) {
+                        showAlert('上传失败')
+                        return
+                    }
+                    addUploadFiles(r.data);
+                }
+            });
+        }
+
+        function addUploadFiles(file){
+            let index = $(obj).parent().prev().children('a').length;
+            let id = $(obj).attr("id");
+            // let html = '<a src="'+file.filePath+'" target="_blank">'+file.fileName+'</a><span class="fa fa-close" onclick="delFile(this,\''+index+'\')" id="'+id+'"></span><br/>'
+
+            let html ='<img src="' + file.filePath + '" onclick="showPhotos(\'' + file.filePath + '\')" width="62" height="62"/>'
+            html+='<span class="fa fa-close" onclick="delFile(this,\''+index+'\')" id="'+id+'"></span><br/>'
+
+            $(obj).parent().prev().append(html)
+            addLabel(id,index,file.fileName,file.filePath)
+        }
+
+        function addLabel(id,type,fileName,filePath){
+            let label = []
+            let labelImages = {
+                'type' : type,
+                'fileName': fileName,
+                'filePath':filePath
+            };
+            label.push(labelImages);
+            let data = {'id':id,'labelImages':label};
+            postFormData('/asset/card/labelImage',JSON.stringify(data),function (i,result){})
+        }
+
+        function delFile(objFile,type){
+            let id = $(objFile).attr("id");
+            loadData('/asset/card/deleteLabel?id='+id+'&type='+type,function (result){});
+            $(objFile).prev().remove();
+            $(objFile).next().remove();
+            $(objFile).remove();
+        }
+    </script>
+</head>
+<body>
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <input type="hidden" name="id" class="form-control" value="" readonly>
+    <div class="form_div">
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;领用资产信息</div>
+            <table id="cards_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">资产编号</th>
+                    <th scope="col" style="text-align: center;">资产名称</th>
+                    <th scope="col" style="text-align: center;">资产分类</th>
+                    <th scope="col" style="text-align: center;">管理单位</th>
+                    <th scope="col" style="text-align: center;">领用人</th>
+                    <th scope="col" style="text-align: center;" colspan="2">上传标签图片</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+                <input style="position: absolute;right: 0;top: 0;opacity: 0; width: 90px"  type="file" id="upload_file" name="file" multiple>
+            </table>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="submitLabel()" class="layui-btn layui-btn-sm layui-btn-radius"
+                    type="button">提交
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+</html>

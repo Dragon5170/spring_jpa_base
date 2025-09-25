@@ -1,0 +1,292 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetDisposalCheck;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.dto.DisposalIdentInfo;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetDisposal;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.AssetDisposalSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.LockUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetDisposalApi extends BaseController {
+    @Autowired
+    AssetDisposalSrv assetDisposalSrv;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @RequestMapping("/asset/disposal/save")
+    public Map save(@RequestBody AssetDisposal disposal) {
+        AssetDisposalCheck check = new AssetDisposalCheck(disposal);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        disposal.setUnitName(getOrgan().getDeptName());
+        AssetDisposal allot = assetDisposalSrv.save(disposal);
+        if (CheckUtil.isEmpty(allot)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/disposal/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetDisposalSrv.delete(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/disposal/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetDisposal disposal = assetDisposalSrv.get(id);
+        if (CheckUtil.isEmpty(disposal)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(disposal);
+    }
+
+    @RequestMapping("/asset/disposal/find")
+    public Map find(AssetFinder finder) {
+        if (hasRole("1")
+                || hasRole("11")
+                || hasRole("yjzcyly")
+        ) {
+        } else if (hasRole("ROLE_ORGAN_NORMAL_AUDIT")) {
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        } else {
+            finder.setUserId(ShiroUtils.getUserId());
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        }
+
+        Page page = assetDisposalSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/disposal/create/find")
+    public Map findByCreate(AssetFinder finder) {
+        finder.setDeptId(getUser().getDeptId());
+        Page page = assetDisposalSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/disposal/review/find")
+    public Map findByReview(AssetFinder finder) {
+
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.ASSET_REG_DISPOSE_DEFKEY, getUser().getUserId());
+
+        if(CheckUtil.isEmpty(waitList)){
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        finder.setInstanceIdList(ids);
+
+        finder.setStatusList(AssetDisposal.StatusEnum.getReviewStatus());
+
+        Page page = assetDisposalSrv.find(finder);
+
+        Map<String,String>  taskMap = new HashMap<>();
+        waitList.stream().forEach(item -> taskMap.put(item.getInstanceId(),item.getTaskId()));
+        List<AssetDisposal> dataList = page.getContent();
+        dataList =   dataList.stream().map(item ->{
+            if(taskMap.containsKey(item.getId())){
+                item.setTaskId(taskMap.get(item.getId()));
+            }
+            return item;
+        }).collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(),dataList);
+    }
+
+    @RequestMapping("/asset/disposal/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //提交前校验变更中的资产是否
+        AssetDisposal disposal = assetDisposalSrv.get(id);
+        //获取资产id
+        List<String> cardIds = disposal.getCardsAttach().stream().map(AssetCard::getId).collect(Collectors.toList());
+
+        //锁标识
+        String key = cardIds.stream().collect(Collectors.joining(""));
+
+        //加锁
+        if (!LockUtil.lock(key)) {
+            return ResultUtil.error();
+        }
+
+        try{
+            //获取数据库中最新状态
+            List<AssetCard> cards = assetCardSrv.findByIds(cardIds);
+            //查找可以变更的
+            AssetCard assetCard = cards
+                    .stream().filter(c ->
+                            !AssetCard.StatusEnum.在用.status.equals(c.getStatus())
+                                    && !AssetCard.StatusEnum.闲置.status.equals(c.getStatus())
+                    ).findFirst()
+                    .orElse(null);
+
+            //如果不为空
+            if (null != assetCard) {
+                return ResultUtil.error("资产编号为：【" + assetCard.getNum() + "】的不能提交");
+            }
+
+
+            //启动流程
+            WfTask t = new WfTask();
+            t.setInstanceId(id);
+            t.setInstanceLink("/html/asset/disposalReview.html?id=" + id);
+            t.setSponsorLink("/html/asset/disposalView.html?id=" + id);
+            t.setTitle(disposal.getSource()+"资产处置审批");
+            //转换成真实的key
+            t.setDefinitionKey(WorkFlowUtil.ASSET_REG_DISPOSE_DEFKEY);
+            t.setDefinitionName(WorkFlowUtil.TaskType.ASSET_REG_DISPOSE_DEFKEY.name);
+            //设置任务类型
+            t.setTaskType(WorkFlowUtil.ASSET_REG_DISPOSE_DEFKEY);
+
+            t.setNum(disposal.getNum());
+            //启动工作流审批流程
+            return wfTaskService.startTask1(t);
+        }finally {
+            LockUtil.unlock(key);
+        }
+
+    }
+
+
+    @RequestMapping("/asset/disposal/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        assetDisposalSrv.approve(approve);
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/asset/disposal/review/complete")
+    public Map complete(@RequestBody Approve approve) {
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        return wfTaskService.complete(approve);
+    }
+
+
+    @RequestMapping("/asset/disposal/writeOff")
+    public Map writeOff(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error("数据不存在");
+        }
+        assetDisposalSrv.writeOff(id);
+        return ResultUtil.success();
+    }
+
+    //上传鉴定材料
+    @RequestMapping("/asset/disposal/ident/add")
+    public Map addIdent(@RequestBody DisposalIdentInfo identInfo) {
+        if(CheckUtil.isEmpty(identInfo.getDisposalId())
+                || CheckUtil.isEmpty(identInfo.getIdentFiles())){
+            return ResultUtil.error();
+        }
+
+        AssetDisposal one = assetDisposalSrv.setIdentInfo(identInfo);
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    //获取当前环节可以选择的回退环节
+    @RequestMapping("/asset/disposal/tasks/backSteps")
+    public Map findBackSteps(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //获取当前待办任务
+        WfTask wt = wfTaskService.findByInstanceId(id);
+        if (CheckUtil.isEmpty(wt)) {
+            return ResultUtil.success();
+        }
+
+
+        List<Map> backTasks = new ArrayList<>();
+        //资产处经办人审核 可以退回到二级采管员和三级采管员
+        if (wt.getTaskName().equals("资产处经办人审核")) {
+            backTasks.add(new HashFMap<>().p("name", "三级采管员"));
+            backTasks.add(new HashFMap<>().p("name", "二级采管员").p("key", "directorHandler"));
+        }
+
+        return ResultUtil.success(backTasks);
+    }
+
+}

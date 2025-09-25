@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产明细领用人</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+
+    <style>
+        .progress-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 80%;
+            padding: 10px;
+        }
+        .progress-bar-container {
+            width: 100%;
+            background-color: #ddd;
+            border-radius: 5px;
+            margin: 10px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            width: 0%;
+            height: 20px;
+            background-color: green;
+            border-radius: 5px;
+            transition: width 0.5s ease-in-out;
+        }
+        #progressDiv {
+            text-align: center;
+            width: 100%;
+            height: 100%;
+            padding: 20px;
+            display: none;
+        }
+    </style>
+
+    <script>
+
+        //启动加载数据
+        $(function () {
+            loadStatus()
+            loadSourceType()
+
+            showPage();
+        });
+
+        function showPage() {
+
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/asset/card/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        sn: $('[name="sn"]').val(),
+                        num: $('[name="num"]').val(),
+                        name: $('[name="name"]').val(),
+                        status: $('[name="status"]').val(),
+                        assetCategoryNo: $('[name="assetCategoryNo"]').val(),
+                        sourceType: $('[name="sourceType"]').val(),
+                        deptName: $('[name="deptName"]').val(),
+                        receiver: $('[name="receiver"]').val(),
+                        location: $('[name="location"]').val(),
+                        startTime: $('[name="startTime"]').val(),
+                        endTime: $('[name="endTime"]').val(),
+                        arrivalDate: $('[name="arrivalDate"]').val(),
+                        receiveTime: $('[name="receiveTime"]').val(),
+                        usageDirection: $('[name="usageDirection"]').val(),
+                        acceptanceNo: $('[name="acceptanceNo"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'assetReg.sn',
+                        align: 'center',
+                        title: '批次号'
+                    }, {
+                        field: 'num',
+                        align: 'center',
+                        title: '资产编号'
+                    }, {
+                        field: 'assetReg.name',
+                        align: 'center',
+                        title: '资产名称'
+                    }, {
+                        field: 'assetReg.usageDirection',
+                        align: 'center',
+                        title: '使用方向'
+                    }, {
+                        field: 'assetReg.acceptanceNo',
+                        align: 'center',
+                        title: '验收单号'
+                    }, {
+                        field: 'assetReg.assetCategoryFull',
+                        align: 'center',
+                        title: '资产分类'
+                    }, {
+                        field: 'assetReg.price',
+                        align: 'center',
+                        title: '单价（元）'
+                    }, {
+                        field: 'assetReg.deptName',
+                        align: 'center',
+                        title: '管理单位'
+                    }, {
+                        field: 'receiver',
+                        align: 'center',
+                        title: '领用人'
+                    }, {
+                        field: 'receiveTime',
+                        align: 'center',
+                        title: '领用日期'
+                    }, {
+                        field: 'location',
+                        align: 'center',
+                        title: '存放地'
+                    }, {
+                        field: 'inventoryTIme',
+                        align: 'center',
+                        title: '入库时间'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '状态'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            // actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.assetReg.id + '\',\'' + row.assetReg.inType + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="viewCard(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="viewPdf(\'' + row.id + '\')" style="color: #ef480a;"><i class="fa fa-eye" aria-hidden="true"></i>资产卡片</button>\n');
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="print(\'' + row.id + '\')" style="color: #0d0eff;"><i class="fa fa-eye" aria-hidden="true"></i>标签打印</button>\n');
+                            return actions.join('')
+
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status"]').val('')
+            $('[name="name"]').val('')
+            $('[name="sn"]').val('');
+            $('[name="num"]').val('');
+
+            $('[name="deptName"]').val('')
+            $('[name="receiver"]').val('')
+            $('[name="location"]').val('')
+
+            $('[name="assetCategoryNo"]').val('')
+            $('[name="assetCategory"]').val('')
+            $('[name="sourceType"]').val('')
+
+            $('[name="startTime"]').val('')
+            $('[name="endTime"]').val('')
+            $('[name="arrivalDate"]').val('')
+            $('[name="receiveTime"]').val('')
+            $('[name="usageDirection"]').val('')
+            $('[name="acceptanceNo"]').val('')
+
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        function loadStatus() {
+            loadData('/asset/card/status/list', function (item) {
+                let data = item.data
+                let html = ''
+
+                for (let k in data) {
+                    html += '<option value="' + k + '">' + data[k] + '</option>'
+                }
+
+                $('[name="status"]').append(html)
+            })
+        }
+
+        function loadSourceType() {
+            //设备来源
+            $.ajax({
+                type: 'get',
+                url: '/system/dict/data/list?dictType=sb_sbly',
+                dataType: 'json',
+                xhrFields: {
+                    withCredentials: true
+                },
+                success: function (r) {
+                    ppp(r);
+                    let html = '';
+
+                    $.each(r.rows, function (i, item) {
+
+                        html += "<option value='" + item.dictLabel + "' >" + item.dictLabel + "</option>";
+                    });
+                    $('[name="sourceType"]').append(html);
+                },
+
+            });
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+        function view(id, inType) {
+            if (inType == 1) {
+                showLayerTopWin("资产入库查看", "/html/asset/batchRegView.html?id=" + id, 0, 0, 1)
+            } else {
+                showLayerTopWin("资产入库查看", "/html/asset/regView.html?id=" + id, 0, 0, 1)
+            }
+        }
+
+        function viewCard(id) {
+            showLayerTopWin("资产明细查看", "/html/asset/cardView.html?id=" + id, 0, 0, 1)
+        }
+
+        function selectCategoryTree(obj) {
+            let id = "A";
+            let url = "/asset/cATEGORY/selectAssetCategoryTree/" + id;
+            tree_layer_show_proB("选择资产目录", url, '480', '480');
+        }
+
+        function setAssetCategoryValue(assetCategoryNo, assetCategory) {
+            $('[name="assetCategory"]').val(assetCategory)
+            $('[name="assetCategoryNo"]').val(assetCategoryNo)
+        }
+
+        function exportExcel() {
+            let data = {
+                'sn': $('[name="sn"]').val(),
+                'num': $('[name="num"]').val(),
+                'name': $('[name="name"]').val(),
+                'status': $('[name="status"]').val(),
+                'assetCategoryNo': $('[name="assetCategoryNo"]').val(),
+                'sourceType': $('[name="sourceType"]').val(),
+                'deptName': $('[name="deptName"]').val(),
+                'receiver': $('[name="receiver"]').val(),
+                'location': $('[name="location"]').val(),
+                'startTime': $('[name="startTime"]').val(),
+                'endTime': $('[name="endTime"]').val(),
+                'arrivalDate': $('[name="arrivalDate"]').val(),
+                'receiveTime': $('[name="receiveTime"]').val(),
+                'usageDirection': $('[name="usageDirection"]').val(),
+                'acceptanceNo': $('[name="acceptanceNo"]').val(),
+            }
+
+            data.pageNo = 1;
+            data.pageSize = 30000;
+
+            // exportAll(data)
+
+            //进度展示
+            checkFile(data)
+        }
+
+        function exportAll(data) {
+            loadData('/asset/card/exportExcel?' + $.param(data), function (item) {
+                if (item.url) {
+                    updateProgress(data.pageNo + 1, 100)
+                    window.open(item.url)
+                    if (item.totalPages > data.pageNo) {
+                        data.pageNo = data.pageNo + 1
+                        exportAll(data)
+                    }
+                }
+            })
+        }
+
+        function viewPdf(id) {
+            loadData('/asset/card/pdf/show?id=' + id, function (item) {
+                window.open(item.url, "资产卡片");
+            })
+        }
+
+        function print(id) {
+            showLayerTopWin1('标签打印', '/html/asset/box.html?id=' + id + '&source=card', 910, 450, 0);
+        }
+
+        function checkFile(data) {
+            loadData('/asset/card/exportExcel/check?' + $.param(data), function (item) {
+                showProgress(item.data, data.pageSize)
+                exportAll1(data)
+            })
+        }
+
+
+        function exportAll1(data){
+            startProgress(data.pageNo, 10)
+
+            $.get('/asset/card/exportExcel?' + $.param(data), function (item) {
+                updateProgress(data.pageNo, 100)
+                downloadFile(item.url,item.fileName)
+                if (item.totalPages > data.pageNo) {
+                    data.pageNo = data.pageNo + 1
+                    exportAll1(data)
+                }else {
+                    layer.close(progressIndex)
+                }
+            })
+
+            /*
+            fetch('/asset/card/exportExcel?' + $.param(data))
+                .then(response => response.json())
+                .then(item => {
+                    updateProgress(data.pageNo, 100)
+
+                    downloadFile(item.url,item.fileName)
+
+                    if (item.totalPages > data.pageNo) {
+                        data.pageNo = data.pageNo + 1
+                        exportAll1(data)
+                    }
+                })
+                .catch(error => {
+                    ppp('Fetch error:', error);
+                });
+            */
+        }
+
+        function downloadFile(url, fileName) {
+            console.log('downloadFile',url,fileName)
+            // 创建一个隐藏的可下载链接
+            let element = document.createElement('a');
+            element.setAttribute('href', url);
+            element.setAttribute('download', fileName); // 该属性在支持的浏览器中提供下载对话框
+            document.body.appendChild(element);
+            // 模拟点击
+            element.click();
+            // 清理
+            document.body.removeChild(element);
+        }
+
+        let progressIndex
+        //显示下载提示板
+        function showProgress(total, size) {
+            $('#progressDiv').html('')
+
+            let files = Math.ceil(Number(total) / size);
+            let html = `<p><strong>下载记录数量:</strong> ${total}<br><strong>下载文件数量: </strong> ${files} <strong>个</strong></p>`;
+
+            html += '<div class="progress-container">'
+            for (let i = 1; i <= files; i++) {
+                html += `<div class="progress-bar-container"><div class="progress-bar" id="progressBar${i}">0%</div></div>`
+            }
+            html += '</div>'
+
+            $('#progressDiv').append(html)
+
+            progressIndex = layer.open({
+                type: 1,
+                title: '',
+                closeBtn: 0,
+                area: [520 + 'px', 270 + 'px'],
+                content: $('#progressDiv'),
+               /* btnAlign: 'c',
+                btn: ['关闭'],
+                end: function (index, layero) {
+                    layer.close(index);
+                }*/
+            });
+        }
+
+        function startProgress(no, progress) {
+            const index = setInterval(() => {
+                let progressBar = document.getElementById(`progressBar${no}`);
+                if (progress >= 95 || progressBar.style.width == '100%') {
+                    clearInterval(index);
+                }else{
+                    progress++;
+                    updateProgress(no, progress)
+                }
+            }, 2000);
+        }
+
+        function updateProgress(no, progress) {
+            let progressBar = document.getElementById(`progressBar${no}`);
+            progressBar.style.width = `${progress}%`;
+            progressBar.textContent = `${progress}%`;
+        }
+
+
+        function exportJqExcel() {
+            let data = {}
+
+            data.pageNo = 1;
+            data.pageSize = 30000;
+
+            //进度展示
+            checkJqFile(data)
+        }
+
+        function checkJqFile(data) {
+            loadData('/asset/reg/export/jq/check?' + $.param(data), function (item) {
+                showProgress(item.data, data.pageSize)
+
+                data.totalPages = Math.ceil(Number(item.data) / data.pageSize);
+
+                exportAllJq(data)
+            })
+        }
+
+        function exportAllJq(data){
+            ppp('data.pageNo',data.pageNo,data.totalPages)
+            startProgress(data.pageNo, 10)
+            $.get('/asset/reg/export/jq?' + $.param(data), function (item) {
+                updateProgress(data.pageNo, 100)
+                downloadFile(item.url,item.fileName)
+                if (data.totalPages > data.pageNo) {
+                    data.pageNo = data.pageNo + 1
+                    exportAllJq(data)
+                }else {
+                    layer.close(progressIndex)
+                }
+            })
+        }
+
+    </script>
+
+</head>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right"
+                     style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">批次号:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="sn" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">资产编号:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="num" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">资产名称:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="name" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">状&nbsp;&nbsp;态:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <select class="form-contro2" name="status">
+                                <option value="">全部</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">管理单位:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="deptName" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">领用人:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="receiver" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">存放地:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="location" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">资产分类:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="assetCategory" onclick="selectCategoryTree(this)"
+                                   class="form-control" readonly>
+                            <input type="hidden" name="assetCategoryNo">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">资产来源:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <select class="form-contro2" name="sourceType">
+                                <option value="">全部</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">入库日期:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="startTime" onclick="laydate({format: 'YYYY-MM-DD'});"
+                                   lay-verify="required" autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">至:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="endTime" onclick="laydate({format: 'YYYY-MM-DD'});"
+                                   lay-verify="required" autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">领用日期:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="receiveTime" onclick="laydate({format: 'YYYY-MM-DD'});"
+                                   lay-verify="required" autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">使用方向:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="usageDirection" lay-verify="required" autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">验收单号:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="acceptanceNo" lay-verify="required" autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"
+                                                          style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产列表
+        </div>
+        <div class="layui-col-xs6 text-right">
+            <button onclick="exportExcel()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+                    type="button">导出
+            </button>
+            <button onclick="exportJqExcel()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+                    type="button">导出九其格式
+            </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+
+<div id="progressDiv"></div>
+
+</html>

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>竞价结果</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="favicon.ico">
+    <link href="../../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../../css/animate.css" rel="stylesheet"/>
+
+    <link href="../../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link href="../../../css/style.css" rel="stylesheet"/>
+    <link href="../../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+    <link href="../../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../../js/echarts/echarts.min.js"></script>
+    <style>
+
+        .ml_50 {
+            margin-left: .5rem
+        }
+
+        .c_333 {
+            color: #333
+        }
+
+        table th, table td {
+            text-align: center
+        }
+    </style>
+
+    <script src="../../../js/jquery.min.js"></script>
+    <script src="../../../js/bootstrap.min.js"></script>
+    <script src="../../../ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+    <script src="../../../ajax/libs/layer/laydate/laydate.js"></script>
+    <script src="../../../ajax/libs/iCheck/icheck.min.js"></script>
+    <script src="../../../ajax/libs/select/select2.js"></script>
+    <!-- bootstrap-table 表格插件 -->
+    <script src="../../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+    <script src="../../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+    <script src="../../../ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+    <script src="../../../ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+    <!-- jquery-validate 表单验证插件 -->
+    <script src="../../../ajax/libs/validate/jquery.validate.min.js"></script>
+    <script src="../../../ajax/libs/validate/messages_zh.min.js"></script>
+    <!-- jquery-validate 表单树插件 -->
+    <script src="../../../ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+    <script src="../../../ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+    <!-- jquery-export 表格导出插件 -->
+    <script src="../../../ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+    <script src="../../../ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+    <script src="../../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../../huazhou/js/common.js?v=1.1.1"></script>
+    <script src="../../../huazhou/js/ry-ui.js?v=1.1.1"></script>
+
+    <script src="../../../ajax/libs/layui/layui.js"></script>
+    <script src="../../../js/base-func.js?v=1.0.4"></script>
+    <script src="../../../js/load-data.js?v=1.0.2"></script>
+    <script src="../../../js/echarts/echarts.min.js"></script>
+    <script>
+
+        var id = getUrlPara('id');
+        var gysbh = getUrlPara('gysbh');
+        $(function () {
+            showJjcjjg(id,gysbh)
+        });
+
+        function showJjcjjg(id,gysbh) {
+            loadData("/jj_cjjg/view?id=" + id+"&gysbh="+gysbh, function (item) {
+                var cjjg = item.data.cjjg;
+                var cgxm = item.data.cgxm;
+                var fpgz = item.data.fpgz;
+
+                console.log('cgxm',cgxm);
+                console.log('fpgz',fpgz);
+                console.log('cjjg',cjjg);
+
+                $('#createTime').text(fpgz.fpjssj);
+
+                if (fpgz.remark != null){
+                    $('#businessService').html('商务/服务要求：' + fpgz.remark)
+                }
+
+
+                $('#organName').text('采购单位：'+cgxm.cgdwmc);
+                $('#creatorName').text('联系人：' + cgxm.lxr);
+                $('#phone').text('电 话：' + cgxm.lxdh);
+                $('#title').html('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;您参与的'+cgxm.cgdwmc+cgxm.xmmc+'项目，已经成交！如无问题请您尽快安排发货，有其他疑问联系采购人沟通！以下为您报价的明细：');
+
+
+
+
+                var fb_idx = 0;
+                var amount = 0;
+                for (var bmc in cjjg) {
+                    console.log('bmc',bmc,'cjjg',cjjg[bmc]);
+                    fb_idx++;
+                    var goodsList = cjjg[bmc].goodsList;
+                    var idx = 0;
+                    goodsList.forEach(function (bj) {
+                        var data = {
+                            'name': bj.goodsName,
+                            'bmc': bj.bmc,
+                            'brand': bj.pp,
+                            'model': bj.xh,
+                            'specification': bj.specParam,
+                            'quantity': bj.cgsl,
+                            'price': bj.bcbj,
+                            'amount': bj.zj
+                        };
+
+
+                        amount += Number(bj.zj);
+
+                        addGoods(fb_idx, idx++, goodsList.length, data);
+
+                        $('#supplierName').text(bj.supplierName+':');
+                    })
+                }
+
+                addAmounts(amount)
+            })
+        }
+
+        function addGoods(fb_idx, idx, size, data) {
+            console.log('idx',idx);
+
+            var html = '<tr>';
+            if (idx == 0) {
+                html += '   <td style="text-align: center" rowspan="' + size + '">' + fb_idx + '</td>';
+                html += '   <td rowspan="' + size + '">' + data.bmc + '</td>';
+            }
+
+            html += '   <td>' + data.name + '</td>' +
+                '   <td>' + (data.brand == null ? '' : data.brand) + '</td>' +
+                '   <td>' + (data.model == null ? '' : data.model) + '</td>' +
+                '   <td>' + data.specification + '</td>' +
+                '   <td>' + data.quantity + '</td>' +
+                '   <td>' + data.price + '</td>' +
+                '   <td>' + data.amount + '</td>' +
+                '</tr>';
+            $('#table tbody').append(html);
+
+        }
+
+        function addAmounts(amount) {
+            var html = '<tr>' +
+                '   <td colspan="6"> 预算总金额(元) </td>' +
+                '   <td colspan="3">' + amount + '</td>' +
+                '</tr>';
+            $('#table tfoot').append(html);
+        }
+
+
+        /*rem适配*/
+        function rem(designWidth, maxWidth) {
+            var doc = document,
+                win = window,
+                docEl = doc.documentElement,
+                remStyle = document.createElement("style"),
+                tid;
+
+            function refreshRem() {
+                var width = docEl.getBoundingClientRect().width;
+                maxWidth = maxWidth || 540;
+                width > maxWidth && (width = maxWidth);
+                var rem = width * 100 / designWidth;
+                remStyle.innerHTML = 'html{font-size:' + rem + 'px;}';
+            }
+
+            if (docEl.firstElementChild) {
+                docEl.firstElementChild.appendChild(remStyle);
+            } else {
+                var wrap = doc.createElement("div");
+                wrap.appendChild(remStyle);
+                doc.write(wrap.innerHTML);
+                wrap = null;
+            }
+            refreshRem();
+            win.addEventListener("resize", function () {
+                clearTimeout(tid);
+                tid = setTimeout(refreshRem, 300);
+            }, false);
+            win.addEventListener("pageshow", function (e) {
+                if (e.persisted) {
+                    clearTimeout(tid);
+                    tid = setTimeout(refreshRem, 300);
+                }
+            }, false);
+            if (doc.readyState === "complete") {
+                doc.body.style.fontSize = "16px";
+            } else {
+                doc.addEventListener("DOMContentLoaded", function (e) {
+                    doc.body.style.fontSize = "16px";
+                }, false);
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                // FastClick.attach(document.body);
+            }, false);
+        }
+
+        rem(750, 1024);
+    </script>
+</head>
+
+
+<body class="">
+<div style="width: 7.5rem;margin: 0 auto;text-align: left;font-size: .28rem;color: #666;padding: .1rem .2rem;box-sizing: border-box">
+    <h3 style="font-size: .4rem;color: #000;text-align: center">成交结果通知</h3>
+    <div style="display: flex;justify-content: center;align-items: center;font-size: .22rem;color: #666;margin: .15rem 0">
+        <p style="color: #19a4ff"></p>
+        <p class="ml_50" id="createTime">2022-01-05 09:02</p>
+
+
+    </div>
+    <p class="c_333" id="supplierName"></p>
+    <p class="c_333" id="title"></p>
+    <table id="table" border="1" style="margin: 0 auto .2rem;width: 7.1rem;margin-top: .2rem;">
+        <thead>
+        <tr>
+            <th>序号</th>
+            <th>包名称</th>
+            <th>商品名称</th>
+            <th>品牌</th>
+            <th>型号</th>
+            <th>规格/参数</th>
+            <th>数量</th>
+            <th>成交单价(元)</th>
+            <th>小计(元)</th>
+        </tr>
+        </thead>
+        <tbody></tbody>
+        <tfoot></tfoot>
+    </table>
+    <p id="businessService">商务/服务要求：无</p>
+    <p id="organName">采购单位：</p>
+    <p id="creatorName">联系人：</p>
+    <p id="phone">电 话：</p>
+    <p>感谢您对河南农业大学政府采购工作的支持!</p>
+
+</div>
+
+</body>
+</html>

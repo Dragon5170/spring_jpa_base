@@ -1,0 +1,268 @@
+package com.huazhou.demand.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.StepTime;
+import com.huazhou.base.UploadFile;
+import com.huazhou.demand.pojo.ContractInfo;
+import com.huazhou.demand.pojo.ImplementPlan;
+import com.huazhou.demand.pojo.PurchaseContent;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 采购需求项目
+ */
+
+@Data
+@Entity
+@Table(name = "DP_DEMAND_PROJECT")
+public class DemandProject extends BaseEntity {
+    //项目名称
+    String projectName;
+    //项目类别
+    String projectType;
+    //项目概况
+    String overview;
+    //采购单位
+    String unitName;
+    //联系人
+    String contact;
+    //联系电话
+    String phone;
+    //预算金额
+    BigDecimal amount;
+
+    //申请人的部门id->关联审核人查询
+    String deptId;
+
+    //需求项目第一步是待审核状态
+    Integer status = StatusEnum.待审核.status;
+
+
+    //采购内容
+    @Lob
+    String purchaseContentArray;
+
+    //采购附件
+    @Lob
+    String attachArray;
+
+    //是否需要调查{0:否,1:是}
+    Integer needSurvey = 0;
+
+    //审查类型
+    Integer reviewType = ReviewTypeEnum.待定.type;
+
+    //调查类型
+    String typeSurvey;
+
+    @Lob
+    String contractInfo;
+
+    //项目进度下一步
+    Integer step;
+
+    //项目进度集合
+    String stepsArray;
+
+    @Lob
+    //评标实施方案
+    String implementPlanMap;
+
+
+    //采购需求项目的采购计划
+    @Transient
+    PurchasePlan purchasePlan;
+
+    //需求调查
+    @Transient
+    DemandSurvey demandSurvey;
+
+    //商务服务要求
+    @Transient
+    String businessNeeds;
+    //技术要求
+    @Transient
+    String technologyNeeds;
+
+    public ImplementPlan getImplementPlanMap() {
+        return JSON.parseObject(implementPlanMap, ImplementPlan.class);
+    }
+
+    public void setImplementPlanMap(ImplementPlan map) {
+        this.implementPlanMap = JSON.toJSONString(map);
+    }
+
+
+    public List<StepTime> getStepsArray() {
+        return null == stepsArray ? null : JSON.parseArray(stepsArray, StepTime.class);
+    }
+
+    public void addStepsArray(StepTime stepTime) {
+        List<StepTime> stepsArray = getStepsArray();
+        if (null == stepsArray) {
+            stepsArray = new ArrayList<>();
+        }
+        stepsArray.add(stepTime);
+        this.stepsArray = JSON.toJSONString(stepsArray);
+    }
+
+    public void setAttachArray(List<UploadFile> list) {
+        this.attachArray = JSON.toJSONString(list);
+    }
+
+    public List<UploadFile> getAttachArray() {
+        return JSON.parseArray(this.attachArray, UploadFile.class);
+    }
+
+    public List<PurchaseContent> getPurchaseContentArray() {
+        return JSON.parseArray(this.purchaseContentArray, PurchaseContent.class);
+    }
+
+    public void setPurchaseContentArray(List<PurchaseContent> list) {
+        this.purchaseContentArray = JSON.toJSONString(list);
+    }
+
+    public String getReviewTypeTips() {
+        return ReviewTypeEnum.getTips(reviewType);
+    }
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(this.status);
+    }
+
+    //需求项目进度{}
+    public List<Map> getSetSteps() {
+        return StepEnum.getSteps(reviewType);
+    }
+
+
+    public ContractInfo getContractInfo() {
+        return JSON.parseObject(contractInfo, ContractInfo.class);
+    }
+
+    public void setContractInfo(ContractInfo contractInfo) {
+        this.contractInfo = JSON.toJSONString(contractInfo);
+    }
+
+    public enum StatusEnum {
+        已删除(-5), 已作废(-3), 审查退回(-2), 审核不通过(-1), 待提交(0), 待审核(1), 审核通过(2), 待审查(3), 审查通过(5);
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static List<Integer> getNoDelStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> !已删除.status.equals(v.status))
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    public enum StepEnum {
+        采购需求(1), 一般审查(3), 重点审查(4), 审查完成(5);
+        public Integer step;
+
+        StepEnum(Integer step) {
+            this.step = step;
+        }
+
+        public static String getTips(int step) {
+            return Arrays.stream(values()).filter(v -> v.step.equals(step)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        //根据审查类型返回项目步骤
+        public static List<Map> getSteps(Integer reviewType) {
+            //未定时返回控制
+            if (null == reviewType || reviewType == -1)
+                return Arrays.asList();
+
+            //无需审查时，项目步骤集合
+            if (ReviewTypeEnum.无需审查.type.equals(reviewType))
+                return Arrays.stream(values())
+                        .filter(v -> v.step.equals(采购需求.step))
+                        .map(v -> new HashFMap().p("step", v.step).p("name", v.name()))
+                        .collect(Collectors.toList());
+
+            //一般审查时，项目步骤集合
+            if (ReviewTypeEnum.一般审查.type.equals(reviewType))
+                return Arrays.stream(values())
+                        .filter(v -> !v.step.equals(重点审查.step))
+                        .map(v -> new HashFMap().p("step", v.step).p("name", v.name()))
+                        .collect(Collectors.toList());
+
+            //返回全部步骤
+            return Arrays.stream(values())
+                    .map(v -> new HashFMap().p("step", v.step).p("name", v.name()))
+                    .collect(Collectors.toList());
+        }
+    }
+
+    public Map toMap() {
+        return new HashFMap()
+                .add("projectName", projectName)
+                .add("projectType", projectType)
+                .add("reviewTypeTips", getReviewTypeTips())
+                .add("step", step)
+                .add("stepArray", getStepsArray())
+                .add("setSteps", getSetSteps())
+                .add("overview", overview)
+                .add("unitName", unitName)
+                .add("contact", contact)
+                .add("phone", phone)
+                .add("amount", amount)
+                .add("deptId", deptId)
+                .add("status", status)
+                .add("statusTips", getStatusTips())
+                .add("purchaseContentArray", getPurchaseContentArray())
+                .add("attachArray", getAttachArray())
+                .add("needSurvey", needSurvey)
+                .add("purchasePlan", purchasePlan)
+                .add("id", id)
+                .add("createBy", createBy)
+                .add("createName", createName)
+                .add("createTime", createTime)
+                .add("updateBy", updateBy)
+                .add("updateName", updateName)
+                .add("updateTime", updateTime);
+    }
+
+
+    public Map toPdfMap() {
+        return new HashFMap<>()
+                .p("projectName", projectName)
+                .p("unitName", unitName)
+                .p("updateTime", DateUtil.date2ChnDateStr(updateTime))
+                .p("amount", amount.toString())
+                .p("contractType", getContractInfo().getContractType())
+                .p("mainTerms", getContractInfo().getMainTerms())
+                .p("procurementWay", getImplementPlanMap().getProcurementWay())
+                .p("bidEvaluationWay", getImplementPlanMap().getBidEvaluationWay())
+                .p("surveyResult", getDemandSurvey()!=null?getDemandSurvey().getSurveyResult():"")
+                .p("businessNeeds", businessNeeds)
+                .p("technologyNeeds", technologyNeeds);
+    }
+}

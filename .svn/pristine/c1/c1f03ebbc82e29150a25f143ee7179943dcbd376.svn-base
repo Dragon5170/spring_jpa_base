@@ -1,0 +1,715 @@
+package com.huazhou.project.system.user.service;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.util.CheckUtil;
+import org.apache.shiro.crypto.hash.Md5Hash;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.huazhou.common.constant.UserConstants;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.shiro.service.PasswordService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.post.dao.IPostDao;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.role.dao.IRoleDao;
+import com.huazhou.project.system.role.domain.Role;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.dao.IUserPostDao;
+import com.huazhou.project.system.user.dao.IUserRoleDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.domain.UserPost;
+import com.huazhou.project.system.user.domain.UserRole;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 用户 业务层处理
+ *
+ * @author huazhou
+ */
+@Service("userService")
+public class UserServiceImpl implements IUserService {
+
+
+    @Autowired
+    private IUserDao userDao;
+
+    @Autowired
+    private IRoleDao roleDao;
+
+    @Autowired
+    private IPostDao postDao;
+
+    @Autowired
+    private IUserPostDao userPostDao;
+
+    @Autowired
+    private IUserRoleDao userRoleDao;
+
+    @Autowired
+    private PasswordService passwordService;
+
+    @Autowired
+    private IDeptService deptService;
+
+    @Autowired
+    OrganService organService;
+
+
+    @Override
+    public List<User> selectUserListByIds(User user) {
+        return userDao.selectUserListByIds(user);
+    }
+
+
+    /**
+     * 根据条件分页查询用户对象
+     *
+     * @param user 用户信息
+     * @return 用户信息集合信息
+     */
+    @Override
+    public List<User> selectUserList(User user) {
+        return userDao.selectUserList(user);
+    }
+
+
+    @Override
+    public List<User> selectUserList1(User user) {
+        return userDao.selectUserList1(user);
+    }
+
+    /**
+     * 通过用户名查询用户
+     *
+     * @param userName 用户名
+     * @return 用户对象信息
+     */
+    @Override
+    public User selectUserByName(String userName) {
+        return userDao.selectUserByName(userName);
+    }
+
+    @Override
+    public List<User> selectUserByRoleId(String roleId) {
+        return userDao.selectUserByRoleId(roleId);
+    }
+
+
+    public User getUserByLoginName(String loginName) {
+        return userDao.selectUserByName(loginName);
+    }
+
+    /**
+     * 通过用户ID查询用户
+     *
+     * @param userId 用户ID
+     * @return 用户对象信息
+     */
+    @Override
+    public User selectUserById(String userId) {
+        return userDao.selectUserById(userId);
+    }
+
+    /**
+     * 通过用户ID删除用户
+     *
+     * @param userId 用户ID
+     * @return 结果
+     */
+    @Override
+    public int deleteUserById(String userId) {
+        // 删除用户与角色关联
+       /* userRoleDao.deleteUserRoleByUserId(userId);
+        // 删除用户与岗位表
+        userPostDao.deleteUserPostByUserId(userId);*/
+        return userDao.deleteUserById(userId);
+    }
+
+    /**
+     * 批量删除用户信息
+     *
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int batchDeleteUser(String[] ids) {
+        userRoleDao.deleteUserRole(ids);
+        userPostDao.deleteUserPost(ids);
+        return userDao.batchDeleteUser(ids);
+    }
+
+    /**
+     * 保存用户信息
+     *
+     * @param user 用户信息
+     * @return 结果
+     */
+    @Override
+    @Transactional
+    public int saveUser(User user) {
+        int count = 0;
+        String userId = user.getUserId();
+        if (StringUtils.isNotNull(userId)) {
+            user.setUpdateBy(ShiroUtils.getLoginName());
+            if (!CheckUtil.isEmpty(user.getPassword())) {
+                user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + user.getSalt()).toHex());
+            }
+
+            // 修改用户信息
+            count = userDao.updateUser(user);
+            // 删除用户与角色关联
+            userRoleDao.deleteUserRoleByUserId(userId);
+            user.setUserType("N");
+            // 新增用户与角色管理
+            insertUserRole(user);
+            // 删除用户与岗位关联
+            userPostDao.deleteUserPostByUserId(userId);
+            // 新增用户与岗位管理
+
+            insertUserPost(user);
+
+        } else {
+
+            user.setUserId(StringUtils.uuid());
+
+            user.randomSalt();
+
+            user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + user.getSalt()).toHex());
+            user.setCreateBy(ShiroUtils.getLoginName());
+            // 新增用户信息
+            user.setUserType("N");
+            user.setDelFlag("0");
+            count = userDao.insertUser(user);
+            // 新增用户岗位关联
+            insertUserPost(user);
+
+            // 新增用户与角色管理
+            insertUserRole(user);
+        }
+        return count;
+    }
+
+
+    @Override
+    @Transactional
+    public int creatUserAuto(User user){
+        user.setUserId(StringUtils.uuid());
+
+        user.randomSalt();
+
+        user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + user.getSalt()).toHex());
+        //自动注册时，创建用户为1
+        user.setCreateBy("1");
+        // 新增用户信息
+        user.setUserType("N");
+        int count = userDao.insertUser(user);
+        // 新增用户岗位关联
+        insertUserPost(user);
+
+        // 新增用户与角色管理
+        insertUserRole(user);
+
+        return count;
+    }
+
+
+    /**
+     * 修改用户信息
+     *
+     * @param user 用户信息
+     * @return 结果
+     */
+    @Override
+    public int updateUser(User user) {
+        return userDao.updateUser(user);
+    }
+
+    /**
+     * 修改用户信息（启用账号）
+     *
+     * @param userId 用户信息
+     * @return 结果
+     */
+    @Override
+    public int updateUserById(String userId) {
+        return userDao.updateUserById(userId);
+    }
+
+    /**
+     * 修改用户密码
+     *
+     * @param user 用户信息
+     * @return 结果
+     */
+    @Override
+    public int resetUserPwd(User user) {
+        user.randomSalt();
+        user.setPassword(passwordService.encryptPassword(user.getLoginName(), user.getPassword(), user.getSalt()));
+        return userDao.updateUser(user);
+    }
+
+    /**
+     * 新增用户角色信息
+     *
+     * @param user 用户对象
+     */
+    public void insertUserRole(User user) {
+        // 新增用户与角色管理
+        List<UserRole> list = new ArrayList<UserRole>();
+        for (String roleId : user.getRoleIds()) {
+            UserRole ur = new UserRole();
+            ur.setUserId(user.getUserId());
+            ur.setRoleId(roleId);
+            list.add(ur);
+        }
+        if (list.size() > 0) {
+            userRoleDao.batchUserRole(list);
+        }
+    }
+
+    /**
+     * 新增用户岗位信息
+     *
+     * @param user 用户对象
+     */
+    public void insertUserPost(User user) {
+        //岗位可以为空
+        if(null == user.getPostIds() || user.getPostIds().length<1){
+            return;
+        }
+
+        // 新增用户与岗位管理
+        List<UserPost> list = new ArrayList<UserPost>();
+        for (String postId : user.getPostIds()) {
+            UserPost up = new UserPost();
+            up.setUserId(user.getUserId());
+            up.setPostId(postId);
+            list.add(up);
+        }
+        if (list.size() > 0) {
+            userPostDao.batchUserPost(list);
+        }
+
+    }
+
+    /**
+     * 校验用户名称是否唯一
+     *
+     * @param loginName 用户名
+     * @return
+     */
+    @Override
+    public String checkUserNameUnique(String loginName) {
+        int count = userDao.checkUserNameUnique(loginName);
+        if (count > 0) {
+            return UserConstants.USER_NAME_NOT_UNIQUE;
+        }
+        return UserConstants.USER_NAME_UNIQUE;
+    }
+
+    /**
+     * 查询用户所属角色组
+     *
+     * @param userId 用户ID
+     * @return 结果
+     */
+    @Override
+    public String selectUserRoleGroup(String userId) {
+        List<Role> list = roleDao.selectRolesByUserId(userId);
+        StringBuffer idsStr = new StringBuffer();
+        for (Role role : list) {
+            idsStr.append(role.getRoleName()).append(",");
+        }
+        if (StringUtils.isNotEmpty(idsStr.toString())) {
+            return idsStr.substring(0, idsStr.length() - 1);
+        }
+        return idsStr.toString();
+    }
+
+    /**
+     * 查询用户所属岗位组
+     *
+     * @param userId 用户ID
+     * @return 结果
+     */
+    @Override
+    public String selectUserPostGroup(String userId) {
+        List<Post> list = postDao.selectPostsByUserId(userId);
+        StringBuffer idsStr = new StringBuffer();
+        for (Post post : list) {
+            idsStr.append(post.getPostName()).append(",");
+        }
+        if (StringUtils.isNotEmpty(idsStr.toString())) {
+            return idsStr.substring(0, idsStr.length() - 1);
+        }
+        return idsStr.toString();
+    }
+
+    /**
+     * 校验用户名称是否唯一
+     *
+     * @return
+     */
+    @Override
+    public String checkPhoneUnique(User user) {
+        if (user.getUserId() == null) {
+            user.setUserId("-1");
+        }
+        String userId = user.getUserId();
+        User info = userDao.checkPhoneUnique(user.getPhonenumber());
+        if (StringUtils.isNotNull(info) && StringUtils.isNotNull(info.getUserId())
+                && !info.getUserId().equals(userId)) {
+            return UserConstants.USER_PHONE_NOT_UNIQUE;
+        }
+        return UserConstants.USER_PHONE_UNIQUE;
+    }
+
+    /**
+     * 校验email是否唯一
+     *
+     * @return
+     */
+    @Override
+    public String checkEmailUnique(User user) {
+        if (user.getUserId() == null) {
+            user.setUserId("-1");
+        }
+        String userId = user.getUserId();
+        User info = userDao.checkEmailUnique(user.getEmail());
+        if (StringUtils.isNotNull(info) && StringUtils.isNotNull(info.getUserId())
+                && !info.getUserId().equals(userId)) {
+            return UserConstants.USER_EMAIL_NOT_UNIQUE;
+        }
+        return UserConstants.USER_EMAIL_UNIQUE;
+    }
+
+    public List<Role> selectUserRoles(String userId) {
+        return roleDao.selectRolesByUserId(userId);
+    }
+
+        public List<User> selectUserListByPostCode(User user) {
+
+        return userDao.selectUserListByPostCode(user);
+    }
+
+    @Override
+    public List<User> selectUserListLikePostCode(User user) {
+        List<User> users = userDao.selectUserListLikePostCode(user);
+
+        //自己单位的
+        List<User> users1 = users
+                .stream()
+                .filter(u -> u.getStatus() == 0 && null != u.getDeptId())
+                .filter(u -> u.getDeptId().equals(user.getDeptId()))
+                .collect(Collectors.toList());
+
+
+
+        //附加单位的
+        List<User> users2 =  users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> u.getStatus() == 0 && null != u.getDeptId())
+                .filter(u -> u.getDeptIds() != null && u.getDeptIds().contains(user.getDeptId()))
+                .collect(Collectors.toList());
+
+
+
+        List<User> collect = new ArrayList<>();
+
+        if(!CheckUtil.isEmpty(users1)){
+            collect.addAll(users1);
+        }
+
+        if(!CheckUtil.isEmpty(users2)){
+            collect.addAll(users2);
+        }
+
+        if(CheckUtil.isNotEmpty(user.getDeptId()) && user.getDeptId().equals("handledByLeader")){
+            collect.addAll(users);
+        }
+
+        return collect.stream().collect(Collectors.groupingBy(User::getUserId)).values().stream().map(us->us.get(0)).collect(Collectors.toList());
+    }
+    @Override
+    public List<User> selectUserListLikeRoleKey(User user) {
+        return userDao.selectUserListLikeRoleKey(user);
+    }
+
+    @Override
+    public List<User> selectUserListLikePostCodeAndOrganId(User user,String organId) {
+        List<User> users = userDao.selectUserListLikePostCode(user);
+
+        //自己单位的
+        List<User> users1 = users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> organId.equals(organService.getOrgan(u.getDeptId())))
+                .collect(Collectors.toList());
+
+        //附加单位的
+        List<User> users2 =  users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> u.getDeptIds() != null)
+                .filter(u -> Arrays.asList(u.getDeptIds().split(",")).stream().anyMatch(id-> organService.getOrgan(id).getDeptId().equals(organId)))
+                .collect(Collectors.toList());
+
+        List<User> collect = new ArrayList<>();
+
+        if(!CheckUtil.isEmpty(users1)){
+            collect.addAll(users1);
+        }
+
+        if(!CheckUtil.isEmpty(users2)){
+            collect.addAll(users2);
+        }
+
+        return collect.stream().collect(Collectors.groupingBy(User::getUserId)).values().stream().map(us->us.get(0)).collect(Collectors.toList());
+    }
+
+    /**
+     * 根据岗位编号-获取本单位或附件单位的用户信息
+     * @param postCode
+     * @return
+     */
+    @Override
+    public List<User> selectUserListByPostCodeOrgan(String postCode) {
+        User user = new User();
+        user.setPostCode(postCode);
+
+        List<User> users = userDao.selectUserListLikePostCode(user);
+
+        //自己单位的
+        List<User> users1 = users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> organService.isSameOrgan(u.getDeptId()))
+                .collect(Collectors.toList());
+
+
+
+        //附加单位的
+        List<User> users2 = users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> u.getDeptIds() != null)
+                .filter(u -> Arrays.asList(u.getDeptIds().split(",")).stream().anyMatch(deptId -> organService.isSameOrgan(deptId)))
+                .collect(Collectors.toList());
+
+
+        List<User> collect = new ArrayList<>();
+
+        //合并本单位的
+        if(!CheckUtil.isEmpty(users1)){
+            collect.addAll(users1);
+        }
+
+        //合并附件单位的
+        if(!CheckUtil.isEmpty(users2)){
+            collect.addAll(users2);
+        }
+
+        //根据用户id合并返回
+        return collect.stream().collect(Collectors.groupingBy(User::getUserId)).values().stream().map(us->us.get(0)).collect(Collectors.toList());
+    }
+
+    /**
+     * 根据岗位编号-获取同一个单位或附件单位的用户信息
+     * @param postCode
+     * @return
+     */
+    @Override
+    public List<User> selectUserListByPostCodeOrgan(String postCode, String organId) {
+        User user = new User();
+        user.setPostCode(postCode);
+
+        List<User> users = userDao.selectUserListLikePostCode(user);
+
+        //同一个单位的
+        List<User> users1 = users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> organId.equals(organService.getOrgan(u.getDeptId()).getDeptId()))
+                .collect(Collectors.toList());
+
+
+        //附加单位的
+        List<User> users2 = users
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> u.getDeptIds() != null)
+                .filter(u -> Arrays.asList(u.getDeptIds().split(",")).stream().anyMatch(deptId -> organId.equals(organService.getOrgan(deptId).getDeptId())))
+                .collect(Collectors.toList());
+
+
+        List<User> collect = new ArrayList<>();
+
+        //合并本单位的
+        if(!CheckUtil.isEmpty(users1)){
+            collect.addAll(users1);
+        }
+
+        //合并附件单位的
+        if(!CheckUtil.isEmpty(users2)){
+            collect.addAll(users2);
+        }
+
+        //根据用户id合并返回
+        return collect.stream().collect(Collectors.groupingBy(User::getUserId)).values().stream().map(us->us.get(0)).collect(Collectors.toList());
+    }
+
+    public List<User> selectUserListByPostCode(String postCode) {
+
+
+        User user = new User();
+
+        user.setPostCode(postCode);
+
+        return userDao.selectUserListByPostCode(user)
+                .stream()
+                .filter(u -> u.getStatus() == 0)
+                .filter(u -> organService.isSameOrgan(u.getDeptId()))
+                .collect(Collectors.toList());
+    }
+
+    public List<User> selectUserListByPostCode1(String postCode) {
+
+
+        User user = new User();
+
+        user.setPostCode(postCode);
+
+        return userDao.selectUserListByPostCode1(user);
+    }
+
+    @Override
+    public List<User> selectUserListByPostCode2(User user) {
+
+
+        return userDao.selectUserListByPostCode2(user);
+    }
+
+    @Override
+    public List<User> selectUser(String directorAudit) {
+        User user = new User();
+        user.setDeptId(directorAudit);
+        user.setPostCode("chargeAudit");
+        List<User> userList = userDao.selectUserListByPostCode(user);
+        return userList;
+    }
+
+    @Override
+    public User selectSchoolUser(String directorAudit) {
+        Dept dept = deptService.selectDeptById(directorAudit);
+        User user = selectUserById(dept.getLeader());
+//		User user = new User();
+//		user.setDeptId(directorAudit);
+//		user.setPostCode("leaderAudit");
+//		List<User> userList = userDao.selectUserListByPostCode(user);
+        return user;
+    }
+
+    public User selectUserOnlyById(String userId) {
+        User user = userDao.selectUserOnlyById(userId);
+
+        if (user == null) {
+            return new User();
+        }
+
+        return user;
+    }
+
+    @Override
+    public String getTaskComments(String taskId) {
+        return userDao.getTaskComments(taskId);
+    }
+
+    @Override
+    public User selectUserByDept(String id, String loginName) {
+        User user = userDao.selectUserByDept(id, loginName);
+        return user;
+    }
+
+    @Override
+    public List<User> selectAgentUserList(User user) {
+
+        return userDao.selectAgentUserList(user);
+    }
+
+    @Override
+    public List<User> selectExpertUserList(User user) {
+
+        return userDao.selectExpertUserList(user);
+    }
+
+    /**
+     * 查询用户所属的部门ID（单位）
+     *
+     * @param id 用户ID
+     * @return
+     */
+    @Override
+    public String getDeptId(String id) {
+
+        return userDao.getDeptId(id);
+    }
+
+    @Override
+    public List<User> selectByDeptId(String deptId) {
+        return userDao.selectUserByDeptId(deptId);
+    }
+
+    public User selectUserByLoginName(String loginName) {
+        return userDao.selectUserByLoginName(loginName);
+    }
+
+
+    /**
+     * 新增用户信息
+     *
+     * @param user 用户信息
+     * @return 结果
+     */
+    @Override
+    public int insertUser(User user) {
+        return userDao.insertUser(user);
+    }
+
+
+    @Override
+    public List<User> selectUserList2(User user) {
+        return userDao.selectUserList2(user);
+    }
+
+    @Override
+    public List<User> selectAll() {
+        return userDao.selectAll();
+    }
+
+    @Override
+    public User selectByUserId(String userId) {
+        return userDao.selectByUserId(userId);
+    }
+
+    @Override
+    public User selectUserByPhoneNumber(String phonenumber, String loginName) {
+        User user = userDao.selectUserByPhoneNumber(phonenumber, loginName);
+        return user;
+    }
+
+
+    @Override
+    public List<User> selectUserByPostCode(String postCode) {
+        return userDao.selectUserByPostCode(postCode);
+    }
+}
+

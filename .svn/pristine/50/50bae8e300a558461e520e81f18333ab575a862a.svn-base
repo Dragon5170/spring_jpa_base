@@ -1,0 +1,213 @@
+//package com.huazhou.bid.judge.util;
+//
+//import com.huazhou.base.FMap;
+//import com.huazhou.base.HashFMap;
+//import com.huazhou.base.ResultUtil;
+//import com.huazhou.bid.judge.entity.BidOpeningList;
+//import com.huazhou.bid.judge.entity.QuotePriceList;
+//import com.huazhou.bid.judge.util.bidListPrice.ZFCGBidListPriceUtil;
+//import com.huazhou.bid.judge.util.score.ZXCDBidScoreUtil;
+//import com.huazhou.util.CheckUtil;
+//import com.huazhou.util.FuncUtil;
+//import org.jsoup.Jsoup;
+//import org.jsoup.nodes.Document;
+//import org.jsoup.nodes.Element;
+//import org.jsoup.select.Elements;
+//
+//import java.math.BigDecimal;
+//import java.util.ArrayList;
+//import java.util.List;
+//import java.util.Map;
+//
+///**
+// *                                      开标一览表
+// *
+// * 投标商：（此处填名称并盖章）                                                         金额单位
+// * -------------------------------------------------------------------------------------------
+// * 序号   项目包号    投标总价     投标保证金       投标的主要设备品牌型号       产地      其他声明
+// * -------------------------------------------------------------------------------------------
+// */
+//public class BidOpenListUtil extends BidDocUtil{
+//
+//    FMap<String, Integer> head;
+//    enum BidOpenListEnum {
+//        TITLE("开标一览表"),
+//        SUPPLIER("投标商"),
+//        AMOUNT_UNIT("金额单位"),
+//        SN("序号"),
+//        PACK_NO("项目包号"),
+//        AMOUNT("投标报价"),
+//        BID_SECURITY("投标保证金"),
+//        DESC("投标的主要设备品牌型号"),
+//
+//        PLACE("产地"),
+//        OTHER_STATEMENTS("其他声明");
+//
+//        String value;
+//
+//        BidOpenListEnum(String value) {
+//            this.value = value;
+//        }
+//    }
+//
+//    public Map read(String htmlFile) {
+//        String html = readHtml(htmlFile);
+//        Document doc = Jsoup.parse(html);
+//        Elements elements = doc.select("table");
+//        int index = getTableIndex(elements, BidOpenListEnum.TITLE.value);
+//        if (index < 0) {
+//            return ResultUtil.error("投标报价一览表错误,没有找到对应表格！");
+//        }
+//
+//        head = readHead(doc, index);
+//        if (null == head) {
+//            return ResultUtil.error("");
+//        }
+//
+//        return readContent(doc, index);
+//    }
+//
+//    FMap readHead(Document doc, int index) {
+//        FMap map = new HashFMap();
+//        doc.select("table")
+//                .get(index)
+//                .select("tr")
+//                .forEach(tr -> {
+//                    System.out.println(tr.text());
+//                    Elements tds = tr.select("td");
+//                    for (int i = 0; i < tds.size(); i++) {
+//                        if (tds.get(i).text().contains(BidOpenListEnum.SN.value)) {
+//                            map.p(BidOpenListEnum.SN.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(BidOpenListEnum.PACK_NO.value)) {
+//                            map.p(BidOpenListEnum.PACK_NO.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(BidOpenListEnum.AMOUNT.value)) {
+//                            map.p(BidOpenListEnum.AMOUNT.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(BidOpenListEnum.BID_SECURITY.value)) {
+//                            map.p(BidOpenListEnum.BID_SECURITY.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(BidOpenListEnum.DESC.value)) {
+//                            map.p(BidOpenListEnum.DESC.value, i);
+//                        }
+//                        if (tds.get(i).text().contains(BidOpenListEnum.PLACE.value)) {
+//                            map.p(BidOpenListEnum.PLACE.value, i);
+//                        }if (tds.get(i).text().contains(BidOpenListEnum.OTHER_STATEMENTS.value)) {
+//                            map.p(BidOpenListEnum.OTHER_STATEMENTS.value, i);
+//                        }
+//                    }
+//                });
+//        return map;
+//    }
+//
+//    FMap readContent(Document doc, int id) {
+//        Elements trs = doc.select("table")
+//                .get(id)
+//                .select("tr");
+//
+//        int start = -1;
+//        //获取列标题行
+//        for (int i = 0; i < trs.size(); i++) {
+//            System.out.println(trs.get(i).text());
+//            if (trs.get(i).text().contains(BidOpenListEnum.PACK_NO.value)
+//                    && trs.get(i).text().contains(BidOpenListEnum.BID_SECURITY.value)) {
+//                start = i + 1;
+//                break;
+//            }
+//        }
+//
+//        //如果未找到列标题行
+//        if (start == -1) {
+//            return ResultUtil.error("开标一览表错误，请检查列[序号，项目包号，投标总价，投标保证金...!]");
+//        }
+//
+//        List<BidOpeningList> content = new ArrayList<>();
+//        //获取明细及总计
+//        BigDecimal amount = BigDecimal.ZERO;
+//        for (int i = start; i < trs.size(); i++) {
+//            String[] c = trs.get(i).text().split(" ");
+//            if (c.length > 3 && CheckUtil.isNotEmpty(c[0])) {
+//
+//
+//                BidOpeningList bol = new BidOpeningList();
+//                bol.setSn(c[head.get(BidOpenListEnum.SN.value)]);
+//                bol.setAmount(Double.parseDouble(c[2].replace((char) 12288, ' ').trim()));
+//                bol.setItem(c[1]);
+//                bol.setQuote(Double.parseDouble(c[2].replace((char) 12288, ' ').trim()));
+//                bol.setRemarks(c[3]);
+//                content.add(bol);
+//            }
+//        }
+//
+//
+//
+//        //获取投标人签名
+//        String signer = null;
+//        for (int i = start; i < trs.size(); i++) {
+//            if (!trs.get(i).text().contains(BidOpenListEnum.SIGN.value)) {
+//                continue;
+//            }
+//
+//
+//            Elements tds = trs.get(i).select("td");
+//            for (int j = 0; j < tds.size(); j++) {
+//                if (tds.get(j).text().contains(BidOpenListEnum.SIGN.value)) {
+//                    signer = getValueWithColon(tds.get(j).text());
+//                }
+//            }
+//        }
+//
+//        return ResultUtil.success(amount, content).p("signer", signer);
+//    }
+//
+//
+//    public Map read1(String htmlFile, String title) {
+//        String html = readHtml(htmlFile);
+//        Document doc = Jsoup.parse(html);
+//        //获取标题行后的第一个表格
+//        Element table = getTableAfterTitle(doc, title);
+//
+//        if (table != null)
+//            System.out.println(table.text());
+//
+//        return ResultUtil.success();
+//    }
+//
+//    public Map read1(String htmlFile, String title,String packNo) {
+//        String html = readHtml(htmlFile);
+//        Document doc = Jsoup.parse(html);
+//        //获取标题行后的第一个表格
+//        Element table = getTableAfterTitle(doc,title,packNo);
+//
+//        if (table != null)
+//            System.out.println(table.text());
+//
+//        return ResultUtil.success();
+//    }
+//
+//
+//    /**
+//     * 开标一览表
+//     * 投标商 （此处填名称并盖章） 金额单位：元 项目包号 投标总价 投标保证金 投标的主要设备品牌型号 产地 其他声明
+//     * 投标人授权代表签字：
+//     * 说明：
+//     * 1、本表投标总价应与投标文件中报价表的总报价一致，否则投标人承担被拒标的风险。
+//     * 2、与本表同时公开唱标的内包括对其投标文件的修改或撒回通知、投标价折扣声明、其他招标人认为应该宣读的内容等。
+//     * 3、本表为唱标用，加盖公章并签字有效，按投标人须知中要求用单独信封密封提交一份
+//     */
+//
+//    public static void main(String[] args) {
+//        String docx = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.docx";
+//        String xmlFile = "D:\\workspace\\ex_cggl\\doc\\招投标\\政府采购招标文件文本（新）.html";
+//
+////        Docx2HtmlUtil.ConvertToHtml(docx,xmlFile);
+//
+//        ZFCGBidListPriceUtil util = new ZFCGBidListPriceUtil();
+//        Map m = util.read(xmlFile,"包1");
+//        System.out.println(m);
+//
+//
+//
+//    }
+//}

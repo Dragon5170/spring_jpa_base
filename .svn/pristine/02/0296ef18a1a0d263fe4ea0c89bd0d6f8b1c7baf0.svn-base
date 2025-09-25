@@ -1,0 +1,243 @@
+package com.huazhou.project.sso;
+
+import com.google.code.kaptcha.Constants;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.system.change.domain.ChangeDiagram;
+import com.huazhou.project.system.change.service.IChangeDiagramService;
+import com.huazhou.project.system.menu.domain.Menu;
+import com.huazhou.project.system.menu.service.IMenuService;
+import com.huazhou.project.system.role.domain.Role;
+import com.huazhou.project.system.role.service.IRoleService;
+import com.huazhou.project.system.user.controller.IndexController;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.zj.dao.ScPszjLogMapper;
+import com.huazhou.project.zj.dao.ScZjcqcjrMapper;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.domain.ScPszjLog;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.AesUtil;
+import com.huazhou.util.CheckUtil;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authc.AuthenticationException;
+import org.apache.shiro.authc.UsernamePasswordToken;
+import org.apache.shiro.session.Session;
+import org.apache.shiro.subject.Subject;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * @Description
+ **/
+@Controller
+@RequestMapping("/sso")
+@Slf4j
+public class SsoController extends BaseController {
+
+    @Autowired
+    IUserService userService;
+
+    @Autowired
+    IRoleService roleService;
+
+    @Autowired
+    IMenuService menuService;
+
+    @Autowired
+    HuazhouConfig huazhouConfig;
+
+    @Autowired
+    private SupplierServ supplierServ;
+
+    @Autowired
+    private IChangeDiagramService changeDiagramService;
+
+    @Autowired
+    private IScPszjService scPszjService;
+
+    @Autowired
+    private ScPszjLogMapper scPszjLogMapper;
+
+    @Autowired
+    private ScZjcqcjrMapper scZjcqcjrMapper;
+
+    @Value("${cas.serverLogoutUrl}")
+    String  logout;
+
+
+    @RequestMapping("/logout")
+    public  String  logOut(HttpServletRequest request) throws IOException {
+        log.info("sso退出登陆==================");
+        HttpSession session =  request.getSession();
+        session.invalidate();
+        return "redirect:"+logout+"?service=https://authserver.hamc.edu.cn/authserver/login";
+    }
+
+
+    @RequestMapping("/authentication")
+    public String sso(String ticket, String source, HttpServletRequest request, Model model) {
+
+        System.out.println("########ticket:"+ticket);
+        System.out.println("######## source:"+source);
+    //    String url = request.getServletContext().getInitParameter("casServerLogoutUrl");
+       // System.out.println("@@@@@@@@@url:"+url);
+        String username = request.getRemoteUser();
+        //String username = "6257668801";
+        //String username = "ccbAdmin01";
+        System.out.println("********username:"+username);
+        // 取身份信息
+        log.info("sso================身份认证======"+username);
+        User user = userService.selectUserByName(username);
+
+        UsernamePasswordToken token = new UsernamePasswordToken(username, username+"@123");
+
+        Subject subject = SecurityUtils.getSubject();
+
+
+        Session session = SecurityUtils.getSubject().getSession();
+
+        //       String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+        //还可以读取一次后把验证码清空，这样每次登录都必须获取验证码
+        session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+        session.setAttribute("source","sso");
+//        //开发环境屏蔽验证码
+//        if (!profile.equals("dev")
+//                && !validateCode.equals(v_code)) {
+//            String msg = "验证码错误";
+//            return Message.error(msg);
+//        }
+
+        try {
+            subject.login(token);
+            //如果当前用户单位不为空
+            String deptId = ShiroUtils.getUser().getDeptId();
+            if (!CheckUtil.isEmpty(deptId)) {
+                setCurrentDept(ShiroUtils.getUser().getDept());
+                setCurrentOrgan(getOrgan(deptId));
+            }
+ //           List<Role> roles = roleService.selectRolesByUserId(user.getUserId());
+
+            //如果是供应商
+//            if (user.getDeptId() != null
+//                    && roles.stream().anyMatch(r -> r.getRoleId().equals("48c7e505c0b94be698e31aa50d6a00f5"))) {
+//                //获取供应商信息
+//                Supplier supplier = supplierServ.findById(user.getDeptId());
+//                if (CheckUtil.isEmpty(supplier) || !supplier.getStatus().equals(Supplier.StatusEnum.NORMAL.status)) {
+//                    return logout;
+//                }
+//                model.addAttribute("supplier", supplier);
+//            }
+//
+//            //如果是专家
+//            if (user.getDeptId() != null
+//                    && roles.stream().anyMatch(r -> r.getRoleId().equals("05bd367cb8e0431b9dc6d1459c296836"))) {
+//                //获取供专家信息
+//                ScPszj scPszj = scPszjService.selectScPszjById(user.getDeptId());
+//
+//                if (CheckUtil.isEmpty(scPszj) || !scPszj.getEnabled().equals(ScPszj.EnabledEnum.NORMAL.status)) {
+//                    return "redirect:http://authserver.hamc.edu.cn/authserver/logout";
+//                }
+//                getPszj(model,scPszj,user);
+//            }
+            model.addAttribute("logout","/sso/logout");
+            if(CheckUtil.isNotEmpty(source)){
+                model.addAttribute("source", AesUtil.getDeCode(source,AesUtil.key));
+            }else{
+                model.addAttribute("source",null);
+            }
+            resultModel(model,user);
+                return "index";
+        } catch (AuthenticationException e) {
+            String msg = "用户或密码错误";
+            if (CheckUtil.isNotEmpty(e.getMessage())) {
+                msg = e.getMessage();
+            }
+            return msg;
+        }
+    }
+
+
+    Model  resultModel(Model model,User user){
+        //如果是admin账号没有部门信息
+        if (!"admin".equals(user.getLoginName())) {
+            model.addAttribute("deptName", user.getDept().getDeptName());
+            model.addAttribute("dwname", getOrgan().getDeptName());
+        }
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            Supplier supplier = supplierServ.findById(user.getDeptId());
+            model.addAttribute("gys", supplier.getName());
+        }
+
+        // 根据用户id取出菜单
+        List<Menu> menus = menuService.selectMenusByUserId(user.getUserId());
+        model.addAttribute("menus", menus);
+        model.addAttribute("user", user);
+
+        model.addAttribute("copyrightYear", huazhouConfig.getCopyrightYear());
+
+        model.addAttribute("huazhouConfig", huazhouConfig);
+
+        ChangeDiagram cd = changeDiagramService.loadPicture();
+        model.addAttribute("cd", cd);
+
+        return model;
+    }
+
+
+    Model getPszj(Model model , ScPszj scPszj ,User user){
+             //获取供专家信息
+                ScPszjLog log = new ScPszjLog();
+                log.setScPszjId(scPszj.getId());
+                log.setUserId(scPszj.getLoginName());
+                List<ScPszjLog> scPszjLogs = scPszjLogMapper.selectScPszjLogList(log);
+
+                ScPszj scPszj1 = scPszjService.selectScPszjFromId(user.getDeptId());
+                String pmstr="";
+                String pspm = scPszj.getPspm();
+                if (pspm !=null){
+
+                    String[] split = pspm.split(",");
+                    List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+                    if (stringList!=null && stringList.size()>0){
+                        List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                        for (String s : dmmcList) {
+                            pmstr+=s;
+                            pmstr+=",";
+                        }
+                    }
+                }
+                if (pmstr.length()>2){
+                    String substring = pmstr.substring(0, pmstr.length() - 1);
+                    scPszj.setPspm(substring);
+                }
+                model.addAttribute("pszj", scPszj);
+                model.addAttribute("scPszjLogs", scPszjLogs);
+                model.addAttribute("scPszj1", scPszj1);
+                return  model;
+    }
+
+
+
+
+
+
+}

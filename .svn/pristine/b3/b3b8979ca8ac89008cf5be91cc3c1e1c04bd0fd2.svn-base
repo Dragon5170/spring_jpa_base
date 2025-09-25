@@ -1,0 +1,103 @@
+package com.huazhou.equipment.controller;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Page;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.equipment.dto.EqFinder;
+import com.huazhou.equipment.dto.EquipmentCardCheck;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.equipment.service.EquipmentCardService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Comparator;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class EquipmentCardApi extends BaseController {
+
+    @Autowired
+    EquipmentCardService equipmentCardService;
+
+    @RequestMapping("/system/equipment_card/save")
+    public Map save(@RequestBody EquipmentCard equipmentCard){
+        EquipmentCardCheck check = new EquipmentCardCheck(equipmentCard);
+        if(check.hasErrors()){
+            return ResultUtil.error(check.getMsg());
+        }
+
+        equipmentCardService.save(equipmentCard);
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/system/equipment_card/{id}")
+    public Map getReg(@PathVariable("id") String id) {
+        EquipmentCard equipmentCard = equipmentCardService.findOne(id);
+        if (CheckUtil.isEmpty(equipmentCard)) {
+            return ResultUtil.error("id不能为空");
+        }
+        return ResultUtil.success(equipmentCard.toMap());
+    }
+
+    @RequestMapping("/system/equipment_card/find")
+    public Map find(EqFinder finder){
+        Page<EquipmentCard> page = equipmentCardService.find(finder);
+        return ResultUtil.success(page.getTotalCount(),page.getItems().stream().map(EquipmentCard::toMap).collect(Collectors.toList()));
+    }
+
+    /**
+     * 根据登记id查设备
+     * @param regId
+     * @return
+     */
+    @RequestMapping("/system/equipment_card/list/{regId}")
+    public Map findByRedId(@PathVariable("regId") String regId){
+        return ResultUtil.success(equipmentCardService.findByRegId(regId).stream().map(EquipmentCard::toMap).collect(Collectors.toList()));
+    }
+
+
+    /**
+     * 根据登记id查设备
+     * @param regId
+     * @return
+     */
+    @RequestMapping("/system/equipment_card/find/{regId}")
+    public Map findByRedId(EqFinder finder,@PathVariable("regId") String regId){
+        Page<EquipmentCard> page = equipmentCardService.find(finder,regId);
+
+        //加排序
+        return ResultUtil.success(
+                page.getTotalCount(),
+                page.getItems()
+                        .stream()
+                        .sorted(Comparator.comparing(e-> -Integer.parseInt(e.getDeviceNum().substring(e.getDeviceNum().indexOf("-")))))
+                        .map(EquipmentCard::toMap)
+                        .collect(Collectors.toList())
+        );
+    }
+
+    /**
+     * 打印根据登记id查设备
+     * @param id
+     * @return
+     */
+    @ResponseBody
+    @RequestMapping("/system/equipment_card/dyFind/{id}")
+    public Map dyFind(EqFinder finder, @PathVariable("id") String id){
+        Page<EquipmentCard> page = equipmentCardService.find(finder,id);
+
+        //加排序
+        return ResultUtil.success(
+                page.getTotalCount(),
+                page.getItems()
+                        .stream()
+                        .sorted(Comparator.comparing(e-> -Integer.parseInt(e.getDeviceNum().substring(e.getDeviceNum().indexOf("-")))))
+                        .map(EquipmentCard::toMap)
+                        .collect(Collectors.toList())
+        );
+    }
+
+}

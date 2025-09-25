@@ -1,0 +1,86 @@
+package com.huazhou.bidding.controller;
+
+
+import com.huazhou.bidding.entity.JjJjxx;
+import com.huazhou.bidding.service.IJjJjxxService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 竞价信息结果Controller
+ * 
+ * @author shangshufeng
+ * @date 2020-08-19
+ */
+@Controller
+@RequestMapping("/jjxx/jjxx")
+public class JjJjxxController extends BaseController
+{
+    private String prefix = "bidding/jjxx";
+
+    @Autowired
+    private IJjJjxxService jjJjxxService;
+
+    @RequiresPermissions("jjxx:jjxx:view")
+    @GetMapping()
+    public String jjxx()
+    {
+        return prefix + "/jjxx";
+    }
+
+    /**
+     * 查询采购项目列表
+     */
+    @RequiresPermissions("jjxx:jjxx:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(JjJjxx jjxx)
+    {
+        startPage();
+        List<JjJjxx> list = new ArrayList<JjJjxx>();
+        if(SecurityUtils.getSubject().hasRole("1")){
+        	
+        	list = jjJjxxService.selectJjJjxxAdminList(jjxx);
+        	
+        }else if(SecurityUtils.getSubject().hasRole("gys")){
+        	
+        	list = jjJjxxService.selectJjJjxxGysList(jjxx);
+        	
+        }else if(SecurityUtils.getSubject().hasRole("zzz")){
+        	
+        	list = jjJjxxService.selectJjJjxxZzzList(jjxx);
+        	
+        }
+        return getDataTable(list);
+    }
+    
+    /**
+     * 查看项目报价详情
+     */
+    @GetMapping("/edit/{cgxmid}")
+    public String edit(@PathVariable("cgxmid") String cgxmid, ModelMap mmap)
+    {
+    	JjJjxx jx = new JjJjxx();
+    	jx.setCgxmid(cgxmid);
+    	if(SecurityUtils.getSubject().hasRole("gys")){
+            jx.setUserid(ShiroUtils.getUserId());
+    	}
+        List<JjJjxx>   jjxx = jjJjxxService.selectJjJjxxById(jx);
+        mmap.put("jjxx", jjxx);
+        return prefix + "/edit";
+    }
+    
+}

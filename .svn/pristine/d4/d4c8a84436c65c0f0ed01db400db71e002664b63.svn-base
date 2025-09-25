@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+
+    <script src="../../js/commonCss.js"></script>
+
+    <script src="../../js/commonJs.js"></script>
+
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        let id = getUrlPara('id');
+        $(function () {
+            getDirector()
+
+            show(id)
+            loadApproves(id)
+        })
+
+
+        function showContractPdf(){
+            loadData("/contract/print/pdf?taskId=" + id, function (item) {
+                window.open(item.data);
+            })
+        }
+
+        function show(id) {
+            loadData('/contract/view?id=' + id, function (item) {
+
+                $("#form-add").toForm(item.data);
+
+                if(item.data.goodsList != null){
+                    item.data.goodsList.forEach(function (data) {
+                        addGoods(data);
+                    });
+                }
+                if(item.data.fileList != null){
+                    item.data.fileList.forEach(function (data) {
+                        addAttachs(data);
+                    });
+                }
+
+                addDirectorOption(item.data.director)
+
+            })
+        }
+
+        function addAttachs(data) {
+            let v_li = '<li>                                                                                   '
+                + '<a href="' + data.filePath + '">' + data.fileName + '</a>'
+                + '<button class="btn btn-sm" style="margin-left: 5px;" onclick="showUploadFile(\'' + data.filePath + '\',\'' + data.fileName + '\') ">查看</button>'
+                + '</li>                                                                                  ';
+            $("#_files").append(v_li);
+        }
+
+        function addGoods(data) {
+            let index = $("#add-table > tbody > tr").length;
+
+            let html = '<tr>' +
+                '   <td style="text-align: center">' + (index + 1) + '</td>' +
+                '   <td><input class="form-control" type="text" name="goodsList[' + (index) + '].name" value="' + data.name + '"  readonly ></td>' +
+                '   <td><input class="form-control" type="text" name="goodsList[' + (index) + '].brand" value="' + (data.brand == null ? '' : data.brand) + '" required placeholder="请输入品牌" readonly></td>' +
+                '   <td><input class="form-control" type="text" name="goodsList[' + (index) + '].model" value="' + (data.model == null ? '' : data.model) + '" required placeholder="请输入型号" readonly></td>' +
+                '   <td><input class="form-control" type="text" name="goodsList[' + (index) + '].specification" value="' + (data.specification == null ? '' : data.specification) + '" placeholder="请输入规格/参数"  readonly></td>' +
+                '   <td><input class="form-control chang-quantity-ipt" type="text" name="goodsList[' + (index) + '].quantity" value="' + data.quantity + '"  readonly ></td>' +
+                '   <td><input class="form-control" type="text" name="goodsList[' + (index) + '].unit" value="' + (data.unit == null ? '' : data.unit) + '" placeholder=""  readonly></td>' +
+                '   <td><input class="form-control chang-price-ipt" type="text" name="goodsList[' + (index) + '].price" value="' + data.price + '"  readonly ></td>' +
+                '   <td><input class="form-control chang-amount-ipt" type="text" name="goodsList[' + (index) + '].amount" value="' + data.amount + '"  readonly ></td>' +
+                '</tr>';
+            $('#add-table tbody').append(html);
+        }
+
+        let directorList=[]
+        function getDirector() {
+            loadData('/ndasset/assetForm/getDirector', function (item) {
+                directorList = item.data
+            })
+        }
+
+        function addDirectorOption(val) {
+            directorList.forEach((item) => {
+                if(val==item.deptId){
+                    $('[name="director"]').val(item.deptName)
+                }
+            })
+        }
+
+    </script>
+</head>
+<body>
+
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp; 项目基本信息
+            </div>
+            <div class=" layui-row toggle-content">
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input class="form-control" name="projectId" type="hidden">
+                        <input class="form-control" name="organId" type="hidden">
+                        <input type="text" name="projectName" readonly required=""  class="form-control" value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input type="text" name="projectNumber" readonly id="projectNumber" required="" class="form-control" value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify">
+                         <span>
+                            分包编号:&nbsp;&nbsp;&nbsp;
+                         </span>
+                    </label>
+                    <div class="input-box4">
+                        <input type="text" name="subcontractNo" readonly required="" class="form-control noreadonly"
+                               value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="projectType" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="contractName" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购单位：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="deptName" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>需方代表：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="creatorName" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>需方电话：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="creatorPhone" readonly required=""  class="form-control"
+                               placeholder="" value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>需方地址：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="creatorAddress" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同金额(元)：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="amount" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <!--<div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>预付款比例：</span></label>
+                    <div class="input-box">
+                        <input type="number" min="1" max="100" name="prepayRate"  class="form-control" placeholder=" " value="">
+                    </div>
+                </div>-->
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>付款方式：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="payMethod" class="form-control" placeholder=" " value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>交付日期：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="deliveryTime"
+                               class="form-control"
+                               autocomplete="off"
+                               value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>归口管理部门：</span></label>
+                    <div class="input-box4">
+                        <input type="text" class="form-control" name="directorName">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目复杂度：</span></label>
+                    <div class="input-box">
+                        <input type="text" class="form-control" name="complexityName">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>验收等级：</span></label>
+                    <div class="input-box">
+                        <input type="text" class="form-control" name="acceptanceLevelName">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同编号：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="contractNo" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp; 供应商信息
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>供应商名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierName" readonly required=""  class="form-control" value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>供方代表:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box3">
+                        <input type="text" name="supplierContacts" readonly id="supplierContacts" required="" class="form-control" value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify">
+                         <span>
+                            供方电话:&nbsp;&nbsp;&nbsp;
+                         </span>
+                    </label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierPhone" readonly  required="" class="form-control noreadonly"
+                               value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>供方开户行:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierBank" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>供方账号名称：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierAccountName" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>供方账户：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierAccountNo" readonly required="" class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>供应商地址：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierAddress"  class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>统一信用代码：</span></label>
+                    <div class="input-box4">
+                        <input type="text" name="supplierCreditCode"  class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>企业规模：</span></label>
+                    <div class="input-box4">
+                        <!--大型、小型、中型、微型-->
+                        <input type="text" name="companyScale"  class="form-control"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;合同明细
+            </div>
+            <table id="add-table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;">序号</th>
+                    <th scope="col" style="text-align: center;">采购内容</th>
+                    <th scope="col" style="text-align: center;">品牌</th>
+                    <th scope="col" style="text-align: center;">型号</th>
+                    <th scope="col" style="text-align: center;">规格/参数</th>
+                    <th scope="col" style="text-align: center;">数量</th>
+                    <th scope="col" style="text-align: center;">计量单位</th>
+                    <th scope="col" style="text-align: center;">单价(元)</th>
+                    <th scope="col" style="text-align: center;">小计(元)</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;" >
+
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;合同附件
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <ul class="access adjunct col-md-8" id="_files">
+                        </ul>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width form-bottom" id="approve-div" style="display: none">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审核记录
+            </div>
+            <table id="approves_table" class="table table-bordered" >
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;">序号</th>
+                    <th scope="col" style="text-align: center;">审核环节</th>
+                    <th scope="col" style="text-align: center;">审核结果</th>
+                    <th scope="col" style="text-align: center;">审核意见</th>
+                    <th scope="col" style="text-align: center;">审核人</th>
+                    <th scope="col" style="text-align: center;">审核时间</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;" >
+
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+</body>
+
+</html>

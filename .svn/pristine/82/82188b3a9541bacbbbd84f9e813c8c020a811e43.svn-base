@@ -1,0 +1,108 @@
+var prefix = ctx + "asset/projectBidfb"
+
+function projectBid_search() {
+
+	var projectBid_search_value = {};
+	var search_form = $("#projectBid_search_form").serializeArray();
+	$.each(search_form, function(i, field) {
+		projectBid_search_value[field.name] = field.value;
+	});
+
+	var opt = {
+		query : projectBid_search_value
+	};
+	$('.bootstrap-table').bootstrapTable('refresh', opt);
+
+}
+
+$(function() {
+	var columns = [
+			{
+				field : 'programName',
+				title : '中标项目名称',
+				align : 'center'
+			},
+			{
+				field : 'programBudget',
+				title : '中标项目金额（元）',
+				align : 'center',
+				formatter : function(value, row, index) {
+					if (isNumber(value)) {
+						return fmoney(value, 2);
+					}
+					return value;
+				}
+			},
+			{
+				field : 'purchaseCompany',
+				title : '采购单位',
+				align : 'center'
+			},
+			{
+				title : '操作',
+				align : 'center',
+				formatter : function(value, row, index) {
+					var actions = [];
+					actions.push('<button class="btn btn-primary btn-sm '
+							+ viewFlag + '" type="button"   onclick="view(\''
+							+ row.id
+							+ '\')"><i class="fa fa-eye"></i> 查看</button> ');
+					if(row.projectBid.status=='2'||row.projectBid.status=='0'){
+					actions
+							.push('<button class="btn btn-primary btn-sm '
+									+ editFlag
+									+ '" type="button"   onclick="edit(\''
+									+ row.id
+									+ '\')"><i class="fa fa-edit"></i> 编辑</button> ');
+					}
+					return actions.join('');
+				}
+			} ];
+	var url = prefix + "/list";
+	$.initTable(columns, url);
+});
+
+/* 采购项目中标-新增 */
+function add() {
+	var url = prefix + '/add';
+	layer_showAuto("新增采购项目中标", url);
+}
+
+/* 采购项目中标-修改 */
+function edit(id) {
+	var url = prefix + '/edit/' + id;
+	layer_showAuto("修改采购项目中标", url,1000,1000,true);
+}
+
+/* 采购项目中标-查看 */
+function view(id) {
+	var url = prefix + '/view/' + id;
+	layer_showAuto("查看采购项目中标", url,900,800);
+}
+
+// 单条删除
+function remove(id) {
+	$.modalConfirm("确定要删除选中采购项目中标吗？", function() {
+		_ajax(prefix + "/remove/" + id, "", "post");
+	})
+}
+
+// 批量删除
+function batchRemove() {
+	var rows = $.getSelections("id");
+	if (rows.length == 0) {
+		$.modalMsg("请选择要删除的数据", "warning");
+		return;
+	}
+	$.modalConfirm("确认要删除选中的" + rows.length + "条数据吗?", function() {
+		_ajax(prefix + '/batchRemove', {
+			"ids" : rows
+		}, "post");
+	});
+}
+
+function table_refresh() {
+	$('.bootstrap-table').bootstrapTable('refresh', {
+		query : {}
+	});
+}

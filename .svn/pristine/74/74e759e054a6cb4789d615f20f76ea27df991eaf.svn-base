@@ -1,0 +1,233 @@
+package com.huazhou.project.system.user.controller;
+
+import com.google.code.kaptcha.Constants;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.JWTToken;
+import com.huazhou.base.JwtUtils;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.shiro.service.PasswordService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.PasswordCheck;
+import com.huazhou.util.RsaUtil;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authc.AuthenticationException;
+import org.apache.shiro.authc.UsernamePasswordToken;
+import org.apache.shiro.session.Session;
+import org.apache.shiro.subject.Subject;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletResponse;
+import java.util.Map;
+
+/**
+ * 登录验证
+ *
+ * @author huazhou
+ */
+@Controller
+public class LoginController extends BaseController {
+
+    @Value("${spring.profiles.active}")
+    public String profile;
+
+    @Autowired
+    private IScPszjService scPszjService;
+
+    @Resource(name = "")
+    PasswordService passwordService;
+
+    @GetMapping("/login")
+    public String login(Model model) {
+        return "login";
+    }
+
+    @PostMapping("/login")
+    @ResponseBody
+    public Message ajaxLogin(String username, String password, String validateCode) {
+        //G_20220419 账号解密
+        username = decryptParam(username);
+        if (null == username) {
+            return Message.error();
+        }
+
+        //G_20220419 密码解密
+        password = decryptParam(password);
+        if (null == password) {
+            return Message.error();
+        }
+
+
+        UsernamePasswordToken token = new UsernamePasswordToken(username, password);
+        Subject subject = SecurityUtils.getSubject();
+
+
+        Session session = SecurityUtils.getSubject().getSession();
+
+        String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+        //还可以读取一次后把验证码清空，这样每次登录都必须获取验证码
+        session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+
+
+        //开发环境屏蔽验证码
+        if (!profile.equals("dev")
+                && !profile.equals("test")
+                && !validateCode.equals(v_code)) {
+            String msg = "验证码错误";
+            return Message.error(msg);
+        }
+
+
+
+        try {
+            subject.login(token);
+
+
+            //开发环境不验证密码强度
+            if (!profile.equals("dev")) {
+                //G_20220407 密码强度不够返回错误信息
+                DtoCheckUtil check = new PasswordCheck(password);
+                if (check.hasErrors()) {
+                    return Message.ok(new HashFMap<>().p("code", "302").p("msg", "弱口令，请立即修改密码！").p("userId", getUserId()));
+                }
+            }
+
+
+            //如果当前用户单位不为空
+            String deptId = ShiroUtils.getUser().getDeptId();
+            if (!CheckUtil.isEmpty(deptId)) {
+                setCurrentDept(ShiroUtils.getUser().getDept());
+                setCurrentOrgan(getOrgan(deptId));
+            }
+            /*if (SecurityUtils.getSubject().hasRole("zj")) {
+                ScPszj scPszj = scPszjService.selectScPszjById(deptId);
+                if (scPszj.getEnabled().equals("3")) {
+                    return Message.error("该账号已禁用");
+                }
+            }*/
+            return Message.ok();
+        } catch (AuthenticationException e) {
+            String msg = "用户或密码错误";
+            if (StringUtils.isNotEmpty(e.getMessage())) {
+                msg = e.getMessage();
+            }
+            return Message.error(msg);
+        }
+    }
+
+    final static String privateKey = "MIICdwIBADANBgkqhkiG9w0BAQEFAASCAmEwggJdAgEAAoGBAKYoiGrhZKwBnAjWlNhrf+DFUfVkSKH8YFYPVUurYE1dmLEFrJnNb6/7HKV+SiBkQBr+WZoOHf4hWXHkXrMpPJAWGVMvJc+UL2m1ZW+njIcA096ElrQdvdXPQ50yacOY4Js70fomQI9VCmE/Mt3qXWhGp3Pp2o/sWaaa7chjZcfBAgMBAAECgYBYUDjZnfzVE3HsnKi2MsTgIeCC7g9Q0YQemb27H1ZrKHEsvZhUkwVm4rACIhKiDsan0kKriA9W8EDLMRdIYIWIMIMhN0MObRCvfu5pkepWaeOA+F+T+SL29ijc7GhmS5i1XXznLLKOHAb2tcNkoLTcKxU40sbITSXAuFIZpfvzxQJBANFAJBVDvvAVVRpynUzp7GQe7xmUlODFdAS1Q8HEa5hpdtiWIMWLrVZITfl3C+51vWmG6eQRutwmgmVvk3snn98CQQDLR8dvhAZlJ2LTxj6DFjEw/OiRviFwDlk2sDjQcxz1B5+TdzKYMFaw9RMKCp38kfXQGedDi0QkVEm6E56GLQxfAkEAp3jSaEKEOtqX9kbtJnXCQI+RhcOpNAxUQsBgrmBqTN17xPTC3dhgrsHHxnVFE2Ega6kS4Ppft3sKueyG+PZJuQJAW18uQ+/iOAGWKH7Jhn6pKc3kc+40dXvdmfln8Dpt363Hiq9fbIz9ypi+MBtJnEe3aAzcqL2mqXXBlgRPkxwYnQJBAMOTGdbzd16Rl8yRW+CEj5OSSRzdYPuuiFv0LW/mheITfsm7X/gm3IJ/v6/MyUP2xyAEXDh6vufNlcQUzCPgLUM=";
+
+    private String decryptParam(String param) {
+        try {
+            return RsaUtil.decryptByPrivateKey(param, privateKey);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+
+    @RequestMapping("/sign_in")
+    @ResponseBody
+    public Map login(String username, String password, String validateCode) {
+
+        UsernamePasswordToken token = new UsernamePasswordToken(username, password);
+        Subject subject = SecurityUtils.getSubject();
+
+
+        Session session = subject.getSession();
+
+        String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+        //还可以读取一次后把验证码清空，这样每次登录都必须获取验证码
+        session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+        //开发环境屏蔽验证码
+        if (!profile.equals("dev")
+                && !validateCode.equals(v_code)) {
+            String msg = "验证码错误";
+            return Message.error(msg);
+        }
+
+        try {
+            subject.login(token);
+
+            //如果当前用户单位不为空
+            String deptId = ShiroUtils.getUser().getDeptId();
+            if (!CheckUtil.isEmpty(deptId)) {
+                setCurrentDept(ShiroUtils.getUser().getDept());
+                setCurrentOrgan(getOrgan(deptId));
+            }
+
+            User user = getUser();
+            return ResultUtil.success("登录成功").p("token", JwtUtils.createJwt(user.getUserId(), user.getLoginName(), null));
+
+        } catch (AuthenticationException e) {
+            String msg = "用户或密码错误";
+            if (StringUtils.isNotEmpty(e.getMessage())) {
+                msg = e.getMessage();
+            }
+            return ResultUtil.error(msg);
+        }
+    }
+
+    /**
+     * 清除锁定账号,账号解锁
+     * @param username
+     * @return
+     */
+    @ResponseBody
+    @RequestMapping("/unlock/{username}")
+    public Map clearCache(@PathVariable("username") String username) {
+        if(!"admin".equals(getUser().getLoginName())){
+            return ResultUtil.error();
+        }
+        passwordService.clearLoginRecordCache(username);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 为了解密报价验证当前用户登录口令
+     *
+     * @param password
+     * @return
+     */
+    @RequestMapping("/check/user/password")
+    @ResponseBody
+    public Map checkPassword(String password) {
+        User user = getUser();
+        if (CheckUtil.isEmpty(user)
+                || CheckUtil.isEmpty(password)) {
+            return ResultUtil.error("校验失败");
+        }
+
+        UsernamePasswordToken token = new UsernamePasswordToken(user.getLoginName(), password);
+        Subject subject = SecurityUtils.getSubject();
+        try {
+            subject.login(token);
+            return ResultUtil.success("校验成功");
+        } catch (AuthenticationException e) {
+            return ResultUtil.error("校验失败");
+        }
+    }
+
+
+
+
+    @GetMapping("/unauth")
+    public String unauth() {
+        return "/error/unauth";
+    }
+}

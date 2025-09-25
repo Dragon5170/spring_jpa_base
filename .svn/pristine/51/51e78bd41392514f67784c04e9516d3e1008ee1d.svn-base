@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hnyz-web-deployment
+  namespace: zcmana
+spec:
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hnyz-web
+  template:
+    metadata:
+      labels:
+        app: hnyz-web
+    spec:
+      nodeName: k8s-master1
+      containers:
+        - name: hnyz-web
+          env:
+            - name: TZ
+              value: CST-8
+          image: registry.cn-hangzhou.aliyuncs.com/ik_docker/hnyz-asset-image:v24
+          resources:
+            requests:
+              memory: 4G
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: hnyz-web-volume
+              mountPath: /home
+            - name: localtime
+              mountPath: /etc/localtime
+      volumes:
+        - name: hnyz-web-volume
+          persistentVolumeClaim:
+            claimName: zcmana-node2-storage
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+
+---
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: hnyz-web-service
+  namespace: zcmana
+spec:
+  selector:
+    app: hnyz-web
+  ports:
+    - port: 80
+      targetPort: 8080
+      nodePort: 38080
+  type: LoadBalancer
+  loadBalancerIP: 172.16.111.146

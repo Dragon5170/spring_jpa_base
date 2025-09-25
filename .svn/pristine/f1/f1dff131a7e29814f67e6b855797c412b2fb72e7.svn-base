@@ -1,0 +1,360 @@
+package com.huazhou.workflow.api;
+
+import com.huazhou.base.*;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.*;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfAlarm;
+import com.huazhou.workflow.entity.WfDeploy;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.TaskAlarmServ;
+import com.huazhou.workflow.service.WfDeployService;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.validation.Valid;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class TaskApi extends BaseController {
+
+    @Autowired
+    WfDeployService deployService;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    TaskAlarmServ alarmServ;
+
+    //启动一个审批
+    @RequestMapping("/task/start")
+    public Map start(@RequestBody @Valid WfTask t, BindingResult validator) {
+        //spring通用校验工具
+        if (validator.hasErrors()) {
+            return ResultUtil.error(validator);
+        }
+
+
+        //启动工作流加锁
+        if (!LockUtil.lock(t.getInstanceId())) {
+            return ResultUtil.error("稍后再试！");
+        }
+
+        try {
+            int r = wfTaskService.startTask(t);
+
+            if (r == 1) {
+                return ResultUtil.error("已在审核中！");
+            }
+            return ResultUtil.success();
+
+        } finally {
+            //解锁
+            LockUtil.unlock(t.getInstanceId());
+        }
+    }
+
+    //执行一个审批
+    @RequestMapping("/task/complete")
+    public Map complete(@RequestBody Approve approve) {
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if (approveCheck.hasErrors()) {
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        return wfTaskService.complete(approve);
+    }
+
+    //查看待审批流程
+    @RequestMapping("/task/wait")
+    public Map findWait(TaskFinder f) {
+        User user = getUser();
+        Dept organ = getOrgan(user.getDeptId());
+        if (null == organ) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        Page taskPage = wfTaskService.findWait(organ.getDeptId(), user.getUserId(), f);
+
+        return ResultUtil.success(taskPage.getTotalCount(), taskPage.getItems());
+    }
+
+    @RequestMapping("/task/wait/get")
+    public Map getWait(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error("参数错误");
+        }
+
+        return ResultUtil.success(wfTaskService.getWait(getUser(), id));
+    }
+
+
+    //查看已完成待审批流程
+    @RequestMapping("/task/find")
+    public Map find(TaskFinder f) {
+        Dept organ = getOrgan();
+        if (CheckUtil.isEmpty(organ)) {
+            return ResultUtil.success(0,new ArrayList<>());
+        }
+        f.setOrganId(organ.getDeptId());
+
+        if(!CheckUtil.isEmpty(f.getDefinitionKey())){
+            f.setDefinitionKeys(Arrays.asList(f.getDefinitionKey()));
+        }else{
+            //已设置预警的流程
+            List<WfDeploy> deployList = deployService.list();
+            if(CheckUtil.isEmpty(deployList)){
+                return ResultUtil.success(0,new ArrayList<>());
+            }else{
+                f.setDefinitionKeys(deployList.parallelStream().map(WfDeploy::getDefinitionKey).collect(Collectors.toList()));
+            }
+        }
+
+        //预警信息过滤
+        if(!CheckUtil.isEmpty(f.getTaskName()) && ((!CheckUtil.isEmpty(f.getStartTime()) && !CheckUtil.isEmpty(f.getEndTime()))
+                || !CheckUtil.isEmpty(f.getAlarmStatus())
+                || !CheckUtil.isEmpty(f.getOverdueStatus()))){
+            List<String> taskInstanceIds = alarmServ.findTaskInstanceIds(f);
+            if(!CheckUtil.isEmpty(taskInstanceIds)){
+                f.setTaskInstanceIds(taskInstanceIds);
+            }else{
+                return ResultUtil.success(0,new ArrayList<>());
+            }
+        }
+
+
+        Page<WfTask> taskPage = wfTaskService.find(f);
+        if (CheckUtil.isEmpty(taskPage.getItems())) {
+            return ResultUtil.success(taskPage.getTotalCount(), taskPage.getItems());
+        }
+
+        List<WfTask> resultList = new ArrayList<>();
+
+        List<WfTask> collect = taskPage.getItems().parallelStream().collect(Collectors.toList());
+
+        //添加预警信息
+        List<WfAlarm> alarmsList = alarmServ.findByTaskInstanceIds(taskPage.getItems().parallelStream().map(WfTask::getTaskInstanceId).collect(Collectors.toList()));
+        if (!CheckUtil.isEmpty(alarmsList)) {
+            //绑定流程预警信息
+            collect.forEach(wf -> {
+                List<WfAlarm> alarms = alarmsList.parallelStream().filter(al -> wf.getTaskInstanceId().equals(al.getTaskInstanceId())).collect(Collectors.toList());
+                if (!CheckUtil.isEmpty(alarms)) {
+                    wf.setAlarmList(alarms);
+                    resultList.add(wf);
+                }
+            });
+            collect.removeAll(resultList);
+        }
+
+        resultList.addAll(collect);
+
+        //获取审批记录
+        List<String> taskInstanceIds = resultList.parallelStream().map(WfTask::getTaskInstanceId).collect(Collectors.toList());
+        Map<String, List<Approve>> approveMap = approveServ.findByTaskInstanceIds(taskInstanceIds);
+
+        //获取流程任务集合
+//        List<String> tids = resultList.parallelStream().map(WfTask::getTaskInstanceId).collect(Collectors.toList());
+//        Map<String, List<String>> taskMap = wfTaskService.findTaskNameByTaskInstanceIds(tids);
+
+        resultList.forEach(wf -> {
+//            List<String> taskNames = taskMap.get(wf.getTaskInstanceId());
+            List<String> taskNames = wfTaskService.findTaskNameByTaskInstanceId(wf.getTaskInstanceId());
+            List<Approve> approves = approveMap.get(wf.getTaskInstanceId());
+            List<String> aptns = new ArrayList<>();
+            if (!CheckUtil.isEmpty(approves)) {
+                approves.
+                        forEach(ap -> {
+                            if (!CheckUtil.isEmpty(ap.getTaskName()) && !aptns.contains(ap.getTaskName())) {
+                                aptns.add(ap.getTaskName());
+                            }
+                        });
+                taskNames.removeAll(taskNames.parallelStream().filter(n -> aptns.parallelStream().anyMatch(a -> n.equals(a))).collect(Collectors.toList()));
+            }else{
+                Approve submitAp = approveServ.findSubmitTaskByInstanceId(wf.getInstanceId());
+                if(!CheckUtil.isEmpty(submitAp) && (!CheckUtil.isEmpty(submitAp.getTaskName()))){
+                    approves = new ArrayList<>();
+                    approves.add(submitAp);
+                    aptns.add(submitAp.getTaskName());
+                }
+            }
+
+            aptns.addAll(taskNames);
+
+            wf.setApproveList(approves);
+            //添加流程审批环节信息
+            wf.setApproveTasks(aptns.parallelStream().collect(Collectors.joining(",")));
+        });
+
+
+        return ResultUtil.success(taskPage.getTotalCount(), resultList.parallelStream().map(WfTask::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/task/get")
+    public Map find(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error("参数错误");
+        }
+
+        WfTask wfTask = wfTaskService.getById(id);
+        if (CheckUtil.isEmpty(wfTask)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(wfTask.toMap());
+    }
+
+    /**
+     * 根据实例id获取工作流待办任务
+     */
+    @RequestMapping("/task/instance_id/{id}")
+    public Map getByInstanceId(@PathVariable("id") String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error("参数错误");
+        }
+
+        WfTask task = wfTaskService.findByInstanceId(id);
+        if (CheckUtil.isEmpty(task)) {
+            return ResultUtil.error("当前任务已完成！");
+        }
+
+        //todo: 加上当前用户的判断
+        User user = getUser();
+        //如果当前用户不是admin
+        if (!"1".equals(user.getUserId())) {
+            //待办用户id集合
+            List<String> collect = Arrays.asList(task.getTaskAssigneeIds().split(",")).stream().collect(Collectors.toList());
+            //如果当前用户id不在待办用户id集合中
+            if (collect.stream().noneMatch(userId -> userId.equals(user.getUserId()))) {
+                //返回错误信息
+                return ResultUtil.error("当前用户任务已完成！");
+            }
+        }
+
+
+        return ResultUtil.success(task.toMap());
+    }
+
+
+    //查看工作流已定义的流程信息
+    @RequestMapping("/task/act/deploy/find")
+    public Map findDeploy(Finder f) {
+        Page page = wfTaskService.findDeploy(f);
+        return ResultUtil.success(page.getTotalCount(), page.getItems());
+    }
+
+
+    //根据流程定义及获取
+    @RequestMapping("/task/step/find")
+    public Map findByDefKey(String defKey) {
+        if (CheckUtil.isEmpty(defKey)) {
+            return ResultUtil.error("参数错误");
+        }
+
+        List<Map> tasks = wfTaskService.findTasksByDefinitionKey(defKey);
+        if (CheckUtil.isEmpty(tasks)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(tasks);
+    }
+
+
+    //变更环节审批人
+    @RequestMapping("/task/change/step")
+    public Map changeStep(String instanceId, String userId) {
+        if (CheckUtil.isEmpty(instanceId) || CheckUtil.isEmpty(userId)) {
+            return ResultUtil.error("参数错误");
+        }
+
+        User user = getUserById(userId);
+        if (CheckUtil.isEmpty(user)) {
+            return ResultUtil.error("用户参数错误");
+        }
+
+        //变更工作流中的审批人
+        int r = wfTaskService.changeTaskUser(instanceId, user);
+        if (r == 2) {
+            return ResultUtil.error("没有找到待办任务！");
+        } else if (r == 1) {
+            return ResultUtil.error("变更环节审批人失败，请联系管理员！");
+        }
+
+
+        return ResultUtil.success();
+    }
+
+
+
+
+
+/*
+
+    //测试全局异常捕获
+    @RequestMapping("/task/test/")
+    public Map test(String a) {
+        WfTask w = new WfTask();
+        w.setId("XXXXXXX");
+        w.setInstanceLink("xx");
+        w.setDefinitionKey("xx");
+        w.setTitle("xx");
+        w.setInstanceId("xxx");
+        w.setDeptName("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+
+        if("1".equals(a)){
+            w.getTaskId().split(",");
+        }
+
+        wfTaskService.save(w);
+        return ResultUtil.success();
+    }
+*/
+
+/*
+    //测试全局异常捕获
+    @RequestMapping("/contract/test")
+    public Map test(@Valid Contract contract, BindingResult result) {
+        //contract.validData(result);
+
+        //spring通用校验工具
+        if (result.hasErrors()) {
+            return ResultUtil.error(result);
+        }
+
+        contract.getContractNo().split(",");
+
+        int i = 10/0;
+
+        return ResultUtil.success();
+    }
+    */
+
+
+}

@@ -1,0 +1,519 @@
+package com.huazhou.acceptance.service;
+
+import com.huazhou.acceptance.dao.AcceptanceDao;
+import com.huazhou.acceptance.dto.AcceptanceFinder;
+import com.huazhou.acceptance.entity.Acceptance;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+public class AcceptanceSrvImpl extends BaseSrvImpl implements AcceptanceSrv {
+    @Autowired
+    AcceptanceDao acceptanceDao;
+    @Autowired
+    ApproveServ approveServ;
+
+    /**
+     * 验收保存
+     *
+     * @param a
+     * @return
+     */
+    @Override
+    @Transactional
+    public int save(Acceptance a) {
+        Acceptance old = null;
+        if (a.getId() != null) {
+            old = acceptanceDao.findOne(a.getId());
+        }
+
+        //根据合同id匹配验收，不能重复
+        //2024-06-14 不再校验合同id
+        /*
+        if (old == null && !CheckUtil.isEmpty(a.getContractId())) {
+            old = acceptanceDao.findByContractId(a.getContractId());
+        }
+        */
+
+        //todo: 项目验收是否考虑可以重复
+
+
+        //如果是新增
+        if (old == null) {
+            //todo: 验收单号
+            a.setAcceptanceNo(DateUtil.yyyymmdd() + (new Random().nextInt(9999 - 1000) + 1000));
+
+            //如果项目信息不为空
+            if (!CheckUtil.isEmpty(a.getAssetForm())) {
+
+                //验收部门已项目的部门相同
+                Dept dept = getDeptById(a.getAssetForm().getSysDeptId());
+                a.setDeptId(a.getAssetForm().getSysDeptId());
+                a.setDeptName(dept.getDeptName());
+
+                //项目复杂度
+                if (!CheckUtil.isEmpty(a.getAssetForm().getComplexity())) {
+                    String oa_complexity = getByDictByKey("oa_complexity", a.getAssetForm().getComplexity());
+                    //项目复杂度
+                    a.setComplexity(oa_complexity);
+                }
+
+                //验收级别名称
+                if (!CheckUtil.isEmpty(a.getAssetForm().getAcceptanceLevel())) {
+                    String oa_acceptance_level = getByDictByKey("oa_acceptance_level", a.getAssetForm().getAcceptanceLevel());
+                    //验收级别名称
+                    a.setLevelName(oa_acceptance_level);
+                }
+
+                //获取归口部门id(如果不等于1)
+                if (!CheckUtil.isEmpty(a.getAssetForm().getDirector())
+                        && !"1".equals(a.getAssetForm().getDirector())) {
+                    a.setDirector(a.getAssetForm().getDirector());
+                    a.setDirectorName(getDeptById(a.getDirector()).getDeptName());
+                }
+
+            }
+
+            //如果合同信息不为空，获取合同信息
+            if (!CheckUtil.isEmpty(a.getContract())) {
+                //以合同的部门为准
+                a.setDeptId(a.getContract().getDeptId());
+                a.setDeptName(a.getContract().getDeptName());
+                //合同签订时间
+                a.setSigningTime(a.getContract().getSigningTime());
+                //从合同中获取项目信息
+                a.setProjectId(a.getContract().getProjectId());
+                a.setProjectName(a.getContract().getProjectName());
+            }
+
+            //todo: 如果部门信息为空(既不按合同也不按项目)
+            if (CheckUtil.isEmpty(a.getDeptId())) {
+                //如果没有以当前用户
+              /*  User user = getUser();
+                a.setDeptId(user.getDeptId());
+                a.setDeptName(user.getDeptName());*/
+            }
+
+
+            //初始化状态
+            a.setStatus(Acceptance.Status.待提交.status);
+
+            setBaseInfo(a, old);
+
+            acceptanceDao.save(a);
+        } else {
+            setBaseInfo(a, old);
+
+            //如果当前部门id为空
+            if (CheckUtil.isEmpty(a.getDeptId())) {
+                User user = getUser();
+                a.setDeptId(user.getDeptId());
+                a.setDeptName(user.getDeptName());
+            }
+
+            a.setAcceptanceNo(old.getAcceptanceNo());
+            a.setStatus(old.getStatus());
+
+            //保存
+            acceptanceDao.save(a);
+        }
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int addAcceptTask(Acceptance a) {
+        Acceptance old = acceptanceDao.getOne(a.getId());
+        if (old == null) {
+            return 1;
+        }
+
+        setUpdateInfo(old);
+        //如果已经存在只添加新的验收记录
+        old.addAcceptTask(a.getAcceptTaskArray().get(0));
+
+        //保存
+        acceptanceDao.save(old);
+
+        return 0;
+    }
+    @Override
+    @Transactional
+    public int update(Acceptance a) {
+        Acceptance old = acceptanceDao.getOne(a.getId());
+        if (old == null) {
+            return 1;
+        }
+
+        setUpdateInfo(old);
+
+        acceptanceDao.save(old);
+
+        return 0;
+    }
+
+    /**
+     * 提交审核,包含每一级的提交审核
+     *
+     * @param id
+     * @return
+     */
+    @Override
+    @Transactional
+    public int submit(String id) {
+        Acceptance one = acceptanceDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        one.setStatus(Acceptance.Status.待审核.status);
+
+        setUpdateInfo(one);
+
+        acceptanceDao.save(one);
+        return 0;
+    }
+
+/*
+    @Override
+    @Transactional
+    public int submit(String id) {
+        Acceptance one = acceptanceDao.findOne(id);
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        //如果当前状态是待初验
+        if (Acceptance.Step.初验.step.equals(one.getStep())) {
+
+            one.setStatus(Acceptance.Status.待初验审核.status);
+            one.setStep(Acceptance.Step.初验审核.step);
+
+        } else if (Acceptance.Step.复验.step.equals(one.getStep())
+                && !Acceptance.Step.结束.step.equals(one.getNextStep())) {
+
+            //如果当前状态是待复验 并且 下一个步骤不等于结束
+            one.setStatus(Acceptance.Status.待复验审核.status);
+            one.setStep(Acceptance.Step.复验审核.step);
+
+        } else if (Acceptance.Step.终验.step.equals(one.getStep())
+                && !Acceptance.Step.结束.step.equals(one.getNextStep())) {
+
+            //如果当前状态是待复验 并且 下一个步骤不等于结束
+            one.setStatus(Acceptance.Status.待终验审核.status);
+            one.setStep(Acceptance.Step.终验审核.step);
+
+        } else {
+            return 2;
+        }
+
+        one.setReviewResultTips("");
+
+        setUpdateInfo(one);
+
+        acceptanceDao.save(one);
+        return 0;
+    }
+*/
+
+
+   /*
+    //保存审核结果
+    @Override
+    @Transactional
+    public int review(Approve approve) {
+        Acceptance one = acceptanceDao.findOne(approve.getInstanceId());
+
+        //如果当前的步骤不一致,说明审核环节错误
+        if (!one.getStep().equals(Integer.valueOf(approve.getTaskId()))) {
+            return 1;
+        }
+
+        //设置审核环节名称
+        approve.setApproveLink(one.getStepTips());
+
+        //如果当前审批环节不同意
+        if (Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())) {
+            setFailedStatus(one);
+        } else {
+            setPassedStatus(one);
+        }
+
+        setUpdateInfo(one);
+
+        //保存验收更新
+        acceptanceDao.save(one);
+
+        //保存审核记录
+        approveServ.save(approve);
+
+        return 0;
+    }
+
+    //设置审核失败后的状态及步骤
+    private void setFailedStatus(Acceptance one) {
+        //如果是初审不同意
+        if (Acceptance.Status.待初验审核.status.equals(one.getStatus())) {
+            one.setReviewResultTips("初验审核不通过");
+            one.setStatus(Acceptance.Status.初验审核不通过.status);
+            one.setStep(Acceptance.Step.初验.step);
+        } else if (Acceptance.Status.待复验审核.status.equals(one.getStatus())) {
+            one.setReviewResultTips("复验审核不通过");
+            one.setStatus(Acceptance.Status.复验审核不通过.status);
+            one.setStep(Acceptance.Step.复验.step);
+        } else if (Acceptance.Status.待终验审核.status.equals(one.getStatus())) {
+            one.setReviewResultTips("终验审核不通过");
+            one.setStatus(Acceptance.Status.终验审核不通过.status);
+            one.setStep(Acceptance.Step.终验.step);
+        }
+    }
+
+    //设置审核通过的状态及步骤
+    private void setPassedStatus(Acceptance one) {
+        //清空审核状态
+        one.setReviewResultTips("");
+
+        //如果初验审核通过
+        if (Acceptance.Status.待初验审核.status.equals(one.getStatus())) {
+            //初验下一步 结束
+            if (Acceptance.Step.结束.step.equals(one.getNextStep())) {
+                one.setStatus(Acceptance.Status.验收通过.status);
+                one.setStep(Acceptance.Step.结束.step);
+            } else {
+                //或者 过渡到复验收
+                one.setStatus(Acceptance.Status.待复验.status);
+                one.setStep(Acceptance.Step.复验.step);
+            }
+        } else if (Acceptance.Status.待复验审核.status.equals(one.getStatus())) {
+
+            //复验收下一步 结束
+            if (Acceptance.Step.结束.step.equals(one.getNextStep())) {
+                one.setStatus(Acceptance.Status.验收通过.status);
+                one.setStep(Acceptance.Step.结束.step);
+            } else {
+                //或者 过渡到终验
+                one.setStatus(Acceptance.Status.待终验.status);
+                one.setStep(Acceptance.Step.终验.step);
+            }
+
+        } else if (Acceptance.Status.待终验审核.status.equals(one.getStatus())) {
+            //终审验收通过
+            one.setStatus(Acceptance.Status.验收通过.status);
+            one.setStep(Acceptance.Step.结束.step);
+        }
+    }
+*/
+
+    @Override
+    public Acceptance getById(String id) {
+        return acceptanceDao.findOne(id);
+    }
+
+
+    @Override
+    public Page<Acceptance> find(AcceptanceFinder finder) {
+        Specification query = (Specification<Acceptance>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            } else {
+//                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("status"), Acceptance.Status.待初验审核.status));
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("status"), Acceptance.Status.待审核.status));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getCreateBy())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getCreateBy()));
+            }
+            if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("deptName"), "%" + finder.getDeptName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDirector())) {
+                predicates.add(criteriaBuilder.equal(root.get("director"), finder.getDirector()));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getAcceptanceNo())) {
+                predicates.add(criteriaBuilder.like(root.get("acceptanceNo"), "%" + finder.getAcceptanceNo() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectId())) {
+                predicates.add(criteriaBuilder.equal(root.get("projectId"), finder.getProjectId()));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("projectNumber"), "%" + finder.getProjectNumber() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + finder.getProjectName() + "%"));
+            }
+
+            //按合同编号搜索
+            if (CheckUtil.isNotEmpty(finder.getContractNo())) {
+                predicates.add(criteriaBuilder.like(root.get("contractNo"), "%" + finder.getContractNo() + "%"));
+            }
+
+            //按项单位称搜索
+            if (CheckUtil.isNotEmpty(finder.getOrganName())) {
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" + finder.getOrganName() + "%"));
+            }
+
+
+            if (CheckUtil.isNotEmpty(finder.getCreateBy())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getCreateBy()));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getReviewResultTips())) {
+                predicates.add(criteriaBuilder.equal(root.get("reviewResultTips"), finder.getReviewResultTips()));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getAmount())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("amount"), finder.getAmount()));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get(null == finder.getSort() ? "createTime" : finder.getSort())))
+                    .getRestriction();
+        };
+        return acceptanceDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Override
+    public List<Acceptance> findWorkFlowWait(AcceptanceFinder f) {
+
+        List<String> defKeys = Arrays.asList(WorkFlowUtil.HNYZ_ACCEPTANCE_REVIEW,
+                WorkFlowUtil.HNYZ_ACCEPTANCE_REVIEW_3RD);
+
+        List<WfTask> waitList = wfTaskService.findWaitListByDefKeys(defKeys, getUser().getUserId());
+
+        if (CheckUtil.isEmpty(waitList)) {
+            return null;
+        }
+
+        List<String> acceptanceIds = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+
+        List<Acceptance> acceptances = acceptanceDao.findByIds(acceptanceIds);
+
+        return acceptances
+                .stream()
+                .filter(acceptance -> CheckUtil.isEmpty(f.getAcceptanceNo()) ? true : acceptance.getAcceptanceNo().contains(f.getAcceptanceNo()))
+                .filter(acceptance -> CheckUtil.isEmpty(f.getProjectNumber()) ? true : acceptance.getProjectNumber().contains(f.getProjectNumber()))
+                .filter(acceptance -> CheckUtil.isEmpty(f.getProjectName()) ? true : acceptance.getProjectName().contains(f.getProjectName()))
+                .filter(acceptance -> CheckUtil.isEmpty(f.getContractNo()) ? true : CheckUtil.isEmpty(acceptance.getContractNo()) ? false : acceptance.getContractNo().contains(f.getContractNo()))
+                .map(c -> {
+                    WfTask wt = waitList.stream().filter(w -> w.getInstanceId().equals(c.getId())).findFirst().orElse(null);
+                    c.setTaskId(wt.getTaskId());
+                    c.setTaskName(wt.getTaskName());
+                    return c;
+                })
+                .sorted(Comparator.comparing(Acceptance::getUpdateTime).reversed())
+                .collect(Collectors.toList());
+    }
+
+
+    @Override
+    @Transactional
+    public int remove(String id) {
+        Acceptance one = acceptanceDao.findOne(id);
+        acceptanceDao.delete(one);
+        return 0;
+    }
+
+    @Override
+    public List<String> allPassedContractNo() {
+        return acceptanceDao.allPassedContractNo();
+    }
+
+    @Override
+    public List<String> allPassedProjectId() {
+        return acceptanceDao.allPassedProjectId();
+    }
+
+    @Override
+    @Transactional
+    public void passedReview(Acceptance acceptance) {
+
+        //设置审核通过时间
+        acceptance.setStatus(Acceptance.Status.验收通过.status);
+        setUpdateInfo(acceptance);
+
+        acceptanceDao.save(acceptance);
+    }
+
+    @Override
+    @Transactional
+    public void failedReview(Acceptance acceptance) {
+        //更新状态为审核不通过
+        acceptance.setStatus(Acceptance.Status.验收不通过.status);
+        setUpdateInfo(acceptance);
+
+        acceptanceDao.save(acceptance);
+    }
+
+    @Override
+    public List<Acceptance> findByProject(String projectId) {
+        return acceptanceDao.findByProject(projectId);
+    }
+
+    @Override
+    public List<Acceptance> findByProjectNumber(String projectNumber) {
+        return acceptanceDao.findByProjectNumber(projectNumber);
+    }
+
+    //资产入库登记结束后，更新验收单状态
+   /* @Override
+    @Transactional
+    public void setInbound(String acceptanceNo,Integer cardsNum) {
+        if(CheckUtil.isEmpty(acceptanceNo) || CheckUtil.isEmpty(cardsNum)){
+            log.info("资产入库登记结束后，更新验收单状态 acceptanceNo="+acceptanceNo+" cardsNum="+cardsNum);
+            return;
+        }
+
+        Acceptance acceptance = acceptanceDao.findByAcceptanceNo(acceptanceNo);
+        if(CheckUtil.isEmpty(acceptance) || !cardsNum.equals(acceptance.getGoodsList().size())){
+            log.info("资产入库登记结束后，更新验收单状态 acceptance.getGoodsList().size()="+acceptance.getGoodsList().size());
+            return;
+        }
+
+        acceptance.setStatus(Acceptance.Status.资产已入库.status);
+        setUpdateInfo(acceptance);
+        acceptanceDao.save(acceptance);
+    }
+    */
+}

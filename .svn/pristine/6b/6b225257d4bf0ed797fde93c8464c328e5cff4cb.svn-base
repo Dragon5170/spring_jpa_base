@@ -1,0 +1,656 @@
+package com.huazhou.contract.api;
+
+import com.huazhou.base.*;
+import com.huazhou.contract.dto.ContractFinder;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.service.ContractServ;
+import com.huazhou.contract.util.ContractCheck;
+import com.huazhou.contract.util.ContractExcelUtil;
+import com.huazhou.contract.util.ContractTemplateUtil;
+import com.huazhou.docTemplate.entity.DocTemplate;
+import com.huazhou.docTemplate.service.DocTemplateServ;
+import com.huazhou.file.service.FileServ;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 合同接口
+ */
+@RestController
+public class ContractApi extends BaseController {
+
+    @Autowired
+    ContractServ contractServ;
+    @Autowired
+    DocTemplateServ docTemplateServ;
+    @Autowired
+    FileServ fileServ;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    /**
+     * 保存合同信息
+     *
+     * @param contract
+     * @return
+     */
+    @RequestMapping("/contract/save")
+    public Map save(@RequestBody Contract contract) {
+        DtoCheckUtil check = new ContractCheck(contract);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //如果上传了合同附件，则检测附件内容
+        if (!CheckUtil.isEmpty(contract.getFileList())) {
+            if (!CheckUtil.isEmpty(contract.getDocTemplateId())) {
+                UploadFile uploadFile = contract.getFileList().get(0);
+                //检测合同附件是否合格
+                Map map = checkContractAttach(uploadFile.getFilePath(), contract.getDocTemplateId());
+                //如果不合格则返回
+                if (!map.get("code").equals(200)) {
+                    return map;
+                }
+            }
+        }
+
+        int r = contractServ.save(contract);
+        if (r == 1) {
+            return ResultUtil.error("合同编号已经存在");
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 合同补录
+     *
+     * @param contract
+     * @return
+     */
+    @RequestMapping("/contract/saveX")
+    public Map saveX(@RequestBody Contract contract) {
+        DtoCheckUtil check = new ContractCheck(contract);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        /*
+        //如果上传了合同附件，则检测附件内容
+        if (!CheckUtil.isEmpty(contract.getFileList())) {
+            if (!CheckUtil.isEmpty(contract.getDocTemplateId())) {
+                UploadFile uploadFile = contract.getFileList().get(0);
+                //检测合同附件是否合格
+                Map map = checkContractAttach(uploadFile.getFilePath(), contract.getDocTemplateId());
+                //如果不合格则返回
+                if (!map.get("code").equals(200)) {
+                    return map;
+                }
+            }
+        }
+        */
+
+        //todo: 补录合同标识
+        contract.setLegacy(1);
+
+        int r = contractServ.save(contract);
+        if (r == 1) {
+            return ResultUtil.error("合同编号已经存在");
+        }
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/contract/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        Map map = contractServ.review(approve);
+        if (map == null) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(map);
+    }
+
+    @RequestMapping("/contract/creator/find")
+    public Map findCreator(ContractFinder finder) {
+        List<Integer> status = Arrays.asList(
+                Contract.Status.已作废.status,
+                Contract.Status.待提交.status,
+                Contract.Status.待审核.status,
+                Contract.Status.待审批.status,
+                Contract.Status.已通过.status,
+                Contract.Status.已备案.status,
+                Contract.Status.不通过.status
+        );
+
+        finder.setStatusList(status.stream().filter(s -> CheckUtil.isEmpty(finder.getStatus()) || s.equals(finder.getStatus())).collect(Collectors.toList()));
+
+        finder.setDeptId(getUser().getDeptId());
+
+        //只查看正常的
+        finder.setLegacy(0);
+
+        Page<Contract> contracts = contractServ.find(finder);
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 合同查询页面
+     */
+    @RequestMapping("/contract/find")
+    public Map find(ContractFinder finder) {
+
+        finder.setStatusList(Contract.Status.getAllStatus());
+
+        //经办人
+       /* if (!hasRole("1")
+                && !hasRole("xbgyl")
+                && !hasRole("stateAuditNd")
+                && !hasRole("yjzcyly")
+                && !hasRole("xjzcyly")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+*/
+        Page<Contract> contracts = contractServ.find(finder);
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 查询自己的
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/contract/search")
+    public Map search(ContractFinder finder) {
+        List<Integer> status = Arrays.asList(
+                Contract.Status.已作废.status,
+                Contract.Status.待提交.status,
+                Contract.Status.待审核.status,
+                Contract.Status.已备案.status
+        );
+
+        finder.setStatusList(status.stream().filter(s -> CheckUtil.isEmpty(finder.getStatus()) || s.equals(finder.getStatus())).collect(Collectors.toList()));
+
+        if (hasRole("ROLE_ORGAN_PURCHASE_DEPT")) {
+            finder.setCreateBy(getUser().getUserId());
+        } else if (hasRole("ROLE_ORGAN_NORMAL_AUDIT")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<Contract> contracts = contractServ.find(finder);
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+
+    @RequestMapping("/contract/review/find")
+    public Map findReview(ContractFinder finder) {
+
+        List<Integer> status = Arrays.asList(
+                Contract.Status.待审核.status,
+                Contract.Status.待审批.status,
+                Contract.Status.已通过.status,
+                Contract.Status.不通过.status
+        );
+
+        finder.setStatusList(status.stream().filter(s -> CheckUtil.isEmpty(finder.getStatus()) || s.equals(finder.getStatus())).collect(Collectors.toList()));
+
+
+        Page<Contract> contracts = contractServ.find(finder);
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 合同采用普通审核
+     *
+     * @param approve
+     * @return
+     */
+    @RequestMapping("/contract/approve")
+    public Map approve(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        Map map = contractServ.approve(approve);
+        if (map == null) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(map);
+    }
+
+    @RequestMapping("/contract/toVoid")
+    public Map toVoid(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = contractServ.toVoid(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/contract/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = contractServ.delete(id);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/contract/approve/find")
+    public Map findApprove(ContractFinder finder) {
+
+        List<Integer> status = Arrays.asList(
+                Contract.Status.待审批.status,
+                Contract.Status.待审核.status,
+                Contract.Status.不通过.status,
+                Contract.Status.已通过.status
+        );
+
+        finder.setStatusList(status.stream().filter(s -> CheckUtil.isEmpty(finder.getStatus()) || s.equals(finder.getStatus())).collect(Collectors.toList()));
+
+        Page<Contract> contracts = contractServ.find(finder);
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+
+    @RequestMapping("/contract/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        Contract contract = contractServ.get(id);
+        if (CheckUtil.isEmpty(contract)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(contract);
+    }
+
+    /**
+     * 根据模板合成合同
+     *
+     * @param id
+     * @param docTemplateId
+     * @return
+     */
+    @RequestMapping("/contract/attach/generate")
+    public Map generateAttach(String id, String docTemplateId) {
+        if (CheckUtil.isEmpty(id) || CheckUtil.isEmpty(docTemplateId)) {
+            return ResultUtil.error();
+        }
+
+        DocTemplate docTemplate = docTemplateServ.getById(docTemplateId);
+        UploadFile uploadFile = docTemplate.getDocList().get(0);
+        if (CheckUtil.isEmpty(uploadFile) || CheckUtil.isEmpty(uploadFile.getLocalPath())) {
+            return ResultUtil.error("请先上传模板文件");
+        }
+
+        //提取合同
+        Contract contract = contractServ.get(id);
+        if (CheckUtil.isEmpty(contract)) {
+            return ResultUtil.error();
+        }
+
+        //生成的合同路径
+        String filePath = "/upload/" + DateUtil.yyyymmdd() + contract.getProjectId() + ".docx";
+        //生成本地路径
+        String tempFile = HuazhouConfig.getProfile() + filePath;
+        //引用工具
+        ContractTemplateUtil util = new ContractTemplateUtil(contract.getGoodsList());
+        //合成文件
+        util.replaceAndSave(uploadFile.getLocalPath(), tempFile, contract.toTempMap());
+
+        //返回路径
+        Map map = new HashFMap<>()
+                .p("fileName", contract.getContractName() + ".docx")
+                .p("filePath", HuazhouConfig.getStaticAccess() + filePath);
+
+
+        return ResultUtil.success(map);
+    }
+
+    @RequestMapping("/contract/attach/check")
+    public Map attachCheck(String filePath, String docTemplateId) {
+        if (CheckUtil.isEmpty(filePath)) {
+            return ResultUtil.error();
+        }
+
+        if (CheckUtil.isEmpty(docTemplateId)) {
+            return ResultUtil.success();
+        }
+
+        return checkContractAttach(filePath, docTemplateId);
+    }
+
+    Map checkContractAttach(String filePath, String docTemplateId) {
+        String realPath = filePath.replace(HuazhouConfig.getStaticAccess(), HuazhouConfig.getProfile());
+        File attach = new File(realPath);
+        if (CheckUtil.isEmpty(attach)) {
+            return ResultUtil.error();
+        }
+
+        DocTemplate docTemplate = docTemplateServ.getById(docTemplateId);
+        if (CheckUtil.isEmpty(docTemplate)) {
+            return ResultUtil.error("模板文件错误");
+        }
+
+        if (CheckUtil.isEmpty(docTemplate.getClauses())) {
+            return ResultUtil.success();
+        }
+
+        ContractTemplateUtil u = new ContractTemplateUtil();
+
+        return u.checkClause(attach.getAbsolutePath(), docTemplate.getClauses());
+    }
+
+
+    /**
+     * 合同备案查询页面
+     */
+    @RequestMapping("/contract/record/find")
+    public Map findRecord(ContractFinder finder) {
+        finder.setRecordStatusList(Arrays.asList(
+                Contract.RecordStatus.不通过.status,
+                Contract.RecordStatus.待提交.status,
+                Contract.RecordStatus.待审核.status,
+                Contract.RecordStatus.已通过.status
+        ));
+
+        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<Contract> contracts = contractServ.findRecord(finder);
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 合同备案审批查询页面
+     */
+    @RequestMapping("/contract/record/review/find")
+    public Map findRecordReview(ContractFinder finder) {
+        finder.setRecordStatusList(Arrays.asList(
+                Contract.RecordStatus.不通过.status,
+                Contract.RecordStatus.待审核.status,
+                Contract.RecordStatus.已通过.status
+        ));
+
+        if (!hasRole("1")
+                && !hasRole("ROLE_HT_BEIAN")
+        ) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<Contract> contracts = contractServ.findRecord(finder);
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 查找已备案的合同
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/contract/passed/find")
+    public Map findPassed(ContractFinder finder) {
+        finder.setStatus(Contract.Status.已备案.status);
+
+        if (!hasRole("1")) {
+            finder.setDeptId(getUser().getDeptId());
+        }
+
+        Page<Contract> contracts = contractServ.find(finder);
+
+        return ResultUtil.success(contracts.getTotalElements(), contracts.getContent());
+    }
+
+    /**
+     * 启动工作流合同审批
+     */
+    @RequestMapping("/contract/workflow/submit")
+    public Map workflowSubmit(String id) {
+        //提取合同
+        Contract contract = contractServ.get(id);
+        if (CheckUtil.isEmpty(contract)) {
+            return ResultUtil.error();
+        }
+
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(contract.getId());
+        t.setInstanceLink("/html/contract/approve.html?id=" + contract.getId());
+        t.setSponsorLink("/html/contract/view.html?id=" + contract.getId());
+        t.setTitle(contract.getContractName() + "审批");
+
+        t.setNum(contract.getContractNo());
+
+        //补录合同不需要审核，不需要备案
+        if (1 == contract.getLegacy()) {
+            contractServ.passedRecord(contract);
+            return ResultUtil.success();
+        } else if (contract.getAmount().compareTo(new BigDecimal(10000)) < 1) {
+            //小于1万不需要审核，直接通过审核
+            contractServ.passedReview(contract);
+            return ResultUtil.success();
+        } else if (contract.getAmount().compareTo(new BigDecimal(50000)) < 1) {
+            //合同金额大于10000小于50000
+            //转换成真实的key
+            t.setDefinitionKey(WorkFlowUtil.CONTRACT_REVIEW_DEFKEY_1);
+            t.setDefinitionName(WorkFlowUtil.TaskType.CONTRACT_REVIEW_DEFKEY_1.name);
+            //设置任务类型
+            t.setTaskType(WorkFlowUtil.CONTRACT_REVIEW_DEFKEY_1);
+        } else if (contract.getAmount().compareTo(new BigDecimal(1000000)) < 1) {
+            //合同金额大于50000小于1000000
+            //转换成真实的key
+            t.setDefinitionKey(WorkFlowUtil.CONTRACT_REVIEW_DEFKEY_5);
+            t.setDefinitionName(WorkFlowUtil.TaskType.CONTRACT_REVIEW_DEFKEY_5.name);
+            //设置任务类型
+            t.setTaskType(WorkFlowUtil.CONTRACT_REVIEW_DEFKEY_5);
+        } else {
+            //合同金额大于等于1000000
+            //转换成真实的key
+            t.setDefinitionKey(WorkFlowUtil.CONTRACT_REVIEW_DEFKEY_100);
+            t.setDefinitionName(WorkFlowUtil.TaskType.CONTRACT_REVIEW_DEFKEY_100.name);
+            //设置任务类型
+            t.setTaskType(WorkFlowUtil.CONTRACT_REVIEW_DEFKEY_100);
+        }
+
+        //启动工作流审批流程
+        return wfTaskService.startTask1(t);
+    }
+
+    @RequestMapping("/contract/workflow/wait/find")
+    public Map findWorkflowWait(ContractFinder finder) {
+        List<Contract> workFlowWait = contractServ.findWorkFlowWait(finder);
+        if (CheckUtil.isEmpty(workFlowWait)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+        return ResultUtil.success(workFlowWait.size(), workFlowWait);
+    }
+
+    /**
+     * 合同采用工作流审批,每一步审批
+     */
+    @RequestMapping("/contract/workflow/approve")
+    public Map workflowApprove(@RequestBody Approve approve) {
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if (approveCheck.hasErrors()) {
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        //执行审批
+        return wfTaskService.complete(approve);
+    }
+
+
+    /**
+     * 保存合同正文信息
+     *
+     * @param contract
+     * @return
+     */
+    @RequestMapping("/contract/record/save")
+    public Map saveRecord(@RequestBody Contract contract) {
+        if (CheckUtil.isEmpty(contract.getId())) {
+            return ResultUtil.error();
+        }
+
+        if (CheckUtil.isEmpty(contract.getOfficialArray())) {
+            return ResultUtil.error("请上传合同正本！");
+        }
+
+        Contract one = contractServ.saveRecord(contract);
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/contract/record/submit")
+    public Map submitRecord(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = contractServ.submitRecord(id);
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+        if (r == 2) {
+            return ResultUtil.error("请先提交正本合同！");
+        }
+
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/contract/record/review")
+    public Map reviewRecord(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        Map map = contractServ.reviewRecord(approve);
+        if (map == null) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(map);
+    }
+
+
+    /**
+     * 合同导入明细
+     */
+    @RequestMapping("/contract/goods/import")
+    public Map importGoods(String filePath) {
+        File file = FileUtil.getFileBySavePath(filePath);
+        if (CheckUtil.isEmpty(file) || !file.isFile()) {
+            return ResultUtil.error();
+        }
+
+        String xlsx = file.getAbsolutePath();
+
+        ContractExcelUtil u = new ContractExcelUtil();
+
+        Map map = u.read(xlsx);
+
+        FileUtil.deleteFromDisk(filePath);
+
+        return map;
+    }
+
+    @RequestMapping("/contract/goods/download")
+    public Map downloadGoods() {
+        String filePath = getClass().getResource("/").getPath() + "合同明细导入模板.xlsx";
+        File file = FileUtil.getFileBySavePath(filePath);
+        if (CheckUtil.isEmpty(file) || !file.isFile()) {
+            return ResultUtil.error();
+        }
+
+        sendFile(file);
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/contract/findByProject")
+    public Map findByProject(String projectId) {
+        if (CheckUtil.isEmpty(projectId)) {
+            return ResultUtil.success(0, new ArrayList<>());
+        }
+
+        List<Contract> list = contractServ.findByProject(projectId);
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.success(0, new ArrayList<>());
+        }
+
+        return ResultUtil.success(list.size(), list);
+    }
+
+
+}

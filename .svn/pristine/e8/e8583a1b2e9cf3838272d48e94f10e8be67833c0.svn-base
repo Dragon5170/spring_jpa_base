@@ -1,0 +1,253 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.bid.judge.dao.JudgeScoreStepsDao;
+import com.huazhou.bid.judge.dto.JudgeSelect;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.dto.ScoreItem;
+import com.huazhou.bid.judge.dto.ScoreXJudge;
+import com.huazhou.bid.judge.entity.JudgeScoreSteps;
+import com.huazhou.bid.judge.entity.ScoreDetails;
+import com.huazhou.bid.judge.entity.ScoreJudges;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@Service
+public class JudgeScoreStepsServImpl extends BaseServiceImpl implements JudgeScoreStepsServ {
+    @Autowired
+    JudgeScoreStepsDao judgeScoreStepsDao;
+
+    @Autowired
+    ScoreJudgesServ scoreJudgesServ;
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+
+    @Autowired
+    ScoreDetailsServ scoreDetailsServ;
+
+
+    @Override
+    @Transactional
+    public void createJudgeScoreSteps(ScoreJudges scoreJudges) {
+        //获取评分规则中的评分项
+        List<Score> scores = scoreRulesServ.findRoundsScores(scoreJudges.getRoundsId(), scoreJudges.getPackageNumber());
+
+        //根据评审类型分组
+        Map<Integer, List<Score>> collect = scores.stream().collect(Collectors.groupingBy(Score::getType));
+
+        //评委设置
+        List<ScoreXJudge> scoreXJudges = scoreJudges.getScoreXJudges();
+
+        List<JudgeScoreSteps> list = new ArrayList<>();
+
+        collect.entrySet().forEach(e -> {
+            //获取当前分类下面的评审因素id集合
+            List<String> scoreItemsIds = e.getValue().stream().flatMap(score -> score.getScoreItems().stream().map(ScoreItem::getId)).collect(Collectors.toList());
+
+            //获取评审因素中绑定的评委集合
+            Map<String, List<JudgeSelect>> judgeSelects = scoreXJudges
+                    .stream()
+                    .filter(scoreXJudge -> scoreItemsIds.contains(scoreXJudge.getScoreItemId()))
+                    .filter(scoreXJudge -> !CheckUtil.isEmpty(scoreXJudge.getJudgeSelects()))
+                    .flatMap(scoreXJudge -> scoreXJudge.getJudgeSelects().stream().filter(judgeSelect -> judgeSelect.isChecked()))
+                    .collect(Collectors.groupingBy(JudgeSelect::getUserId));
+
+            //取一个评分项
+            Score score = e.getValue().get(0);
+
+            //遍历当前评分项的评委集合
+            judgeSelects.keySet()
+                    .forEach(userId -> {
+
+                        //获取评审因素中绑定的评委集合的评审因素id集合
+                        Integer count = scoreXJudges
+                                .stream()
+                                .filter(scoreXJudge -> scoreItemsIds.contains(scoreXJudge.getScoreItemId()))
+                                .filter(scoreXJudge -> !CheckUtil.isEmpty(scoreXJudge.getJudgeSelects()))
+                                .filter(scoreXJudge -> scoreXJudge.getJudgeSelects().stream().filter(j -> j.getUserId().equals(userId)).filter(judgeSelect -> judgeSelect.isChecked()).findAny().isPresent())
+                                .map(scoreXJudge -> getTermsCountByScoreItemId(scores, scoreXJudge.getScoreItemId()))
+                                .reduce((a, b) -> a + b)
+                                .get();
+
+
+                        JudgeScoreSteps judgeScoreSteps = new JudgeScoreSteps();
+                        judgeScoreSteps.setRoundsId(scoreJudges.getRoundsId());
+                        judgeScoreSteps.setPackageNumber(scoreJudges.getPackageNumber());
+                        judgeScoreSteps.setUserId(userId);
+                        judgeScoreSteps.setType(score.getType());
+                        judgeScoreSteps.setStatus(0);
+                        judgeScoreSteps.setCount(count);
+                        list.add(judgeScoreSteps);
+                    });
+
+        });
+
+        if (!CheckUtil.isEmpty(list)){
+            save(list);
+        }
+
+    }
+
+    /**
+     * 某一个评审因素下面评分标准的数量
+     *
+     * @param scores
+     * @param scoreItemId
+     * @return
+     */
+    Integer getTermsCountByScoreItemId(List<Score> scores, String scoreItemId) {
+        /**
+         * todo: 考虑排除哪些评分类型
+         */
+        Integer count = 0;
+        for (Score score : scores) {
+            Optional<ScoreItem> find = score.getScoreItems().stream().filter(scoreItem -> scoreItem.getId().equals(scoreItemId)).findAny();
+            if (find.isPresent()) {
+                count = find.get().getTermsList().size();
+                break;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    @Transactional
+    public void save(List<JudgeScoreSteps> judgeScoreStepsList) {
+        //先删除
+        judgeScoreStepsDao.deleteByRoundsIdAndPackageNumber(judgeScoreStepsList.get(0).getRoundsId(), judgeScoreStepsList.get(0).getPackageNumber());
+
+        judgeScoreStepsList.forEach(scoreSteps -> {
+            scoreSteps.setId(getAutoId());
+            scoreSteps.setCreateTime(DateUtil.now());
+
+            judgeScoreStepsDao.save(scoreSteps);
+        });
+    }
+
+    @Override
+    public List<JudgeScoreSteps> findByRoundsIdAndPackageNumber(String roundsId, String packageNumber) {
+        return judgeScoreStepsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+    }
+
+    @Override
+    public List<JudgeScoreSteps> findByRoundsIdAndPackageNumberTypes(String roundsId, String packageNumber, List<Integer> types) {
+        return judgeScoreStepsDao.find(roundsId, packageNumber, types);
+    }
+
+    @Override
+    public List<JudgeScoreSteps> find(String roundsId, String packageNumber, String userId, List<Integer> types) {
+        return judgeScoreStepsDao.find(roundsId, packageNumber, userId, types);
+    }
+
+    @Override
+    public List<JudgeScoreSteps> findByUserId(String userId) {
+        return judgeScoreStepsDao.findByUserId(userId);
+    }
+
+    @Override
+    @Transactional
+    public int confirm(String roundsId, String packageNumber, String userId, List<Integer> types) {
+        List<JudgeScoreSteps> list = find(roundsId, packageNumber, userId, types);
+        if (CheckUtil.isEmpty(list)) {
+            return 1;
+        }
+
+        //types类型完成率必须等于1（100%）
+        BigDecimal judgeRatio = judgeRatio(roundsId, packageNumber, userId, types);
+        if (BigDecimal.ONE.compareTo(judgeRatio) != 0) {
+            return 2;
+        }
+
+        list.forEach(judgeScoreSteps -> {
+            judgeScoreSteps.setStatus(JudgeScoreSteps.StatusEnum.已确认.status);
+            judgeScoreStepsDao.save(list);
+        });
+
+        return 0;
+    }
+
+    @Override
+    public BigDecimal judgeRatio(String roundsId, String packageNumber, String userId, List<Integer> types) {
+        List<JudgeScoreSteps> list = judgeScoreStepsDao.find(roundsId, packageNumber, userId, types);
+        if (CheckUtil.isEmpty(list)) {
+            return BigDecimal.ZERO;
+        }
+
+
+        //当前用户的评分结果
+        List<ScoreDetails> scoreDetails = scoreDetailsServ.findScoreDetails(roundsId, packageNumber, userId);
+        if (CheckUtil.isEmpty(scoreDetails)) {
+            return BigDecimal.ZERO;
+        }
+
+        //当前用户的评分结果，评委对types类型集合中，已评分的数量
+        long scoredCount = scoreDetails.stream().filter(s -> list.stream().filter(jss -> jss.getType().equals(s.getType())).findAny().isPresent()).count();
+
+        //评委需要打分的数量
+        Integer needCount = list.stream().map(judgeScoreSteps -> judgeScoreSteps.getCount()).reduce((a, b) -> a + b).get();
+
+        //完成比率
+        return new BigDecimal(scoredCount).divide(new BigDecimal(needCount), 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+    @Override
+    public BigDecimal judgeRatio(String roundsId, String packageNumber, List<Integer> types) {
+        List<JudgeScoreSteps> list = judgeScoreStepsDao.find(roundsId, packageNumber, types);
+        if (CheckUtil.isEmpty(list)) {
+            return BigDecimal.ZERO;
+        }
+
+
+        //全部评分结果
+        List<ScoreDetails> scoreDetails = scoreDetailsServ.findScoreDetails(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(scoreDetails)) {
+            return BigDecimal.ZERO;
+        }
+
+        //评委已评分的数量
+        long scoredCount = scoreDetails.stream().filter(s -> list.stream().filter(jss -> jss.getType().equals(s.getType())).findAny().isPresent()).count();
+
+        //评委需要打分的数量
+        Integer needCount = list.stream().map(judgeScoreSteps -> judgeScoreSteps.getCount()).reduce((a, b) -> a + b).get();
+
+        //完成比率
+        return new BigDecimal(scoredCount).divide(new BigDecimal(needCount), 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+    @Override
+    public boolean check(String roundsId, String packageNumber, List<Integer> types) {
+        List<JudgeScoreSteps> list = judgeScoreStepsDao.find(roundsId, packageNumber, types);
+        return list.stream().filter(j -> JudgeScoreSteps.StatusEnum.未确认.status.equals(j.getStatus())).findAny().isPresent();
+    }
+
+    /**
+     * 退回重审
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param types
+     */
+    @Override
+    @Transactional
+    public void reviewReturn(String roundsId, String packageNumber, List<Integer> types) {
+        List<JudgeScoreSteps> list = judgeScoreStepsDao.find(roundsId, packageNumber, types);
+        list
+                .stream()
+                .filter(j -> JudgeScoreSteps.StatusEnum.已确认.status.equals(j.getStatus()))
+                .forEach(j -> {
+                    j.setStatus(JudgeScoreSteps.StatusEnum.未确认.status);
+                    judgeScoreStepsDao.save(j);
+                });
+
+    }
+}

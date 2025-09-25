@@ -1,0 +1,430 @@
+
+$(function(){
+
+    setCtrlKey();
+
+ var  extract =     $("#isExtract").val();
+ if(extract == 0){
+     $("#supplier_extract").hide();
+ }
+    var prefix = ctx + "cgxm/cgxm";
+    $('#next1').click(function () {
+        //检验表单1
+        if ($.validate.form()) {
+            $('#box2').show()
+            $('#box3').hide()
+            $('#box4').hide()
+            $('.box1').hide()
+            $('.chang_btn .btn_1').removeClass('active')
+            $('.chang_btn .btn_1').eq(1).addClass('active')
+            $.ajax({
+                //几个参数需要注意一下
+                type: "POST",//方法类型
+                url: prefix + "/add",
+                data: $('#form-cgxm-edit').serialize(),
+                success: function (result) {
+
+                },
+            });
+       }
+    });
+    $('#next2').click(function () {
+        var id = $("#xmids").val()
+        $.ajax({
+            //几个参数需要注意一下
+            type: "POST",//方法类型
+            async: false,
+            data: {"xmid":id},
+            url: prefix+"/countfb",
+            success: function (result) {
+                if(result < 1){
+                    $.modalAlert("请添加分包信息!",'error');
+                    return  false;
+                }else{
+                    $('#box3').show()
+                    $('.box1').hide()
+                    $('#box2').hide()
+                    $('#box4').hide()
+                    $('.chang_btn .btn_1').removeClass('active')
+                    $('.chang_btn .btn_1').eq(2).addClass('active')
+                }
+            }
+        });
+    });
+
+    $('#next3').click(function () {
+        if($("#laydate-demo-31").val() == null || $("#laydate-demo-31").val() == ""){
+            $.modalAlert("请选择竞价开始时间!",'error');
+            return false;
+        }
+
+        var startTime =   $("#laydate-demo-31").val();
+        var systemTime = new Date();
+        var thisTime = new Date(startTime);
+        if(thisTime < systemTime){
+            $.modalAlert("开始时间不能小于当前时间",'error');
+            return false;
+        }
+
+        if($("#fpjssj").val() == null || $("#fpjssj").val() == ""){
+            $.modalAlert("请选择竞价结束时间!",'error');
+            return false;
+        }
+        if($("#djsl").val() == "" && $("#djbfb").val() == ""){
+            $.modalAlert("请填写报价规则!",'error');
+            return false;
+        }
+        if($("#hggyssl").val() == null || $("#hggyssl").val() == ""){
+            $.modalAlert("请输入合格供应商数量!",'error');
+            return false;
+        }
+        if($("#gyszgtj").val() == null || $("#gyszgtj").val() == ""){
+            $.modalAlert("请输入供应商资格条件!",'error');
+            return false;
+        }
+        //报价次数设置
+        if($("input[name='gysbjcs']:checked").val() == '1'){
+            if($("#bjcs").val() == null || $("#bjcs").val() == ""){
+                $.modalAlert("请填写报价次数!",'error');
+                return false;
+            }
+        }
+        if($("input[name='bmjzfs']:checked").val() == '2'){
+            if($("#laydate-32").val() == null || $("#laydate-32").val() == ""){
+                $.modalAlert("请填报名截止时间!",'error');
+                return false;
+            }
+              var  bmEndTime = $("#laydate-32").val(); //报名截止时间
+              var jjEndTime =  $("#fpjssj").val(); //竞价结束时间
+              var bmEnd = new Date(bmEndTime);
+              var jjEnd = new Date(jjEndTime);
+              if(bmEnd > jjEnd){
+                  $.modalAlert("报名截止时间不能大于竞价结束时间",'error');
+                  return false;
+              }
+        }else{
+            if($("#bmjzfz").val() == null || $("#bmjzfz").val() == ""){
+                $.modalAlert("请填报名截止分钟!",'error');
+                return false;
+            }
+        }
+        if($("#gyscjsl").val() == "" && $("#gyscjbfb").val() == ""){
+            $.modalAlert("请填写成交规则!",'error');
+            return false;
+        }
+
+        $('#box4').show()
+        $('.box1').hide()
+        $('#box2').hide()
+        $('#box3').hide()
+        $('.chang_btn .btn_1').removeClass('active')
+        $('.chang_btn .btn_1').eq(3).addClass('active')
+    })
+    $('#next4').click(function () {
+    })
+
+    $('#pre2').click(function () {
+        $('.box1').show()
+        $('#box2').hide()
+        $('#box3').hide()
+        $('#box4').hide()
+        $('.chang_btn .btn_1').removeClass('active')
+        $('.chang_btn .btn_1').eq(0).addClass('active')
+    })
+    $('#pre3').click(function () {
+        $('#box2').show()
+        $('.box1').hide()
+        $('#box3').hide()
+        $('#box4').hide()
+        $('.chang_btn .btn_1').removeClass('active')
+        $('.chang_btn .btn_1').eq(1).addClass('active')
+    })
+    $('#pre4').click(function () {
+        $('#box3').show()
+        $('.box1').hide()
+        $('#box2').hide()
+        $('#box4').hide()
+        $('.chang_btn .btn_1').removeClass('active')
+        $('.chang_btn .btn_1').eq(2).addClass('active')
+    });
+});
+
+
+
+
+$(function () {
+    cgsp()
+})
+function cgsp() {
+    var  id = $("#xmid").val();
+    var url = ctx + "xmfb/xmfb/list?xmxh="+id;
+    $("#boottablefb").bootstrapTable('destroy');
+        var  columns  = [{
+                  title: '序号',//标题  可不加
+                  width:'20px',
+                  formatter: function (value, row, index) {
+                      return index + 1;
+                  }
+              },
+              {
+                  field: 'bmc',
+                  title: '包名称',
+
+              },
+              {
+                  field: 'bms',
+                  title: '包描述',
+              },
+              {
+                  title: '操作',
+                  align: 'center',
+                  width:'15%',
+                  formatter: function (value, row, index) {
+                      var actions = [];
+                      actions.push('<a class="btn btn-success btn-xs ' + editFlag + '" href="javascript:void(0)" onclick="editFb(\'' + row.id + '\')"><i class="fa fa-edit"></i>编辑</a> ');
+                      actions.push('<a class="btn btn-danger btn-xs ' + removeFlag + '" href="javascript:void(0)" onclick="remove(\'' + row.id + '\')"><i class="fa fa-remove"></i>删除</a>');
+                      return actions.join('');
+                  }
+              }]
+
+    $('#boottablefb').bootstrapTable({
+        method: 'get',                // 请求方式（*）
+        dataType: "json",             // 返回格式（*）
+        url: url,                    // 请求后台的URL（*）
+        pagination: true,             // 是否显示分页（*）
+        pageSize: 10,                 // 每页的记录行数（*）
+        pageNumber: 1,                // 初始化加载第一页，默认第一页
+        pageList: [10, 25, 50, 100],       // 可供选择的每页的行数（*）
+        search: false,                 // 是否显示搜索框功能
+        singleSelect: false,          // 是否禁止多选
+        detailView: true,
+        iconSize: 'outline',          // 图标大小：undefined默认的按钮尺寸 xs超小按钮sm小按钮lg大按钮
+        toolbar: '#tableToolbar',     // 指定工作栏
+        sidePagination: "server",     // 启用服务端分页
+        showRefresh: false,            // 是否显示刷新按钮
+        showColumns: false,            // 是否显示隐藏某列下拉框
+        showToggle: false,             // 是否显示详细视图和列表视图的切换按钮
+        cache: false,                 // 是否使用缓存
+        showExport: false,             // 是否支持导出文件
+        columns: columns,
+        onExpandRow: function (index, row, $detail) {
+            initChildTable(index, row, $detail);
+        },
+    });
+}
+
+
+function addFb() {
+    var id = $("#xmids").val();
+    showLayerWin_this("<i class=\"fa fa-navicon\" ></i>&nbsp;添加分包信息", ctx + "xmfb/xmfb/add/"+id, 1700, 700,function (){
+        cgsp();
+    });
+}
+
+function showLayerWin_this(t, url, w, h, f) {
+    if (!w) {
+        w = 800;
+    }
+    if (!h) {
+        h = ($(window).height() - 50);
+    }
+
+    top.layui.use('layer', function () {
+        var index = top.layui.layer.open({
+            type: 2,
+            area: [w + 'px', h + 'px'],
+            fix: false,
+            //不固定
+            maxmin: true,
+            shade: 0.4,
+            title: t,
+            content: url,
+            end: function () {
+                 f()
+            }
+        });
+        if (f) top.layui.layer.full(index);
+    });
+}
+
+function editFb(fbid) {
+    showLayerWin_this("<i class=\"fa fa-navicon\" ></i>&nbsp;编辑分包信息", ctx + "xmfb/xmfb/edit/"+fbid, 1700, 700, function (){
+        cgsp();
+    });
+}
+/**
+ * 删除
+ * */
+function remove(id){
+    var data = { "ids": id };
+    var url = ctx + "xmfb/xmfb/remove";
+    $.modalConfirm("确定要删除吗？", function() {
+        //_ajaxclose(url, data, "post");
+        _ajax(url, data, "post");
+        cgsp();
+    })
+}
+
+
+
+showChildTable = function (index, row, $detail) {
+    var prefix = ctx + "cgsp/cgsp";
+    var childTable = $detail.html('<table id="spc_bg" style="table-layout:fixed"></table>').find('table');
+    $(childTable).bootstrapTable({
+        url: prefix + "/list",
+        method: 'get',
+        updateUrl: prefix + "/edit/{id}",
+        sidePagination: "server",
+        contentType: "application/x-www-form-urlencoded",
+        queryParams: {
+            bbh: row.id
+        },
+        columns: [{
+            title: '序号',//标题  可不加
+            formatter: function (value, row, index) {
+                return index + 1;
+            }
+        },
+            {
+                field: 'id',
+                title: '商品编号',
+                visible: false
+            },
+            {
+                field: 'spmc',
+                title: '商品名称'
+            },
+            {
+                field: 'sfzd',
+                title: '商品类型',
+                formatter: function (value, row, index) {
+                    if (value == 0) {
+                        return "指定商品型号";
+                    }
+                    if (value == 1) {
+                        return "不指定商品型号";
+                    }
+                }
+            },
+            {
+                field: 'pp',
+                title: '品牌'
+            },
+            {
+                field: 'xh',
+                title: '型号'
+            },
+            {
+                field: 'qsj',
+                title: '商品单价(元)'
+            },
+            {
+                field: 'cgsl',
+                title: '采购数量'
+            },
+            {
+                title: '商品总价(元)',
+                formatter: function (value, row, index) {
+                    return row.qsj*row.cgsl;
+                }
+            },{
+                field: 'jldw',
+                title: '计量单位'
+            },
+
+            {
+                title: '操作',
+                align: 'center',
+                visible:false,
+                formatter: function (value, row, index) {
+                   var actions = [];
+                    actions.push('<a class="btn btn-success btn-xs ' + editFlag + '" href="javascript:void(0)" onclick="editSp(\'' + row.id + '\')"><i class="fa fa-edit"></i>编辑</a> ');
+                    actions.push('<a class="btn btn-danger btn-xs ' + removeFlag + '" href="javascript:void(0)" onclick="delSp(\'' + row.id + '\')"><i class="fa fa-remove"></i>删除</a>');
+                    return actions.join('');
+                }
+            }]
+    });
+};
+
+
+
+
+
+//提交规则
+function subGz() {
+    //ajax提交fpgzForm表单
+    $('#form-cgxm-edit').append("<input type='hidden' name='sybz' value='0'>");
+    $.ajax({
+        //几个参数需要注意一下
+        type: "POST",//方法类型
+        url: ctx + "cgxm/cgxm/add",
+        data: $('#form-cgxm-edit').serialize(),
+        success: function (result) {
+        },
+    });
+    _ajaxclose(ctx + "fpgz/fpgz/add", $('#fpgzForm').serialize(),'POST');
+}
+
+/**
+ * 导出
+ * */
+function exportExcel(){
+    alert("暂未开放")
+    //window.location.href = ctx + "common/download?fileName=" + encodeURI(result.msg) + "&delete=" + true;
+}
+
+var row = 0;
+function addRow() {
+    var bid = $("#bid").val();
+    var tr = $('.add_row');
+    var html = ' <tr>\n' +
+        '                            <input type="hidden" name="jjsp['+row+'].spmc" id="treeId'+row+'" value="'+bid+'" class="ipt_w200">\n' +
+        '                            <input type="hidden" name="jjsp['+row+'].bbh" value="'+bid+'" class="ipt_w200">\n' +
+        '                            <td><input type="text"  id="treeName'+row+'" class="ipt_w200 isnull" onclick="selectCategoryTree(this)"></td>\n' +
+        '                            <td>\n' +
+        '                                <select style="height: 27px" name="jjsp['+row+'].sfzd" >\n' +
+        '                                    <option value="0">指定商品型号</option>\n' +
+        '                                    <option value="1">不指定商品型号</option>\n' +
+        '                                </select>\n' +
+        '                            </td>\n' +
+        '                            <td><input type="text"   name="jjsp['+row+'].pp" class="ipt_w200"></td>\n' +
+        '                            <td><input type="text"   name="jjsp['+row+'].xh" class="ipt_w200"></td>\n' +
+        '                            <td><input type="text"   name="jjsp['+row+'].qsj" class="ipt_w200 qsj isnull" onchange="changeqsj(this)"></td>\n' +
+        '                            <td><input type="text"   name="jjsp['+row+'].cgsl" class="ipt_w200 cgsl isnull" onchange="changecgsl(this)" onkeyup="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,\'\')}else{this.value=this.value.replace(/\\D/g,\'\')}" onafterpaste="if(this.value.length==1){this.value=this.value.replace(/[^1-9]/g,\'\')}else{this.value=this.value.replace(/\\D/g,\'\')}"></td>\n' +
+        '                            <td><input type="text" readonly="readonly"   class="ipt_w200 isnull zj"></td>\n' +
+        '                            <td><input type="text"   name="jjsp['+row+'].jldw" class="ipt_w200 isnull"></td>\n' +
+        '                            <td><button type="button" class="btn btn-outline btn-primary" onclick="deleRow(this)" style="height: 27px;line-height: 13px">删除</button></td>\n' +
+        '                        </tr>'
+    tr.before(html);
+    row++;
+}
+
+
+
+function deleRow(obj) {
+    $(obj).parent().parent().remove();
+}
+
+
+function selectCategoryTree(obj) {
+    v_curent_obj = obj;
+    var id =   "A"  ;
+    var url = ctx + "asset/cATEGORY/selectCategoryTree/" + id;
+    tree_layer_show_proB("选择采购目录", url, '880', '680');
+}
+
+
+function setCategoryValue(id,name) {
+    $(v_curent_obj).val(name);
+    $(v_curent_obj).parent().prev().val(id);
+    $(v_curent_obj).parent().prev().prev().val(name);
+}
+
+$("input[name='fpkssj']").click(function (){
+    var val = this.val();
+    var systemTime = new Date();
+    var thisTime = new Date(val);
+    if(thisTime < systemTime){
+        $.modalAlert("开始时间不能小于当前时间",'error');
+    }
+})

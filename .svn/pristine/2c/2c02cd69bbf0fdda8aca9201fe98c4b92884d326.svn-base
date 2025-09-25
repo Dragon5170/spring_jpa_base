@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.bid.supplier.dao.IRegistrationDao">
+
+<select id="downloadList" parameterType="com.huazhou.bid.supplier.entity.RegistrationPackage" resultType="java.util.Map">
+    select ROWNUM, r.id,r.ROUNDS_NUMBER,r.PROJECT_NAME,
+    r.PURCHASE_METHOD_NAME,r.PACKAGE_NUMBER,r.PACKAGE_NAME,r.BUYING_UNIT,r.FILE_ACCESS_END_TIME,
+    r.ROUNDS_ID,r.SUPPLIER_ID,r.PACKAGE_INFORMATION_ID,r.PROJECT_ID ,r.organizational_units,
+    d.status
+    FROM tb_registration_package r  left join  TB_FILE_DOWNLOAD d on r.id = d.registration_package_id
+  <where>
+        r.STATUS = 2
+      <if test="projectName != null and projectName != '' ">
+         and  r.PROJECT_NAME like  '%' || #{projectName}  ||'%'
+      </if>
+      <if test="packageNumber != null and packageNumber != '' ">
+         and  r.PACKAGE_NUMBER like  '%'|| #{packageNumber} || '%'
+      </if>
+      <if test="supplierId != null and supplierId != '' ">
+          and  r.SUPPLIER_ID = #{supplierId}
+      </if>
+      <if test="createBy != null and createBy != '' ">
+          and  r.CREATE_BY  = #{createBy}
+      </if>
+      <if test="status != null  ">
+          <!-- 待下载 -->
+         <if test="status == 1">
+             and r.FILE_ACCESS_END_TIME  <![CDATA[ >= ]]> sysdate and d.status is null
+         </if>
+          <!-- 已下载 -->
+          <if test="status == 2">
+              and  d.status = 1
+          </if>
+        <!-- 已超时 -->
+          <if test="status == 3">
+             and r.FILE_ACCESS_END_TIME  <![CDATA[ < ]]> sysdate and   d.status is null
+          </if>
+      </if>
+  </where>
+    order by r.FILE_ACCESS_END_TIME desc, r.ROUNDS_NUMBER desc,  r.PACKAGE_NUMBER asc
+</select>
+
+
+ <select id="uploadList" parameterType="com.huazhou.bid.supplier.entity.RegistrationPackage" resultType="java.util.Map">
+     select ROWNUM, d.DOWNLOAD_TIME,r.id,r.ROUNDS_NUMBER,r.PROJECT_NAME,r.PURCHASE_METHOD_NAME,r.PACKAGE_NUMBER,r.PACKAGE_NAME,r.BUYING_UNIT,
+     r.FILE_ACCESS_END_TIME,r.ROUNDS_ID,r.SUPPLIER_ID,r.PACKAGE_INFORMATION_ID,r.BID_OPENING_TIME,r.PROJECT_ID,u.status,u.update_time
+     FROM TB_FILE_DOWNLOAD d left join tb_registration_package r on d.ROUNDS_ID = r.ROUNDS_ID and d.PACKAGE_ID = r.PACKAGE_INFORMATION_ID left join TB_FILE_UPLOAD u on r.id = u.registration_package_id
+     <where>
+         r.STATUS >= 3
+         <if test="projectName != null and projectName != '' ">
+             and  r.PROJECT_NAME like  '%' || #{projectName}  ||'%'
+         </if>
+         <if test="packageNumber != null and packageNumber != '' ">
+             and  r.PACKAGE_NUMBER like  '%'|| #{packageNumber} || '%'
+         </if>
+         <if test="supplierId != null and supplierId != '' ">
+             and  r.SUPPLIER_ID = #{supplierId}  and d.SUPPLIER_ID = #{supplierId}
+         </if>
+         <if test="createBy != null and createBy != '' ">
+             and  d.CREATE_BY  = #{createBy}
+         </if>
+         <if test="status != null  ">
+             <!-- 待上传 -->
+             <if test="status == 0">
+                 and r.BID_OPENING_TIME  <![CDATA[ >= ]]> sysdate  and u.status <![CDATA[ <> ]]> 1
+             </if>
+             <!-- 已上传 -->
+             <if test="status == 1">
+                 and  u.status = 1
+             </if>
+             <!-- 已撤回 -->
+             <if test="status == -1">
+                 and u.status = -1 and r.BID_OPENING_TIME  <![CDATA[ >= ]]> sysdate
+             </if>
+             <!-- 已超时 -->
+             <if test="status == 2">
+                 and r.BID_OPENING_TIME  <![CDATA[ < ]]> sysdate and u.status <![CDATA[ <> ]]> 1
+             </if>
+         </if>
+     </where>
+order by  d.DOWNLOAD_TIME desc ,  r.PACKAGE_NUMBER asc
+ </select>
+</mapper>

@@ -1,0 +1,184 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.dto.BidPackageList;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.util.packs.BidSupplierKey;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 供应商轮次分包投标信息服务
+ * 1.供应商按标段(分包)上传投标文件；
+ * 2.供应商调用解密功能后 => 系统从上传文件中提取供应商投标分包信息生成
+ */
+public interface BidPackageServ {
+
+    /**
+     * 保存供应商轮次分包投标信息
+     */
+    BidPackage save(BidPackage bidPackage);
+
+
+    int lastQuotation(String id, BigDecimal lastAmount);
+
+    /**
+     * 根据投标文件id获取
+     *
+     * @param id
+     * @return
+     */
+    BidPackage getById(String id);
+
+
+    /**
+     * 辅助招标保存报价
+     * @param bidPackageList
+     * @return
+     */
+    Map saveBidPackList(BidPackageList bidPackageList);
+
+    /**
+     * 组织机构解密
+     * 1.组织者解密,状态转换为评审中
+     * 2.满足开标条件(投标人解密成功的投标家数，评委签到数量,....)后，组织者才可以解密
+     * 3.组织者一旦解密，招投标工作进入评审阶段
+     */
+    int decryptByOrganizer(String roundsId, String packageNumber);
+
+    /**
+     * 根据供应商id查找已通过初审的投标信息
+     *
+     * @param supplierId
+     * @return
+     */
+    List<BidPackage> findBySupplierIdAndStatus(String supplierId, List<Integer> status);
+
+
+    /**
+     * 按轮次分包查询投标信息
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    List<BidPackage> findByRoundsIdAndPackageNumber(String roundsId, String packageNumber);
+
+    /**
+     * 按轮次分包查询已解密成功的投标信息
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    List<BidPackage> findDecryptByRoundsIdAndPackageNumber(String roundsId, String packageNumber);
+
+    /**
+     * 按轮次分包查询已通过初审的投标信息
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    List<BidPackage> findPassedPreviewByRoundsIdAndPackageNumber(String roundsId, String packageNumber);
+
+    /**
+     * 按轮次分包查询未通过初审的投标信息
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    List<BidPackage> findFailedPreviewByRoundsIdAndPackageNumber(String roundsId, String packageNumber);
+
+
+    /**
+     * 获取审查项合格的分包投标进度信息
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    List<BidPackage> findPreviewProgressByRoundsIdAndPackageNumber(String roundsId, String packageNumber);
+
+    /**
+     * 获取已完成评分的分包投标
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    List<BidPackage> findScoredByRoundsIdAndPackageNumber(String roundsId, String packageNumber);
+
+    /**
+     * 设置初审结果
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param supplierIds   通过供应商id集合
+     */
+    void setPreviewPassed(String roundsId, String packageNumber, List<String> supplierIds);
+
+
+    /**
+     * 保存评审结果
+     *
+     * @param roundsId
+     * @param packageNumber
+     */
+    void setReviewFinish(String roundsId, String packageNumber);
+
+
+    /**
+     * 中标结果确认
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param supplierId
+     * @param dealReason    //成交说明（如果不是最低价或最高分中标，则应该填写成交理由）
+     */
+    int resultConfirm(String roundsId, String packageNumber, String supplierId, String dealReason);
+
+
+    /**
+     * 按轮次分包生成供应商的投标下载文件
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param bidSupplierKey 供应商key信息
+     * @param destDir        轮次分包供应商投标文件路径
+     * @return
+     */
+    File getSupplierPackages(String roundsId, String packageNumber, BidSupplierKey bidSupplierKey, String destDir);
+
+    /**
+     * 投标文件解密
+     * 1.模拟解密
+     * 2.正式解密
+     * @param supplierId
+     * @param roundsId
+     * @param packageNumber
+     * @param packPath       打包文件路径
+     * @param keyPath        密钥路径
+     * @param test           {0:模拟解密,1:正式解密}
+     * @return
+     */
+    Result unDecryptBidPack(String supplierId, String roundsId, String packageNumber, String packPath, String keyPath, Integer test);
+
+
+    /**
+     * 根据分包id,供应商id,获取供应商获取招标文件时的key.txt
+     *
+     * 供应商下载招标文件地址保存在 FileDownload.downloadPath 中
+     *
+     * 截取到pack之前的路径，拼接key.txt
+     */
+    File getKeyByPackageIdAndSupplierId(String packageId,String supplierId);
+
+
+
+}

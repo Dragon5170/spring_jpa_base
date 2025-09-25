@@ -1,0 +1,201 @@
+package com.huazhou.bidding.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.bidding.service.*;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.zj.util.StringUtils;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+@RestController
+public class JjCgxmApi extends BaseController {
+    @Autowired
+    IUserService userService;
+    @Autowired
+    IJjGysbmService gysbmService;
+    @Autowired
+    JjProjectService projectService;
+    @Autowired
+    IJj_cgxmService cgxmService;
+    @Autowired
+    IJj_cgspService cgspService;
+    @Autowired
+    IJj_fpgzService fpgzService;
+    @Autowired
+    IJjCjjgService cjjgService;
+    @Autowired
+    private IJj_xmfbService xmfbService;
+    @Autowired
+    private IJj_spbjService spbjService;
+
+
+    @RequestMapping("/jj_cgxm/view")
+    public Map viewJjCgxm(String id) {
+
+        //获取竞价项目信息
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(id);
+        //判断是否时抽取的
+        if (CheckUtil.isEmpty(cgxm)
+                || cgxm.getIsAbnormal() == JjStatuEnum.AbnormalEnum.ABNORMAL.status) {
+            return ResultUtil.error("竞价项目已终止");
+        }
+
+        //获取反拍规则
+        Jj_fpgz fpgz = fpgzService.findFpgzForXmid(id);
+        if (CheckUtil.isEmpty(fpgz)) {
+            return ResultUtil.error();
+        }
+
+
+        //竞价项目分包信息
+        List<Jj_xmfb> xmfbs = xmfbService.selectJj_xmfbListByXmid(id);
+        //排除异常的分包信息
+        xmfbs = xmfbs.stream().filter(fb -> fb.getIsAbnormal() == JjStatuEnum.AbnormalEnum.NORMAL.status).collect(Collectors.toList());
+        if (CheckUtil.isEmpty(xmfbs)) {
+            return ResultUtil.error("竞价项目分包信息为空");
+        }
+
+        Map<String, List<Jj_xmfb>> collect = xmfbs
+                .stream()
+                .collect(Collectors.groupingBy(Jj_xmfb::getBmc, TreeMap::new, Collectors.toList()));
+
+
+        //添加计划明细商品信息
+        for (Jj_xmfb  fb :xmfbs){
+            String goodsList = fb.getGoodsList();
+            fb.setGoodsArray(JSON.parseArray(goodsList));
+            fb.setJjsp(getCgspList(id,fb.getId()));
+        }
+
+
+        return ResultUtil.success(new HashFMap<>().p("cgxm", cgxm).p("fpgz", fpgz).p("xmfbs", collect));
+
+    }
+
+    @RequestMapping("/jj_cjjg/view")
+    public Map viewJjCjjg(String id,String gysbh) {
+        if(CheckUtil.isEmpty(id) || CheckUtil.isEmpty(gysbh)){
+            return ResultUtil.success("信息不完整");
+        }
+
+
+        //获取
+        Map<String, Object> list = spbjService.getBjList(id);
+
+        Map map = (Map) list.get("data");
+        if (CheckUtil.isEmpty(map)) {
+            return ResultUtil.error();
+        }
+
+
+        //竞价项目信息
+        Jj_cgxm cgxm = (Jj_cgxm) map.get("cgxm");
+        //如果为空或者异常终止了
+        if (CheckUtil.isEmpty(cgxm)
+                || cgxm.getIsAbnormal() == JjStatuEnum.AbnormalEnum.ABNORMAL.status) {
+            return ResultUtil.error("项目信息为空");
+        }
+
+        //竞价规则
+        Jj_fpgz fpgz = (Jj_fpgz) map.get("rule");
+        if (CheckUtil.isEmpty(fpgz)) {
+            return ResultUtil.error("竞价规则为空");
+        }
+
+
+        //竞价项目分包信息
+        List<Jj_xmfb> xmfbs = xmfbService.selectJj_xmfbListByXmid(id);
+        //排除异常的分包信息
+        xmfbs = xmfbs.stream().filter(fb -> fb.getIsAbnormal() == JjStatuEnum.AbnormalEnum.NORMAL.status).collect(Collectors.toList());
+        if (CheckUtil.isEmpty(xmfbs)) {
+            return ResultUtil.error("竞价项目分包信息为空");
+        }
+
+        //供应商报名信息
+        JjGysbm gysbm = new JjGysbm();
+        gysbm.setXmbh(id);
+        List<JjGysbm> gysbmList = gysbmService.selectGysbjSelect(gysbm);
+        if (CheckUtil.isEmpty(gysbmList)) {
+            return ResultUtil.error("供应商报名信息为空");
+        }
+
+
+        //供应商报价明细,按包名称分组
+        Map<String, List<Jj_spbj>> spbjMap = (Map<String, List<Jj_spbj>>) map.get("list");
+        if (CheckUtil.isEmpty(spbjMap)) {
+            return ResultUtil.error("报价信息为空");
+        }
+
+
+        //成交结果
+        JjCjjg cjjg = new JjCjjg();
+        cjjg.setXmxh(id);
+        List<JjCjjg> cjjgs = cjjgService.selectJjCjjgList(cjjg);
+        if (CheckUtil.isEmpty(cjjgs)) {
+            return ResultUtil.error("成交结果为空");
+        }
+
+        //成交结果按bbh分组
+        Map<String, List<JjCjjg>> collect = cjjgs
+                .stream()
+                .filter(cj->cj.getCjgysbh().equals(gysbh))                  //当前供应商一致的报价
+                .collect(Collectors.groupingBy(JjCjjg::getBbh));
+        if (CheckUtil.isEmpty(collect) || collect.size() < 1) {
+            return ResultUtil.error("成交结果为空");
+        }
+
+        //成交结果按包编号分组
+        Map<String, Map> cjjgMap = new TreeMap<>();
+        List<Jj_xmfb> finalXmfbs = xmfbs;
+        collect.keySet().forEach(k -> {
+            JjCjjg jg = collect.get(k).get(0);
+            String bmc = finalXmfbs.stream().filter(fb->fb.getId().equals(jg.getBbh())).findFirst().map(Jj_xmfb::getBmc).get();
+            //根据包名称取出所有报价
+            List<Jj_spbj> spbjs = spbjMap.get(bmc);
+            if(!CheckUtil.isEmpty(spbjs)){
+                //过滤出成交结果一致的
+                List<Jj_spbj> bjs = spbjs
+                        .stream()
+                        .filter(bj -> bj.getGysbh().equals(jg.getCjgysbh())
+                                && bj.getXmxh().equals(jg.getXmxh())
+                                && bj.getBbh().equals(jg.getBbh()))
+                        .collect(Collectors.toList());
+                cjjgMap.put(bmc,new HashFMap<>().p("goodsList",bjs));
+            }
+        });
+
+
+        return ResultUtil.success(new HashFMap<>().p("cgxm", cgxm).p("fpgz", fpgz).p("cjjg", cjjgMap));
+
+    }
+
+    @Autowired
+    private IJj_cgspService jj_cgspService;
+    private List<Jj_cgsp>  getCgspList(String xmbh,String bbh){
+        Jj_cgsp  sp = new Jj_cgsp();
+        sp.setXmbh(xmbh);
+        sp.setBbh(bbh);
+        List<Jj_cgsp> jj_cgsps = jj_cgspService.selectJj_cgspList(sp);
+        if(!CollectionUtils.isEmpty(jj_cgsps)){
+            jj_cgsps.forEach(item ->{
+                if(!CheckUtil.isEmpty(item.getGoodsDetails()) && !item.getGoodsDetails().equals("-1")){
+                    item.setGoodsDetailsArray(JSON.parseArray(item.getGoodsDetails()));
+                }
+            });
+        }
+        return  jj_cgsps;
+    }
+}

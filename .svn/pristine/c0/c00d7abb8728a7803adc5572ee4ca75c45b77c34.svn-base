@@ -1,0 +1,133 @@
+package com.huazhou.workflow.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DuplicateUtil;
+import com.huazhou.workflow.dao.ApproveDao;
+import com.huazhou.workflow.entity.Approve;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class ApproveServImpl extends BaseServiceImpl implements ApproveServ {
+    @Autowired
+    ApproveDao approveDao;
+    @Autowired
+    ActivitiServ activitiServ;
+
+    @Override
+    @Transactional
+    public void save(Approve approve) {
+        approve.setId(getAutoId());
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        if (!CheckUtil.isEmpty(approve.getTaskId())) {
+            String taskInstanceId = activitiServ.findTaskInstanceIdByTaskId(approve.getTaskId());
+            approve.setTaskInstanceId(taskInstanceId);
+        }
+
+        approveDao.save(approve);
+    }
+
+    @Override
+    public List<Approve> findByTaskId(String id) {
+        return approveDao.findByTaskId(id).stream().sorted(Comparator.comparing(Approve::getCompareDateTime)).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Approve> findByInstanceId(String id) {
+        return approveDao.findByInstanceId(id).parallelStream().sorted(Comparator.comparing(Approve::getCompareDateTime)).collect(Collectors.toList());
+    }
+
+
+    @Override
+    public void createSubmit(String taskId, String title, String approveLink) {
+        Approve approve = new Approve();
+        approve.setId(getAutoId());
+        approve.setApproveLink(approveLink);
+        approve.setTaskId(taskId);
+        approve.setTaskName(title);
+        approve.setAgree(Approve.AgreeStatus.SUBMIT.status);
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        approveDao.save(approve);
+    }
+
+    @Override
+    public Map<String, List<Approve>> findByTaskInstanceIds(List<String> ids) {
+        List<Approve> list = approveDao.findByTaskInstanceIds(ids);
+        Map<String, List<Approve>> collect = list.parallelStream().collect(Collectors.groupingBy(Approve::getTaskInstanceId));
+        collect.entrySet().parallelStream().forEach(e -> {
+            e.getValue().sort(Comparator.comparing(Approve::getCompareDateTime));
+
+            Approve first = e.getValue().get(0);
+            List<Approve> list1 = approveDao.findSubmitTaskByInstanceId(first.getInstanceId());
+
+            if(list1.size()>0){
+                Approve submit = list1.parallelStream().filter(sap -> sap.getCompareDateTime().before(first.getCompareDateTime())).findFirst().orElse(null);
+                if(!CheckUtil.isEmpty(submit)){
+                    e.getValue().add(submit);
+                    e.getValue().sort(Comparator.comparing(Approve::getCompareDateTime));
+                }
+            }
+        });
+
+        return collect;
+    }
+
+    @Override
+    public Approve findSubmitTaskByInstanceId(String instanceId) {
+        List<Approve> list1 = approveDao.findSubmitTaskByInstanceId(instanceId);
+        if(list1.size()<1){
+            return null;
+        }
+        return list1.parallelStream().sorted(Comparator.comparing(Approve::getCompareDateTime)).findFirst().orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public void repair1() {
+        //2.根据轮次Id + 分包编号+过期时间,查找二次报价邀请SecondQuoteAsk
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            predicates.add(criteriaBuilder.isNotNull(root.get("taskId")));
+            predicates.add(criteriaBuilder.like(root.get("taskId"), "%" + "-" + "%"));
+            predicates.add(criteriaBuilder.isNull(root.get("taskInstanceId")));
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("dateTime")))
+                    .getRestriction();
+        };
+
+        //前端分页
+        Page<Approve> page = approveDao.findAll(query, new PageRequest(0, 1000));
+        if (!page.getContent().isEmpty()) {
+            List<String> list = page.getContent().parallelStream().filter(DuplicateUtil.distinct(Approve::getTaskId)).map(Approve::getTaskId).collect(Collectors.toList());
+            Map<String, String> map = activitiServ.findTaskInstanceIdByTaskIds(list);
+            page.getContent().forEach(ap -> {
+                String taskInstanceId = map.get(ap.getTaskId());
+                if (!CheckUtil.isEmpty(taskInstanceId)) {
+                    ap.setTaskInstanceId(taskInstanceId);
+                    approveDao.save(ap);
+                }
+            });
+        }
+    }
+
+}

@@ -1,0 +1,63 @@
+package com.huazhou.supplier.controller;
+
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.supplier.dao.SupplierDao;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.FuncUtil;
+import org.apache.shiro.crypto.hash.Md5Hash;
+import org.junit.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * @Description 修改供应商账号密码
+ **/
+@RestController
+public class EidtSupplierInfo {
+
+    @Autowired
+    IUserService userService;
+
+
+    @Autowired
+    SupplierDao supplierDao;
+
+    @RequestMapping("/edit/supplierInfo")
+    public void  edit(){
+           //获取所有供应商信息
+        List<Supplier> supplierList = supplierDao.findAll();
+        System.out.println("supplierSize=========="+supplierList.size());
+        if(!CollectionUtils.isEmpty(supplierList)) {
+            supplierList.stream().forEach(s ->{
+                System.out.println("==========before=========="+s.getLoginName()+"====name==="+s.getName());
+                if(!StringUtils.isEmpty(s.getLoginName())){
+                    User user = userService.selectUserByName(s.getLoginName());
+                    if(user != null){
+                        String randName = FuncUtil.getRandName();  //登录名
+                        s.setLoginName(randName);
+                        s.setPassword(randName+"@123");
+                        supplierDao.save(s);
+
+                        user.setLoginName(randName);
+                        user.setPassword(randName+"@123");
+                        user.randomSalt();
+                        user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + user.getSalt()).toHex());
+                        userService.updateUser(user);
+                    }
+                }
+                System.out.println("========after=========="+s.getLoginName());
+            });
+        }
+    }
+
+
+
+}

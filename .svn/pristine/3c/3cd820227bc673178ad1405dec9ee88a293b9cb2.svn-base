@@ -1,0 +1,329 @@
+package com.huazhou.project.zj.service;
+
+import cn.hutool.core.convert.Convert;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.zj.dao.ScPszjLogMapper;
+import com.huazhou.project.zj.dao.ScPszjMapper;
+import com.huazhou.project.zj.domain.ScDmnr;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.domain.ScPszjLog;
+import com.huazhou.project.zj.domain.ZtreeNew;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.entity.SupplierLog;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import java.util.*;
+
+/**
+ * 专家基本信息Service业务层处理
+ * 
+ * @author ruoyi
+ * @date 2020-02-12
+ */
+@Service
+public class ScPszjServiceImpl implements IScPszjService
+{
+    @Autowired
+    private ScPszjMapper scPszjMapper;
+
+    @Autowired
+    IUserService userService;
+
+    @Autowired
+    IDeptService deptService;
+
+    @Autowired
+    ScPszjLogMapper pszjLogMapper;
+
+    /**
+     * 查询专家基本信息
+     * 
+     * @param id 专家基本信息ID
+     * @return 专家基本信息
+     */
+    @Override
+    public ScPszj selectScPszjById(String id)
+    {
+        return scPszjMapper.selectScPszjById(id);
+    }
+
+    /**
+     * 查询专家基本信息列表
+     * 
+     * @param scPszj 专家基本信息
+     * @return 专家基本信息
+     */
+    @Override
+    public List<ScPszj> selectScPszjList(ScPszj scPszj)
+    {
+        return scPszjMapper.selectScPszjList(scPszj);
+    }
+
+
+
+
+
+
+    /**
+     * 新增专家基本信息
+     * 
+     * @param scPszj 专家基本信息
+     * @return 结果
+     */
+    @Override
+    public int insertScPszj(ScPszj scPszj)
+    {
+            scPszj.setId(StringUtils.uuid());
+            User user = (User)SecurityUtils.getSubject().getPrincipal();
+            //SysUser user = (SysUser)SecurityUtils.getSubject().getPrincipal();
+            scPszj.setCzyid(user.getUserId().toString());
+            scPszj.setZjly("1");
+            scPszj.setEnabled(ScPszj.EnabledEnum.NORMAL.status);
+                 scPszjMapper.insertScPszj(scPszj);
+                //添加日志信息
+                experOptLog(scPszj);
+
+                //根据专家保存部门信息
+                saveDept(scPszj);
+                //添加专家保存用户信息
+                saveUser(scPszj);
+            return 1;
+    }
+
+    /**
+     * 修改专家基本信息
+     * 
+     * @param scPszj 专家基本信息
+     * @return 结果
+     */
+    @Override
+    public int updateScPszj(ScPszj scPszj)
+    {
+        return scPszjMapper.updateScPszj(scPszj);
+    }
+
+
+    /**
+     * 删除专家基本信息对象
+     * 
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteScPszjByIds(String ids)
+    {
+        return scPszjMapper.deleteScPszjByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除专家基本信息信息
+     * 
+     * @param id 专家基本信息ID
+     * @return 结果
+     */
+    @Override
+    public int deleteScPszjById(String id)
+    {
+        return scPszjMapper.deleteScPszjById(id);
+    }
+
+    @Override
+    public ScDmnr selectObjectTree(String id) {
+        return scPszjMapper.selectObjectTree(id);
+    }
+
+    @Override
+    public List<ZtreeNew> selectTreeByIdData(ScDmnr scDmnr) {
+        List<ZtreeNew> ztrees = new ArrayList<ZtreeNew>();
+        List<ScDmnr> dictList = scPszjMapper.selectTreeByIdData(scDmnr);
+        for (ScDmnr dict : dictList)
+        {
+            ZtreeNew ztree = new ZtreeNew();
+            ztree.setId(dict.getId());
+            ztree.setName(dict.getDmmc());
+            ztree.setpId(dict.getFid());
+            ztree.setTitle(dict.getDmmc());
+            ztrees.add(ztree);
+        }
+        return ztrees;
+    }
+
+    @Override
+    public ScPszj selectScPszjFromId(String id) {
+        return scPszjMapper.selectScPszjFromId(id);
+    }
+
+    @Override
+    public List<ScPszj> selectScPszjListByIds(String zjids, String id) {
+        return scPszjMapper.selectScPszjListByIds(zjids,id);
+    }
+
+    @Override
+    public List<Map<String, Object>> selectByZjIds(List<String> ids) {
+        return scPszjMapper.selectByZjIds(ids);
+    }
+
+
+
+    @Override
+    public int createPszjAndUser(ScPszj scPszj) {
+        User user = ShiroUtils.getUser();
+        String userId = null!=user?user.getUserId():scPszj.getLoginName();
+        ScPszj  zj = new ScPszj();
+        zj.setExpertname(scPszj.getExpertname());
+        //保存专家信息
+        List<ScPszj> s = scPszjMapper.selectScPszjList(zj);
+        if (CollectionUtils.isEmpty(s)) {
+            scPszj.setId(StringUtils.uuid());
+            scPszj.setCreateBy(userId);
+            scPszj.setCreateTime(new Date());
+        } else {
+            scPszj.setId(s.get(0).getId());
+            scPszj.setCreateBy(s.get(0).getCreateBy());
+            scPszj.setCreateTime(s.get(0).getCreateTime());
+            scPszj.setMobile(s.get(0).getMobile());
+            scPszj.setPassword(s.get(0).getPassword());
+        }
+
+        scPszj.setUpdateBy(userId);
+        scPszj.setUpdateTime(new Date());
+        scPszj.setZjly("0");
+        //如果是后台添加
+        if(null!=user){
+            //供应商默认状态为冻结，等待审批
+            scPszj.setEnabled(ScPszj.EnabledEnum.NORMAL.status);
+        }else{
+            //供应商默认状态为冻结，等待审批
+           // scPszj.setEnabled(ScPszj.EnabledEnum.WAIT.status);
+            scPszj.setEnabled(ScPszj.EnabledEnum.TO_BE_SUBMIT.status);
+        }
+
+        int i = scPszjMapper.insertScPszj(scPszj);
+
+        //添加日志信息
+        experOptLog(scPszj);
+
+        //根据专家保存部门信息
+        saveDept(scPszj);
+        //添加专家保存用户信息
+        saveUser(scPszj);
+
+        return i;
+    }
+
+    @Override
+    public void failure(String id, String comment) {
+        ScPszj pszj = scPszjMapper.selectScPszjFromId(id);
+            pszj.setEnabled(String.valueOf(Supplier.StatusEnum.FAILURE.status));
+            pszj.setComment(comment);
+            scPszjMapper.updateScPszj(pszj);
+            experOptLog(pszj);
+    }
+
+    @Override
+    public void pass(String id) {
+        ScPszj pszj = scPszjMapper.selectScPszjFromId(id);
+            pszj.setEnabled(ScPszj.EnabledEnum.NORMAL.status);
+            scPszjMapper.updateScPszj(pszj);
+            experOptLog(pszj);
+    }
+
+    @Override
+    public List<ScPszj> selectTaskIsStop(int isStop) {
+        return scPszjMapper.selectTaskIsStop(isStop);
+    }
+
+    /**
+      * 添加专家用户信息
+      * */
+    private void saveUser(ScPszj scPszj) {
+
+        User user = userService.selectUserByName(scPszj.getLoginName());
+        //如果该手机号没有对应用户则创建，否则不创建
+        if (null == user) {
+            //添加用户信息
+            user = new User();
+            user.setLoginName(scPszj.getLoginName());
+            user.setUserName(scPszj.getExpertname());
+            user.setPassword(scPszj.getPassword());
+            //根据
+            user.setDeptId(scPszj.getId());
+
+            String[] role = {"05bd367cb8e0431b9dc6d1459c296836"};
+            user.setRoleIds(role);
+            user.setUserType("N");
+            user.setStatus(0);
+            user.setCreateBy(scPszj.getExpertname());
+            user.setDelFlag("0");
+
+            userService.creatUserAuto(user);
+        }
+    }
+
+    /**
+     * 添加专家部门信息
+     * */
+    private void saveDept(ScPszj scPszj) {
+            //根据名称查找是否已生成供应商部门信息
+            Dept dept = deptService.selectDeptByName(scPszj.getExpertname()).stream().filter(d->d.getCategory().equals(11)).findFirst().orElse(null);
+           ScPszj findPszj   =  new ScPszj();
+            findPszj.setExpertname(scPszj.getExpertname());
+           List<ScPszj> s = scPszjMapper.selectScPszjList(findPszj);
+
+            //部门id优先，其次已经入库的供应商id，再次调用本方法传递的供应商id，最后自动生成
+            String id = null != dept ? dept.getDeptId() : null != s ? s.get(0).getId() : null != scPszj.getId() ? scPszj.getId() : StringUtils.uuid();
+
+            //保证专家id一致
+            scPszj.setId(id);
+
+
+            //创建部门信息
+            if (null == dept) {
+                //添加部门信息
+                dept = new Dept();
+                dept.setDeptId(id);
+                //專家父类
+                dept.setParentId("300");
+                dept.setDeptName(scPszj.getExpertname());
+                dept.setLeader("");
+                dept.setPhone(scPszj.getMobile());
+                dept.setStatus(0);
+                //供应商分类
+                dept.setCategory("11");
+                deptService.saveDeptAuto(dept);
+            }
+        }
+
+    /**
+     * 添加日志信息
+     * */
+    private void experOptLog(ScPszj scPszj) {
+
+        ScPszjLog pszjLog = new ScPszjLog();
+        pszjLog.setId(StringUtils.uuid());
+        pszjLog.setScPszjId(scPszj.getId());
+        pszjLog.setStatus(scPszj.getEnabled());
+        pszjLog.setComments(scPszj.getComment());
+        User user = ShiroUtils.getUser();
+        if(CheckUtil.isNotEmpty(user)){
+            pszjLog.setUserId(user.getUserId());
+            pszjLog.setUserName(user.getUserName());
+        }else{
+            pszjLog.setUserId(scPszj.getLoginName());
+            pszjLog.setUserName(scPszj.getMobile());
+        }
+        pszjLogMapper.insertScPszjLog(pszjLog);
+    }
+
+}

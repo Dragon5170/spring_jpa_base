@@ -1,0 +1,423 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dao.ScoreRulesDao;
+import com.huazhou.bid.judge.dto.*;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.ScoreRules;
+import com.huazhou.bid.judge.util.score.BidScoreUtil;
+import com.huazhou.bid.judge.util.score.ZXCDBidScoreUtil;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import com.huazhou.util.word.Docx2HtmlUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class ScoreRulesServImpl extends BaseServiceImpl implements ScoreRulesServ {
+
+    @Autowired
+    ScoreRulesDao scoreRulesDao;
+    @Autowired
+    ScoreJudgesServ scoreJudgesServ;
+
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    /**
+     * 招标文件拟定后，上传进行格式转换
+     * 1.依据模板文件的类型编写的模板文件，文件格式为Word2007(文件扩展名为 .docx)
+     * 2.
+     *
+     * @param roundsId
+     * @param packageList
+     * @param docxPath
+     * @return
+     */
+    @Override
+    @Transactional
+    public Map<String, Object> create(String roundsId, List<PackageInformation> packageList, String docxPath) {
+        try {
+            if (CheckUtil.isEmpty(roundsId) || CheckUtil.isEmpty(packageList)) {
+                return ResultUtil.error("roundsId 分包集合不能为空");
+            }
+
+
+            File file = FileUtil.getFileBySavePath(docxPath);
+            if (CheckUtil.isEmpty(file)) {
+                return ResultUtil.error("文件路径错误");
+            }
+
+            //判断文件扩展名必须为 docx格式
+            if (!file.getName().contains(".docx")) {
+                return ResultUtil.error("仅支持.docx文件格式");
+            }
+
+            //转换为html文件路径
+            String pfhtmlPath = file.getAbsolutePath().replace(".docx", ".html");
+
+
+            //docx文件转换为html
+            String html = Docx2HtmlUtil.ConvertToHtml(docxPath, pfhtmlPath);
+            if (CheckUtil.isEmpty(html)) {
+                return ResultUtil.error("转换格式html失败");
+            }
+
+            String pfPdfPath = file.getAbsolutePath().replace(".docx", "") + ".pdf";
+            Docx2HtmlUtil.ConvertToPDF(docxPath, pfPdfPath);
+            if (CheckUtil.isEmpty(html)) {
+                return ResultUtil.error("转换pdf格式失败");
+            }
+
+            Result read = Result.error("");
+            for (PackageInformation packInfo : packageList) {
+                PackageSteps packageSteps = packageStepsServ.get(roundsId, packInfo.getPackageNumber());
+                if (CheckUtil.isEmpty(packageSteps)) {
+                    read = Result.error("没有找到分包编号为：" + packInfo.getPackageNumber() + ",的信息！");
+                    break;
+                }
+
+                //校验评审办法
+                if (CheckUtil.isEmpty(packageSteps.getRoundsSteps().getReviewMethod())
+                        //评审办法不存在
+                        || !ReviewMethodEnum.checkContain(packageSteps.getRoundsSteps().getReviewMethod().trim())
+                ){
+                    read = Result.error("分包编号为：" + packInfo.getPackageNumber() + "的评审办法设置有误！");
+                    break;
+                }
+
+                //解析工具
+                BidScoreUtil docUtil = new ZXCDBidScoreUtil(pfhtmlPath);
+                //解析评分规则结果
+                read = docUtil.read(packInfo.getPackageNumber());
+
+                //解析成功
+                if (read.getCode() == 400) {
+                    //如果有一个错误则返回错误
+                    break;
+                }
+
+                //获取评分规则
+                List<Score> roundsScores = (List<Score>) read.getData();
+
+                //如果是综合评分法
+                if (ReviewMethodEnum.综合评分法.type.equals(packageSteps.getRoundsSteps().getReviewMethod())) {
+                    //综合评分法必须有评分项，报价项
+                    if (roundsScores
+                            .stream()
+                            .noneMatch(score -> Score.TypeEnum.报价项.type.equals(score.getType())
+                                    || Score.TypeEnum.评分项.type.equals(score.getType()))
+                    ) {
+                        read = Result.error("分包编号为：" + packInfo.getPackageNumber() + "的评审方式为综合评分法,评分项与报价项不能为空！");
+                        break;
+                    }
+                } else {
+                    //如果是最低价评标法不能有评分项，报价项
+                    if (roundsScores
+                            .stream()
+                            .anyMatch(score -> Score.TypeEnum.报价项.type.equals(score.getType())
+                                    || Score.TypeEnum.评分项.type.equals(score.getType()))
+                    ) {
+                        read = Result.error("分包编号为：" + packInfo.getPackageNumber() + "的评审方式为最低价中标法,不应包含评分项与报价项！");
+                        break;
+                    }
+                }
+
+                //保存评分结果
+                saveRoundsScore(roundsId, packInfo.getPackageNumber(), read);
+                //保存招标文件到分包进度
+                packageStepsServ.savePackageDocs(packageSteps, pfPdfPath, docxPath);
+            }
+
+            //如果没有错误，返回成功
+            if (read.getCode() == 200) {
+                return ResultUtil.success();
+            }
+
+            return ResultUtil.error(read.getMsg());
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            rollback();
+            return ResultUtil.error("请稍后再试！");
+        }
+    }
+
+
+    /**
+     * 根据轮次及分包标识保存评分标准
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param read          read.getData()中是解析成功的评分文件
+     */
+    void saveRoundsScore(String roundsId, String packageNumber, Result read) {
+        List<Score> data = (List<Score>) read.getData();
+        User user = getUser();
+        ScoreRules rules = new ScoreRules();
+        rules.setRoundsId(roundsId);
+        rules.setPackageNumber(packageNumber);
+        rules.setScores(data);
+        rules.setCreateBy(user.getUserId());
+        rules.setCreateTime(DateUtil.now());
+        rules.setCreateName(user.getUserName());
+        rules.setUpdateBy(user.getUserId());
+        rules.setUpdateTime(DateUtil.now());
+        rules.setUpdateName(user.getUserName());
+
+        List<ScoreRules> olds = scoreRulesDao.findByRoundsIdAndPackageNumber(rules.getRoundsId(), rules.getPackageNumber());
+        if (!CheckUtil.isEmpty(olds)) {
+            ScoreRules old = olds.stream().findFirst().get();
+            rules.setId(old.getId());
+            rules.setCreateBy(old.getCreateBy());
+            rules.setCreateName(old.getCreateName());
+            rules.setCreateTime(old.getCreateTime());
+
+        } else {
+            rules.setId(getAutoId());
+            rules.setCreateBy(user.getUserId());
+            rules.setCreateName(user.getUserName());
+            rules.setCreateTime(DateUtil.now());
+        }
+
+        rules.setUpdateBy(user.getUserId());
+        rules.setUpdateName(user.getUserName());
+        rules.setUpdateTime(DateUtil.now());
+
+
+        scoreRulesDao.save(rules);
+    }
+
+
+    @Override
+    public List<Score> findRoundsScores(String roundsId, String packageNumber) {
+        List<ScoreRules> olds = scoreRulesDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(olds)) {
+            return null;
+        }
+
+        ScoreRules old = olds.stream().findFirst().get();
+        if (CheckUtil.isEmpty(old.getScoreArray())) {
+            return null;
+        }
+        return old.getScores().stream().filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType())).collect(Collectors.toList());
+    }
+
+    /**
+     * 统计评审因素与评委绑定数量
+     *
+     * @param f
+     * @return scoresTotal, scoresXJudge如果相等表示评审因素都已设置完毕
+     */
+    @Override
+    public Map calcScoreXJudge(ScoreFinder f) {
+        //获取轮次评分数据
+        List<Score> scores = findRoundsScores(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scores)) {
+            return new HashFMap().p("scoresTotal", BigDecimal.ZERO).p("scoresXJudge", BigDecimal.ZERO);
+        }
+
+        //获取评审因素id集合
+        List<String> scoreItemIds = scores
+                .stream()
+                .filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType()))                               //不包含注释项
+                .flatMap(score -> score.getScoreItems().stream().map(ScoreItem::getId))
+                .collect(Collectors.toList());
+
+
+        if (CheckUtil.isEmpty(scoreItemIds)) {
+            return new HashFMap().p("scoresTotal", BigDecimal.ZERO).p("scoresXJudge", BigDecimal.ZERO);
+        }
+
+
+        //获取已经设置好的评分项
+        List<ScoreXJudge> scoreXJudges = scoreJudgesServ.findByRoundsIdAndPackageNumber(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scoreXJudges)) {
+            return new HashFMap().p("scoresTotal", scoreItemIds.size()).p("scoresXJudge", BigDecimal.ZERO);
+        }
+
+        //已绑定的评审因素数量
+        int size = scoreXJudges
+                .stream()
+                .filter(sx -> sx.getJudgeSelects().stream().anyMatch(judgeSelect -> judgeSelect.isChecked()))             //已经绑定了的
+                .collect(Collectors.groupingBy(ScoreXJudge::getScoreItemId)).size();
+
+        //返回绑定关系
+        scores
+                .stream()
+                .filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType()))                                    //不包含注释项
+                .forEach(score -> {
+                    score.getScoreItems().forEach(scoreItem -> {
+                        Optional<List<JudgeSelect>> find = scoreXJudges.stream().filter(sx -> scoreItem.getId().equals(sx.getScoreItemId())).map(sx -> sx.getJudgeSelects()).findFirst();
+                        if (find.isPresent()) {
+                            //评委信息添加到评审因素
+                            scoreItem.setJudgeSelects(find.get());
+                        }
+                    });
+                });
+
+
+        return new HashFMap().p("scores", scores).p("scoresTotal", scoreItemIds.size()).p("scoresXJudge", size);
+    }
+
+    /**
+     * 获取轮次分包绑定评委的评分标准数量
+     * (需要评委打分的评分标准数量)
+     * 1.评审因素下的评分标准数量 X 绑定的评委数量
+     *
+     * @param f f.roundsId != null
+     *          f.packageNumber != null
+     * @return
+     */
+    @Override
+    public Long findTermsCountByRoundsAndPackageNumber(ScoreFinder f) {
+        //获取轮次评分数据
+        List<Score> scores = findRoundsScores(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scores)) {
+            return 0l;
+        }
+
+        //过滤类型
+        scores = scores
+                .stream()
+                .filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType()))                               //排除注释项
+                .filter(score -> f.getType() == null ? true : score.getType().equals(f.getType()))
+                .collect(Collectors.toList());
+
+        if (CheckUtil.isEmpty(scores)) {
+            return 0l;
+        }
+
+        //获取评审因素id集合
+        List<String> scoreItemIds = new ArrayList<>();
+        scores
+                .stream()
+                .filter(score -> !score.getType().equals(Score.TypeEnum.报价项.type))                                //排除报价项单独处理
+                .forEach(score -> scoreItemIds.addAll(score.getScoreItems().stream().map(ScoreItem::getId).collect(Collectors.toList())));
+
+
+        //对于报价评分项只取第一条
+        Optional<Score> first = scores
+                .stream()
+                .filter(score -> score.getType().equals(Score.TypeEnum.报价项.type))
+                .findFirst();
+        //如果取到第一条
+        if (first.isPresent()) {
+            scoreItemIds.add(first.get().getScoreItems().stream().findFirst().get().getId());
+        }
+
+
+        //如果集合为空直接返回
+        if (CheckUtil.isEmpty(scoreItemIds)) {
+            return 0l;
+        }
+
+
+        //获取绑定评委的评分项集合
+        List<ScoreXJudge> scoreXJudges = scoreJudgesServ.findByRoundsIdAndPackageNumber(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scoreXJudges)) {
+            return 0l;
+        }
+
+        //绑定评委的评审因素数量
+        List<Score> finalScores = scores;
+        Long scoreItemsCount =
+                scoreXJudges
+                        .stream()
+                        .filter(scoreXJudge -> !CheckUtil.isEmpty(scoreXJudge.getJudgeSelects()))
+                        .filter(scoreXJudge -> scoreItemIds.contains(scoreXJudge.getScoreItemId()))
+                        .filter(scoreXJudge -> CheckUtil.isEmpty(f.getJudgeUserId())?true:scoreXJudge.getJudgeSelects().stream().filter(judgeSelect -> judgeSelect.getUserId().equals(f.getJudgeUserId())).findAny().isPresent())
+                        .map(scoreXJudge -> {
+                            //计算当前评审因素下，评委数量
+                            long judgeCount = scoreXJudge.getJudgeSelects().stream().filter(judgeSelect -> CheckUtil.isEmpty(f.getJudgeUserId())?true:judgeSelect.getUserId().equals(f.getJudgeUserId())).filter(judgeSelect -> judgeSelect.isChecked()).count();
+                            //获取评分标准数量
+                            Integer termsCount = getTermsCountByScoreItemId(finalScores, scoreXJudge.getScoreItemId());
+                            //返回评委需要打分的评分标准数量
+                            return termsCount * judgeCount;
+                        })
+                        .reduce((a, b) -> a + b)
+                        .get();
+
+
+        return scoreItemsCount;
+    }
+
+    /**
+     * 计算当前评审因素下需要打分的评分标准数量
+     *
+     * @param scores
+     * @param scoreItemId
+     * @return
+     */
+    Integer getTermsCountByScoreItemId(List<Score> scores, String scoreItemId) {
+        /**
+         * todo: 考虑排除哪些评分类型
+         */
+        Integer count = 0;
+        for (Score score : scores) {
+            Optional<ScoreItem> find = score.getScoreItems().stream().filter(scoreItem -> scoreItem.getId().equals(scoreItemId)).findAny();
+            if (find.isPresent()) {
+                count = find.get().getTermsList().size();
+                break;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public List<Score> findScoreWithJudge(ScoreFinder f) {
+        //获取轮次评分数据
+        List<Score> scores = findRoundsScores(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scores)) {
+            return null;
+        }
+
+        //获取评审因素id集合
+        List<String> scoreItemIds = scores
+                .stream()
+                .filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType()))                               //不包含注释项
+                .flatMap(score -> score.getScoreItems().stream().map(ScoreItem::getId))
+                .collect(Collectors.toList());
+
+
+        if (CheckUtil.isEmpty(scoreItemIds)) {
+            return null;
+        }
+
+
+        //获取已经设置好的评分项
+        List<ScoreXJudge> scoreXJudges = scoreJudgesServ.findByRoundsIdAndPackageNumber(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(scoreXJudges)) {
+            return null;
+        }
+
+        //返回绑定关系
+        scores
+                .stream()
+                .filter(score -> !Score.TypeEnum.注释项.type.equals(score.getType()))                                    //不包含注释项
+                .forEach(score -> {
+                    score.getScoreItems().forEach(scoreItem -> {
+                        Optional<List<JudgeSelect>> find = scoreXJudges.stream().filter(sx -> scoreItem.getId().equals(sx.getScoreItemId())).map(sx -> sx.getJudgeSelects()).findFirst();
+                        if (find.isPresent()) {
+                            //评委信息添加到评审因素
+                            scoreItem.setJudgeSelects(find.get());
+                        }
+                    });
+                });
+
+        return scores;
+    }
+
+}

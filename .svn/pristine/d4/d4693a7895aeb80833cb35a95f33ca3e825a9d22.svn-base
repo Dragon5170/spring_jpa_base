@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.bidding.dao.JjGysbmMapper">
+    
+    <resultMap type="com.huazhou.bidding.entity.JjGysbm" id="JjGysbmResult">
+        <result property="id"    column="id"    />
+        <result property="xmbh"    column="XMBH"    />
+        <result property="gysbh"    column="GYSBH"    />
+        <result property="gysmc"    column="GYSMC"    />
+        <result property="bmsj"    column="BMSJ"    />
+        <result property="shzt"    column="SHZT"    />
+        <result property="shsj"    column="SHSJ"    />
+        <result property="xmmc"    column="XMMC"    />
+        <result property="fpkssj"    column="FPKSSJ"    />
+        <result property="fpjssj"    column="FPJSSJ"    />
+        <result property="cgxmid"    column="CGXMID"    />
+        <result property="bmjzsj"    column="BMJZSJ"    />
+        <result property="bmjzfz"    column="BMJZFZ"    />
+        <result property="bmjzfs"    column="BMJZFS"    />
+    	<result property="cgdwmc"    column="CGDWMC"    />
+    	<result property="zje"    column="ZJE"    />
+    	<result property="lxr"    column="LXR"    />
+    	<result property="lxdh"    column="LXDH"    />
+    	<result property="jhsj"    column="JHSJ"    />
+    	<result property="beiz"    column="BEIZ"    />
+    	<result property="gyszgtj"    column="GYSZGTJ"    />
+    	<result property="gyslxr"    column="GYSLXR"    />
+    	<result property="gyslxdh"    column="GYSLXDH"    />
+    	<result property="bmc"    column="BMC"    />
+    	<result property="spmc"    column="SPMC"    />
+    	<result property="pp"    column="PP"    />
+    	<result property="xh"    column="XH"    />
+    	<result property="qsj"    column="QSJ"    />
+    	<result property="sfzd"    column="SFZD"    />
+    	<result property="cgsl"    column="CGSL"    />
+    	<result property="splx"    column="SPLX"    />
+    	<result property="gysbmzzsjfw"    column="GYSBMZZSJFW"    />
+    	<result property="bbh"    column="BBH"    />
+        <result property="isExist"    column="is_exist"    />
+        <result property="deptId"    column="DEPT_ID"    />
+        <result property="supplierId"    column="SUPPLIER_ID"    />
+        <result property="type"    column="TYPE"    />
+    </resultMap>
+
+    <sql id="selectJjGysbmVo">
+        select id, XMBH, GYSBH, GYSMC, BMSJ, SHZT, SHSJ ,DEPT_ID,SUPPLIER_ID,TYPE from jj_gysbm
+    </sql>
+    
+    
+    <select id="selectJjGysbmList" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+		SELECT
+			jc.id AS CGXMID,
+			jc.XMMC,
+			jc.XMBH,
+		    jc.RELEASE_TIME,
+			jf.FPKSSJ,
+			jf.FPJSSJ,
+			jf.bmjzsj,
+			0 AS shzt,
+			jf.bmjzfz,
+			jf.BMJZFS,
+			jf.gysbmzzsjfw
+
+		FROM
+			jj_cgxm jc 
+			LEFT JOIN jj_fpgz jf
+			ON jc.ID = jf.XMXH
+			LEFT JOIN jj_gysbm jg
+			ON jc.ID = jg.XMBH
+		<where>  
+        	jc.SYBZ not in('0','4','9')  and  jc.BM_TYPE = 0
+			AND 
+			<!-- jg.GYSBH != #{gysbh} -->
+			(jg.GYSBH != #{gysbh} or jg.GYSBH is null)
+			and 
+			<!-- jg.XMBH not in (select xmbh from jj_gysbm WHERE GYSBH = #{gysbh}) -->
+			(jg.XMBH NOT IN ( SELECT xmbh FROM jj_gysbm WHERE GYSBH = #{gysbh} ) or jg.XMBH is null)  
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+        </where>
+		union 
+		SELECT
+			jc.id AS CGXMID,
+			jc.XMMC,
+			jc.XMBH,
+            jc.RELEASE_TIME,
+			jf.FPKSSJ,
+			jf.FPJSSJ,
+			jf.bmjzsj,
+			jg.shzt,
+			jf.bmjzfz,
+			jf.BMJZFS,
+			jf.gysbmzzsjfw
+
+		FROM
+			jj_gysbm jg LEFT JOIN
+			jj_cgxm jc on
+			jc.ID = jg.XMBH
+			LEFT JOIN jj_fpgz jf
+			ON jc.ID = jf.XMXH
+        <where>  
+        	jg.SHZT != 2
+			AND jg.GYSBH = #{gysbh} 
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+        </where>
+        order by jc.RELEASE_TIME desc
+    </select>
+    
+
+    
+    <select id="selectJjGysbmById" parameterType="String" resultMap="JjGysbmResult">
+        select jc.id as CGXMID, jc.XMMC, jc.XMBH, jf.FPKSSJ, jf.FPJSSJ, jf.bmjzsj,jf.bmjzfz, jf.bmjzfs,jf.gyszgtj, jc.CGDWMC,jc.ZJE,jc.LXR,jc.LXDH,jc.JHSJ,jc.BEIZ  
+        ,jf.gysbmzzsjfw
+        from jj_fpgz jf 
+        left join jj_cgxm jc
+        on jc.ID = jf.XMXH
+        where jc.id = #{CGXMID}
+    </select>
+
+
+
+    <select id="selectJjGysbmbsp" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+        select jx.id as bbh, jx.bmc,jcp.spmc as spmc,jcp.pp,jcp.xh,jcp.qsj,
+               jcp.CGSL,jcp.sfzd
+        from jj_cgxm jc
+                 left join jj_xmfb jx on
+            jc.id = jx.XMXH
+                 left join jj_cgsp jcp on
+            jx.id = jcp.bbh
+        where jc.id = #{CGXMID}
+        ORDER BY bmc
+    </select>
+    
+    <!-- 报名详情 查询项目下包 -->
+    <select id="selectJjGysbbm" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+        select jx.id as bbh, jx.bmc
+		from jj_cgxm jc
+		left join jj_xmfb jx on
+		jc.id = jx.XMXH
+        where jc.id = #{CGXMID}
+        ORDER BY bmc
+    </select>
+    
+    <select id="selectJjGysbmById2" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+        select id,SHZT 
+        from jj_gysbm
+        where xmbh = #{cgxmid} and GYSBH = #{gysbh} 
+        <!-- limit 1 -->
+    </select>
+    
+    <select id="selectJjGysbmById3" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+        select id,SHZT 
+        from jj_gysbm
+        where xmbh = #{cgxmid} and GYSBH = #{gysbh} 
+    </select>
+        
+    <insert id="insertJjGysbm" parameterType="com.huazhou.bidding.entity.JjGysbm">
+        insert into jj_gysbm
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">id,</if>
+            <if test="cgxmid != null  and cgxmid != ''">XMBH,</if>
+            <if test="gysbh != null  and gysbh != ''">GYSBH,</if>
+            <if test="gysmc != null  and gysmc != ''">GYSMC,</if>
+            <if test="bmsj != null ">BMSJ,</if>
+            <if test="shzt != null ">SHZT,</if>
+            <if test="shsj != null ">SHSJ,</if>
+            <if test="gyslxr != null and gyslxr != ''">GYSLXR,</if>
+            <if test="gyslxdh != null and gyslxdh != ''">GYSLXDH,</if>
+            <if test="bbh != null and bbh != ''">BBH,</if>
+            <if test="isExist != null">is_exist,</if>
+            <if test="deptId != null and deptId != '' ">DEPT_ID,</if>
+            <if test="supplierId != null and supplierId != '' ">SUPPLIER_ID,</if>
+            <if test="type != null">TYPE,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">#{id},</if>
+            <if test="cgxmid != null  and cgxmid != ''">#{cgxmid},</if>
+            <if test="gysbh != null  and gysbh != ''">#{gysbh},</if>
+            <if test="gysmc != null  and gysmc != ''">#{gysmc},</if>
+            <if test="bmsj != null ">#{bmsj},</if>
+            <if test="shzt != null ">#{shzt},</if>
+            <if test="shsj != null ">#{shsj},</if>
+            <if test="gyslxr != null and gyslxr != ''">#{gyslxr},</if>
+            <if test="gyslxdh != null and gyslxdh != ''">#{gyslxdh},</if>
+            <if test="bbh != null and bbh != ''">#{bbh},</if>
+            <if test="isExist != null">#{isExist},</if>
+            <if test="deptId != null and deptId != '' ">#{deptId},</if>
+            <if test="supplierId != null and supplierId != '' ">#{supplierId},</if>
+            <if test="type != null">#{type},</if>
+         </trim>
+    </insert>
+
+<!--    <update id="updateJjGysbm" parameterType="JjGysbm">
+        update jj_gysbm
+        set shzt = #{shzt}, gyslxr = #{gyslxr},gyslxdh = #{gyslxdh},bbh=#{bbh},bmsj = now() ,isExist = #{isExist}
+        where id = #{id}
+    </update>-->
+
+    <update id="updateJjGysbm" parameterType="com.huazhou.bidding.entity.JjGysbm">
+        update jj_gysbm
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="shzt != null">shzt = #{shzt},</if>
+            <if test="gyslxr != null ">gyslxr = #{gyslxr},</if>
+            <if test="gyslxdh != null ">gyslxdh = #{gyslxdh},</if>
+            <if test="bbh != null  and bbh != ''">bbh = #{bbh},</if>
+            <if test="bmsj != null ">bmsj = sysdate ,</if>
+            <if test="isExist != null ">is_exist = #{isExist},</if>
+            <if test="deptId != null and deptId != '' ">DEPT_ID = #{deptId},</if>
+            <if test="supplierId != null and supplierId != '' ">SUPPLIER_ID = #{supplierId},</if>
+            <if test="type != null ">TYPE = #{type},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteJjGysbmById" parameterType="String">
+        delete from jj_gysbm where id = #{id}
+    </delete>
+
+    <delete id="deleteJjGysbmByIds" parameterType="String">
+        delete from jj_gysbm where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+   <select id="selectGysbjSelect" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+       select distinct GYSBH , GYSMC ,  BMSJ , SHZT, SHSJ ,GYSLXR,GYSLXDH,SUPPLIER_ID,TYPE FROM  jj_gysbm
+     <where>
+         1=1
+           <if test="xmbh != null and xmbh != '' ">
+             and  XMBH = #{xmbh}
+           </if>
+           <if test="gysbh != null and gysbh != '' ">
+               and   GYSBH = #{gysbh}
+           </if>
+     </where>
+   </select>
+
+
+    <select id="selectByxmbh" parameterType="com.huazhou.bidding.entity.JjGysbm" resultMap="JjGysbmResult">
+        select *  FROM  jj_gysbm
+        <where>
+            1=1
+            <if test="xmbh != null and xmbh != '' ">
+                and  XMBH = #{xmbh}
+            </if>
+            <if test="gysbh != null and gysbh != '' ">
+                and   GYSBH = #{gysbh}
+            </if>
+            <if test="shzt != null">
+                and   shzt = #{shzt}
+            </if>
+
+        </where>
+    </select>
+
+    <delete id="deleteByBid" parameterType="string">
+        delete from jj_gysbm where BBH = #{bbh}
+    </delete>
+
+    
+</mapper>

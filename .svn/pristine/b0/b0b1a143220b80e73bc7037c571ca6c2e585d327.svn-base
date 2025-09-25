@@ -1,0 +1,82 @@
+package com.huazhou.asset.entity;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+
+/**
+ * 每份资产每月产生的折旧记录
+ * 1.必须绑定折旧设置
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_DEPRECIATION_RECORD")
+public class DepreciationRecord extends BaseEntity {
+
+    //资产信息
+    @Transient
+    AssetCard assetCard;
+
+    //执行月份 财务入账日期
+    String month;
+
+    //资产已编号作为唯一标识
+    String num;
+
+    //资产名称
+    String name;
+    //管理部门
+    String deptName;
+    //资产分类
+    String assetCategory;
+    String assetCategoryNo;
+    String assetCategoryFull;
+
+    //当前资产入库日期
+    @JsonFormat(pattern="yyyy-MM-dd",timezone="GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date inboundDate;
+
+
+    //当前资产原值（元）
+    BigDecimal value;
+    //当前资产当月折旧金额（元）
+    BigDecimal depreciatedAmount;
+
+    //当前资产已折旧年限（月）
+    Integer depreciatedMonths;
+    //当前资产已折旧总额（元）
+    BigDecimal depreciatedSum;
+
+    //折旧状态
+    Integer status = StatusEnum.未入账.status;
+
+    //获取折旧剩余金额
+    public BigDecimal getRemainAmount(){
+        return value.subtract(depreciatedSum);
+    }
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    public enum StatusEnum {
+        未入账(0), 已入账(1);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(d -> d.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+}

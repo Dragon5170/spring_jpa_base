@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+
+    <script>
+        function save() {
+            let data = $('#form').toJson(1);
+            let types = []
+            if (!Array.isArray(data.types)) {
+                types.push(data.types)
+            } else {
+                types = data.types
+            }
+
+            let param = {
+                'id': data.id,
+                'types': types,
+                'regId': data.regId,
+                'name': data.name,
+                'price': data.price,
+                'newName': data.newName,
+                'newPrice': data.newPrice,
+                'newAssetCategoryNo': data.newAssetCategoryNo,
+                'newAssetCategory': data.newAssetCategory,
+                'remarks': data.newRemarks
+            }
+            postFormData('/asset/maintenance/save', JSON.stringify(param), function (r, msg) {
+                if (!r) {
+                    closeWin(msg);
+                } else {
+                    closeWin();
+                }
+            });
+        }
+
+        let id = getUrlPara('id');
+        let regId = getUrlPara('regId');
+        let assetCards = []
+        $(function () {
+            $("#regId").val(regId)
+            loadAsset(regId)
+            typeListener()
+
+            loadMaintenance(id);
+        })
+
+        function loadAsset(id) {
+            loadData('/asset/regCard/getLabel?id=' + id, function (item) {
+                let asset = item.data.reg
+
+                assetCards = item.data.cardsAttach;
+                addCards()
+                for (let k in asset.astParamAttach) {
+                    $('[name="astParamAttach.' + k + '"]').val(asset.astParamAttach[k])
+                }
+
+                $('#form').toForm(asset)
+            })
+        }
+
+        function loadMaintenance(id) {
+            loadData('/asset/maintenance/view?id=' + id, function (item) {
+                let data = item.data
+                if (data != null) {
+                    $("[name='id']").val(data.id);
+                    $("[name='newName']").val(data.newName);
+                    $("[name='newPrice']").val(data.newPrice);
+                    $("[name='newRemarks']").val(data.remarks);
+
+                    if (data.newAssetCategoryNo) {
+                        setAssetCategoryValue(data.newAssetCategoryNo, data.newAssetCategory)
+                    }
+                    data.type.forEach((type)=>{
+                        $('[name="types"][value="'+type+'"]').click()
+                    })
+                } else {
+                    $("[name='id']").val("");
+                    $('[name="types"]').click()
+                }
+            })
+        }
+
+        function addCards() {
+            if (assetCards.length < 1) {
+                $('#cards_table_div').hide()
+                return
+            }
+
+            let html = ''
+            assetCards.forEach((c, i) => {
+                html += '<tr>\n' +
+                    '                    <td>' + (++i) + '</td>\n' +
+                    '                    <td>' + c.num + '</td>\n' +
+                    '                    <td>' + c.name + '</td>\n' +
+                    '                    <td>' + c.assetReg.assetCategory + '</td>\n' +
+                    '                    <td>' + (!c.deptName ? '' : c.deptName) + '</td>\n' +
+                    '                    <td>' + (!c.location ? '' : c.location) + '</td>\n' +
+                    '                    <td>' + (!c.receiveTime ? '' : c.receiveTime) + '</td>\n' +
+                    '                    <td>' + c.statusTips + '</td>\n' +
+                    '                    <td><ul class="' + c.id + '">' + addlabelImages(c.labelImages, c.id) + '</ul></td>\n' +
+                    '                </tr>'
+            })
+
+            $('#cards_table > tbody').html(html)
+        }
+
+        function addlabelImages(data, id) {
+            var v_li = '';
+            if (data != null) {
+                $.each(data, function (i, item) {
+                    v_li += '<li>                                                                                   '
+                        + '<a href="' + item.filePath + '" download="' + item.fileName + '">' + item.fileName + '</a>'
+                        + '</li>';
+                })
+                $("." + id).html(v_li);
+            }
+            return v_li;
+        }
+
+        function typeListener() {
+
+            $('[name="types"]').change(function () {
+                $('#asset-name').hide()
+                $('#asset-amount').hide()
+                $('#asset-category').hide()
+
+                $('input[name="types"]:checked').each(function () {
+                    if ($(this).val() == '价格') {
+                        $('#asset-amount').show()
+                    }
+                    if (this.value == '资产名称') {
+                        $('#asset-name').show()
+                    }
+                    /*if (this.value == '资产分类') {
+                        $('#asset-category').show()
+                    }*/
+                });
+            });
+        }
+
+        function selectAssetCategoryTree(obj) {
+            let url = '/asset/cATEGORY/selectAssetCategoryTree/A'
+            showLayerWin('选择资产目录', url, 30, 80)
+        }
+
+        function setAssetCategoryValue(assetCategoryNo, assetCategory) {
+            $('[name="newAssetCategoryNo"]').val(assetCategoryNo)
+            $('[name="newAssetCategory"]').val(assetCategory)
+        }
+    </script>
+</head>
+
+<body>
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <input id="regId" name="regId" type="hidden" value=""/>
+    <input id="id" name="id" type="hidden" value=""/>
+    <div class="form_div">
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资产信息</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>验收单号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="display: flex;">
+                        <input type="text" name="acceptanceNo" required="" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购项目:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="projectId" required="" class="form-control" placeholder="">
+                        <input type="hidden" name="projectNumber" required="" class="form-control" placeholder=""
+                               readonly>
+                        <input type="text" name="projectName" required="" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购方式:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="purchaseWay" required="" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>资产名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="name" required="" class="form-control" placeholder="" readonly>
+                    </div>
+                </div>
+                <!--<div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>资产分类:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="assetCategory" class="form-control" readonly>
+                        <input type="hidden" name="assetCategoryNo" class="form-control" value="" readonly>
+                    </div>
+                </div>-->
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>批次编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="sn" required="" class="form-control noreadonly"
+                               placeholder="" readonly>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>资产数量:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="quantity" required="" class="form-control" readonly placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>单价(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="price" required="" class="form-control" readonly placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>总金额(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="amount" required="" class="form-control" readonly placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>资产来源:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="sourceType" required="" class="form-control" readonly placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>到货日期:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="arrivalDate" class="form-control" readonly placeholder=""
+                               autocomplete="off">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span style="width: 74%;line-height: 1.5;">备注说明:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="remarks" required="" readonly class="form-control"
+                                  style="resize: none"></textarea>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+
+        <div class="table-form-width ">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;入库资产信息</div>
+            <table id="cards_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">资产编号</th>
+                    <th scope="col" style="text-align: center;">资产名称</th>
+                    <th scope="col" style="text-align: center;">资产分类</th>
+                    <th scope="col" style="text-align: center;">领用单位</th>
+                    <th scope="col" style="text-align: center;">存放地</th>
+                    <th scope="col" style="text-align: center;">领用日期</th>
+                    <th scope="col" style="text-align: center;">目前状态</th>
+                    <th scope="col" style="text-align: center;">领用标签</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+        </div>
+
+<!--
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审核记录</div>
+            <table id="approves_table" class="table table-bordered">
+            </table>
+        </div>-->
+
+        <div class="table-form-width  form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资产维护</div>
+            <div class=" layui-row toggle-content">
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>维护类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box2">
+                        <input class="form-check-input" type="checkbox" name="types" value="资产名称">资产名称
+                        <!--<input class="form-check-input" type="checkbox" name="types" value="资产分类">资产分类-->
+                        <input class="form-check-input" type="checkbox" name="types" value="价格">价格
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4" id="asset-name">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>新名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="newName" required="" class="form-control"
+                               placeholder="">
+                    </div>
+                </div>
+                <!--<div class="layui-col-xs4" id="asset-category">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>新分类:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="newAssetCategoryNo" required="" class="form-control" placeholder="">
+                        <input type="text" name="newAssetCategory" onclick="selectAssetCategoryTree(this)" readonly
+                               class="form-control" placeholder="">
+                    </div>
+                </div>-->
+                <div class="layui-col-xs4" id="asset-amount">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>新单价:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="newPrice" required="" class="form-control"
+                               placeholder="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span style="width: 74%;line-height: 1.5;">备注说明:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="newRemarks" required="" class="form-control"
+                                  style="resize: none"></textarea>
+                    </div>
+                </div>
+
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e;" type="button">确定
+            </button>
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin-left: 20px" type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

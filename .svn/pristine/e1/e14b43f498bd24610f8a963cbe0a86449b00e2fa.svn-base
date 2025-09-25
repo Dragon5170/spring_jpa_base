@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+</head>
+
+<script src="/js/commonCss.js"></script>
+<script src="/js/commonJs.js"></script>
+<link href="/css/styleList.css" rel="stylesheet">
+
+<body class="white-bg">
+<form id="sbdj_form">
+
+    <!--查询表头-->
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6">
+                    <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                    查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                    展开更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none">
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">代理机构名称：</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" id="evaluateName" name="evaluateName" required lay-verify="required" placeholder=""
+                               autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">评价年月：</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" id="evaluateObjectYears" name="evaluateObjectYears" required lay-verify="required" placeholder=""
+                                   autocomplete="off" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">状态：</label>
+                    <div class="layui-input-block ml_100">
+                        <select name="status" id="status"
+                                class="form-control" style="height: 38px!important;">
+                            <option value="">全部</option>
+                            <option value="0">待提交</option>
+                            <option value="1">已提交</option>
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search"></i>搜索</button>
+                        <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</form>
+<!--供应商列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s">
+            <i class="layui-icon layui-icon-list c_e01f1f"></i>
+            评价列表
+        </div>
+       <div class="layui-col-xs6 text-right">
+            <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+                    type="button" onclick="add()">
+                <i class="layui-icon layui-icon-add-1" style="">新增</i>
+            </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <table id="table" class="bootstrap-table table-striped" ></table>
+    </div>
+
+
+</div>
+
+
+<script>
+    layui.use('laydate', function () {
+        var laydate = layui.laydate;
+        //执行一个laydate实例
+        laydate.render({
+            elem: '#evaluateObjectYears', //指定元素
+            format: 'yyyy-MM'
+
+        });
+    });
+
+    $(function() {
+        showPage()
+    });
+
+    function showPage() {
+        $('.bootstrap-table').bootstrapTable({
+            method: 'get',
+            url: '/evaluate/agency/list',
+            cache: false,
+            contentType: "application/json",
+            pagination: true, //是否显示分页（*）
+            sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+            detailView: false, //是否显示父子表
+            dataField: "data",
+            sortable: true, //是否启用排序
+            sortOrder: "desc", //排序方式
+            queryParamsType: '',
+            queryParams: function (params) {
+                return {
+                    evaluateName: $('#evaluateName').val(),
+                    status: $('#status').val(),
+                    evaluateObjectYears: $('#evaluateObjectYears').val(),
+                    systemType:2,
+                    pageNum: params.pageNumber -1,
+                    pageSize: params.pageSize,
+                }
+            },
+            columns : [
+                {
+                    field : 'evaluateName',
+                    title : '代理机构',
+                    align : 'center'
+                },    {
+                    field : 'totalScore',
+                    title : '评价得分',
+                    align : 'center'
+                },
+                {
+                    field : 'evaluateObjectYears',
+                    title : '评价年月',
+                    align : 'center'
+                },
+                {
+                    field : 'evaluateUserName',
+                    title : '评价人员',
+                    align : 'center'
+                },
+                {
+                    field : 'scoreTime',
+                    title : '评价时间',
+                    align : 'center'
+                },
+                {
+                    field : 'status',
+                    title : '状态',
+                    align : 'center',
+                    formatter: function (value, row, index) {
+                       if(value == 0){
+                            return "待提交"
+                        }
+                        if(value == 1){
+                            return "已提交"
+                        }
+                    }
+                },
+                {
+                    field: 'id',
+                    title: '操作',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        var actions = [];
+                        actions.push('<button class="btn btn-primary btn-sm" href="javascript:;"  onclick="view(\'' + row.id + '\') " ><i class="fa fa-eye"></i> 查看</button> ');
+                        if(row.status == 0){
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;" style="color: #ff9800" onclick="edit(\'' + row.id + '\') " ><i class="fa fa-edit"></i> 编辑</button> ');
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;" style="color: #ff9800" onclick="submit(\'' + row.id + '\') " ><i class="fa fa-angle-up"></i>提交</button> ');
+                            actions.push('<button class="btn btn-primary btn-sm" href="javascript:;" style="color: #ff9800" onclick="remove(\'' + row.id + '\') " ><i class="fa fa-remove"></i>删除</button> ');
+                        }
+                        return actions.join('')
+                    }
+                }]
+        });
+    }
+
+    //评价
+    function edit(id) {
+        var url = '/html/evaluate/agency/creditEdit.html?id='+id
+        layer_showAuto('评价',url,1100,900,true);
+    }
+
+    function remove(id) {
+        doConfirm("确定要删除选中评价吗？", function () {
+            loadData("/evaluate/agency/delete/" + id, function (r, item) {
+                reload();
+                closeWin("操作成功");
+            })
+        })
+    }
+
+    function submit(id) {
+        doConfirm("确定要提交选中评价吗？", function () {
+            loadData("/evaluate/agency/submit/" + id, function (r, item) {
+                reload();
+                closeWin("操作成功");
+            })
+        })
+    }
+
+    //查看
+    function view(id) {
+        var url = '/html/evaluate/agency/creditView.html?id='+id
+        layer_showAuto('查看',url,1100,900,true);
+    }
+
+    function add(){
+        var url = '/html/evaluate/agency/creditAdd.html'
+        layer_showAuto('评价',url,1100,900,true);
+    }
+
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+    //启动加载数据
+    $(function () {
+        $('#search').click(function () {
+            reload();
+        });
+
+        $('#keyword').keyup(function (event) {
+            if (event.keyCode == '13') {
+                reload();
+            }
+        });
+
+    });
+
+
+    function reset_form() {
+        $("#evaluateName").val('');
+        $("#evaluateObjectYears").val('');
+        $("#status").val('').trigger('change');;
+        $('.bootstrap-table').bootstrapTable('refresh', {
+            query: {
+                "pageNo": 0
+            }
+        });
+    }
+
+
+    //刷新数据
+    function reload() {
+        var user_search_value = {};
+        var search_form = $("#sbdj_form").serializeArray();
+        $.each(search_form, function (i, field) {
+            user_search_value[field.name] = field.value;
+        });
+
+        var opt = {query: user_search_value};
+        $('#table').bootstrapTable('refresh', opt);
+    }
+
+
+</script>
+</body>
+</html>

@@ -1,0 +1,639 @@
+package com.huazhou.inquiry.service;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.inquiry.dao.InquiryDao;
+import com.huazhou.inquiry.dto.InquiryDelay;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+public class InquiryServImpl extends BaseServiceImpl<Inquiry, String> implements InquiryServ {
+    @Autowired
+    InquiryDao inquiryDao;
+
+    @Autowired
+    ApproveServ approveServ;
+
+    //自动生成单号方法
+    void makeInquiryNo(Inquiry inquiry) {
+        inquiry.setInquiryNo(DateUtil.yearMonthDayTimeShort() + new Random().nextInt(10));
+    }
+
+    /**
+     * 保存询价信息
+     *
+     * @param inquiry
+     * @return
+     */
+    @Override
+    @Transactional
+    public int save(Inquiry inquiry) {
+        User user = getUser();
+        if (CheckUtil.isEmpty(user)) {
+            return 1;
+        }
+
+        //修改询价信息
+        if (CheckUtil.isNotEmpty(inquiry.getId())) {
+            Inquiry old = inquiryDao.findOne(inquiry.getId());
+            inquiry.setCreateTime(old.getCreateTime());
+            inquiry.setCreateBy(old.getCreateBy());
+            inquiry.setCreatorName(old.getCreatorName());
+            inquiry.setOrganId(old.getOrganId());
+            inquiry.setOrganName(old.getOrganName());
+
+        } else {  //新增询价信息
+            inquiry.setId(getAutoId());
+            inquiry.setCreateTime(DateUtil.now());
+            inquiry.setCreateBy(user.getUserId());
+            inquiry.setCreatorName(user.getUserName());
+
+            //保存创建人单位信息
+            Dept organ = getOrgan();
+            inquiry.setOrganId(organ.getDeptId());
+            inquiry.setOrganName(organ.getDeptName());
+
+            //如果不传自动生成询价单号
+            if (CheckUtil.isEmpty(inquiry.getInquiryNo()))
+                makeInquiryNo(inquiry);
+        }
+
+        //只要修改就待审
+        updateStatus(inquiry, Inquiry.StatusEnum.WAIT_APPROVE);
+
+        //货物信息
+        if (!CheckUtil.isEmpty(inquiry.getGoodsList())) {
+            inquiry.setGoodsArray(JSONArray.parseArray(JSON.toJSONString(inquiry.getGoodsList())).toJSONString());
+        }
+
+        //附件信息
+        if (!CheckUtil.isEmpty(inquiry.getFileList())) {
+            inquiry.setAttachArray(JSONArray.parseArray(JSON.toJSONString(inquiry.getFileList())).toJSONString());
+        }
+
+        //保存供应商信息(内定供应商)
+        if (inquiry.getSupplierLimit()>0
+                && !CheckUtil.isEmpty(inquiry.getSupplierList())) {
+            inquiry.setSupplierIds(inquiry.getSupplierList().stream().map(Supplier::getId).collect(Collectors.joining(",")));
+            inquiry.setSupplierArray(JSONArray.parseArray(JSON.toJSONString(inquiry.getSupplierList())).toJSONString());
+        }
+
+
+        //保存询价信息
+        inquiryDao.save(inquiry);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int setProjectId(String id,String projectId){
+        Inquiry one = inquiryDao.findOne(id);
+        one.setProjectId(projectId);
+        inquiryDao.save(one);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int delete(Set<String> ids) {
+        List<Inquiry> list = inquiryDao.findByIds(ids);
+        list.forEach(inquiry -> {
+            updateStatus(inquiry, Inquiry.StatusEnum.DELETED);
+        });
+        inquiryDao.save(list);
+        return 0;
+    }
+
+    /**
+     * 询价申请提交审核
+     *
+     * @param id
+     * @return
+     */
+    @Override
+    @Transactional
+    public int submit(String id) {
+        Inquiry inquiry = inquiryDao.findOne(id);
+        if (CheckUtil.isEmpty(inquiry)) {
+            return 1;
+        }
+
+        //提交审核环节
+        approveServ.createSubmit(inquiry.getId(), inquiry.getTitle(), "询价申请");
+
+        updateStatus(inquiry, Inquiry.StatusEnum.AUDITING);
+
+        inquiryDao.save(inquiry);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int doBulletin(String id,Inquiry.StatusEnum statusEnum) {
+        Inquiry inquiry = inquiryDao.findOne(id);
+        if (CheckUtil.isEmpty(inquiry)) {
+            return 1;
+        }
+
+        //完成公告状态改为报名中
+        updateStatus(inquiry, statusEnum);
+
+        inquiryDao.save(inquiry);
+        return 0;
+    }
+
+    /**
+     * 定时批量处理：报名->报价
+     * <p>
+     * 1.询价开始时间=报价开始时间，也是报名结束时间
+     * 2.询价结束时间=报价结束时间，也是评标开始时间
+     *
+     * @return
+     */
+
+    @Override
+    @Transactional
+    public void autoChangStatus() {
+        P("====自动执行任务====");
+        change2ConfirmStatus();
+    }
+
+    private void change2ConfirmStatus() {
+        List<Inquiry> all = inquiryDao.findAllByStatus(Inquiry.StatusEnum.WAIT_SIGN_UP.status);
+
+        all.stream()
+                .filter(i -> DateUtil.compareTimeNow(i.getStartTime()) > 0)
+                .forEach(inquiry -> {
+                    //报名中状态改为待解密
+                    inquiry.setStatus(Inquiry.StatusEnum.WAIT_DECRYPT.status);
+                    inquiry.setUpdateTime(DateUtil.now());
+                    inquiry.setUpdateBy(inquiry.getCreateBy());
+                    inquiry.setEditorName(inquiry.getCreatorName());
+
+                    System.out.println("inquiry ="+ inquiry.toMap());
+
+                    inquiryDao.save(inquiry);
+                });
+    }
+
+    /**
+     * 询价审核
+     *
+     * @param approve
+     * @return
+     */
+    @Override
+    @Transactional
+    public int approve(Approve approve) {
+        Inquiry inquiry = inquiryDao.findOne(approve.getTaskId());
+        if (CheckUtil.isEmpty(inquiry)) {
+            return 1;
+        }
+
+        //如果不同意
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            //更新状态为审核不通过
+            updateStatus(inquiry, Inquiry.StatusEnum.FAILURE);
+        } else {
+            //如果内定供应商则不公告,直接进入代报名状态
+            if(inquiry.getSupplierLimit()>0){
+                //更新为待报名
+                updateStatus(inquiry, Inquiry.StatusEnum.WAIT_SIGN_UP);
+            }else{
+                //更新状态为待公告
+                updateStatus(inquiry, Inquiry.StatusEnum.WAIT_BULLETIN);
+            }
+        }
+
+        approve.setTaskName(inquiry.getTitle());
+        approve.setApproveLink("询价审批");
+        approveServ.save(approve);
+
+        //保存询价信息
+        inquiryDao.save(inquiry);
+        return 0;
+    }
+
+
+    /**
+     * 结束投标
+     *
+     * @param inquiryId
+     * @return
+     */
+    @Override
+    public int finish(String inquiryId) {
+        Inquiry inquiry = inquiryDao.findOne(inquiryId);
+        if (CheckUtil.isEmpty(inquiry)) {
+            return 1;
+        }
+        updateStatus(inquiry, Inquiry.StatusEnum.FINISHED);
+        inquiryDao.save(inquiry);
+        return 0;
+    }
+
+    void updateStatus(Inquiry inquiry, Inquiry.StatusEnum statusEnum) {
+        User user = getUser();
+        inquiry.setStatus(statusEnum.status);
+        inquiry.setUpdateTime(DateUtil.now());
+        inquiry.setUpdateBy(user.getUserId());
+        inquiry.setEditorName(user.getUserName());
+    }
+
+    @Override
+    public Inquiry findById(String id) {
+        return inquiryDao.findOne(id);
+    }
+
+    @Override
+    public List<Inquiry> findByIds(Set<String> ids) {
+        return inquiryDao.findByIds(ids);
+    }
+
+    /**
+     * 创建人查询询价
+     *
+     * @param finder
+     * @return
+     */
+    @Override
+    public Page<Inquiry> findByCreator(InquiryFinder finder) {
+
+        Specification query = (Specification<Inquiry>) (root, criteriaQuery, criteriaBuilder) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"), Inquiry.StatusEnum.DELETED.status));
+            }
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按项单位称搜索
+            if (CheckUtil.isNotEmpty(finder.getOrganName())) {
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" + finder.getOrganName() + "%"));
+            }
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(finder.getCreateBy())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getCreateBy()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return inquiryDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    /**
+     * 审核人查询询价
+     *
+     * @param finder
+     * @return
+     */
+    @Override
+    public Page<Inquiry> findByAuditor(InquiryFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //默认审核中
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                predicates.add(criteriaBuilder.equal(root.get("status"), Inquiry.StatusEnum.AUDITING.status));
+            }
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按项单位称搜索
+            if (CheckUtil.isNotEmpty(finder.getOrganName())) {
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" + finder.getOrganName() + "%"));
+            }
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+            Dept organ = getOrgan();
+            if (!CheckUtil.isEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.get("organId"), getOrgan().getDeptId()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return inquiryDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Page<Inquiry> findByAuditorStatusList(InquiryFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //按状态集合查询
+            if(!CheckUtil.isEmpty(finder.getStatusList())){
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            }
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按项单位称搜索
+            if (CheckUtil.isNotEmpty(finder.getOrganName())) {
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" + finder.getOrganName() + "%"));
+            }
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+            Dept organ = getOrgan();
+            if (!CheckUtil.isEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.get("organId"), getOrgan().getDeptId()));
+            }
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return inquiryDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    /**
+     * 供应商查询询价
+     *
+     * @param finder
+     * @return
+     */
+    @Override
+    public Page<Inquiry> findBySupplier(InquiryFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //必须供应商绑定的询价单位
+            CriteriaBuilder.In organId = criteriaBuilder.in(root.get("organId"));
+            finder.getOrganIds().forEach(id -> organId.value(id));
+            predicates.add(organId);
+
+
+
+
+            //按询价名称搜索
+            if (CheckUtil.isNotEmpty(finder.getTitle())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getTitle() + "%"));
+            }
+
+            //按项单位称搜索
+            if (CheckUtil.isNotEmpty(finder.getOrganName())) {
+                predicates.add(criteriaBuilder.like(root.get("organName"), "%" + finder.getOrganName() + "%"));
+            }
+
+            //按询价单号搜索
+            if (CheckUtil.isNotEmpty(finder.getInquiryNo())) {
+                predicates.add(criteriaBuilder.like(root.get("inquiryNo"), "%" + finder.getInquiryNo() + "%"));
+            }
+
+
+
+
+            //查询全部
+            if (CheckUtil.isNotEmpty(finder.getInquiryIds())
+                    && CheckUtil.isNotEmpty(finder.getType())
+                    && finder.getType().equals(1)) {
+                findAll(finder, root, criteriaBuilder, predicates);
+
+            }
+
+            //查询待报名条件
+            if (CheckUtil.isNotEmpty(finder.getExcludeIds())
+                    && CheckUtil.isNotEmpty(finder.getType())
+                    && finder.getType().equals(2)) {
+                findWait(finder, root, criteriaBuilder, predicates);
+            }
+
+            //查询审核通过
+            if (CheckUtil.isEmpty(finder.getType())
+                    && CheckUtil.isNotEmpty(finder.getInquiryIds())) {
+                CriteriaBuilder.In inquiryIds = criteriaBuilder.in(root.get("id"));
+                finder.getInquiryIds().forEach(id -> inquiryIds.value(id));
+                predicates.add(inquiryIds);
+            }
+
+
+
+
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return inquiryDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    /**
+     * 查询全部的条件
+     * 未过期 或 已相关的(报名状态=待报名，待审核，审核通过，审核不通过的)
+     */
+    private void findAll(InquiryFinder finder, Root root, CriteriaBuilder criteriaBuilder, List<Predicate> predicates) {
+        //询价状态必须是待报名，
+        predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("status"), Inquiry.StatusEnum.WAIT_SIGN_UP.status));
+
+        CriteriaBuilder.In inquiryIds = criteriaBuilder.in(root.get("id"));
+        finder.getInquiryIds().forEach(id -> inquiryIds.value(id));
+
+        predicates.add(
+                criteriaBuilder.or(
+                        inquiryIds,
+                        criteriaBuilder.greaterThanOrEqualTo(root.get("startTime"), DateUtil.now())
+                )
+        );
+    }
+
+    /**
+     * 查询待报名的条件
+     * 1.询价待报名状态
+     * 2. 并且 排除(报名状态=已报名 或者 报名状态=已通过)
+     */
+    private void findWait(InquiryFinder finder, Root root, CriteriaBuilder criteriaBuilder, List<Predicate> predicates) {
+        //报名中的
+        predicates.add(criteriaBuilder.equal(root.get("status"), Inquiry.StatusEnum.WAIT_SIGN_UP.status));
+
+        //排除已报过名的
+        CriteriaBuilder.In excludeIds = criteriaBuilder.in(root.get("id"));
+        finder.getExcludeIds().forEach(id -> excludeIds.value(id));
+        predicates.add(criteriaBuilder.not(excludeIds));
+    }
+
+
+    /**
+     * 根据供应商id集合查询等待报名的询价信息
+     *
+     * @param organIds
+     * @return
+     */
+    @Override
+    public List<Inquiry> findWaitSignUpByOrganId(List<String> organIds) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In organId = criteriaBuilder.in(root.get("organId"));
+            organIds.forEach(id -> organId.value(id));
+            predicates.add(organId);
+            //状态是待确认
+            predicates.add(criteriaBuilder.equal(root.get("status"), Inquiry.StatusEnum.WAIT_SIGN_UP.status));
+
+            //审核通过
+            //添加满足供应商绑定条件的信息
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return inquiryDao.findAll(query);
+    }
+
+    /**
+     * 根据供应商id集合查询等待报价的询价信息
+     *
+     * @param organIds
+     * @return
+     */
+    @Override
+    public List<Inquiry> findByOrganId(List<String> organIds) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //添加满足供应商绑定条件的信息
+            CriteriaBuilder.In organId = criteriaBuilder.in(root.get("organId"));
+            organIds.forEach(id -> organId.value(id));
+            predicates.add(organId);
+
+            //添加满足供应商绑定条件的信息
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return inquiryDao.findAll(query);
+    }
+
+    /**
+     * 推迟询价结束时间
+     *
+     * @param inquiryDelay
+     * @return
+     */
+    @Override
+    @Transactional
+    public int delayEndTime(InquiryDelay inquiryDelay) {
+        Inquiry inquiry = inquiryDao.findOne(inquiryDelay.getInquiryId());
+        if (CheckUtil.isEmpty(inquiry)) {
+            return 1;
+        }
+
+        inquiryDelay.setTime(DateUtil.yearMonthDayTime());
+        inquiryDelay.setUpdateby(getUser().getUserId());
+        inquiryDelay.setUpdator(getUser().getUserName());
+
+        JSONArray ja;
+        if (CheckUtil.isEmpty(inquiry.getDelayEndTimeArray())) {
+            ja = new JSONArray();
+        } else {
+            ja = JSONArray.parseArray(inquiry.getDelayEndTimeArray());
+        }
+        ja.add(inquiryDelay.toMap());
+        inquiry.setDelayEndTimeArray(ja.toJSONString());
+
+        //更新结束时间
+        inquiry.setEndTime(inquiryDelay.getEndTime());
+        inquiryDao.save(inquiry);
+        return 0;
+    }
+
+
+    /**
+     * 完成操作：
+     *   1.询价单设置为解密状态
+     *   2.询价单下面的报名、报价解密状态如果是未被供应商解密的：
+     *          报价状态改为未成交,
+     *          报名的报价状态改为未成交
+     *   3.供应商已解密的报名、报价状态修改为待确认
+     * @param inquiryId
+     * @return
+     */
+    @Override
+    @Transactional
+    public int decryptInquiry(String inquiryId) {
+        Inquiry inquiry = findById(inquiryId);
+        if (CheckUtil.isEmpty(inquiry)){
+            return 1;
+        }
+
+        //1.修改询价单状态
+        updateStatus(inquiry,Inquiry.StatusEnum.WAIT_CONFIRM);
+        //保存询价信息
+        inquiryDao.save(inquiry);
+
+        return 0;
+    }
+
+
+    @Override
+    public List findStatusAll() {
+        return Inquiry.StatusEnum.findAll();
+    }
+
+    @Override
+    public List<Inquiry> findByProjectId(String projectId) {
+        return inquiryDao.findByProjectId(projectId);
+    }
+}

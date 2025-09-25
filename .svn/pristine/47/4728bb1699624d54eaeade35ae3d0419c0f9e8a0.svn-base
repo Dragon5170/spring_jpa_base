@@ -1,0 +1,109 @@
+package com.huazhou.bid.supplier.service.impl;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bid.opening.service.IOpeningService;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IPackageInformationService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.entity.FileUpload;
+import com.huazhou.bid.supplier.service.IFileUploadService;
+import com.huazhou.bid.supplier.service.IRegistrationReviewService;
+import com.huazhou.bid.supplier.service.SummaryService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+
+/**
+ * @Description
+ **/
+@Service
+public class SummaryServiceImpl implements SummaryService {
+
+    @Autowired
+    IFileUploadService fileUploadService;
+    @Autowired
+    IPackageInformationService packageInformationService;
+
+    @Autowired
+    IRegistrationReviewService registrationReviewService;
+
+    @Autowired
+    IRoundsService roundsService;
+   
+    @Autowired
+    IOpeningService openingService;
+
+    @Override
+    public JSONObject summary(String roundsId, String packageNumber) {
+        JSONObject  jsonObject = new JSONObject();
+        //获取轮次信息
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+
+        if(CheckUtil.isEmpty(rounds)){
+            return jsonObject;
+        }
+
+        //获取分包信息
+        PackageInformation info = new PackageInformation();
+        info.setPackageNumber(packageNumber);
+        List<PackageInformation> packageInformations = packageInformationService.selectPackageInformationList(info);
+        if(CheckUtil.isEmpty(packageInformations)){
+            return jsonObject;
+        }
+        //供应商汇总表
+        jsonObject.put("supplerSummary",supplerSummary(rounds, packageInformations.get(0)));
+        //投标文件
+        jsonObject.put("bidFileSummary",bidFileSummary(rounds, packageInformations.get(0)));
+        //开标一览表
+        jsonObject.put("openingSummary",openingSummary(rounds, packageInformations.get(0)));
+        return jsonObject;
+    }
+
+
+    private JSONObject openingSummary(Rounds rounds, PackageInformation packageInformation) {
+        JSONObject obj = new JSONObject(1);
+        AjaxResult ajaxResult = openingService.openingSummary(rounds.getId(), packageInformation.getId());
+        obj.put("name",rounds.getRoundsName()+"项目("+packageInformation.getPackageName()+")开标一览表.pdf");
+        obj.put("path",ajaxResult.get("msg"));
+        return obj;
+    }
+
+
+    /**
+     * @Description :  供应商汇总表
+     * @return  :
+    */
+    private JSONObject supplerSummary(Rounds rounds ,PackageInformation packageInformation) {
+        JSONObject obj = new JSONObject(1);
+        AjaxResult ajaxResult = registrationReviewService.supplierSummary(rounds.getId(), packageInformation.getPackageNumber());
+        obj.put("name",rounds.getRoundsName()+"项目("+packageInformation.getPackageName()+")包供应商汇总表.pdf");
+        obj.put("path",ajaxResult.get("msg"));
+        return obj;
+    }
+
+
+    /**
+     * @Description :  投标文件
+     * @return  :
+     */
+    private JSONArray bidFileSummary(Rounds rounds ,PackageInformation packageInformation) {
+        List<FileUpload> fileUploadList =   fileUploadService.findByRoundsIdAndPackageId(rounds.getId(),packageInformation.getId());
+      JSONArray array = new JSONArray(fileUploadList.size());
+     if(CheckUtil.isNotEmpty(fileUploadList)){
+        fileUploadList.stream().filter(item -> item.getDecryptStatus()  ==1).forEach(item ->{
+            JSONObject obj = new JSONObject(1);
+             obj.put("name",item.getSupplierName()+"投标文件.exbt");
+             obj.put("path",item.getFileUrl());
+             array.add(obj);
+         });
+     }
+     return array;
+    }
+
+}

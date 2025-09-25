@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh" xmlns:th="http://www.w3.org/1999/xhtml">
+<head>
+    <th:block th:include="include :: header"/>
+    <link th:href="@{/css/clock.css}" rel="stylesheet"/>
+    <style>
+        .clearfix:after {
+            clear: both;
+            content: ".";
+            display: block;
+            height: 0;
+            visibility: hidden
+        }
+
+        .clearfix {
+            *zoom: 1
+        }
+
+        .fl {
+            float: left;
+        }
+
+        .fr {
+            float: right;
+        }
+
+        .table {
+            width: 100%;
+            border: 0;
+            cellpadding: 0;
+            cellspacing: 0;
+            table-layout: fixed;
+            background: #e0eff4;
+            text-align: center;
+            border: 2px solid #8c8c8c
+        }
+
+        .table th {
+            height: 42px;
+            line-height: 42px;
+            padding: 0 10px;
+            background: #0f4b94;
+            color: #fff;
+            font-weight: normal;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            overflow: hidden;
+            text-align: center;
+        }
+
+        .table td {
+            height: 42px;
+            line-height: 42px;
+            padding: 0 10px;
+            border-bottom: 1px solid #8c8c8c;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            overflow: hidden;
+        }
+
+        .table tr:nth-child(even) {
+            background: #cce5ec;
+        }
+
+        .cap {
+            width: 20px;
+            height: 20px;
+            background: -webkit-radial-gradient(#ccc, #000);
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            margin: -10px 0 0 -10px;
+            border-radius: 50%;
+        }
+
+        #box div {
+            transform-origin: center bottom;
+        }
+
+        .hour {
+            width: 14px;
+            height: 80px;
+            background: #000;
+            position: absolute;
+            left: 50%;
+            margin-left: -7px;
+            top: 50%;
+            margin-top: -80px;
+            border-radius: 50% 50% 0 0;
+        }
+
+        .min {
+            width: 10px;
+            height: 100px;
+            background: #000;
+            position: absolute;
+            left: 50%;
+            margin-left: -5px;
+            top: 50%;
+            margin-top: -100px;
+            border-radius: 50% 50% 0 0;
+        }
+
+        .sec {
+            width: 4px;
+            height: 120px;
+            background: #f00;
+            position: absolute;
+            left: 50%;
+            margin-left: -2px;
+            top: 50%;
+            margin-top: -120px;
+            border-radius: 50% 50% 0 0;
+        }
+
+        .jj_box {
+            margin: 0 auto;
+            overflow: hidden;
+            background: #fff;
+            padding-bottom: 10px
+        }
+
+        .out_time {
+            height: 64px;
+            background: #2aa7df;
+            line-height: 64px;
+            text-align: center;
+            color: #fff;
+            font-size: 20px
+        }
+
+        .example {
+            position: relative;
+            width: 300px;
+            height: 50px;
+            color: #000
+        }
+
+        .example:before, .example:after {
+            content: '';
+            position: absolute;
+            top: 0;
+
+        }
+
+        .example:before {
+            left: 0;
+            width: 50px;
+            height: 50px;
+            background-color: #19a4ff;
+        }
+
+        .example:after {
+            right: 0;
+            border: 25px solid;
+            border-color: transparent transparent #19a4ff #19a4ff;
+        }
+
+        .tip_time {
+            height: 50px;
+            background: #19a4ff;
+            width: 200px;
+            display: inline-block;
+            line-height: 50px;
+            color: #fff;
+            font-size: 22px;
+            text-align: left;
+        }
+
+        .zt_text {
+            line-height: 40px;
+            padding-left: 20px
+        }
+
+        .th_sty {
+            background: #19a4ff;
+            color: #fff
+        }
+
+        .top input {
+            background: #fff;
+            height: 20px;
+        }
+
+        .top input.first {
+            width: 50px;
+            text-align: center;
+        }
+
+        .top input.sec1 {
+            width: 30px;
+            text-align: center;
+        }
+
+        .top input.thir {
+            width: 30px;
+            text-align: center;
+        }
+
+        .top input.shi {
+            width: 30px;
+            text-align: center;
+        }
+
+        .top input.fen {
+            width: 30px;
+            text-align: center;
+        }
+
+        .out_time span.f1 {
+            width: 40px;
+            text-align: right;
+            color: yellow;
+        }
+
+        .out_time span.f2 {
+            width: 60px;
+            color: yellow;
+        }
+
+        .out_time span.f3 {
+            width: 60px;
+            color: yellow;
+        }
+
+        .out_time span.f4 {
+            width: 60px;
+            color: yellow;
+        }
+
+        input {
+            background: transparent;
+            text-align: center;
+        }
+        .nowbj{
+            border:none
+        }
+        .btn-pos{
+            text-align: center;margin-bottom: 20px;position:absolute;top:0px;right: 0;background: #fff;padding: 1px 10px;height: 64px;
+        }
+        .spci_btn .layui-layer-btn0{
+            display: none;
+        }
+        .spci_btn .layui-layer-btn{
+            text-align: center;
+        }
+        .mr_05{margin-right: 5px}
+        input{
+            width: 100%; border:none!important;
+        }
+    </style>
+    <script>
+        /* window.onload=function(){
+             //时钟
+             var oDiv=document.getElementById('box');
+             var oH=document.querySelector('#box .hour');
+             var oM=document.querySelector('#box .min');
+             var oS=document.querySelector('#box .sec');
+
+             function clock(){
+                 var oDate=new Date();
+                 var h=oDate.getHours();
+                 var m=oDate.getMinutes();
+                 var s=oDate.getSeconds();
+                 var ms=oDate.getMilliseconds();
+
+                 oH.style.transform='rotate('+(h%12*30+m/60*30)+'deg)';
+                 oM.style.transform='rotate('+(m*6+s/60*6)+'deg)';
+                 oS.style.transform='rotate('+(s*6+ms/1000*6)+'deg)';
+             }
+             clock();
+             setInterval(clock,30);
+             //倒计时
+             var oTop=document.getElementById('top');
+             var oStartBtn=document.getElementById('start');
+             var oNoticBox=document.getElementById('show');
+             var oShowBox=document.getElementById('shmo');
+             oStartBtn.onclick=function (){
+                 var timer=setInterval(clock,1000);
+                 function clock (){
+                     var oSetDate=new Date(oTop.children[0].value,oTop.children[1].value-1,oTop.children[2].value);
+                     var oNowDate=new Date();
+                     var s=parseInt((oSetDate.getTime()-oNowDate.getTime())/1000);
+                     if(s<0){
+                         alert('时间失效，请重新输入！');
+                         clearInterval(timer);
+                         return;
+                     }
+                     var iD=parseInt(s/86400);
+                     s=s%86400;
+                     var iH=parseInt(s/3600);
+                     s=s%3600;
+                     var iM=parseInt(s/60);
+                     s=s%60;
+                     /!*oNoticBox.children[0].innerHTML=iD+'天'+iH+'小时'+iM+'分'+s+'秒';*!/
+                     oShowBox.children[0].innerHTML=iD;
+                     oShowBox.children[2].innerHTML=addZero(iH);
+                     oShowBox.children[4].innerHTML=addZero(iM);
+                     oShowBox.children[6].innerHTML=addZero(s);
+                 }
+             };
+         };
+         */
+        function addZero(n) {
+            if (n < 10) {
+                return '0' + n;
+            } else {
+                return '' + n;
+            }
+        }
+    </script>
+
+</head>
+<body class="gray-bg">
+<div class="">
+    <div class="jj_box" style="position:relative;">
+        <div style="background: pink;opacity: 0.3;font-size: 14px;padding: 5px 10px;color: #000;">温馨提示：此页面请在高级浏览器下打开
+        </div>
+        <div class="zt_text clearfix">
+            <div class="fl"><i class="glyphicon glyphicon-th-list mr_05"></i>项目名称：<span style="color: red;margin-right: 10px;" th:text="${xmxx.xmmc}"> </span></div>
+            <div class="fl" style="margin-left: 10px"><i class="glyphicon glyphicon-user mr_05"></i>单位名称：<span style="color: red;margin-right: 10px;" th:text="${user.dept?.deptName}"> </span></div>
+            <div class="fr" style="margin-right: 20px">
+                <span class="btn btn-outline btn-danger" style="background: transparent" onclick="closePage()">退出大厅</span>
+            </div>
+        </div>
+        <div class="clearfix">
+            <div style="float: left;">
+                <img th:src="@{/img/jjdt_bg.png}" width="100%">
+                <div class="out_time " style="position:relative;">
+                    <span th:text="@{'距离竞价结束时间 '+${#dates.format(gz.fpjssj, 'yyyy-MM-dd HH:mm:ss')}+' 还剩'}"></span>
+                    <span id="time" style="color: red;font-weight: bold"></span>
+                    <div class="btn-pos">
+                        <span class="btn btn-outline btn-success" style="display: inline-block" onclick="jjxm()">
+                           <span class="glyphicon glyphicon-list-alt"
+                                 style="display: block;font-size: 17px;margin-bottom: 5px"></span>
+                           <span style="display: block">竞价项目</span>
+                        </span>
+                    </div>
+                </div>
+                <table border="1" class="table">
+                    <tbody>
+                    <tr>
+                        <td rowspan="2" style="width:60px">序号</td>
+                        <td rowspan="2">包名称</td>
+                        <td rowspan="2">商品名称</td>
+                        <td rowspan="2" style="width: 200px">型号</td>
+                        <td rowspan="2">品牌</td>
+                        <td rowspan="2" style="width: 100px">数量</td>
+                        <td colspan="2">起拍价</td>
+                        <td colspan="2">报价</td>
+                        <td rowspan="2">我的报价(元)</td>
+                        <td rowspan="2">操作</td>
+                    </tr>
+                    <tr>
+                        <td>单价(元)</td>
+                        <td>总价(元)</td>
+                        <td>单价(元)</td>
+                        <td>总价(元)</td>
+                    </tr>
+                    <em th:each="bxx,sss: ${fbxxs}">
+                        <tr th:each="spxx,spxxStat: ${bxx.jjsp}">
+                            <td th:rowspan="${spxxStat.size}" th:text="${sss.index+1}" th:if="${spxxStat.index < 1}"></td>
+                            <td th:rowspan="${spxxStat.size}" th:text="${bxx.bmc}" th:if="${spxxStat.index < 1}"></td>
+                            <td th:text="${spxx.spmc}"></td>
+                            <td>
+                                <input type="text"  class="spxh" th:value="${spxx.xh}" th:if="${spxx.sfzd eq 0}">
+                                <input type="text" placeholder="请输入型号" class="spxh" th:title="${spxx.xh}" th:value="${spxx.xh}" th:if="${spxx.sfzd eq 1}">
+                            </td>
+                            <td>
+                                <input type="text"  class="sppp" th:value="${spxx.pp}" th:if="${spxx.sfzd eq 0}">
+                                <input type="text" placeholder="请输入品牌" class="sppp" th:value="${spxx.pp}" th:if="${spxx.sfzd eq 1}">
+                            </td>
+                            <td th:text="${spxx.cgsl}"></td>
+                            <td th:text="${spxx.qsj}"></td>
+                            <td th:text="${spxx.cgsl*spxx.qsj}"></td>
+                            <input type="hidden" th:value="${spxx.id}">
+                            <td class="onbj" th:text="${spxx.scbj!=null?spxx.scbj:''}"></td>
+                            <td class="onzj" th:text="${spxx.scbj!=null?spxx.scbj*spxx.cgsl:0}"></td>
+                            <td><input class="nowbj" type="text" placeholder="请输入报价"
+                                       onkeyup="this.value=this.value.replace(/[^0-9.]/g,'')" maxlength="11"></td>
+                            <td><a class="btn btn-success btn-xs"
+                                   th:onclick="@{'bj('+this+',\''+${bxx.id}+'\',\''+${spxx.id}+'\',\''+${bxx.xmxh}+'\')'}"><i
+                                    class="fa fa-edit"></i>报价</a>
+                                <a class="btn btn-success btn-xs"
+                                   th:onclick="@{'bjlszd('+this+',\''+${bxx.id}+'\',\''+${spxx.id}+'\',\''+${bxx.xmxh}+'\')'}"><i
+                                        class="fa fa-edit"></i>查询</a>
+                            </td>
+                        </tr>
+                    </em>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="clock-place" style=" width: 250px;height: 250px;position: absolute;top: 26px;right: 35px;transform: scale(0.6)"></div>
+    </div>
+</div>
+<div th:include="include :: footer"></div>
+<script th:src="@{/js/clock.js}"></script>
+<script th:inline="javascript">
+    $(".clock-place").CodehimClock();
+
+
+    function closePage() {
+        //询问框
+        layer.confirm('确认退出报价大厅？', {
+            title:'温馨提示',
+            btn: ['确认', '取消'] //按钮
+        }, function () {
+             window.close();
+        });
+
+    }
+
+    function formatCash(str) {
+
+        return str.split('').reverse().reduce(function(prev, next, index) {
+
+            return ((index % 3) ? next : (next + ',')) + prev
+
+        }())
+    }
+
+
+    function bjlszd(that, bid, spid, xmid) {
+        showLayerTopWin('最低价查询',ctx + "cgxm/cgxm/zdjview/?bid="+bid+"&spid="+spid,'600','400',false)
+    }
+    function bj(that, bid, spid, xmid) {
+
+        $.get(ctx+"cgxm/cgxm/selectSybzByXmid?xmid="+xmid,function (data,state) {
+            if(data == 4){
+                $.modal.alert("报价已经终止！!", "error");
+                return  false;
+            }
+        });
+
+        //拿到本次报价
+        var nowbj = $(that).parent().prev().find(".nowbj").val();
+
+        //型号
+        var xh = $(that).parent().prev().prev().prev().prev().prev().prev().prev().prev().prev().children().val();
+        //品牌
+        var pp = $(that).parent().prev().prev().prev().prev().prev().prev().prev().prev().children().val();
+
+        var goodsName = $(that).parent().prev().prev().prev().prev().prev().prev().prev().prev().prev().prev().text();
+
+        var goodsNumber = $(that).parent().prev().prev().prev().prev().prev().prev().prev().text();
+
+
+        if(xh == "" || xh == null || pp == "" || pp == null){
+            $.modal.alert("请输入型号名称及品牌名称!", "error");
+            return false;
+        }
+        $(that).parent().prev().prev().prev().prev().prev().prev().prev().prev().prev().children().attr("readonly","readonly");
+        $(that).parent().prev().prev().prev().prev().prev().prev().prev().prev().children().attr("readonly","readonly");
+
+
+
+
+        var qpj = $(that).parent().prev().prev().prev().prev().prev().prev().text();
+
+        var cgsl = $(that).parent().prev().prev().prev().prev().prev().prev().prev().text();
+        var bjzj = parseFloat(nowbj) * parseFloat(cgsl);
+
+        if(parseFloat(nowbj) > parseFloat(qpj)){
+            $.modal.alert("报价不能大于商品单价!", "error");
+            return false;
+        }
+
+
+
+        if(nowbj == "" || nowbj == null){
+            $.modal.alert("报价不能为空!", "error");
+            return false;
+        }
+
+
+
+        var fpcs = [[${gz.bjcs}]];  //报价次数
+        var spid = $(that).parent().prev().prev().prev().prev().val();
+        var sc = $(that).parent().prev().prev().prev().text() != null ? $(that).parent().prev().prev().prev().text() : 0;
+        //判断该商品能不能继续进行报价
+        $.get(ctx + "spbj/spbj/countSp?spid="+spid,function(data,status){
+            if(fpcs != 0 && fpcs <= data){
+                $.modal.alert("报价次数超出限制次数!", "error");
+            }else{
+                //判断报价百分比 以及报计减少金额
+                var djfs = [[${gz.djfs}]];
+                var djbfb = [[${gz.djbfb}]];
+                var djsl = [[${gz.djsl}]];
+
+                if(djfs == 1 && $(that).parent().prev().prev().prev().text() != null && $(that).parent().prev().prev().prev().text() != ""){  //按数量
+                    var sjje = sc-djsl;
+                    if(parseFloat(nowbj) <= parseFloat(sjje)){
+                    }else{
+                        $.modal.alert("未按规定规则竞价，请重新报价，下次有效报价小于 "+sjje+"元！", "error");
+                        return  false;
+                    }
+                }
+
+                if(djfs == 2 && $(that).parent().prev().prev().prev().text() != null && $(that).parent().prev().prev().prev().text() != ""){  //按百分比
+                    var yxje = sc - sc*djbfb/100;
+                    if(parseFloat(nowbj) <= parseFloat(yxje)){
+
+                    }else{
+                        $.modal.alert("未按规定规则竞价，请重新报价,下次有效报价小于 "+yxje.toFixed(2)+"元！" ,"error");
+                        return  false;
+                    }
+                }
+
+                if (parseFloat(nowbj) >= parseFloat(sc)) {
+                    $.modal.alert("当前报价不能高于上次报价!", "error");
+                    return false;
+                }
+                $(that).attr("disabled", "disabled");
+                $(that).parent().prev().prev().prev().text(parseFloat(nowbj));
+                $.ajax({
+                    type: "POST",
+                    url: ctx + "spbj/spbj/saveBj",
+                    data: {
+                        "xmxh": xmid,
+                        "myxh": spid,
+                        "bbh": bid,
+                        "bjdx": nowbj,
+                        "spbh": spid,
+                        "zj" :bjzj,
+                        "xh" :xh,
+                        "pp" :pp,
+                        "goodsName":goodsName,
+                        "goodsNumber" : goodsNumber
+                    },
+                    success: function (res) {
+                        $.modal.alert("报价成功!", "success");
+                        $(that).removeAttr("disabled");
+                        $(that).parent().prev().prev().text(parseFloat(cgsl)*parseFloat(nowbj))
+                        $(that).parent().prev().prev().find(".nowbj").val('');
+                    }
+                });
+            }
+        });
+    }
+
+    function formatNum(num) {
+        const numStr = num.toString().split('.'); //先转为字符串，再分开整数和小数部分
+        let numInt = numStr[0]; // 整数部分
+        let numDec = numStr.length > 1 ? '.' + numStr[1] : '.'; // 小数部分，只有原数字存在小数点的时候，分割完长度才会大于1
+        while (3 - numDec.length) numDec += '0';  //补0，只有整数的补2个，有一位小数的补1个
+        let resultInt = ''; //存储整数部分处理结果
+        while (numInt.length > 3) {     //当剩余整数部分长度大于3时继续处理
+            resultInt = ',' + numInt.slice(-3) + resultInt;  //把后三位截出来，和处理结果拼在一起，前面加逗号
+            numInt = numInt.slice(0, -3); // 剩下的部分是除去刚刚截掉的3位的部分
+        }
+        return numInt + resultInt + numDec; //结果是“剩余的不足3位的整数”+“处理好的整数结果”+“小数部分”
+    }
+
+    $(document).bind("keydown", function (e) {//文档绑定键盘按下事件
+        e = window.event || e;//解决浏览器兼容的问题
+        if (e.keyCode == 116) {//F5按下
+            e.keyCode = 0;
+            return false;
+        } else {
+            //让其刷新
+        }
+    });
+
+    //倒计时
+    var jssj = [[${gz.sj}]];
+    var xmid = [[${xmxx.id}]]
+    var kssj = new Date().getTime();
+
+    var time = (jssj - kssj) / 60000 * 60;
+    var interval = setInterval(function () {
+        time -= 1;
+        if (time < 0) {
+            $.get(ctx+"cgxm/cgxm/upBjSybz?xmid="+xmid);
+            clearInterval(interval);
+            $('#time').text('00:00:00');
+            //询问框
+            layer.confirm('报价时间结束，确认退出报价大厅？', {
+                btn: ['确认', '取消'] //按钮
+            }, function () {
+                window.close();
+            });
+        } else {
+            var h = Math.floor(time / 60 / 60 % 24);
+            var m = Math.floor(time / 60 % 60);
+            var s = Math.floor(time % 60);
+            $('#time').text(h + '小时' + m + '分钟' + s + '秒');
+        }
+    }, 1000);
+
+
+    // 格式化限制数字文本框输入，只能数字或者两位小数
+    function format_input_num(obj){
+        // 清除"数字"和"."以外的字符
+        obj.value = obj.value.replace(/[^\d.]/g,"");
+        // 验证第一个字符是数字
+        obj.value = obj.value.replace(/^\./g,"");
+        // 只保留第一个, 清除多余的
+        obj.value = obj.value.replace(/\.{2,}/g,".");
+        obj.value = obj.value.replace(".","$#$").replace(/\./g,"").replace("$#$",".");
+        // 只能输入两个小数
+        obj.value = obj.value.replace(/^(\-)*(\d+)\.(\d\d).*$/,'$1$2.$3');
+    }
+    function jjxm() {
+        var xmid = [[${gz.xmxh}]];
+        layer.open({
+            type: 2,
+            area: ['100%', '100%'],
+            fix: false,
+            //不固定
+            maxmin: true,
+            shade: 0.3,
+
+            skin:'spci_btn',
+            title: "竞价项目详情",
+            content: ctx + "cgxm/cgxm/view/"+xmid,
+            // 弹层外区域关闭
+            shadeClose: true,
+            yes: function(index, layero) {
+            },
+        });
+    }
+
+
+
+    $(function(){
+        $(".spxh").each(function(){
+            if($(this).val() != ""){
+                $(this).attr("readonly","readonly");
+            }
+        });
+
+        $(".sppp").each(function(){
+            if($(this).val() != ""){
+                $(this).attr("readonly","readonly");
+            }
+        });
+    });
+</script>
+</body>
+</html>

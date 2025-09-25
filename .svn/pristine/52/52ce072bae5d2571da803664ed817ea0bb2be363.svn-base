@@ -1,0 +1,268 @@
+package com.huazhou.consumption.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.*;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.CollectingDetailService;
+import com.huazhou.consumption.service.CollectingService;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 領用
+ **/
+@RestController
+@RequestMapping("/dh/collecting/")
+public class CollectingController extends BaseController {
+
+    @Autowired
+    CollectingService collectingService;
+    @Autowired
+    CollectingDetailService collectingDetailService;
+    @Autowired
+    ConsumptionGoodsService consumptionGoodsService;
+    @Autowired
+    WfTaskService wfTaskService;
+    @Autowired
+    IPostService postService;
+
+    @PostMapping("getDept")
+    public FMap getDept(){
+        return ResultUtil.success(getUser().getDept());
+    }
+
+
+    @PostMapping("getRole")
+    public FMap getRolegetRole(){
+        JSONObject result = new JSONObject(1);
+        //默认项目部门负责人
+        result.put("role","ROLE_ORGAN_NORMAL_AUDIT");
+        //二级采管员
+        if(ShiroUtils.getSubjct().hasRole("erjicgy")){
+            result.put("role","erjicgy");
+        }
+        return ResultUtil.success(result);
+    }
+
+
+    /**
+     * @Description :  領用列表
+     */
+    @GetMapping("list")
+    public FMap list(ConsumptionFinder find){
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            //如果三级采管员,查询自己的
+            if(ShiroUtils.getSubjct().hasRole("buyingUnitNd")){
+                find.setUserId(ShiroUtils.getUserId());
+            }
+            //如果项目部门负责人,查询自己的部门的
+            if(ShiroUtils.getSubjct().hasRole("ROLE_ORGAN_NORMAL_AUDIT")){
+                find.setDeptId(ShiroUtils.getUser().getDeptId());
+            }
+            //如果二级采管员
+            if(ShiroUtils.getSubjct().hasRole("erjicgy")){
+                find.setPutUnderDeptId(getUser().getDeptId());
+            }
+        }
+        Page<Collecting> page =   collectingService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    /**
+     * @Description :  領用申請
+     */
+    @PostMapping("save")
+    public FMap save(@RequestBody Collecting collecting){
+        CollectingCheck check = new CollectingCheck(collecting);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            Dept organ = getOrgan();
+            collecting.setOrganId(organ.getDeptId());
+            collecting.setOrganName(organ.getDeptName());
+        }
+        collecting.setQuantity(collecting.getDetailList().stream().map(CollectingDetail::getQuantity).reduce(BigDecimal.ZERO, (b1, b2) -> b1.add(b2)));
+        collecting.setGoodsNames(collecting.getDetailList().stream().map(CollectingDetail::getGoodsName).collect(Collectors.joining("、")));
+        collectingService.save(collecting);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  領用查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        Collecting  collecting = collectingService.view(id);
+        //项目部门负责人标识
+        String role = "ROLE_ORGAN_NORMAL_AUDIT";
+        if(ShiroUtils.getSubjct().hasRole("erjicgy")){
+            role = "erjicgy";
+        }
+        collecting.setRole(role);
+        return ResultUtil.success(collecting);
+    }
+
+
+    /**
+     * @Description :  删除
+     */
+    @PostMapping("delete/{id}")
+    public FMap delete(@PathVariable("id") String id){
+        Collecting collecting = collectingService.findById(id);
+        if(CheckUtil.isEmpty(collecting)){
+            return ResultUtil.error();
+        }
+        collectingService.delete(collecting);
+        return ResultUtil.success();
+    }
+
+    /**
+     * @Description :  提交
+     */
+    @PostMapping("submit/{id}")
+    public FMap submit(@PathVariable("id") String id){
+        Collecting collecting = collectingService.findById(id);
+        if(CheckUtil.isEmpty(collecting)){
+            return ResultUtil.error();
+        }
+        collectingService.submit(collecting);
+        startTask(collecting);
+        return ResultUtil.success();
+    }
+
+    private  void  startTask(Collecting collecting){
+
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(collecting.getId());
+         t.setInstanceLink("/html/lowconsumptionmanagement/lowconsumptionrequisitionmanagement/audit.html?id=" + collecting.getId());
+         t.setSponsorLink("/html/lowconsumptionmanagement/lowconsumptionrequisitionmanagement/view.html?id=" + collecting.getId());
+        t.setTitle("低耗领用申请");
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_COLLECTION);
+        t.setDefinitionName(WorkFlowUtil.TaskType.HNYZ_LOW_CONSUMPTION_COLLECTION.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_COLLECTION);
+        //启动工作流审批流程
+        wfTaskService.startTask(t);
+    }
+
+    /**
+     * @Description :  領用审核列表
+     */
+    @GetMapping("auditList")
+    public FMap auditList( ConsumptionFinder find){
+        if(CheckUtil.isEmpty(find.getStatus())){
+            find.setStatus(Collecting.StatusEnum.待审核.status);
+        }
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.HNYZ_LOW_CONSUMPTION_COLLECTION, ShiroUtils.getUserId());
+        if(CheckUtil.isEmpty(waitList)){
+            return   ResultUtil.success();
+        }
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        find.setIds(ids);
+        Page<Collecting> page =   collectingService.list(find);
+
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+
+
+    private void complete(Approve approve){
+        User user = ShiroUtils.getUser();
+        approve.setUserId(user.getUserId());
+        approve.setUserName(user.getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+        //执行审批
+        wfTaskService.complete(approve);
+    }
+
+ /**
+  *
+  * @Description :  审核分配
+ */
+ @PostMapping("auditDistribution")
+ @Transactional
+ public  FMap distribution(@RequestBody ApproveDto approveDto){
+     DtoCheckUtil approveCheck = new ApproveDtoCheck(approveDto);
+     if(approveCheck.hasErrors()){
+         return ResultUtil.error(approveCheck.getMsg());
+     }
+
+     if(approveDto.getRole().equals("erjicgy") && approveDto.getAgree().equals(Approve.AgreeStatus.AGREE.status)){
+             List<CollectingDistribution> distributionList = approveDto.getDistributionList();
+
+            List<String> goodsIds = distributionList.stream().map(CollectingDistribution::getConsumptionGoodsId).collect(Collectors.toList());
+
+            List<String> collectIds = distributionList.stream().map(CollectingDistribution::getCollectingDetailId).collect(Collectors.toList());
+
+             List<CollectingDetail>   collectingDetails =   collectingDetailService.findByIds(collectIds);
+
+             List<ConsumptionGoods>  consumptionGoods  =   consumptionGoodsService.findByIds(goodsIds);
+             Map<String, BigDecimal> distributionMap = distributionList.stream().collect(Collectors.toMap(CollectingDistribution::getConsumptionGoodsId, CollectingDistribution::getQuantity, BigDecimal::add));
+             Map<String, BigDecimal> collectingDetailsMap = collectingDetails.stream().collect(Collectors.toMap(CollectingDetail::getId, CollectingDetail::getQuantity,BigDecimal::add));
+             Map<String, BigDecimal> consumptionGoodsMap = consumptionGoods.stream().collect(Collectors.toMap(ConsumptionGoods::getId, ConsumptionGoods::getRemainingQuantity,BigDecimal::add));
+
+             if(distributionList.stream().anyMatch(item -> item.getQuantity().compareTo(collectingDetailsMap.get(item.getCollectingDetailId())) == 1)){
+                 return ResultUtil.error("分配数量不能大于领用数量");
+             }
+             if(distributionList.stream().anyMatch(item -> item.getQuantity().compareTo(consumptionGoodsMap.get(item.getConsumptionGoodsId())) == 1)) {
+                 return ResultUtil.error("分配数量不能大于库存数量");
+             }
+             if(distributionMap.keySet().stream().anyMatch(item -> distributionMap.get(item).compareTo(consumptionGoodsMap.get(item)) == 1)) {
+                 return ResultUtil.error("分配数量不能大于库存数量");
+             }
+             collectingService.doDistribution(approveDto,collectingDetails,consumptionGoods);
+     }
+     //调用流程
+      createApprove(approveDto);
+     return ResultUtil.success();
+ }
+
+    private void createApprove(ApproveDto approveDto) {
+        Approve approve = new Approve();
+        approve.setInstanceId(approveDto.getInstanceId());
+        approve.setTaskId(approveDto.getTaskId());
+        approve.setAgree(approveDto.getAgree());
+        complete(approve);
+    }
+
+
+}

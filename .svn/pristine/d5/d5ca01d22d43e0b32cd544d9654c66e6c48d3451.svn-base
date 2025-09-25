@@ -1,0 +1,397 @@
+package com.huazhou.inquiry.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.inquiry.dto.BidRegCheck;
+import com.huazhou.inquiry.dto.InquiryFinder;
+import com.huazhou.inquiry.entity.BidRegistration;
+import com.huazhou.inquiry.entity.Inquiry;
+import com.huazhou.inquiry.service.BidRegServ;
+import com.huazhou.inquiry.service.InquiryServ;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.supplier.service.DeptSupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@RestController
+public class BidRegApi extends BaseController {
+    @Autowired
+    InquiryServ inquiryServ;
+    @Autowired
+    BidRegServ bidRegServ;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    DeptSupplierServ deptSupplierServ;
+
+    /**
+     * 供应商报名查看
+     * 根据项目id，返回当前供应商的报名信息
+     *
+     * @param inquiryId
+     * @return
+     */
+    @RequestMapping("/supplier/inquiry/reg/find")
+    public Map supplierFind(String inquiryId) {
+        if (CheckUtil.isEmpty(inquiryId)) {
+            return ResultUtil.error();
+        }
+
+        Optional<BidRegistration> first = bidRegServ.getBidRegistrations(getUser().getDeptId(), inquiryId)
+                .stream()
+                .findFirst();
+        if (!first.isPresent())
+            return ResultUtil.success(new HashFMap<>());
+
+
+        BidRegistration reg = first.get();
+        Map map = reg.toMap();
+        //加载审核信息
+        List<Approve> approves = approveServ.findByTaskId(reg.getId());
+        if (approves.size() > 0) {
+            map.put("approves", approves);
+        } else {
+            map.put("approves", new ArrayList<>());
+        }
+
+        return ResultUtil.success(map);
+
+    }
+
+
+    /**
+     * 供应商获取询价报名列表
+     * 1.仅包含报名期间的，不包含报过名的
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/supplier/inquiry/find")
+    public Map supplierFindWaitSignUp(InquiryFinder finder) {
+        String supplierId = getUser().getDeptId();
+        List<Dept> organs = deptSupplierServ.findBySupplierId(supplierId);
+        if (CheckUtil.isEmpty(organs)) {
+            return ResultUtil.error("请联系客户绑定供应商");
+        }
+
+        //当前供应商id
+        finder.setSupplierId(supplierId);
+
+        //获取供应商关联的询价单位id集合
+        List<String> organIds = organs.stream().map(Dept::getDeptId).collect(Collectors.toList());
+
+        //供应商已关联的询价单位id集合
+        finder.setOrganIds(organIds);
+
+        //获取询价信息
+        com.huazhou.base.Page<Inquiry> page = bidRegServ.findInquiryBySupplier(finder);
+
+        //如果集合为空
+        if(page.getTotalCount()<1){
+            return ResultUtil.success(page.getTotalCount(), page.getItems());
+        }
+
+        //根据询价绑定的报名信息获取报名状态
+
+        //查找当前关联的客户的报名信息
+        List<BidRegistration> bidRegistrations = bidRegServ.findByInquiryIdsAndSupplier(page.getItems().stream().map(Inquiry::getId).collect(Collectors.toList()), supplierId);
+        List<Map> collect = page.getItems().stream().map(Inquiry::toMap).collect(Collectors.toList());
+        collect.forEach(m -> {
+            aggregation(bidRegistrations, m);
+        });
+        return ResultUtil.success(page.getTotalCount(), collect);
+    }
+
+    //匹配当前供应商报名信息
+    private void aggregation(List<BidRegistration> bidRegistrations, Map m) {
+        String inquiryId = m.get("id").toString();
+        Optional<BidRegistration> find = bidRegistrations
+                .stream()
+                .filter(b -> b.getSupplierId().equals(getUser().getDeptId()))
+                .filter(b -> b.getInquiryId().equals(inquiryId))
+                .findFirst();
+
+        if (find.isPresent()) {
+            m.put("bidStatus", find.get().getStatus());
+            m.put("bidStatusTips", find.get().getStatusTips());
+        } else {
+            m.put("bidStatus", 99);
+            m.put("bidStatusTips", "待报名");
+        }
+    }
+
+    /**
+     * 询价供应商报名
+     *
+     * @param bidRegistration
+     * @return
+     */
+    @RequestMapping("/supplier/bidReg")
+    public Map saveBidReg(@RequestBody BidRegistration bidRegistration) {
+        DtoCheckUtil check = new BidRegCheck(bidRegistration);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //根据报名中的询价id获取询价状态及时间，判断是否还能报名
+        Inquiry inquiry = inquiryServ.findById(bidRegistration.getInquiryId());
+        if (!Inquiry.StatusEnum.WAIT_SIGN_UP.status.equals(inquiry.getStatus())
+                || DateUtil.compareTimeNow(inquiry.getEndTime()) > 0) {
+            return ResultUtil.error("已超过报名时间");
+        }
+
+        //添加询价信息
+        bidRegistration.setInquiryNo(inquiry.getInquiryNo());
+        bidRegistration.setProjectName(inquiry.getProjectName());
+        bidRegistration.setOrganName(inquiry.getOrganName());
+
+
+        int r = bidRegServ.saveBidReg(bidRegistration);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 报名审批
+     *
+     * @param approve
+     * @return
+     */
+    @RequestMapping("/bid/approve")
+    public Map saveBidReg(@RequestBody Approve approve) {
+        ApproveCheck approveCheck = new ApproveCheck(approve);
+        if (approveCheck.hasErrors()) {
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+
+        int r = bidRegServ.approveReg(approve);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 采购单位获取供应商报名信息
+     *
+     * @param inquiryId  询价id
+     * @param supplierId 供应商id
+     * @return
+     */
+    @RequestMapping("/supplier/bid/find")
+    public Map findWaitPass(String inquiryId, String supplierId) {
+        if (CheckUtil.isEmpty(inquiryId)
+                || CheckUtil.isEmpty(supplierId)) {
+            return ResultUtil.error();
+        }
+
+        Optional<BidRegistration> first = bidRegServ.getBidRegistrations(supplierId, inquiryId)
+                .stream()
+                .findFirst();
+        if (!first.isPresent())
+            return ResultUtil.success(new HashFMap<>());
+
+        BidRegistration reg = first.get();
+        Map map = reg.toMap();
+        //加载审核信息
+        List<Approve> approves = approveServ.findByTaskId(reg.getId());
+        if (approves.size() > 0) {
+            map.put("approves", approves);
+        } else {
+            map.put("approves", new ArrayList<>());
+        }
+
+        return ResultUtil.success(map);
+
+    }
+
+    /**
+     * 获取当前供应商的报名信息
+     * 供应商可据此提交报名
+     * <p>
+     * 条件是=>未提交的报名
+     * 或者
+     * 被退回的报名信息
+     *
+     * @param inquiryId
+     * @return
+     */
+    @RequestMapping("/supplier/bid/wait/find")
+    public Map findBidRegWait(String inquiryId) {
+        if (CheckUtil.isEmpty(inquiryId)) {
+            return ResultUtil.error();
+        }
+        Optional<BidRegistration> first = bidRegServ.getBidRegistrations(getUser().getDeptId(), inquiryId)
+                .stream()
+                .filter(b -> b.getStatus().equals(BidRegistration.StatusEnum.WAIT.status)
+                        || b.getStatus().equals(BidRegistration.StatusEnum.FAILURE.status))
+                .findFirst();
+        if (!first.isPresent()) {
+            return ResultUtil.success(new HashFMap<>());
+        }
+
+        BidRegistration reg = first.get();
+        Map map = reg.toMap();
+        //如果是审核不通过的，需要加载不通过的审核信息
+        if (reg.getStatus().equals(BidRegistration.StatusEnum.FAILURE.status)) {
+            List<Approve> approves = approveServ.findByTaskId(reg.getId());
+            map.put("approves", approves);
+        }
+        return ResultUtil.success(map);
+    }
+
+    /**
+     * 单位获取当前单位的项目报名信息(待审核)
+     *
+     * @return
+     */
+    @RequestMapping("/bid/wait/find")
+    public Map bidWaitFind(InquiryFinder finder) {
+        if (CheckUtil.isEmpty(finder.getInquiryIds())) {
+            return ResultUtil.error();
+        }
+
+        List<Inquiry> list = inquiryServ.findByIds(finder.getInquiryIds().stream().collect(Collectors.toSet()));
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.error();
+        }
+
+        //根据inquiryId查询待审批报名
+        Page<BidRegistration> page = bidRegServ.findWaitByInquiryIds(finder);
+
+
+        List collect = page.getContent()
+                .stream()
+                .map(b -> {
+                    Map map = b.toMap();
+                    Inquiry inquiry = list.stream().filter(i -> i.getId().equals(b.getInquiryId())).findFirst().get();
+                    map.put("inquiryNo", inquiry.getInquiryNo());
+                    map.put("title", inquiry.getTitle());
+                    map.put("projectName", inquiry.getProjectName());
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+
+    /**
+     * 单位获取当前单位的项目报名信息
+     *
+     * @return
+     */
+    @RequestMapping("/bid/page/find")
+    public Map findPage(InquiryFinder finder) {
+        if (CheckUtil.isEmpty(finder.getInquiryIds())) {
+            return ResultUtil.error();
+        }
+
+
+        List<Inquiry> list = inquiryServ.findByIds(finder.getInquiryIds().stream().collect(Collectors.toSet()));
+        if (CheckUtil.isEmpty(list)) {
+            return ResultUtil.error();
+        }
+
+        //根据inquiryId查询待审批报名
+        Page<BidRegistration> page = bidRegServ.findPage(finder);
+
+
+        List collect = page.getContent()
+                .stream()
+                .map(b -> {
+                    Map map = b.toMap();
+                    Inquiry inquiry = list.stream().filter(i -> i.getId().equals(b.getInquiryId())).findFirst().get();
+                    map.put("inquiryNo", inquiry.getInquiryNo());
+                    map.put("title", inquiry.getTitle());
+                    map.put("projectName", inquiry.getProjectName());
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+
+    /**
+     * 供应商查找可报价的询价信息
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/supplier/bid/passed/find")
+    public Map bidPassedFind(InquiryFinder finder) {
+        //根据inquiryId查询审批通过的(待报价)
+        Page<BidRegistration> page = bidRegServ.findPassedBySupplierId(finder);
+        if (page.getContent().size() < 1) {
+            return ResultUtil.success(0l, new ArrayList());
+        }
+
+
+        //获取全部询价单详情
+        List<Inquiry> list = inquiryServ.findByIds(page.getContent().stream().map(BidRegistration::getInquiryId).collect(Collectors.toSet()));
+
+        //报名记录合成询价信息
+        List collect = page.getContent()
+                .stream()
+                .map(b -> {
+                    Map map = b.toMap();
+                    Inquiry inquiry = list.stream().filter(i -> i.getId().equals(b.getInquiryId())).findFirst().get();
+                    map.put("inquiryNo", inquiry.getInquiryNo());
+                    map.put("title", inquiry.getTitle());
+                    map.put("projectName", inquiry.getProjectName());
+                    map.put("organName", inquiry.getOrganName());
+                    map.put("contacts", inquiry.getContacts());
+                    map.put("phone", inquiry.getPhone());
+                    map.put("createTime", DateUtil.dateTime2Str(inquiry.getCreateTime()));
+                    map.put("startTime", DateUtil.dateTime2Str(inquiry.getStartTime()));
+                    map.put("endTime", DateUtil.dateTime2Str(inquiry.getEndTime()));
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(page.getTotalElements(), collect);
+    }
+
+
+    /**
+     * 根据报名id查报名信息
+     *
+     * @param id
+     * @return
+     */
+    @RequestMapping("/supplier/reg/passed/get")
+    public Map getRegPassed(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        BidRegistration one = bidRegServ.findById(id);
+
+//        if(!one.getStatus().equals(BidRegistration.StatusEnum.PASSED.status)){
+//            return ResultUtil.error();
+//        }
+
+        return ResultUtil.success(one);
+    }
+}

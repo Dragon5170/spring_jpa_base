@@ -1,0 +1,63 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.service.AssetClaimSrv;
+import com.huazhou.base.OrganService;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 领用审批流程结束后的监听器
+ * 审批通过：
+ * 1.更新资产登记的状态
+ * 审批失败：
+ * 1.更新资产登记状态
+ * 2.更新任务状态
+ * ${assetRegFlowEnd}
+ */
+@Service
+public class AssetUseFlowEnd implements ExecutionListener {
+
+    @Autowired
+    AssetClaimSrv assetClaimSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+        //如果审批流程通过
+        Approve approve = new Approve();
+        approve.setTaskId(delegateExecution.getProcessInstanceId());
+        approve.setInstanceId(delegateExecution.getProcessBusinessKey());
+        approve.setAgree(delegateExecution.getVariable("agree").toString());
+        if (Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())) {
+            approve.setComment(""+delegateExecution.getVariable("comment"));
+        }else{
+            //todo: 审核完成后二级资产管理员确认出库
+            assetClaimSrv.shipmentConfirm(approve.getInstanceId());
+
+            //todo: 审核完成后三级资产管理员确认收货
+            assetClaimSrv.receiptConfirm(approve.getInstanceId());
+        }
+
+        //审核完成后设置审批结果
+        assetClaimSrv.approve(approve);
+
+        if(approve.getAgree().equals(Approve.AgreeStatus.AGREE.status)){
+            //完成任务修改状态
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),1);
+        }else {
+            wfTaskService.endTask(delegateExecution.getProcessInstanceId(),0);
+        }
+
+    }
+}

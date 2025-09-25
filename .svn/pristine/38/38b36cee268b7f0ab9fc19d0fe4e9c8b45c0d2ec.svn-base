@@ -1,0 +1,252 @@
+package com.huazhou.supplier.controller;
+
+import com.google.code.kaptcha.Constants;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.FuncUtil;
+import com.huazhou.util.PasswordCheck;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.session.Session;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.net.FileNameMap;
+import java.util.Arrays;
+import java.util.Map;
+
+/**
+ * 供应商  控制层处理
+ *
+ * @author Pul
+ * @date 2021/6/11
+ */
+@Controller
+public class SupplierController extends BaseController {
+    @Autowired
+    SupplierServ supplierServ;
+    @Autowired
+    IFileService ifileService;
+
+    @Autowired
+    IUserService userService;
+
+    /**
+     * 供应商修改
+     */
+    @GetMapping("/supplier/self/edit")
+    public String edit(Model model) {
+        String deptId = getUser().getDeptId();
+        if (CheckUtil.isEmpty(deptId)) {
+            return "supplier/edit2";
+        }
+
+        Supplier supplier = supplierServ.findById(deptId);
+
+        model.addAttribute("supplier", supplier);
+        return "supplier/edit2";
+    }
+
+    /**
+     * 修改供应商
+     */
+    @GetMapping("/supplier/gys/edit/{id}")
+    public String edit(@PathVariable("id") String id, Model model) {
+        Supplier supplier = supplierServ.findById(id);
+        model.addAttribute("supplier", supplier);
+        return "supplier/edit";
+    }
+
+    /**
+     * 查看
+     *
+     * @param id
+     * @return
+     */
+    @PostMapping("/viewSuppler/{id}")
+    @ResponseBody
+    public FMap viewSuppler(@PathVariable("id") String id) {
+        Supplier supplier = supplierServ.findById(id);
+        return ResultUtil.success(supplier);
+    }
+
+    /**
+     * 查看
+     *
+     * @param id
+     * @param model
+     * @return
+     */
+    @GetMapping("/supplier/gys/view/{id}")
+    public String view(@PathVariable("id") String id, Model model) {
+        Supplier supplier = supplierServ.findById(id);
+
+        model.addAttribute("supplier", supplier);
+        return "supplier/view";
+    }
+
+    @GetMapping("/supplier/gys/view1/{id}")
+    public String view1(@PathVariable("id") String id, Model model) {
+        Supplier supplier = supplierServ.findById(id);
+
+        model.addAttribute("supplier", supplier);
+        return "supplier/view1";
+    }
+
+    /**
+     * 供应商查看
+     *
+     * @param id
+     * @param model
+     * @return
+     */
+    @GetMapping("/supplier/gys/view2/{id}")
+    public String view2(@PathVariable("id") String id, Model model) {
+        Supplier supplier = supplierServ.findById(id);
+
+        model.addAttribute("supplier", supplier);
+        return "supplier/view1";
+    }
+
+    /**
+     * 保存
+     *
+     * @param supplier
+     * @return
+     */
+    @ResponseBody
+    @RequestMapping("/supplier/gys/save")
+    public Map save(@RequestBody Supplier supplier) {
+        if (CheckUtil.isEmpty(supplier.getId())) {
+            return ResultUtil.error();
+        }
+
+        if (CheckUtil.isEmpty(supplier.getCompanyScale())
+                || !Supplier.CSType.contains(supplier.getCompanyScale())) {
+            return ResultUtil.error("请填写企业规模");
+        }
+
+        int r = supplierServ.saveSupplierAndUser(supplier);
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 删除供应商
+     *
+     * @param ids
+     * @return
+     */
+    @ResponseBody
+    @RequestMapping("/supplier/gys/delete")
+    public Map delete(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error();
+        }
+
+
+        int r = supplierServ.delete(Arrays.asList(ids.split(",")));
+        if (r == 1) {
+            return ResultUtil.error("供应商已被关联");
+        }
+
+        ifileService.deleteFILEBybussid(ids);
+        return ResultUtil.success();
+    }
+
+
+    @GetMapping("/regist")
+    public String login(Model model) {
+        model.addAttribute("loginName", FuncUtil.getRandName());
+        model.addAttribute("expert_loginName", FuncUtil.getRandName());
+        return "regist";
+    }
+
+
+    @GetMapping("/zhuce")
+    public String zhuce(Model model, String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return "error";
+        }
+
+        Supplier s = supplierServ.findById(id);
+        if (CheckUtil.isEmpty(s)) {
+            return "error";
+        }
+
+        model.addAttribute("supplier", s);
+
+        return "zhuce";
+    }
+
+    /**
+     * 供应商注册下一步
+     *
+     * @return
+     */
+    @ResponseBody
+    @PostMapping("/supplier/register/nextStep")
+    public Map nextStep(@RequestBody Supplier supplier) {
+
+        Session session = SecurityUtils.getSubject().getSession();
+        String v_code = (String) session.getAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+        //清空验证码
+        session.removeAttribute(Constants.KAPTCHA_SESSION_KEY);
+
+        //校验验证码
+        if (!supplier.getValidateCode().equals(v_code)) {
+            return ResultUtil.error("验证码错误");
+        }
+
+
+        //G_20220407 密码强度不够返回错误信息
+        DtoCheckUtil check = new PasswordCheck(supplier.getPassword());
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+
+        //必要条件
+        //如果信息不完整，不创建用户信息
+        if (CheckUtil.isEmpty(supplier.getName())
+                || CheckUtil.isEmpty(supplier.getTelephone())
+                || CheckUtil.isEmpty(supplier.getContacts())) {
+            return ResultUtil.error("供应商信息不完整");
+        }
+
+        //是否已经注册
+        Supplier s = supplierServ.findByName(supplier.getName());
+        if (!CheckUtil.isEmpty(s)) {
+            return ResultUtil.error("供应商已注册");
+        }
+
+        //判断登录账号是否已注册
+        User u = userService.getUserByLoginName(supplier.getLoginName());
+        if (!CheckUtil.isEmpty(u)) {
+            return ResultUtil.error("供应商账号已注册");
+        }
+
+        //保存供应商信息
+        int flag = supplierServ.createSupplierAndUser(supplier);
+        if (flag != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(supplier.toMap());
+    }
+
+
+}

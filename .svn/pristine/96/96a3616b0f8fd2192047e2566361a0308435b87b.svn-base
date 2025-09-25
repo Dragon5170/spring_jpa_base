@@ -1,0 +1,90 @@
+package com.huazhou.demand.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 需求调查
+ * 1.需求调查与需求项目是1对1关系
+ * 采购计划
+ */
+@Data
+@Entity
+@Table(name = "DP_DEMAND_SURVEY")
+public class DemandSurvey  extends BaseEntity {
+    //需求项目id
+    String demandProjectId;
+
+    //调查对象
+    String surveyObject;
+    //调查结果
+    @Column(name = "SURVEY_RESULT",length = 2000)
+    String surveyResult;
+
+    //技术需求
+    @Column(name = "TECHNOLOGY_NEEDS",length = 2000)
+    String technologyNeeds;
+
+    //商务要求
+    @Column(name = "BUSINESS_NEEDS",length = 2000)
+    String businessNeeds;
+
+    //调查类型
+    String typeSurvey;
+    //调查方式
+    String waySurvey;
+
+    @Lob
+    String attachSurvey;
+
+    @Transient
+    DemandProject demandProject;
+
+    public void setAttachSurvey(List<UploadFile> list){
+        this.attachSurvey = JSON.toJSONString(list);
+    }
+
+    public List<UploadFile> getAttachSurvey(){
+        return JSON.parseArray(this.attachSurvey,UploadFile.class);
+    }
+
+    public enum TypeEnum{
+        A("1000万以上的货物、服务项目，3000万以上的工程项目"),
+        B("涉及公共利益、社会关注度比较高的采购项目"),
+        C("技术复杂、专业性强的项目"),
+        D("主管预算单位或采购人认为需求调查的其他项目"),
+        E("对采购项目开展可行性研究等前期工作未涉及的部分"),
+        F("不满足以上类型的其他类型");
+        String tips;
+        TypeEnum(String tips) {
+            this.tips = tips;
+        }
+
+        public String getTips(String type){
+            return Arrays.asList(values()).stream().filter(t->t.name().equals(type)).map(t->t.tips).findFirst().orElse("");
+        }
+
+        public static Map<String,String> getAll(){
+            FMap<String,String> map = new HashFMap<>();
+            Arrays.asList(values()).forEach(t->{
+                map.p(t.name(),t.tips);
+            });
+            return map;
+        }
+    }
+
+    public enum WayEnum{
+        咨询,论证,问卷,其他
+    }
+
+
+}

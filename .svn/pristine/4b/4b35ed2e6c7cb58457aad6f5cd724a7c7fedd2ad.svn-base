@@ -1,0 +1,84 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetClaim;
+import com.huazhou.asset.entity.AssetLabelReview;
+import com.huazhou.asset.service.AssetClaimSrv;
+import com.huazhou.asset.service.AssetLabelReviewSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.entity.Approve;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+public class AssetLabelReviewApi extends BaseController {
+
+    @Autowired
+    AssetLabelReviewSrv assetLabelReviewSrv;
+
+
+
+
+    @RequestMapping("/asset/labelReview/find")
+    public Map findByAllocation(AssetFinder finder) {
+        Page page = assetLabelReviewSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+
+    /*
+     * @Description :  领用标签审核
+    */
+    @RequestMapping("/asset/claim/label/audit")
+    public Map auditLabel(@RequestBody Approve approve) {
+         if(CheckUtil.isEmpty(approve.getAgree())
+                 || CheckUtil.isEmpty(approve.getTaskId())){
+             return ResultUtil.error("参数错误");
+         }
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())
+               &&  CheckUtil.isEmpty(approve.getComment())){
+            return ResultUtil.error("不通过原因不能为空");
+        }
+        return assetLabelReviewSrv.approve(approve,AssetLabelReview.TypeEnum.领用标签.type);
+    }
+
+
+    /*
+     * @Description :  入库标签审核
+     */
+    @RequestMapping("/asset/reg/label/audit")
+    public Map auditRegLabel(@RequestBody Approve approve) {
+        if(CheckUtil.isEmpty(approve.getAgree())
+                || CheckUtil.isEmpty(approve.getTaskId())){
+            return ResultUtil.error("参数错误");
+        }
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())
+                &&  CheckUtil.isEmpty(approve.getComment())){
+            return ResultUtil.error("不通过原因不能为空");
+        }
+        return assetLabelReviewSrv.approve(approve,AssetLabelReview.TypeEnum.入库标签.type);
+    }
+
+
+    /*
+     * @Description :  维护标签审核
+     */
+    @RequestMapping("/asset/main/label/audit")
+    public Map auditMainLabel(@RequestBody Approve approve) {
+        if(CheckUtil.isEmpty(approve.getAgree())
+                || CheckUtil.isEmpty(approve.getTaskId())){
+            return ResultUtil.error("参数错误");
+        }
+        if(Approve.AgreeStatus.DISAGREE.status.equals(approve.getAgree())
+                &&  CheckUtil.isEmpty(approve.getComment())){
+            return ResultUtil.error("不通过原因不能为空");
+        }
+        return assetLabelReviewSrv.approve(approve,AssetLabelReview.TypeEnum.维护标签.type);
+    }
+
+}

@@ -1,0 +1,218 @@
+package com.huazhou.consumption.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dao.StatisticalResultDto;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.entity.CollectingDistribution;
+import com.huazhou.consumption.entity.ConsumptionGoods;
+import com.huazhou.consumption.entity.GoodsItem;
+import com.huazhou.consumption.entity.WarehouseEntry;
+import com.huazhou.consumption.service.CollectingDistributionService;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.consumption.service.GoodsItemService;
+import com.jhlabs.image.HalftoneFilter;
+import org.jsoup.select.Collector;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/**
+ * @Description 统计分析
+ **/
+@RestController
+@RequestMapping("/dh/statistical/")
+public class StatisticalController extends BaseController {
+
+    @Autowired
+    ConsumptionGoodsService consumptionGoodsService;
+
+    @Autowired
+    CollectingDistributionService collectingDistributionService;
+    @Autowired
+    GoodsItemService goodsItemService;
+
+
+     /**
+      * @Description :  归口部门统计
+     */
+     @RequestMapping("putUnderStatistical")
+     public FMap  putUnderStatistical(@RequestBody ConsumptionFinder find){
+      find.setWarehouseEntryType(WarehouseEntry.TypeEnum.计划内.type);
+      find.setIsLock(ConsumptionGoods.LockEnum.解锁.status);
+      List<ConsumptionGoods> consumptionGoods = consumptionGoodsService.findAll(find);
+      return ResultUtil.success(resultData(consumptionGoods));
+     }
+
+    private List<StatisticalResultDto> resultData(List<ConsumptionGoods> consumptionGoods) {
+        Map<String, StatisticalResultDto> resultMap = new HashFMap<>();
+        for (ConsumptionGoods cg : consumptionGoods) {
+            StatisticalResultDto sr = new StatisticalResultDto();
+            if (resultMap.containsKey(cg.getCategoryNumber())) {
+                sr = resultMap.get(cg.getCategoryNumber());
+            }
+            sr.setGoodsName(cg.getCategoryName());
+
+            sr.setTotalInAmount(cg.getAmount().add(sr.getTotalInAmount()));
+            sr.setTotalInQuantity(cg.getQuantity().add(sr.getTotalInQuantity()));
+
+            sr.setTotalOutQuantity(cg.getCollectingQuantity().add(sr.getTotalOutQuantity()));
+            sr.setTotalOutAmount(cg.getCollectingQuantity().multiply(cg.getPrice()).add(sr.getTotalOutAmount()));
+
+            sr.setTotalSurQuantity(cg.getRemainingQuantity().add(sr.getTotalSurQuantity()));
+            sr.setTotalSurAmount(cg.getRemainingQuantity().multiply(cg.getPrice()).add(sr.getTotalSurAmount()));
+            resultMap.put(cg.getCategoryNumber(), sr);
+        }
+        return resultList(resultMap);
+    }
+
+    private List<StatisticalResultDto> resultList(Map<String, StatisticalResultDto> resultMap) {
+        List<StatisticalResultDto>  resultList = new ArrayList<>(resultMap.size());
+
+        //入库总数量
+        BigDecimal totalInQuantity = BigDecimal.ZERO;
+        //入库总金额
+        BigDecimal totalInAmount = BigDecimal.ZERO;
+        //领用总金额
+        BigDecimal totalOutQuantity = BigDecimal.ZERO;
+        //领用总金额
+        BigDecimal totalOutAmount = BigDecimal.ZERO;
+        //库存总数量
+        BigDecimal totalSurQuantity = BigDecimal.ZERO;
+        //库存总金额
+        BigDecimal totalSurAmount = BigDecimal.ZERO;
+
+        for (StatisticalResultDto item : resultMap.values()) {
+            resultList.add(item);
+            totalInQuantity = totalInQuantity.add(item.getTotalInQuantity());
+            totalInAmount = totalInAmount.add(item.getTotalInAmount());
+            totalOutQuantity = totalOutQuantity.add(item.getTotalOutQuantity());
+            totalOutAmount = totalOutAmount.add(item.getTotalOutAmount());
+            totalSurQuantity = totalSurQuantity.add(item.getTotalSurQuantity());
+            totalSurAmount = totalSurAmount.add(item.getTotalSurAmount());
+        }
+
+        StatisticalResultDto resultDto = new StatisticalResultDto();
+        resultDto.setGoodsName("合计");
+        resultDto.setDeptName("合计");
+        resultDto.setTotalSurAmount(totalSurAmount);
+        resultDto.setTotalSurQuantity(totalSurQuantity);
+        resultDto.setTotalInQuantity(totalInQuantity);
+        resultDto.setTotalInAmount(totalInAmount);
+        resultDto.setTotalOutQuantity(totalOutQuantity);
+        resultDto.setTotalOutAmount(totalOutAmount);
+        resultList.add(resultDto);
+        return  resultList;
+    }
+
+
+    /**
+     * @Description :  领用部门统计
+     */
+    @RequestMapping("collectingStatistical")
+    public FMap  CollectingStatistical(@RequestBody ConsumptionFinder find){
+        find.setIsLock(ConsumptionGoods.LockEnum.解锁.status);
+        List<CollectingDistribution> collectingDistribution = collectingDistributionService.findAll(find);
+        return ResultUtil.success(resultData1(collectingDistribution));
+    }
+
+    private List<StatisticalResultDto> resultData1(List<CollectingDistribution> collectingDistributions) {
+        Map<String, StatisticalResultDto> resultMap = new HashFMap<>();
+        for (CollectingDistribution cg : collectingDistributions) {
+            StatisticalResultDto sr = new StatisticalResultDto();
+            if (resultMap.containsKey(cg.getDeptName())) {
+                sr = resultMap.get(cg.getDeptName());
+            }
+            sr.setDeptName(cg.getDeptName());
+
+            sr.setTotalInAmount(cg.getQuantity().multiply(cg.getPrice()).add(sr.getTotalInAmount()));
+            sr.setTotalInQuantity(cg.getQuantity().add(sr.getTotalInQuantity()));
+
+            sr.setTotalOutQuantity(cg.getWriteOffQuantity().add(cg.getDisposeQuantity()).add(sr.getTotalOutQuantity()));
+            sr.setTotalOutAmount(cg.getWriteOffQuantity().multiply(cg.getPrice()).add(cg.getDisposeQuantity().multiply(cg.getPrice())).add(sr.getTotalOutAmount()));
+
+            sr.setTotalSurQuantity(cg.getUseQuantity().add(sr.getTotalSurQuantity()));
+            sr.setTotalSurAmount(cg.getUseQuantity().multiply(cg.getPrice()).add(sr.getTotalSurAmount()));
+            resultMap.put(cg.getDeptName(), sr);
+        }
+        return resultList(resultMap);
+    }
+
+
+
+    /**
+     * @Description :  领用分类统计
+     */
+    @RequestMapping("collectingTypeStatistical")
+    public FMap  collectingTypeStatistical(@RequestBody ConsumptionFinder find){
+        find.setIsLock(ConsumptionGoods.LockEnum.解锁.status);
+        List<CollectingDistribution> collectingDistribution = collectingDistributionService.findAll(find);
+      List<GoodsItem>  goodsItems =  goodsItemService.findByParent();
+
+        Map<String,  Map<String,List<CollectingDistribution>>> deptCategoryMap = collectingDistribution.stream()
+                .map(item ->{
+                    item.setGoodsNumber( item.getGoodsNumber().substring(0,1));
+                    return item;
+                })
+                .collect(Collectors.groupingBy(CollectingDistribution::getDeptName, Collectors.groupingBy(CollectingDistribution::getGoodsNumber)));
+        Map<String, BigDecimal> totalMap = collectingDistribution.stream()
+                .map(item -> {
+                    item.setGoodsNumber(item.getGoodsNumber().substring(0, 1));
+                    return item;
+                }).collect(Collectors.toMap(CollectingDistribution::getGoodsNumber, CollectingDistribution::getQuantity, BigDecimal::add));
+        JSONObject result = new JSONObject();
+         result.put("goodsItems",goodsItems);
+        result.put("contentList", resultData(goodsItems, deptCategoryMap,totalMap));
+        return ResultUtil.success(result);
+    }
+
+    private List<Map<String,Object>>  resultData(List<GoodsItem>  goodsItems , Map<String,  Map<String,List<CollectingDistribution>>> deptCategoryMap,Map<String, BigDecimal> totalMap) {
+           List<Map<String,Object>> contentList = new  ArrayList(deptCategoryMap.size());
+        for(Map.Entry<String, Map<String, List<CollectingDistribution>>>  item : deptCategoryMap.entrySet()){
+            String key = item.getKey();
+            Map<String, List<CollectingDistribution>> categoryMap = item.getValue();
+            Map<String,Object> map = new HashMap<>();
+            map.put("deptName",key);
+            List<BigDecimal> list = new ArrayList<>(goodsItems.size());
+            for(GoodsItem good:goodsItems){
+                if(categoryMap.containsKey(good.getAbbreviation())){
+                    List<CollectingDistribution> collectingDistributions = categoryMap.get(good.getAbbreviation());
+                    BigDecimal totalNumber = collectingDistributions.stream().map(CollectingDistribution::getQuantity).reduce(BigDecimal::add).get();
+                    list.add(totalNumber);
+                }else{
+                    list.add(BigDecimal.ZERO);
+                }
+            }
+            map.put("list",list);
+            contentList.add(map);
+        }
+        Map<String,Object> map = new HashMap<>();
+        map.put("deptName","合计");
+        List<BigDecimal> list = new ArrayList<>(goodsItems.size());
+        for(GoodsItem item:goodsItems){
+            if(totalMap.containsKey(item.getAbbreviation())){
+                list.add(totalMap.get(item.getAbbreviation()));
+            }else{
+                list.add(BigDecimal.ZERO);
+            }
+        }
+        map.put("list",list);
+        contentList.add(map);
+        return contentList;
+    }
+
+
+
+}

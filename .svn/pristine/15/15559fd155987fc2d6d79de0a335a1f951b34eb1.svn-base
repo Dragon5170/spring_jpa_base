@@ -1,0 +1,288 @@
+package com.huazhou.project.asset.assetForm.controller;
+
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.shiro.service.PermissionService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agency.service.INdAgencyService;
+import com.huazhou.project.asset.agency.service.NdAgencyServiceImpl;
+import com.huazhou.project.asset.agencyformExp.service.INdAgencyFromExpService;
+import com.huazhou.project.asset.assetForm.domain.NdCgyx;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdCgyxService;
+import com.huazhou.project.asset.assetItems.service.INdAssetItemsService;
+import com.huazhou.project.asset.bLOCK.service.INdBLOCKService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.dict.dao.IDictDataDao;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.system.workflow.service.ActTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * 采购意向 控制层处理
+ *
+ * @author ssf
+ * @date 2021-05-08
+ */
+@Controller
+@RequestMapping("/ndasset/cgyx")
+public class NdCgyxController extends BaseController
+{
+    private String prefix = "ndasset/cgyx";
+    
+    @Autowired
+    private INdCgyxService cgyxService;
+    
+	@Autowired
+	private INdAgencyService agencyService;
+	@Autowired
+	private INdAgencyFromExpService agencyFromExpService;
+	@Autowired
+	private IFileService ifileService;
+	@Autowired
+	private IDeptService deptService;
+	@Autowired
+    private IAssetFormService assetFormService;
+	@Autowired
+	private IUserDao dao;
+
+	@Autowired
+	private IDictDataDao dictDataDao;
+	@Autowired
+	private INdAssetItemsService iAssetItemsService;
+	@Autowired
+	private IUserService userService;
+	@Autowired
+	private HuazhouConfig huazhouConfig;
+
+
+	@Autowired
+	private  PermissionService permissionService;
+	@Autowired
+	private IDictDataService  dictDataService;
+	@Autowired
+	private ActTaskService actTaskService;
+	@Autowired
+	private NdAgencyServiceImpl agencyServiceImpl;
+	@Autowired
+	private INdBLOCKService iblockService;
+
+	
+
+	@GetMapping()
+    public String assetForm(Model model)
+	{
+		
+	    return prefix + "/cgyx";
+	}
+	
+	@GetMapping("/viewAll")
+	public String view1()
+	{
+
+	    return prefix + "/cgyxViewAll";
+	}
+	
+	@GetMapping("/viewAll2")
+	public String view2()
+	{
+
+	    return prefix + "/cgyxViewAll2";
+	}
+	
+	@GetMapping("/cgyxGl")
+	public String cgyxGl()
+	{
+
+	    return prefix + "/cgyxGl";
+	}
+
+	/**
+	 * 国资处和管理员查询所有采购意向
+	 */
+	@GetMapping("/CgyxlistAll")
+	@ResponseBody
+	public TableDataInfo CgyxlistAll(NdCgyx cgyx, Model model){
+			
+		setPageInfo(cgyx);
+		List<NdCgyx> list = cgyxService.selectNdCgyxList(cgyx);
+
+
+		return getDataTable(list);
+	}
+	
+	
+	
+	/**
+	 * 查询采购意向列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(NdCgyx cgyx)
+	{
+			
+		if(!getUserId().equals("1")){
+			cgyx.setCjr(getUserId());
+		}
+		setPageInfo(cgyx);
+        List<NdCgyx> list = cgyxService.selectNdCgyxList(cgyx);
+		return getDataTable(list);
+	}
+	
+	/**
+	 * 查询采购意向关联列表
+	 */
+	@GetMapping("/cgyxGlList")
+	@ResponseBody
+	public TableDataInfo cgyxGlList(NdCgyx cgyx)
+	{
+			
+		if(!getUserId().equals("1")){
+			cgyx.setCjr(getUserId());
+		}
+		setPageInfo(cgyx);
+        List<NdCgyx> list = cgyxService.cgyxGlNdList(cgyx);
+		return getDataTable(list);
+	}
+
+	
+	/**
+	 * 新增采购意向
+	 */
+	@GetMapping("/add")
+	public String add(Model model)
+	{
+		Dept dept =  getUser().getDept();
+		model.addAttribute("dept", "河南农业大学"+dept.getDeptName());
+	    return prefix + "/cgyxAdd";
+	}
+
+	/**
+	 * 保存采购意向
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public Message save(NdCgyx cgyx)
+	{
+		
+		int i = cgyxService.insertNdCgyx(cgyx) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	/**
+	 * 修改采购意向
+	 */
+	@GetMapping("/edit/{id}")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+
+		NdCgyx cgyx = cgyxService.selectNdCgyxById(id);
+		cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+		
+
+		model.addAttribute("cgyx", cgyx);
+
+	    return prefix + "/cgyxEdit";
+	}
+	
+	
+	/**
+	 * 保存采购意向
+	 */
+	@ResponseBody
+	@PostMapping("/update")
+	public Message update(NdCgyx cgyx)
+	{
+		
+		int i = cgyxService.updateNdCgyx(cgyx) ;
+		if (i == 1){
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	/**
+	 * 查看资产审批单管理
+	 */
+	@GetMapping("/view/{id}")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+
+
+
+		NdCgyx cgyx = cgyxService.selectNdCgyxById(id);
+		cgyx.setFileList(ifileService.selectFILEByBusId(cgyx.getId()));
+		
+
+		model.addAttribute("cgyx", cgyx);
+		
+	    return prefix + "/cgyxView";
+	}
+	
+	/**
+	 * 提交
+	 * @param id
+	 * @return
+	 */
+	@PostMapping( "/submit/{id}")
+	@ResponseBody
+	public Message submit(@PathVariable("id") String id)
+	{
+
+		
+		//判断结束
+		if (cgyxService.tjNdCgyx(id) > 0) {
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	
+	/**
+	 * 退回
+	 * @param id
+	 * @return
+	 */
+	@PostMapping( "/cgyxth/{id}")
+	@ResponseBody
+	public Message cgyxth(@PathVariable("id") String id)
+	{
+
+		
+		//判断结束
+		if (cgyxService.thNdCgyx(id) > 0) {
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (cgyxService.deleteNdCgyxById(id) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+}

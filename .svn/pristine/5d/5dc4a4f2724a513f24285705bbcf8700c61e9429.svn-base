@@ -1,0 +1,79 @@
+package com.huazhou.base;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtBuilder;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+
+import java.util.Date;
+import java.util.Map;
+
+public class JwtUtils {
+    //签名私钥
+    static String key = "123456";
+    // 签名的失效时间
+    static Long ttl = 3600L;
+
+    /**
+     * 设置认证token
+     * id:登录用户id
+     * name：登录用户名
+     */
+
+    public static String createJwt(String id, String name, Map<String, Object> map) {
+        //1.设置失效时间
+        long now = System.currentTimeMillis();
+        //当前毫秒
+        long exp = now + ttl;
+        //2.创建jwtBuilder
+        JwtBuilder jwtBuilder = Jwts.builder()
+                .setId(id)
+                .setSubject(name)
+                .setIssuedAt(new Date())
+                .signWith(SignatureAlgorithm.HS256, key);
+        //3.根据map设置claims
+        if (null != map)
+            for (Map.Entry<String, Object> entry : map.entrySet()) {
+                jwtBuilder.claim(entry.getKey(), entry.getValue());
+            }
+        jwtBuilder.setExpiration(new Date(exp));
+        //4.创建token
+        String token = jwtBuilder.compact();
+        return token;
+    }
+
+    /**
+     * 解析token字符串获取clamis
+     */
+    public static Claims parseJwt(String token) {
+        Claims claims = Jwts.parser().setSigningKey(key).parseClaimsJws(token).getBody();
+        return claims;
+    }
+
+    public String getKey() {
+        return key;
+    }
+
+    public void setKey(String key) {
+        JwtUtils.key = key;
+    }
+
+    public Long getTtl() {
+        return ttl;
+    }
+
+    public void setTtl(Long ttl) {
+        JwtUtils.ttl = ttl;
+    }
+
+    public static void main(String[] args) {
+        String token = createJwt("userId", "userName", new HashFMap<>().p("role", "role"));
+        System.out.println(token);
+        Claims claims = parseJwt(token);
+        System.out.println(claims.getId());
+        System.out.println(claims.getSubject());
+        System.out.println(claims.get("role"));
+
+    }
+
+}

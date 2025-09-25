@@ -1,0 +1,148 @@
+package com.huazhou.asset.entity;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+
+/**
+ * 库存盘点设备明细信息
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_INVENTORY_CARDS")
+public class InventoryCards extends BaseEntity {
+
+    //资产明细
+    @ManyToOne
+    @JoinColumn(name = "ASSET_CARD_ID")
+    AssetCard assetCard;
+
+    //盘点结果
+    String inventoryResultId;
+
+    //清查状态
+    Integer status = StatusEnum.待清查.status;
+
+    //清查时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date inventoryTime;
+
+    //清查结果
+    Integer result = ResultEnum.待定.result;
+
+    //异常说明
+    String remarks;
+
+    public String getResultTips() {
+        return ResultEnum.getTips(result);
+    }
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    public enum StatusEnum {
+        待清查(0), 已清查(1);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    public enum ResultEnum {
+        异常(-1), 待定(0), 正常(1);
+
+        public Integer result;
+
+        ResultEnum(Integer result) {
+            this.result = result;
+        }
+
+        public static String getTips(Integer result) {
+            return Arrays.stream(values()).filter(v -> v.result.equals(result)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        public static List<Integer> getAllResult() {
+            return Arrays.stream(values())
+                    .map(v -> v.result)
+                    .collect(Collectors.toList());
+        }
+    }
+
+
+    //复查结果
+    Integer checkResult = CheckResultEnum.待定.result;
+    //复查状态
+    Integer checkStatus = CheckStatusEnum.待复查.status;
+    //复查说明
+    String checkRemarks;
+    //复查用户
+    String checkUser;
+
+    public String getCheckStatusTips(){
+        return CheckStatusEnum.getTips(checkStatus);
+    }
+    public String getCheckResultTips(){
+        return CheckResultEnum.getTips(checkResult);
+    }
+
+    //复查时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date checkTime;
+
+    public enum CheckStatusEnum {
+        待复查(0), 已复查(1);
+        public Integer status;
+        CheckStatusEnum(Integer status) {
+            this.status = status;
+        }
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    public enum CheckResultEnum {
+        不一致(-1), 待定(0), 一致(1);
+
+        public Integer result;
+
+        CheckResultEnum(Integer result) {
+            this.result = result;
+        }
+
+        public static String getTips(Integer result) {
+            return Arrays.stream(values()).filter(v -> v.result.equals(result)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        public static List<Integer> getAllResult() {
+            return Arrays.stream(values())
+                    .map(v -> v.result)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    @Transient
+    InventoryResult inventoryResult;
+
+}

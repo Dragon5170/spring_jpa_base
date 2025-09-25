@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="renderer" content="webkit">
+<title></title>
+<meta name="keywords" content="">
+<meta name="description" content="">
+<link rel="shortcut icon" href="../zbwjhq/favicon.ico">
+<link href="../../css/bootstrap.min.css" rel="stylesheet"/>
+<link href="../../css/font-awesome.css" rel="stylesheet"/>
+<!-- bootstrap-table 表格插件样式 -->
+<link href="../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+<link href="../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+<link href="../../css/animate.css" rel="stylesheet"/>
+<link href="../../css/style.css" rel="stylesheet"/>
+<link href="../../css/checkbox.css" rel="stylesheet"/>
+<link href="../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+<link href="../../huazhou/css/huazhou.css" rel="stylesheet"/>
+<!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+<link href="../../ajax/libs/select/select2.css" rel="stylesheet"/>
+<script src="../../js/echarts/echarts.min.js"></script>
+<link href="../../css/styleAdd.css" rel="stylesheet">
+</head>
+<body class="kbdt">
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="dt-jm">
+    <h1>请上传解密文件</h1>
+        <p id="_files" style="text-align: center;font-size: 18px;line-height: 1.5;"></p>
+        <div class="layui-btn-container" style="position: absolute;width: 100%;bottom: 30px;left: 0;">
+          <button type="button" onclick="upload()" class="layui-btn layui-btn-warm">上传</button>
+          <button type="button" onclick="decrypt()" class="layui-btn layui-btn-danger" style="margin-left:20px;margin-right: 20px">解密</button>
+          <button type="button" onclick="layer_close()" class="layui-btn layui-btn-primary">取消</button>
+        </div>
+        <input style="position: absolute;right: 0;top: 0;opacity: 0;" class="fileupload col-md-2 f0" id="upload_file" type="file" name="file" multiple
+               style="width: 90px" onchange="upfile()">
+    </div>
+</form>
+<script src="../../js/commonJs.js"></script>
+<script>
+   var  roundsId =  getUrlPara("roundsId");
+   var  packageId =  getUrlPara("packageId");
+   var  projectId =  getUrlPara("projectId");
+   var  supplierId =  getUrlPara("supplierId");
+
+   function decrypt(){
+       var file=$("#upload_file").val();
+       var filename=file.replace(/.*(\/|\\)/, "");
+       if(filename.indexOf('.exbs') == -1){
+           showAlert("文件类型错误 请上传正确文件！ ")
+           return;
+       }
+       var data = $(".form-horizontal").toJson();
+       postFormData("/open/decrypt/"+roundsId+'/'+packageId, data, function (r, item) {
+           closeWin(item.msg);
+       });
+   }
+
+   function upload(){
+       $("#upload_file").trigger('click');
+   }
+
+   //获取文件名
+   function getFileName(file){
+       var pos=file.lastIndexOf("\\");
+       return file.substring(pos+1);
+   }
+
+   function  upfile() {
+       var fileObj = document.getElementById("upload_file").files[0];
+       var file=$("#upload_file").val();
+       var filename=file.replace(/.*(\/|\\)/, "");
+       if(filename.indexOf('.exbs') == -1){
+           showAlert("文件类型错误 ！ ")
+           return;
+       }
+
+       var form = new FormData();
+       form.append("file", fileObj);
+       form.append("pathUrl",projectId+"/"+roundsId+"/"+packageId+"/"+supplierId);
+       form.append("fileName",encodeURIComponent(getFileName(file)))
+       $.ajax({
+           url: '/bid/upload/uploadfile',
+           type: 'POST',
+           data: form,
+           cache: false,
+           processData: false,
+           contentType: false,
+           success: function (data) {
+               var data_json =  $.parseJSON(data)
+               var  param = {'decryptFileName':data_json.title,'decryptFileUrl':data_json.url,'packageId':packageId,'roundsId':roundsId}
+               postFormData("/upload/decrypt/save",  JSON.stringify(param), function (r, item) {
+                   if(item.code == 0){
+                       var v_li = '<li>                                                                                   '
+                           + '<a href="' + item.data.decryptFileUrl + '">'
+                           + item.data.decryptFileName
+                           + '</li>                                                                                  ';
+                       $("#_files").html(v_li);
+                   }
+               });
+           }
+       });
+   }
+</script>
+</body>
+</html>

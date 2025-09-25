@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        var roundsId = getUrlPara('roundsId')
+        var packageNumbers = getUrlPara('packageNumbers')
+
+        var userTypeData = [
+            {id: '0', name: '采购人代表'},
+            {id: '1', name: '专家(经济类)'},
+            {id: '2', name: '专家(技术类)'},
+            {id: '3', name: '专家(法律类)'},
+            {id: '4', name: '监督员'}];
+
+        function initUserTypeSelect() {
+            for (var s in userTypeData) {
+                $("#userTypeSelect").append('<option value="' + userTypeData[s].id + '">' + userTypeData[s].name + '</option>');
+            }
+            $("#userTypeSelect").select2({data: userTypeData});
+
+            $('#company').hide()
+
+            $("#userTypeSelect").change(function () {
+                var type = $(this).find("option:selected").val();
+                console.log('change',type)
+
+                if (type == 0) {
+                    $('#createButton').show()
+                    $('#attach').show()
+                    $('#company').hide()
+                } else if (type == 4) {
+                    $('#attach').hide()
+                    $('#company').hide()
+                    $('#createButton').hide()
+                } else if (type != 0 && type != 4) {
+                    $('#company').show()
+                    $('#attach').hide()
+                    $('#createButton').hide()
+                }
+
+                judgeSelectChange(type)
+            })
+        }
+
+
+        function uploadListener() {
+            layui.use(['upload', 'jquery'], function () {
+                var upload = layui.upload;
+                var $ = layui.$;
+                //执行实例
+                upload.render({
+                    elem: '#upload_file'                          //绑定元素
+                    , url: '/system/upload/uploadfile'            //上传接口
+                    , exts: 'pdf|docx|jpg|png|gif|'                        //可传输文件的后缀
+                    , auto: true                                 //自动上传,默认是打开的
+                    // , bindAction: '#btnUpload'                    //auto为false时，点击触发上传
+                    , multiple: false                             //多文件上传
+                    //, number: 100                               //multiple:true时有效
+
+                    , done: function (e) {                      //传输完成的回调
+                        console.log(e)
+                        if (e.state == "SUCCESS") {
+                            $('#attachArray').val(JSON.stringify({'fileName': e.title, 'filePath': e.url}))
+                            $('#chose').text(e.title)
+                        }
+                    }
+                    , error: function () {                         //传输失败的回调
+                        //请求异常回调
+                    }
+                });
+            });
+
+        }
+
+        function save() {
+            var data = $('#add-form').toJson();
+            postFormData('/judge/rounds/save', data, function (r, msg) {
+                if (!r) {
+                    closeWin(msg);
+                } else {
+                    closeWin();
+                }
+            })
+        }
+
+        function createUser() {
+            var data = $('#add-form').toJson();
+            postFormData('/judge/create/user', data, function (r, msg) {
+                if (!r) {
+                    closeWin(msg);
+                } else {
+                    closeWin();
+                }
+            })
+        }
+
+        var judgeTempList=[]
+
+        function selectFind(){
+            if(judgeTempList.length>1) {
+                showPhoneInput(1)
+                var html = ''
+                judgeTempList.forEach(function (data) {
+                    html += '<option value="' + data.phone + '">' + data.phone + '</option>'
+                })
+                $('#phone').html(html)
+
+                $('#idNumber').val(judgeTempList[0].idNumber)
+                $('#company :text').val(judgeTempList[0].company)
+
+                $('#phone').change(function () {
+                    var p = $('#phone :selected').val()
+                    judgeTempList.forEach(function (data) {
+                        if(data.phone == p){
+                            $('#idNumber').val(data.idNumber)
+                            $('#company :text').val(data.company)
+                        }
+                    })
+                })
+
+            }else{
+
+                $('#phone').unbind()
+
+                showPhoneInput()
+
+                if(judgeTempList.length<1){
+                    return
+                }
+
+                $('#phone').val(judgeTempList[0].phone)
+                $('#idNumber').val(judgeTempList[0].idNumber)
+                $('#company :text').val(judgeTempList[0].company)
+            }
+        }
+
+        function judgeSelectChange(type) {
+            showPhoneInput()
+            $('#userName').val('');
+            $('#phone').val('');
+            $('#idNumber').val('');
+            $('#company :text').val('');
+
+            //判断专家
+            if (type != 0 && type != 4) {
+                //是专家查询专家库
+                $('#userName').keyup(function (event) {
+                    if (event.keyCode == '13') {
+                        findJudge()
+                    }
+                });
+                $('#userName').change(function (event) {
+                    findJudge()
+                });
+            }else{
+                $('#userName').unbind()
+            }
+        }
+
+        function findJudge() {
+            judgeTempList = []
+            $('#phone').val('');
+            $('#idNumber').val('');
+            $('#company :text').val('');
+
+            var userName = $('#userName').val();
+            loadData('/judge/find?name='+userName,function (item) {
+                var findList = item.data
+                if(findList.length<1){
+                    selectFind()
+                    return
+                }
+
+                findList.forEach(function (data) {
+                    if(userName == data.expertname){
+                        var judge={}
+                        judge.loginName = data.loginName
+                        judge.userName = data.expertname
+                        judge.phone = data.mobile
+                        judge.company = data.job
+                        judge.idNumber = data.idcard
+                        judgeTempList.push(judge)
+                    }
+                })
+
+                selectFind()
+            })
+        }
+
+        function showPhoneInput(i){
+            var html='<input type="text" id="phone" name="phone" required="" class="form-control" placeholder="请填写如：15011111111">'
+            if(i==1){
+                html='<select class="form-contro2" id="phone" name="phone"></select>'
+            }
+            $('#userPhoneSelect').html(html)
+        }
+
+
+        $(function () {
+
+            $('#roundsId').val(roundsId)
+            $('#packageNumbers').val(packageNumbers)
+
+            showPhoneInput()
+
+            initUserTypeSelect()
+            uploadListener()
+        })
+    </script>
+</head>
+<body>
+<form id="add-form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <input type="hidden" id="roundsId" name="roundsId" value="">
+    <input type="hidden" id="packageNumbers" name="packageNumbers" value="">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;新增评委</div>
+            <div class=" layui-row toggle-content" style="width:452px">
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>评委类型:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 72%;">
+                        <select class="form-contro2" name="userType" id="userTypeSelect">
+                        </select>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>评委姓名:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 72%;">
+                        <input type="text" id="userName" name="userName" required="" class="form-control" placeholder="请填写如：张三">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 72%;" id="userPhoneSelect">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>身份证号码:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 72%;">
+                        <input type="text" id="idNumber" name="idNumber" required="" class="form-control"
+                               placeholder="请填写如：41xxxxxxxxxxxxxxxx">
+                    </div>
+                </div>
+                <div class="layui-col-xs12" id="attach">
+                    <label class="huazhou_text-justify"><span>采购人授权书:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 72%;">
+                        <button type="button" class="layui-btn" id="upload_file"><i class="layui-icon"></i>上传文件
+                        </button>
+                        <input class="layui-upload-file" type="file" accept="" name="file">
+                        <span id="chose"></span>
+                        <input type="hidden" id="attachArray" name="attachArray" value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12" id="company">
+                    <label class="huazhou_text-justify"><span>单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box" style="width: 72%;">
+                        <input type="text" name="company" value="" class="form-control">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background: #f8ac59;" type="button">保存
+            </button>
+            <button id="createButton" onclick="createUser()"
+                    class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e;margin: 0px 20px" type="button">生成账号
+            </button>
+            <a href="pwhghGh.html">
+                <button onclick="closeWin()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        type="button">取消
+                </button>
+            </a></div>
+    </div>
+</form>
+</body>
+</html>

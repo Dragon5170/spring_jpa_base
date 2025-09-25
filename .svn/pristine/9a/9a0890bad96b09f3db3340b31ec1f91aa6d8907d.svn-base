@@ -1,0 +1,287 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetChangeCheck;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetChange;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.asset.service.AssetChangeSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.LockUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.ApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class AssetChangeApi extends BaseController {
+    @Autowired
+    AssetChangeSrv assetChangeSrv;
+
+    @Autowired
+    AssetCardSrv assetCardSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @RequestMapping("/asset/change/save")
+    public Map save(@RequestBody AssetChange change) {
+        AssetChangeCheck check = new AssetChangeCheck(change);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        //变更类型分两种
+        if (AssetChange.TypeEnum.退库.name().equals(change.getType())) {
+            //如果是退库清空前端传递的领用人信息
+            change.setReceiverId("");
+            change.setReceiver("");
+        } else {
+            //如果是领用人调整清空前端传递的退库信息
+            change.setTargetId("");
+            change.setTarget("");
+        }
+
+        User user = getUser();
+        change.setDeptId(user.getDeptId());
+        change.setDeptName(user.getDeptName());
+
+        AssetChange allot = assetChangeSrv.save(change);
+        if (CheckUtil.isEmpty(allot)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/change/delete")
+    public Map delete(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetChangeSrv.delete(id);
+
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/change/deprecate")
+    public Map deprecate(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = assetChangeSrv.deprecate(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/change/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        AssetChange assetAllot = assetChangeSrv.get(id);
+        if (CheckUtil.isEmpty(assetAllot)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(assetAllot);
+    }
+
+    @RequestMapping("/asset/change/find")
+    public Map findByCreate(AssetFinder finder) {
+        finder.setUserId(ShiroUtils.getUserId());
+        finder.setDeptId(ShiroUtils.getUser().getDeptId());
+
+        Page page = assetChangeSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    //查询本单位的以及相关单位的
+    @RequestMapping("/asset/change/search")
+    public Map search(AssetFinder finder) {
+        if (hasPost("projectHandledbyLeader")) {
+            finder.setTargetId(getUser().getDeptId());
+        } else if (hasRole("1")
+                || hasRole("11")
+                || hasRole("yjzcyly")
+        ) {
+
+        } else if (hasRole("ROLE_ORGAN_NORMAL_AUDIT")) {
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        } else {
+            finder.setUserId(ShiroUtils.getUserId());
+            finder.setDeptId(ShiroUtils.getUser().getDeptId());
+        }
+
+        finder.setStatusList(AssetChange.StatusEnum.getSearchStatus());
+
+        Page page = assetChangeSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/change/search_all")
+    public Map search1(AssetFinder finder) {
+        finder.setStatusList(AssetChange.StatusEnum.getSearchStatus());
+        Page page = assetChangeSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/asset/change/review/find")
+    public Map findByReview(AssetFinder finder) {
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.ASSET_REG_CHANGE_DEFKEY, getUser().getUserId());
+
+        if (CheckUtil.isEmpty(waitList)) {
+            return ResultUtil.success(0, new ArrayList());
+        }
+
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        finder.setInstanceIdList(ids);
+//        finder.setStatusList(AssetChange.StatusEnum.getReviewStatus());
+        Map<String, String> taskMap = new HashMap<>();
+        Page page = assetChangeSrv.find(finder);
+        waitList.stream().forEach(item -> taskMap.put(item.getInstanceId(), item.getTaskId()));
+        List<AssetChange> dataList = page.getContent();
+        dataList = dataList.stream().map(item -> {
+            if (taskMap.containsKey(item.getId())) {
+                item.setTaskId(taskMap.get(item.getId()));
+            }
+            return item;
+        }).collect(Collectors.toList());
+        return ResultUtil.success(page.getTotalElements(), dataList);
+    }
+
+    @RequestMapping("/asset/change/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        //提交变更前校验变更中的资产是否
+        AssetChange assetChange = assetChangeSrv.get(id);
+        //获取资产id
+        List<String> cardIds = assetChange.getCardsAttach().stream().map(AssetCard::getId).collect(Collectors.toList());
+
+        //锁标识
+        String key = cardIds.stream().collect(Collectors.joining(""));
+
+        //加锁
+        if (!LockUtil.lock(key)) {
+            return ResultUtil.error();
+        }
+
+        try {
+            //获取数据库中最新状态
+            List<AssetCard> cards = assetCardSrv.findByIds(cardIds);
+            //查找资产状态是可变更的
+            AssetCard assetCard = cards
+                    .stream().filter(c -> !AssetCard.StatusEnum.checkChangeAbleStatus(c.getStatus()))
+                    .findAny()
+                    .orElse(null);
+
+            //如果不为空
+            if (null != assetCard) {
+                return ResultUtil.error("资产编号为：【" + assetCard.getNum() + "】的不能提交");
+            }
+
+
+            //校验没问题后提交
+            int r = assetChangeSrv.submit(id);
+            if (r > 0) {
+                return ResultUtil.error();
+            }
+
+            //如果是退回走审批流程
+            Map result = startTask(assetChange);
+
+            //返回成功
+            return result;
+
+        } finally {
+            LockUtil.unlock(key);
+        }
+    }
+
+    public Map startTask(AssetChange change) {
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(change.getId());
+        t.setInstanceLink("/html/asset/changeReview.html?id=" + change.getId());
+        t.setSponsorLink("/html/asset/changeView.html?id=" + change.getId());
+        t.setTitle(change.getSource() + "资产变更审批");
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.ASSET_REG_CHANGE_DEFKEY);
+        t.setDefinitionName(WorkFlowUtil.TaskType.ASSET_REG_CHANGE_DEFKEY.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.ASSET_REG_CHANGE_DEFKEY);
+
+        //启动工作流审批流程
+        return wfTaskService.startTask1(t);
+    }
+
+    @RequestMapping("/asset/change/review")
+    public Map review(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        assetChangeSrv.approve(approve);
+
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/asset/change/complete")
+    public Map complete(@RequestBody Approve approve) {
+        ApproveCheck check = new ApproveCheck(approve);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        //添加办理人信息
+        approve.setUserId(getUser().getUserId());
+        approve.setUserName(getUser().getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        //审核意见
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+
+        return wfTaskService.complete(approve);
+    }
+}
+
+
+

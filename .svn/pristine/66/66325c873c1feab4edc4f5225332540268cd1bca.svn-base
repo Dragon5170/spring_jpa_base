@@ -1,0 +1,481 @@
+//服务器地址
+var base_url = '';
+
+var ReqData = function (url) {
+    if (url.indexOf('http:') < 0 && url.indexOf('https:') < 0) {
+        this.url = base_url + url;
+    } else {
+        this.url = url;
+    }
+};
+
+/**
+ * 异步加载数据
+ */
+ReqData.prototype = {
+    constructor: ReqData,
+    loadData: function (callback) {
+        let index;
+        $.ajax({
+            type: 'post',
+            url: this.url,
+            dataType: 'json',
+            xhrFields: {
+                withCredentials: true
+            },
+            beforeSend: function () {
+                index = showLoading();
+            },
+            complete: function () {
+                layerClose(index)
+            },
+            success: function (r) {
+                callback(r)
+            },
+            error: function (xhr, type) {
+                //登录失效
+                // login();
+                callback(false, "");
+            }
+        });
+    },
+    postData: function (data, callback) {
+        let index;
+        $.ajax({
+            type: 'post',
+            url: this.url,
+            contentType: 'application/json',
+            data: data,
+            dataType: 'json',
+            xhrFields: {
+                withCredentials: true
+            },
+            beforeSend: function () {
+                index = showLoading();
+            },
+            complete: function () {
+                layerClose(index)
+            },
+            success: function (r) {
+                callback(r)
+            },
+            error: function (xhr, type) {
+                //登录失效
+                // login();
+                // callback(false,xhr.status);
+            }
+        });
+    }
+};
+
+//从服务器加载数据并执行渲染数据方法
+function loadData(url, callback) {
+    //加载数据
+    let p1 = new ReqData(url);
+    p1.loadData(function (item) {
+        if (item.code == 200 || item.code == 0) {
+            callback(item);
+        } else if (item.msg) {
+            //返回错误提示
+            showAlert(item.msg);
+        }
+    });
+}
+
+function postFormData(url, data, callback) {
+    let p1 = new ReqData(url);
+    p1.postData(data, function (item) {
+        if (item.code == 200 || item.code == 0) {
+            callback(true, item);
+        } else if (item.msg) {
+            showAlert(item.msg)
+        }
+    });
+}
+
+function postData(url, callback) {
+    //加载数据
+    let p1 = new ReqData(url);
+    p1.loadData(function (item) {
+        if (item.code == 200 || item.code == 0) {
+            callback(item);
+        } else if (item.msg) {
+            showAlert(item.msg);
+        }
+    });
+}
+
+//跳转到登录页面
+function login() {
+    window.location = '/login';
+}
+
+//登录页面显示图片验证码
+function showImgCode() {
+    $('#imgCode').show();
+}
+
+function getArray(array) {
+    let jo = {};
+    let array_name;
+    //普通类型
+    array.forEach(function (item) {
+        if (item.name.indexOf('.') < 0) {
+            if (jo[item.name]) {
+                if (!(jo[item.name] instanceof Array)) {
+                    let mv = []
+                    mv.push(jo[item.name])
+                    mv.push(item.value || '')
+                    jo[item.name] = mv
+                } else {
+                    jo[item.name].push(item.value || '')
+                }
+            } else {
+                jo[item.name] = item.value || '';
+            }
+        }
+    })
+    //集合类型
+    array.forEach(function (item) {
+        if (item.name.indexOf('[') > -1 && item.name.indexOf(']') > -1) {
+            let name = item.name.substring(0, item.name.indexOf('['));
+            if (array_name != name) {
+                array_name = name;
+
+                let ja = getAttachArray(array_name, array);
+
+                if (ja.length > 0) {
+                    let oJa = []
+                    ja.forEach(function (sub) {
+                        for (let k in sub) {
+                            if (k.indexOf('[') > 0) {
+                                oJa.push({'name': k, 'value': sub[k]})
+                                delete sub[k]
+                            }
+                        }
+                    })
+                    if (oJa.length > 0) {
+                        let oJo = getArray(oJa)
+                        ja[0] = Object.assign({}, ja[0], oJo)
+                    }
+
+                    jo[array_name] = ja;
+                }
+            }
+        }
+    })
+    //对象类型
+    array.forEach(function (item) {
+        if (item.name.indexOf('.') > -1 && item.name.indexOf('[') < 0) {
+            let name = item.name.substring(0, item.name.indexOf('.'));
+            jo[name] = getObjectByName(name, array)
+        }
+    })
+
+    return jo
+}
+
+function getAttachArray(name, array) {
+    let ja = [];
+    let line = 0;
+    let dto = {};
+    array = getArrayByName(name, array)
+    array.forEach(function (item, idx) {
+        if (item.name.indexOf('[') != -1 && item.name.indexOf(']') != -1) {
+            let l1 = item.name.indexOf('[');
+            let l2 = item.name.indexOf(']');
+            let array_name = item.name.substring(0, l1);
+            if (array_name == name) {
+                let array_val = item.name.substring(l1 + 1, l2);
+
+                if (Number(array_val) != line) {
+                    if ($.isEmptyObject(dto) != true) {
+                        ja.push(dto);
+                    }
+                    line = array_val;
+                    dto = {};
+                }
+
+                if (item.value) {
+                    let po_name = item.name.substring(l2 + 2);
+                    dto[po_name] = item.value;
+                }
+            }
+        }
+    })
+
+    if ($.isEmptyObject(dto) != true) {
+        ja.push(dto);
+    }
+    return ja;
+}
+
+function getArrayByName(name, array) {
+    let ja = [];
+    array.forEach(function (d, i) {
+        if (d.name.indexOf(name) > -1) {
+            let fn = name.substr(0, name.indexOf('['))
+            d.name = d.name.substr(d.name.indexOf(fn))
+            ja.push(d)
+        }
+    });
+    return ja;
+}
+
+function getObjectByName(name, array) {
+    let jo = {};
+    array.forEach(function (d, i) {
+        if (d.name.indexOf(name) > -1) {
+            d.name = d.name.substr(d.name.indexOf('.') + 1)
+            jo[d.name] = d.value
+        }
+    });
+    return jo;
+}
+
+
+//表单序列化支持附件
+$.fn.toJson = function (t) {
+    let array = this.serializeArray();
+
+    let jo = getArray(array);
+
+    if (!t) {
+        return JSON.stringify(jo);
+    } else {
+        return jo;
+    }
+};
+
+//数据回显表单不支持附件
+$.fn.toForm = function (jsonValue, dis) {
+    let obj = this;
+    $.each(jsonValue, function (name, val) {
+        let $oinput = obj.find("input[name=" + name + "]");
+        if ($oinput.attr("type") == "checkbox") {
+            if (val !== null) {
+                let checkboxObj = $("[name=" + name + "]");
+                let checkArray = val.split(",");
+                for (let i = 0; i < checkboxObj.length; i++) {
+                    for (let j = 0; j < checkArray.length; j++) {
+                        if (checkboxObj[i].value == checkArray[j]) {
+                            checkboxObj[i].click();
+                        }
+                    }
+                }
+            }
+        } else if ($oinput.attr("type") == "radio") {
+            $oinput.each(function () {
+                let radioObj = $("[name=" + name + "]");
+                for (let i = 0; i < radioObj.length; i++) {
+                    if (radioObj[i].value == val) {
+                        radioObj[i].click();
+                    }
+                }
+            });
+        } else if ($oinput.attr("type") == "textarea") {
+            obj.find("[name=" + name + "]").html(HTMLDecode(val));
+        } else {
+            obj.find("[name=" + name + "]").val(HTMLDecode(val));
+        }
+    });
+
+    if (dis) {
+        this.find('input,textarea').attr('readonly', true);
+        this.find('input:radio').attr('disabled', true);
+        this.find('input:checkbox').attr('disabled', true);
+        this.find("select").each(function () {
+            $("#" + this.id).attr("disabled", true);
+        });
+    }
+};
+
+/**
+ *  示例
+ *  <div id="form">
+ *      <div data-name="companyName">公司名称</div>
+ *  </div>
+ *  let={'companyName':'xxxx','address':'asdfasd'}
+ *  $('#form').toDiv(d5)
+ */
+$.fn.toDiv = function (jsonValue) {
+    $(this).find('[data-name]').each(function () {
+        // 获取当前 div 的 data-name 属性值
+        let name = $(this).data('name');
+        // 检查 data 对象中是否存在对应的值
+        if (jsonValue[name]) {
+            // 更新 div 的内容
+            $(this).html(jsonValue[name]);
+        }
+    });
+};
+
+function encrypt(param) {
+    let encrypt = new JSEncrypt();
+    encrypt.setPublicKey("MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCmKIhq4WSsAZwI1pTYa3/gxVH1ZEih/GBWD1VLq2BNXZixBayZzW+v+xylfkogZEAa/lmaDh3+IVlx5F6zKTyQFhlTLyXPlC9ptWVvp4yHANPehJa0Hb3Vz0OdMmnDmOCbO9H6JkCPVQphPzLd6l1oRqdz6dqP7Fmmmu3IY2XHwQIDAQAB");
+    return encrypt.encrypt(param)
+}
+
+function download(url, name) {
+    const elt = document.createElement('a');
+    elt.setAttribute('href', url);
+    if (name) {
+        elt.setAttribute('download', name);
+    }
+    elt.style.display = 'none';
+    document.body.appendChild(elt);
+    elt.click();
+    document.body.removeChild(elt);
+}
+
+function uploadFile(ipt, callback) {
+    $('#' + ipt).fileupload({
+        url: "/system/upload/save",
+        dataType: 'json',
+        add: function (e, data) {
+            data.submit();
+        },
+        done: function (e, data) {
+            let r = data.result
+            if (r.code != 200) {
+                showAlert('上传失败')
+                return
+            }
+            ppp('upload file', r.data)
+            // callback({'fileName': r.data.fileName, 'filePath': r.data.filePath});
+            callback(r.data);
+        }
+    });
+}
+
+function uploadBigFile(ipt, callback) {
+    layer.open({
+        type: 2,
+        title: '',
+        closeBtn: 0,
+        area: [520 + 'px', 270 + 'px'],
+        content: '/html/sliceUpload/upload.html?ipt=' + ipt,
+        btnAlign: 'c',
+        btn: ['确定', '放弃'],
+        yes: function (index, layero) {
+            let mergeFile = layero.find('iframe')[0].contentWindow.getMergeFile();
+            callback(mergeFile);
+            layer.close(index);
+        }
+    });
+}
+
+//页面展示img,pdf,docx文件(docx->pdf)
+function showUploadFile(filePath, fileName) {
+    //如果是pdf
+    if (filePath.indexOf(".pdf") > 1) {
+        showLayerTopWin1(fileName ? fileName : '查看', filePath, 80, 90)
+    } else if (filePath.indexOf(".jpg") > 1 || filePath.indexOf(".png") > 1) {
+        //如果是图片
+        layer.photos({photos: {"data": [{"src": filePath}]}, closeBtn: true});
+    } else if (filePath.indexOf(".mp4") > 1) {
+        //如果是视频
+        showLayerTopWin1('播放视频', '/html/video/playVideo.html?url=' + filePath, 900, 600)
+    } else if (filePath.indexOf(".doc") > 1) {
+        //如果是word文档
+        let upload = {}
+        upload.filePath = filePath
+        upload.fileName = fileName
+        let url = '/system/change/word2pdf?' + $.param(upload)
+        loadData(url, function (item) {
+            if (item.data.filePath) {
+                showLayerTopWin1(item.data.fileName, item.data.filePath, 80, 90)
+            }
+        })
+    } else {
+        ppp("不支持的显示类型")
+        showAlert('暂不支持该类型直接查看，请点击附件名下载后查看')
+    }
+}
+
+function showBlobFile(fullBlob, fileName) {
+    //如果是pdf
+    if (fileName.indexOf(".pdf") > 1 || fileName.indexOf(".doc") > 1) {
+        const pdfBlob = new Blob([fullBlob], {type: 'application/pdf'});
+
+        const pdfViewer = document.createElement('embed');
+        pdfViewer.id = 'pdfViewer';
+        pdfViewer.type = 'application/pdf';
+        pdfViewer.style.width = '100%';
+        pdfViewer.style.height = '600px';
+        pdfViewer.src = URL.createObjectURL(pdfBlob);
+        document.body.appendChild(pdfViewer);
+        showLayerWinDiv1(fileName ? fileName : '查看', $('#pdfViewer'), 80, 95, 0)
+        return;
+    }
+
+    // 创建一个 Blob URL
+    const url = URL.createObjectURL(fullBlob);
+    // 创建一个隐藏的 <a> 标签来触发下载
+    const link = document.createElement('a');
+    link.href = url;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+
+    if (fileName.indexOf(".jpg") > 1 || fileName.indexOf(".png") > 1) {
+        //如果是图片
+        layer.photos({photos: {"data": [{"src": url}]}, closeBtn: true});
+    } else if (fileName.indexOf(".mp4") > 1) {
+        showLayerTopWin1('播放视频', '/html/video/playVideo.html?url=' + url, 80, 90)
+    } else {
+        // 触发点击事件下载文件
+        showMsg('不支持的文件类型', 2000);
+    }
+
+    // 清理工作
+    /*let idx = setTimeout(() => {
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        clearTimeout(idx);
+    }, 0);
+    */
+}
+
+function downloadBigFile(filePath, fileName) {
+    layer.open({
+        type: 2,
+        title: '',
+        closeBtn: 0,
+        area: [520 + 'px', 270 + 'px'],
+        content: `/html/sliceUpload/download.html?filePath=${filePath}&fileName=${fileName}`,
+        btnAlign: 'c',
+        btn: ['关闭'],
+        yes: function (index) {
+            layer.close(index);
+        }
+    });
+}
+
+function showBigFile(filePath, fileName, callback) {
+    layer.open({
+        type: 2,
+        title: '',
+        closeBtn: 0,
+        area: [520 + 'px', 270 + 'px'],
+        content: `/html/sliceUpload/download.html?filePath=${filePath}&fileName=${fileName}&type=1`,
+        btnAlign: 'c',
+        btn: ['打开'],
+        yes: function (index, layero) {
+            let result = layero.find('iframe')[0].contentWindow.getResult();
+            if (result.fullBlob) {
+                if (typeof callback == 'function') {
+                    callback(result.fullBlob, fileName)
+                } else {
+                    showBlobFile(result.fullBlob, fileName)
+                }
+            }
+            layer.close(index);
+        }
+    });
+}
+
+function getUrl(blob, url) {
+    if (fileName.indexOf(".mp4") > 1) {
+        return '/html/video/playVideo.html?url=' + url
+    }
+}

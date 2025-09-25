@@ -1,0 +1,258 @@
+package com.huazhou.bid.judge.util.packs;
+
+import com.huazhou.bid.judge.util.FileEncryptUtil;
+import com.huazhou.bid.judge.util.ZipUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.List;
+
+/**
+ * 投标文件打包解包工具
+ * 项目名称要注意不能包含 \/:*?"<>|
+ *
+ * 1.分为服务器端打包工具
+ */
+public class BidPackUtil {
+
+    static final String prikey = "MIICdQIBADANBgkqhkiG9w0BAQEFAASCAl8wggJbAgEAAoGBAKl7L+EuOVwNUMF1LSzGUPknJYjWqhVJWd1ClYrwt1hGT78VfZM+/M7e9jzoezcdQw3HgjfYGXB/LOxXKc3ph5+YdPgd2o74q6SvVWxlDjzHmW090w6WLEV/LiHGESxTnvhKhzSOZ3uwzo4lU3QugYZJ2rL93BVzCJjQv3JahFotAgMBAAECgYAve3TRmLq3QH/Eg4ixh6o986q/aKzkI9XKeJIfCAvF7oT/Gw1AiKAZcTv5moSSz17u6FtiO+f8rZSvbkgnCWtWZY5WST230gQaSFcZ0U9AR13JpPNFhRifOCNVcurm89H+D7wBFiyk5ssuKsBaT+pQcIapTsD5wPJjz3qd5qtYHQJBANKZtRUwhUd1S3syBmauEsfe2cpNGQrAZrqnE6WF09gGSkq/L/2ZpcmOMGJ7QlkV/3e28n0UlhQx1chGTtbbkwcCQQDOBEFaSLtL9lV1+9rh9a0e1XUIPHYP9SwnBjeomu9t4K5PR/UkhAIqOwNJ3w20ZS2FUIYiMFMo2eb+LXeK1hgrAkAppKkw8nI4ShJN3vtzDFK8YO2R2iLshFUL7YOuBEN6gOvp0dpMfDhTHaGlp5fcA8SLSIq0fwCaJ6yNOJHYXHy7AkACVR4ATa6BL6rMCSvzPvrUzInkq/qSN65mSrW6nPZ1AgQ3NZNa9Hupyr1Aytu23SZkygKaxH1MixsIaa9ezQm9AkAbJHEF716M/rzIwOdC2zS8zYoxSPB/zAm/sK4GEZ4eMQLUa9Qxo+1EuoC/9k/vv/5C47bZ58b7MPdltdFcFbdg";
+    static final String pubkey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCpey/hLjlcDVDBdS0sxlD5JyWI1qoVSVndQpWK8LdYRk+/FX2TPvzO3vY86Hs3HUMNx4I32BlwfyzsVynN6YefmHT4HdqO+Kukr1VsZQ48x5ltPdMOlixFfy4hxhEsU574Soc0jmd7sM6OJVN0LoGGSdqy/dwVcwiY0L9yWoRaLQIDAQAB";
+
+
+    //生成招标文件的后缀
+    public final static String BID_PACK_Z_EXTNAME = ".exbz";
+
+    public final static String BID_PACK_T_EXTNAME = ".exbt";
+    //投标文件生成的临时文件夹
+    String destDir;
+    //项目id
+    String projectId;
+
+    public String getDestDir() {
+        return this.destDir;
+    }
+
+    public String getPackDir() {
+        return destDir + File.separator + "pack" + File.separator;
+    }
+    public String getUnPackDir() {
+        return destDir + File.separator + "unpack" + File.separator;
+    }
+
+
+
+    public BidPackUtil(String destDir) {
+        this.destDir = destDir;
+    }
+
+    public BidPackUtil(String destDir, String projectId) {
+        this.projectId = projectId;
+        this.destDir = destDir;
+    }
+
+    /**
+     * zip压缩文件打包成最终的投标文件,并保存到指定路径
+     *
+     * @return
+     */
+    public File bidPack(File zipFile) {
+        String savePath = getPackDir() + projectId + BID_PACK_Z_EXTNAME;
+        File packFile = new File(savePath);
+        FileEncryptUtil.encryptByPriKey(zipFile.getAbsolutePath(), packFile.getAbsolutePath(), prikey);
+
+        //删除zipFile
+        FileUtil.deleteFromDisk(zipFile.getAbsolutePath());
+
+        return packFile;
+    }
+
+    /**
+     * 投标文件解包到目标文件夹
+     * 1.解压为zip文件
+     * 2.zip文件解压到目标路径
+     *
+     * @param packFile
+     * @param destDir
+     */
+    public int bidUnPack(File packFile, String destDir) {
+        try {
+            //获取压缩文件名
+            String fileName = FileUtil.getFileNameWithoutExtension(packFile.getName()) + ".zip";
+
+            String zipFilePath = destDir + fileName;
+
+            System.out.println("zipFilePah=" + zipFilePath);
+
+            //解包成zip文件
+            FileEncryptUtil.decryptByPubKey(packFile.getAbsolutePath(), zipFilePath, pubkey);
+
+            //获取压缩文件路径
+            File zipFile = FileUtil.getFileBySavePath(zipFilePath);
+
+            ZipUtil.unZip2Dir(zipFile, destDir);
+
+            //删除zipFile
+            FileUtil.deleteFromDisk(zipFile.getAbsolutePath());
+
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return 1;
+        }
+    }
+
+
+    /**
+     * 对所有招投标文件进行打包,形成zip格式文件
+     *
+     * @param files 要打包的文件集合
+     * @return
+     */
+    public File bidPackZip(List<File> files) throws IOException {
+        String savePath = getPackDir() + projectId + ".zip";
+        File zipFile = new File(savePath);
+        FileUtil.createFileOrFolder(zipFile);
+        bidPackZip(files, zipFile);
+        return zipFile;
+    }
+
+    void bidPackZip(List<File> files, File zipFile) {
+        try {
+            FileOutputStream fo = new FileOutputStream(zipFile);
+            ZipUtil.toZip(files, fo);
+            fo.flush();
+            fo.close();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+
+    public void bidPackByPubKey(File zipFile, File packFile) {
+        FileEncryptUtil.encryptByPubKey(zipFile.getAbsolutePath(), packFile.getAbsolutePath(), pubkey);
+    }
+
+    /**
+     * 投标文件解包到目标文件夹
+     *
+     * @param packFile .exbt 格式文件
+     * @param key      .exbs文件中的内容(由客户端导出密钥功能生成=招标文件打包生成的key.txt)
+     * @return
+     */
+    public int bidUnPackByKey(File packFile, String key) {
+        try {
+            //1.获取压缩文件名
+            String fileName = FileUtil.getFileNameWithoutExtension(packFile.getName()) + ".zip";
+
+            String zipFilePath = getUnPackDir() + fileName;
+
+            System.out.println("zipFilePah=" + zipFilePath);
+
+            //解包成zip文件
+            FileEncryptUtil.decryptByAes(packFile.getAbsolutePath(), zipFilePath, key);
+
+            //2.获取压缩文件路径
+            File zipFile = FileUtil.getFileBySavePath(zipFilePath);
+
+            System.out.println("zip 解包 finished=" + DateUtil.now());
+
+            ZipUtil.unZip2Dir(zipFile, getUnPackDir());
+
+            System.out.println("file 解包 finished=" + DateUtil.now());
+
+            //3.删除zipFile
+            FileUtil.deleteFromDisk(zipFile.getAbsolutePath());
+
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return 1;
+        }
+    }
+
+    /**
+     * 投标文件解包到目标文件夹
+     * 1.解压为zip文件
+     * 2.zip文件解压到目标路径
+     * 3.删除zipFile
+     *
+     * @param packFile
+     */
+    public int bidUnPackByPriKey(File packFile) {
+        try {
+            //1.获取压缩文件名
+            String fileName = FileUtil.getFileNameWithoutExtension(packFile.getName()) + ".zip";
+
+            String zipFilePath = getUnPackDir() + fileName;
+
+            System.out.println("zipFilePah=" + zipFilePath);
+
+            //解包成zip文件
+            FileEncryptUtil.decryptByPriKey(packFile.getAbsolutePath(), zipFilePath, prikey);
+
+            //2.获取压缩文件路径
+            File zipFile = FileUtil.getFileBySavePath(zipFilePath);
+
+            System.out.println("zip 解包 finished=" + DateUtil.now());
+
+            ZipUtil.unZip2Dir(zipFile, getUnPackDir());
+
+            System.out.println("file 解包 finished=" + DateUtil.now());
+
+            //3.删除zipFile
+            FileUtil.deleteFromDisk(zipFile.getAbsolutePath());
+
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return 1;
+        }
+    }
+
+    //轮次分包打包
+    static void testPack() throws IOException {
+        //打包文件夹
+        String tmpDir = "C:/EnxiBidData/test_pack";
+        //招标文件投标文件
+        List<File> files = FileUtil.findByDirectory(tmpDir);
+
+
+        String projectId = "AAA招标项目BBB标段";
+        BidPackUtil packs = new BidPackUtil(tmpDir, projectId);
+        File zipFile = packs.bidPackZip(files);
+
+        System.out.println("zipFile=" + zipFile.getAbsolutePath());
+        File packFile = packs.bidPack(zipFile);
+
+        System.out.println("packFile= " + packFile);
+
+//        packs.bidUnPack(packFile, packs.getDestDir());
+
+    }
+
+    static void testUnpack() throws IOException {
+        String tmpDir = "C:\\Users\\Lenovo\\Desktop\\";
+        BidPackUtil packs = new BidPackUtil(tmpDir);
+        String exbt = "C:\\Users\\Lenovo\\Desktop\\招投标文件\\服务测试xcc+项目_2标段_改名测试.exbt";
+        String exbs = "C:\\Users\\Lenovo\\Desktop\\招投标文件\\key.exbs";
+        File exbtFile = new File(exbt);
+
+        String key = FileUtil.readFile(exbs);
+
+        packs.bidUnPackByKey(exbtFile, key);
+
+    }
+
+
+    public static void main(String[] args) throws IOException {
+        System.out.println(DateUtil.now());
+//        testPack();
+
+        testUnpack();
+        System.out.println(DateUtil.now());
+    }
+
+}

@@ -1,0 +1,92 @@
+package com.huazhou.bidding.controller;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bidding.entity.JjProject;
+import com.huazhou.bidding.entity.Jj_xmfb;
+import com.huazhou.bidding.service.IJjProjectDetailService;
+import com.huazhou.bidding.service.IJj_cgspService;
+import com.huazhou.bidding.service.IJj_xmfbService;
+import com.huazhou.bidding.service.JjProjectService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Controller
+@RequestMapping("/bidding/project")
+public class JjProjectController  extends BaseController {
+
+      @Autowired
+      private JjProjectService jjProjectService;
+
+      @Autowired
+      private IJjProjectDetailService projectDetailService;
+
+     @Autowired
+     private IJj_xmfbService xmfbService;
+
+     @Autowired
+     private IJj_cgspService cgspService;
+
+    @PostMapping("/list")
+    @ResponseBody
+    public Map list(JjProject jjProject)
+    {
+        jjProject.getCgxmStatus().trim();
+
+        if(!SecurityUtils.getSubject().hasRole("1")){
+            jjProject.setUnitId(ShiroUtils.getUser().getDept().getDeptId());
+        }
+        startPage();
+        List<JjProject> list = jjProjectService.slectAllList(jjProject);
+        int total = jjProjectService.selectCount(jjProject);
+       return ResultUtil.success(total,list);
+    }
+
+
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(JjProject project)
+    {
+        System.out.println("project===="+project);
+        return toAjax(jjProjectService.insertProject(project));
+    }
+
+
+    /**删除包信息**/
+    @PostMapping("/remove/{packageNumber}")
+    @ResponseBody
+    public AjaxResult remove(@PathVariable("packageNumber") String  packageNumber)
+    {
+        //删除包明细
+      int i =   projectDetailService.deleteByPackageNumber(packageNumber);
+        Jj_xmfb  xmfb = new Jj_xmfb();
+        xmfb.setPackageNumber(packageNumber);
+        //删除子包信息
+        List<Jj_xmfb> jj_xmfbs = xmfbService.selectJj_xmfbList(xmfb);
+        if(!CollectionUtils.isEmpty(jj_xmfbs)){
+            for (Jj_xmfb  fb : jj_xmfbs){
+
+                i =   xmfbService.deleteJj_xmfbById(fb.getId());
+
+                i =  cgspService.deleteByXmfbId(fb.getId());
+            }
+        }
+        return toAjax(i);
+    }
+
+
+
+}

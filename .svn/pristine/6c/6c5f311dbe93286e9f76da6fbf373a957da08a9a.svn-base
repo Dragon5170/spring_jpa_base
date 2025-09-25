@@ -1,0 +1,844 @@
+package com.huazhou.bid.pdf;
+
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.project.domain.BidEvaluationReport;
+import com.huazhou.bid.project.domain.Rounds;
+import com.itextpdf.text.*;
+import com.itextpdf.text.pdf.PdfPCell;
+import com.itextpdf.text.pdf.PdfPRow;
+import com.itextpdf.text.pdf.PdfPTable;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * @Description 评标报告汇总
+ **/
+public class BidEvaluationReportPdf extends PdfUtil {
+
+    SimpleDateFormat sdf=new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+
+    Rounds rounds;
+    BidEvaluationReport bidEvaluationReport;
+    List<BidPackage> bidPackagesTbr;
+    List<BidPackage> bidPackagesWtg;
+    List<BidPackage> bidPackagesYpf;
+    List<RoundsJudge> roundsJudges;
+
+   public BidEvaluationReportPdf(Rounds rounds,BidEvaluationReport bidEvaluationReport,List<BidPackage> bidPackagesTbr, List<BidPackage> bidPackagesWtg,List<BidPackage> bidPackagesYpf,List<RoundsJudge> roundsJudges){
+        this.rounds = rounds;
+        this.bidEvaluationReport = bidEvaluationReport;
+        this.bidPackagesTbr = bidPackagesTbr;
+        this.bidPackagesWtg = bidPackagesWtg;
+        this.bidPackagesYpf = bidPackagesYpf;
+        this.roundsJudges = roundsJudges;
+   }
+
+
+
+    @Override
+    protected void addContent(Document document) {
+        try{
+            document.add(getPdfPTable0());
+
+            document.add(getPdfItemsTable());
+
+            document.add(getPdfPTable1());
+
+            document.add(getPdfPTable2());
+
+            document.add(getPdfItemsTable2());
+
+            document.add(getPdfPTable3());
+
+            document.add(getPdfItemsTable3());
+
+            document.add(getPdfPTable4());
+
+            document.add(getPdfItemsTable4());
+
+            document.add(getPdfPTable5());
+
+            document.add(getPdfItemsTable5());
+
+            document.add(getPdfPTable6());
+
+        }catch (Exception e){
+            e.printStackTrace();
+        }
+    }
+
+    private PdfPTable getPdfPTable0() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        // 前间距
+        table.setSpacingBefore(10f);
+        // 宽度100%填充
+        table.setWidthPercentage(95);
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //添加主题
+        addTitle(rows);
+
+        //项目名称、包名称
+        addProject(rows);
+
+        return table;
+    }
+
+    //主题行
+    private void addTitle(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph(rounds.getEntryName()+"--"+bidEvaluationReport.getPackageName()+"评标报告", fontBig));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight * 1.5f);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+    }
+
+    //项目信息
+    private void addProject(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+
+        cells[0] = new PdfPCell(new Paragraph("一、开标情况: ", font));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+
+        //行2
+        PdfPCell[] cells2 = new PdfPCell[1];
+        PdfPRow row2 = new PdfPRow(cells2);
+        cells2[0] = new PdfPCell(new Paragraph(rounds.getEntryName()+bidEvaluationReport.getPackageName()+"于"
+                + sdf.format(rounds.getBidOpeningTime())+"在"+rounds.getBidOpeningPlace()+"召开，截至到"+sdf.format(rounds.getBidOpeningTime())+",本次开标项目共收到"
+                + bidPackagesTbr.size()+"家投标人递交的投标文件。"
+                , font));
+        //靠左
+        cells2[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells2[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells2[0].setFixedHeight(hight);
+        cells2[0].disableBorderSide(15);
+        rows.add(row2);
+
+
+        //行3
+        PdfPCell[] cells3 = new PdfPCell[1];
+        PdfPRow row3 = new PdfPRow(cells3);
+        cells3[0] = new PdfPCell(new Paragraph("开标记录如下：", font));
+        //靠左
+        cells3[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells3[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells3[0].disableBorderSide(15);
+        rows.add(row3);
+
+        //行4
+        PdfPCell[] cells4 = new PdfPCell[1];
+        PdfPRow row4 = new PdfPRow(cells4);
+        cells4[0] = new PdfPCell(new Paragraph("项目名称："+ rounds.getEntryName(), font));
+        //靠左
+        cells4[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells4[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells4[0].disableBorderSide(15);
+        rows.add(row4);
+
+        //行5
+        PdfPCell[] cells5 = new PdfPCell[1];
+        PdfPRow row5 = new PdfPRow(cells5);
+        cells5[0] = new PdfPCell(new Paragraph("采购预算价（元）："+ bidEvaluationReport.getAmount(), font));
+        //靠左
+        cells5[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells5[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells5[0].disableBorderSide(15);
+        rows.add(row5);
+
+        //行6
+        PdfPCell[] cells6 = new PdfPCell[1];
+        PdfPRow row6 = new PdfPRow(cells6);
+        cells6[0] = new PdfPCell(new Paragraph("标段(包)名称："+ bidEvaluationReport.getPackageName(), font));
+        //靠左
+        cells6[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells6[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells6[0].disableBorderSide(15);
+        rows.add(row6);
+    }
+
+
+    private PdfPTable getPdfItemsTable() throws DocumentException {
+        PdfPTable table = new PdfPTable(4);
+        table.setWidthPercentage(93); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 15);
+
+        //设置列宽
+        float[] columnWidths0 = {2f, 5f, 4f, 4f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        //行7
+        addRow7(rows, table);
+
+        return table;
+    }
+    private void addRow7(List<PdfPRow> rows, PdfPTable table) {
+        PdfPCell[] cells = new PdfPCell[4];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("序号", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+
+        cells[1] = new PdfPCell(new Paragraph("投标单位名称", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        cells[2] = new PdfPCell(new Paragraph("投标保证金（元）", font));
+        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        cells[3] = new PdfPCell(new Paragraph("投标总价(元)", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+
+        rows.add(row);
+
+        addBudget(table,bidPackagesTbr);
+
+    }
+
+
+    private void addBudget(PdfPTable table, List<BidPackage> bidPackagesTbr) {
+        int i = 0;
+        for (BidPackage item : bidPackagesTbr) {
+            Map<String, JSONArray> map = new TreeMap<>();
+
+            PdfPCell[] cells1 = new PdfPCell[4];
+            //序号
+            cells1[0] = new PdfPCell(new Paragraph(nf.format(++i), font));
+            cells1[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[0]);
+
+            //投标单位名称
+            cells1[1] = new PdfPCell(new Paragraph(item.getRegistration().getSupplierName(), font));
+            cells1[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[1]);
+
+            //投标保证金（元）
+            if(null == bidEvaluationReport.getBsChargeAmount()){
+                cells1[2] = new PdfPCell(new Paragraph("", font));
+            }else{
+                cells1[2] = new PdfPCell(new Paragraph(bidEvaluationReport.getBsChargeAmount().toString(), font));
+            }
+            cells1[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[2]);
+
+            //投标总价(元)
+            cells1[3] = new PdfPCell(new Paragraph(item.getAmount().toString(), font));
+            cells1[3].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[3].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[3]);
+
+        }
+    }
+
+    //开标时间行
+    private PdfPTable getPdfPTable1() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        table.setWidthPercentage(95); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {20f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+
+        //开标时间
+        addSummaryTime(rows);
+
+        return table;
+    }
+
+    //开标时间
+    private void addSummaryTime(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells1 = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells1);
+
+        cells1[0] = new PdfPCell(new Paragraph("开标时间 : "+ sdf.format(rounds.getBidOpeningTime()), font));
+        cells1[0].setHorizontalAlignment(Element.ALIGN_LEFT);//靠左
+        cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);//垂直居中
+        cells1[0].setFixedHeight(20f);
+        cells1[0].disableBorderSide(15);
+        rows.add(row);
+    }
+
+    private PdfPTable getPdfPTable2() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        // 前间距
+        table.setSpacingBefore(10f);
+        // 宽度100%填充
+        table.setWidthPercentage(95);
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //评委组成
+        addPwzc(rows);
+
+        return table;
+    }
+
+    //评委组成
+    private void addPwzc(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+
+        cells[0] = new PdfPCell(new Paragraph("二、评委组成: ", font));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(20f);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+
+    }
+
+
+    private PdfPTable getPdfItemsTable2() throws DocumentException {
+        PdfPTable table = new PdfPTable(3);
+        table.setWidthPercentage(93); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 15);
+
+        //设置列宽
+        float[] columnWidths0 = {2f, 5f, 4f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        //行
+        addPwRow(rows, table);
+
+        return table;
+    }
+    private void addPwRow(List<PdfPRow> rows, PdfPTable table) {
+        PdfPCell[] cells = new PdfPCell[3];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("序号", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+
+        cells[1] = new PdfPCell(new Paragraph("姓名", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        cells[2] = new PdfPCell(new Paragraph("评委类别", font));
+        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        rows.add(row);
+
+        addPw(table,roundsJudges);
+
+    }
+
+
+    private void addPw(PdfPTable table, List<RoundsJudge> roundsJudges) {
+        int i = 0;
+        for (RoundsJudge item : roundsJudges) {
+            Map<String, JSONArray> map = new TreeMap<>();
+
+            PdfPCell[] cells1 = new PdfPCell[3];
+            //序号
+            cells1[0] = new PdfPCell(new Paragraph(nf.format(++i), font));
+            cells1[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[0]);
+
+            //姓名
+            cells1[1] = new PdfPCell(new Paragraph(item.getUserName(), font));
+            cells1[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[1]);
+
+            //评委类别
+            cells1[2] = new PdfPCell(new Paragraph(item.getUserTypeTips(), font));
+            cells1[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[2]);
+
+        }
+    }
+
+
+    private PdfPTable getPdfPTable3() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        // 前间距
+        table.setSpacingBefore(10f);
+        // 宽度100%填充
+        table.setWidthPercentage(95);
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //评标情况
+        addPbqk(rows);
+
+        return table;
+    }
+
+    //评标情况
+    private void addPbqk(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+
+        cells[0] = new PdfPCell(new Paragraph("三、评标情况: ", font));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+
+        //行2
+        PdfPCell[] cells2 = new PdfPCell[1];
+        PdfPRow row2 = new PdfPRow(cells2);
+        cells2[0] = new PdfPCell(new Paragraph(rounds.getEntryName()+bidEvaluationReport.getPackageName()+"评标会于"
+                + sdf.format(rounds.getBidOpeningTime())+"在"+rounds.getBidOpeningPlace()+"开始进行。评标工作严格按照招标文件的规定，在评委会内部独立进行。"
+                , font));
+        //靠左
+        cells2[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells2[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells2[0].disableBorderSide(15);
+        rows.add(row2);
+
+
+        //行3
+        PdfPCell[] cells3 = new PdfPCell[1];
+        PdfPRow row3 = new PdfPRow(cells3);
+        cells3[0] = new PdfPCell(new Paragraph("评委会首先对每家投标人的投标文件进行了初步评审。", font));
+        //靠左
+        cells3[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells3[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells3[0].disableBorderSide(15);
+        rows.add(row3);
+
+        //行4
+        PdfPCell[] cells4 = new PdfPCell[1];
+        PdfPRow row4 = new PdfPRow(cells4);
+        cells4[0] = new PdfPCell(new Paragraph("（1）未通过初步评审单位情况如下：", font));
+        //靠左
+        cells4[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells4[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells4[0].disableBorderSide(15);
+        rows.add(row4);
+
+
+    }
+
+
+    private PdfPTable getPdfItemsTable3() throws DocumentException {
+        PdfPTable table = new PdfPTable(3);
+        table.setWidthPercentage(93); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 15);
+
+        //设置列宽
+        float[] columnWidths0 = {2f, 5f, 4f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        //未通过初审
+        addWtgRow(rows, table);
+
+        return table;
+    }
+    private void addWtgRow(List<PdfPRow> rows, PdfPTable table) {
+        PdfPCell[] cells = new PdfPCell[3];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("序号", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+
+        cells[1] = new PdfPCell(new Paragraph("供应商名称", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        cells[2] = new PdfPCell(new Paragraph("未通过原因", font));
+        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        rows.add(row);
+
+        addWtg(table,bidPackagesWtg);
+
+    }
+
+
+    private void addWtg(PdfPTable table, List<BidPackage> bidPackagesWtg) {
+        int i = 0;
+        for (BidPackage item : bidPackagesWtg) {
+            Map<String, JSONArray> map = new TreeMap<>();
+
+            PdfPCell[] cells1 = new PdfPCell[3];
+            //序号
+            cells1[0] = new PdfPCell(new Paragraph(nf.format(++i), font));
+            cells1[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[0]);
+
+            //供应商名称
+            cells1[1] = new PdfPCell(new Paragraph(item.getRegistration().getSupplierName(), font));
+            cells1[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[1]);
+
+            //未通过原因
+            cells1[2] = new PdfPCell(new Paragraph(item.getMemo(), font));
+            cells1[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[2]);
+
+        }
+    }
+
+
+    private PdfPTable getPdfPTable4() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        // 前间距
+        table.setSpacingBefore(10f);
+        // 宽度100%填充
+        table.setWidthPercentage(95);
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //打分结果
+        addDfjg(rows);
+
+        return table;
+    }
+
+    //打分结果
+    private void addDfjg(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+
+        cells[0] = new PdfPCell(new Paragraph("其他单位均通过初步评审，可以进入详细评审阶段。", font));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+
+        //行2
+        PdfPCell[] cells2 = new PdfPCell[1];
+        PdfPRow row2 = new PdfPRow(cells2);
+        cells2[0] = new PdfPCell(new Paragraph("根据招标文件的评标办法，评标委员会对所有通过初步评审的投标人投标文件进行了认真的评审和综合比较，并进行了打分。最终打分结果如下：", font));
+        //靠左
+        cells2[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells2[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells2[0].disableBorderSide(15);
+        rows.add(row2);
+
+    }
+
+
+    private PdfPTable getPdfItemsTable4() throws DocumentException {
+        PdfPTable table = new PdfPTable(4);
+        table.setWidthPercentage(93); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 15);
+
+        //设置列宽
+        float[] columnWidths0 = {2f, 5f, 4f, 4f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        //打分结果
+        addDfjgRow(rows, table);
+
+        return table;
+    }
+    private void addDfjgRow(List<PdfPRow> rows, PdfPTable table) {
+        PdfPCell[] cells = new PdfPCell[4];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("序号", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+
+        cells[1] = new PdfPCell(new Paragraph("供应商名称", font));
+        cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        cells[2] = new PdfPCell(new Paragraph("最终得分", font));
+        cells[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+        cells[3] = new PdfPCell(new Paragraph("排序", font));
+        cells[3].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[3].setVerticalAlignment(Element.ALIGN_MIDDLE);
+
+
+        rows.add(row);
+
+        addDfjg2(table,bidPackagesYpf);
+
+    }
+
+
+    private void addDfjg2(PdfPTable table, List<BidPackage> bidPackagesYpf) {
+        int i = 0;
+        for (BidPackage item : bidPackagesYpf) {
+            Map<String, JSONArray> map = new TreeMap<>();
+
+            PdfPCell[] cells1 = new PdfPCell[4];
+            //序号
+            cells1[0] = new PdfPCell(new Paragraph(nf.format(++i), font));
+            cells1[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[0]);
+
+            //供应商名称
+            cells1[1] = new PdfPCell(new Paragraph(item.getRegistration().getSupplierName(), font));
+            cells1[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[1]);
+
+            //最终得分
+            cells1[2] = new PdfPCell(new Paragraph(item.getFinalScore().toString(), font));
+            cells1[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[2]);
+
+            //排序
+            cells1[2] = new PdfPCell(new Paragraph(item.getRanking().toString(), font));
+            cells1[2].setHorizontalAlignment(Element.ALIGN_CENTER);
+            cells1[2].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            table.addCell(cells1[2]);
+
+        }
+    }
+
+
+    private PdfPTable getPdfPTable5() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        // 前间距
+        table.setSpacingBefore(10f);
+        // 宽度100%填充
+        table.setWidthPercentage(95);
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //评标结果
+        addPbjg(rows);
+
+        return table;
+    }
+
+    //评标结果
+    private void addPbjg(List<PdfPRow> rows) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+
+        cells[0] = new PdfPCell(new Paragraph("四、评标结果: ", font));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+
+        //行2
+        PdfPCell[] cells2 = new PdfPCell[1];
+        PdfPRow row2 = new PdfPRow(cells2);
+        cells2[0] = new PdfPCell(new Paragraph("评标委员会根据最终评审情况，一致同意向招标人推荐中标候选人如下：", font));
+        //靠左
+        cells2[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells2[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+        cells2[0].disableBorderSide(15);
+        rows.add(row2);
+
+    }
+
+
+    private PdfPTable getPdfItemsTable5() throws DocumentException {
+        PdfPTable table = new PdfPTable(2);
+        table.setWidthPercentage(93); // 宽度100%填充
+        table.setTotalWidth(PageSize.A4.getWidth() - 15);
+
+        //设置列宽
+        float[] columnWidths0 = {5f, 4f};
+        table.setWidths(columnWidths0);
+
+        List<PdfPRow> rows = table.getRows();
+        //评标结果
+        addPbjgRow(rows, table,bidPackagesYpf);
+
+        return table;
+    }
+    private void addPbjgRow(List<PdfPRow> rows, PdfPTable table, List<BidPackage> bidPackagesYpf) {
+        PdfPCell[] cells = new PdfPCell[2];
+        PdfPRow row = new PdfPRow(cells);
+        cells[0] = new PdfPCell(new Paragraph("第1中标候选人", font));
+        cells[0].setHorizontalAlignment(Element.ALIGN_CENTER);
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(hight);
+        for (BidPackage b:bidPackagesYpf) {
+            if(b.getRanking() == 1){
+                cells[1] = new PdfPCell(new Paragraph(b.getRegistration().getSupplierName(), font));
+                cells[1].setHorizontalAlignment(Element.ALIGN_CENTER);
+                cells[1].setVerticalAlignment(Element.ALIGN_MIDDLE);
+            }
+        }
+
+        rows.add(row);
+    }
+
+
+    private PdfPTable getPdfPTable6() throws DocumentException {
+        PdfPTable table = new PdfPTable(1);
+        // 前间距
+        table.setSpacingBefore(10f);
+        // 宽度100%填充
+        table.setWidthPercentage(95);
+        table.setTotalWidth(PageSize.A4.getWidth() - 10);
+
+        //设置列宽
+        float[] columnWidths0 = {10f};
+        table.setWidths(columnWidths0);
+        //表格行
+        List<PdfPRow> rows = table.getRows();
+
+        //评委会负责人
+        addFzr(rows,roundsJudges);
+
+        return table;
+    }
+
+    //评委会负责人
+    private void addFzr(List<PdfPRow> rows,List<RoundsJudge> roundsJudges) {
+        //行1
+        PdfPCell[] cells = new PdfPCell[1];
+        PdfPRow row = new PdfPRow(cells);
+        String  zz = "";
+        StringBuilder  ps = new StringBuilder();
+        for (RoundsJudge rj:roundsJudges) {
+            if(RoundsJudge.JudgeType.组长.type.equals(rj.getJudgeType())){
+                zz = rj.getUserName();
+            }else{
+                ps.append(rj.getUserName()+"、");
+            }
+
+        }
+
+        cells[0] = new PdfPCell(new Paragraph("评委会负责人（组长）："+zz, font));
+        //水平左边
+        cells[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells[0].setFixedHeight(40f);
+        cells[0].disableBorderSide(15);
+        rows.add(row);
+
+        //行2
+        PdfPCell[] cells2 = new PdfPCell[1];
+        PdfPRow row2 = new PdfPRow(cells2);
+        cells2[0] = new PdfPCell(new Paragraph("评委会成员："+ps.deleteCharAt(ps.length() -1), font));
+        //靠左
+        cells2[0].setHorizontalAlignment(Element.ALIGN_LEFT);
+        //垂直居中
+        cells2[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells2[0].setFixedHeight(40f);
+        cells2[0].disableBorderSide(15);
+        rows.add(row2);
+
+
+        //行3
+        PdfPCell[] cells3 = new PdfPCell[1];
+        PdfPRow row3 = new PdfPRow(cells3);
+        cells3[0] = new PdfPCell(new Paragraph(rounds.getEntryName()+bidEvaluationReport.getPackageName()+"     项目评标委员会", font));
+        //靠右
+        cells3[0].setHorizontalAlignment(Element.ALIGN_RIGHT);
+        //垂直居中
+        cells3[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells3[0].setFixedHeight(40f);
+        cells3[0].disableBorderSide(15);
+        rows.add(row3);
+
+        //行4
+        PdfPCell[] cells4 = new PdfPCell[1];
+        PdfPRow row4 = new PdfPRow(cells4);
+        String d = sdf.format(new Date());
+        cells4[0] = new PdfPCell(new Paragraph(d, font));
+        //靠右
+        cells4[0].setHorizontalAlignment(Element.ALIGN_RIGHT);
+        //垂直居中
+        cells4[0].setVerticalAlignment(Element.ALIGN_MIDDLE);
+        cells4[0].setFixedHeight(40f);
+        cells4[0].disableBorderSide(15);
+        rows.add(row4);
+    }
+
+
+}

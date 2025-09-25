@@ -1,0 +1,393 @@
+package com.huazhou.asset.service;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.asset.dao.AssetClaimDao;
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.entity.AssetClaim;
+import com.huazhou.asset.entity.AssetLabelReview;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.apache.commons.text.StringEscapeUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class AssetClaimSrvImpl extends BaseSrvImpl implements AssetClaimSrv {
+    @Autowired
+    AssetClaimDao assetClaimDao;
+    @Autowired
+    AssetCardSrv assetCardSrv;
+    @Autowired
+    ApproveServ approveServ;
+    @Autowired
+    AssetRegSrv assetRegSrv;
+    @Autowired
+    AssetLabelReviewSrv assetLabelReviewSrv;
+
+    //TODO: 申领编号
+    String getNum() {
+        return "LY" + DateUtil.yyyymmdd() + (new Random().nextInt(9999 - 1001) + 1001);
+    }
+
+
+    @Override
+    @Transactional
+    public AssetClaim save(AssetClaim assetClaim) {
+        AssetClaim old = null;
+        if (!CheckUtil.isEmpty(assetClaim.getId())) {
+            old = assetClaimDao.findOne(assetClaim.getId());
+        }
+
+        setBaseInfo(assetClaim, old);
+
+        if (null == old) {
+            assetClaim.setNum(getNum());
+            if (!CheckUtil.isEmpty(assetClaim.getDirector())) {
+                assetClaim.setDirectorName(getDeptById(assetClaim.getDirector()).getDeptName());
+            }
+        } else {
+            assetClaim.setNum(old.getNum());
+            //保存时不变更状态
+            assetClaim.setStatus(old.getStatus());
+        }
+
+        assetClaimDao.save(assetClaim);
+
+        return assetClaim;
+    }
+
+    /**
+     * 资产领用申请分配的资产信息保存
+     *
+     * @param assetClaim
+     * @return
+     */
+    @Override
+    @Transactional
+    public AssetClaim allocationSave(AssetClaim assetClaim) {
+        AssetClaim old = assetClaimDao.findOne(assetClaim.getId());
+
+        setUpdateInfo(old);
+
+        //添加到资产申领中的资产集合
+        old.setCardsAttach(assetClaim.getCardsAttach());
+
+        //保存资产分配人员信息
+        old.setAllocatorId(old.getUpdateBy());
+        old.setAllocatorName(old.getUpdateName());
+        //保存资产分配人时间
+        old.setAllocationTime(DateUtil.now());
+
+        assetClaimDao.save(old);
+
+        return old;
+    }
+
+
+    @Override
+    @Transactional
+    public int delete(String id) {
+        assetClaimDao.delete(id);
+        return 0;
+    }
+
+    @Override
+    public AssetClaim get(String id) {
+        return assetClaimDao.findOne(id);
+    }
+
+    @Override
+    public Page find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("deptId"), finder.getDeptId()));
+            }
+
+            //如果归口部门id不为空
+            if (!CheckUtil.isEmpty(finder.getDirector())) {
+                predicates.add(criteriaBuilder.equal(root.get("director"), finder.getDirector()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                AssetClaim.StatusEnum.getAllStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+
+            if (!CheckUtil.isEmpty(finder.getInstanceIdList())) {
+                CriteriaBuilder.In instanceIds = criteriaBuilder.in(root.get("id"));
+                finder.getInstanceIdList().forEach(s -> instanceIds.value(s));
+                predicates.add(instanceIds);
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getUnitName())) {
+                predicates.add(criteriaBuilder.equal(root.get("unitName"), finder.getUnitName()));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getNum())) {
+                predicates.add(criteriaBuilder.like(root.get("num"), "%" + finder.getNum() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("name"), "%" + finder.getName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getKeyword())) {
+                predicates.add(criteriaBuilder.like(root.get("cardsAttach"), "%" + finder.getKeyword() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getReceiver())) {
+                predicates.add(criteriaBuilder.like(root.get("receiver"), "%" + finder.getReceiver() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return assetClaimDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int submit(String id) {
+        AssetClaim one = assetClaimDao.findOne(id);
+        one.setStatus(AssetClaim.StatusEnum.待审核.status);
+        setUpdateInfo(one);
+        assetClaimDao.save(one);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public AssetClaim approve(Approve approve) {
+        AssetClaim one = assetClaimDao.findOne(approve.getInstanceId());
+
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            //更新状态为审核不通过
+            one.setStatus(AssetClaim.StatusEnum.审核不通过.status);
+        } else {
+            one.setStatus(AssetClaim.StatusEnum.审核通过.status);
+        }
+
+        setUpdateInfo(one);
+
+
+        //保存审核结果
+        assetClaimDao.save(one);
+        return one;
+    }
+
+    @Override
+    public FMap saveClaimImages(AssetClaim assetClaim) {
+        AssetClaim one = assetClaimDao.getOne(assetClaim.getId());
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error("信息错误");
+        }
+        one.setClaimImages(assetClaim.getClaimImages());
+        assetClaimDao.save(one);
+        return ResultUtil.success();
+    }
+
+    @Override
+    public Map claimImagesSubmit(AssetClaim assetClaim) {
+        AssetClaim one = assetClaimDao.getOne(assetClaim.getId());
+        if (CheckUtil.isEmpty(one)) {
+            return ResultUtil.error("信息错误");
+        }
+        List<AssetCard> cardsAttach = one.getCardsAttach();
+        List<String> ids = new ArrayList<>();
+        cardsAttach.stream().forEach(item -> ids.add(item.getId()));
+        List<AssetCard> cartList = assetCardSrv.findByIds(ids);
+        if (CheckUtil.isEmpty(cartList)) {
+            return ResultUtil.error("没有资产，信息错误");
+        }
+        boolean flag = cartList.stream().anyMatch(item -> CheckUtil.isEmpty(item.getLabelImages()));
+        if (flag) {
+            return ResultUtil.error("标签不能为空");
+        }
+        one.setStatus(AssetClaim.StatusEnum.标签已上传.status);
+        assetClaimDao.save(one);
+        createLabelReview(one);
+        return ResultUtil.success();
+    }
+
+    void createLabelReview(AssetClaim one) {
+        AssetLabelReview lb = new AssetLabelReview();
+        lb.setAssetClaim(one);
+        lb.setType(AssetLabelReview.TypeEnum.领用标签.type);
+        lb.setId(StringUtils.uuid());
+        lb.setCategoryName(one.getName());
+        List<AssetCard> cardsAttach = one.getCardsAttach();
+        if (CheckUtil.isNotEmpty(cardsAttach)) {
+            List<String> categoryNames = cardsAttach.stream().map(AssetCard::getCategory).distinct().collect(Collectors.toList());
+            lb.setCategoryType(JSON.toJSONString(categoryNames));
+        }
+        lb.setQuantity(one.getQuantity());
+        lb.setBatchNumber(one.getNum());
+        assetLabelReviewSrv.save(lb);
+    }
+
+
+    @Override
+    public void setStatus(Integer status, String id) {
+        assetClaimDao.setStatus(status, id);
+    }
+
+    @Override
+    public Map auditLabel(Approve approve) {
+        if (approve.getAgree().equals(Approve.AgreeStatus.AGREE.status)) {
+
+        }
+        return null;
+    }
+
+
+    /**
+     * 二级资产管理员资产分配确认
+     */
+    @Override
+    @Transactional
+    public int allocationConfirm(String id) {
+        AssetClaim old = assetClaimDao.findOne(id);
+        if (null == old) {
+            return 1;
+        }
+
+        //资产数量未分配
+        if (old.getCardsAttach().size() < 1) {
+            return 2;
+        }
+
+        //资产数量大于申请数量
+        if (old.getCardsAttach().size() > old.getQuantity()) {
+            return 3;
+        }
+
+        setUpdateInfo(old);
+
+        //分配的资产信息
+        List<AssetCard> collect = old.getCardsAttach().stream().map(c -> {
+            //修正资产登记全名中的错误字符
+            c.getAssetReg().setAssetCategoryFull(StringEscapeUtils.unescapeHtml4(c.getAssetReg().getAssetCategoryFull().replaceAll("amp;", "")));
+
+            c.setDeptId(old.getDeptId());
+            //设置领用部门
+            c.setDeptName(old.getDeptName());
+            //设置领用单位
+            c.setUnitName(old.getUnitName());
+
+            //设置领用人
+//            c.setReceiverId(old.getReceiverId());
+            c.setReceiver(old.getReceiver());
+            //设置领用时间
+            c.setReceiveTime(DateUtil.now());
+            //设置存放地
+            c.setLocation(old.getLocation());
+
+            //状态设置为在途
+            c.setStatus(AssetCard.StatusEnum.在途.status);
+
+            setUpdateInfo(c);
+
+            return c;
+
+        }).collect(Collectors.toList());
+        //分配的资产信息
+        old.setCardsAttach(collect);
+
+        //修改资产领用申请的状态
+        old.setStatus(AssetClaim.StatusEnum.资产已分配.status);
+
+        //保存
+        assetClaimDao.save(old);
+
+        return 0;
+    }
+
+
+    /**
+     * 二级资产管理员已确认发货(生成校内调拨记录，资产状态为销账)
+     */
+    @Override
+    @Transactional
+    public AssetClaim shipmentConfirm(String id) {
+        AssetClaim one = assetClaimDao.findOne(id);
+        if (null == one) {
+            return null;
+        }
+
+        //修改状态
+        one.setStatus(AssetClaim.StatusEnum.分配已确认.status);
+        setUpdateInfo(one);
+
+        assetClaimDao.save(one);
+
+        return one;
+    }
+
+    /**
+     * 三级资产管理员确认收货(克隆资产明细,生成新的资产登记信息)
+     */
+    @Override
+    @Transactional
+    public AssetClaim receiptConfirm(String id) {
+        AssetClaim one = assetClaimDao.findOne(id);
+        if (null == one) {
+            return null;
+        }
+
+        //修改状态
+        one.setStatus(AssetClaim.StatusEnum.领用已确认.status);
+        setUpdateInfo(one);
+
+        assetClaimDao.save(one);
+        return one;
+    }
+
+    @Override
+    public List<AssetClaim> findByDirectorAndPassed(String claimNum, String deptId) {
+        List<AssetClaim> list = assetClaimDao.findByDirectorAndPassed(deptId);
+        if (CheckUtil.isEmpty(list)) {
+            return list;
+        }
+
+        return list.stream().filter(ac -> CheckUtil.isEmpty(claimNum) ? true : ac.getNum().contains(claimNum)).collect(Collectors.toList());
+    }
+}

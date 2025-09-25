@@ -1,0 +1,99 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.bid.judge.dto.ScoreFinder;
+import com.huazhou.bid.judge.entity.ScoreRules;
+import com.huazhou.bid.judge.service.RoundsStepsServ;
+import com.huazhou.bid.judge.service.ScoreRulesServ;
+import com.huazhou.bid.judge.util.score.BidScoreUtil;
+import com.huazhou.bid.judge.util.score.ZXCDBidScoreUtil;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class ScoreRulesApi extends BaseController {
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+    @Autowired
+    RoundsStepsServ roundsStepsServ;
+
+    /**
+     * todo: 测试保存评分文件
+     * @param rules
+     * @return
+     */
+    @RequestMapping("/roundsScoreConfig/saveScore")
+    public Map saveRoundsScore(ScoreRules rules) {
+
+        String pfhtml = "D:\\workspace\\ex_cggl\\doc\\辅助招标\\评分模板\\正式评分标准模板2.html";
+        BidScoreUtil docUtil = new ZXCDBidScoreUtil(pfhtml);
+
+    /*    Map read = docUtil.read("123456");
+
+        if(!read.get("code").equals(200)){
+            return read;
+        }
+
+        List<Score> data = (List<Score>)read.get("data");
+        rules.setRoundsId("123456");
+        rules.setScores(data);
+        rules.setPackageNumber("123456");
+
+
+        int i = scoreRulesServ.saveRoundsScore(rules);
+        if(i!=0){
+            return ResultUtil.error();
+        }
+*/
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 获取分包评审项
+     *
+     * @param f
+     * @return
+     */
+    @RequestMapping("/roundsScoreConfig/findScore")
+    public Map findRoundsScore(ScoreFinder f) {
+        if (CheckUtil.isEmpty(f.getRoundsId()) || CheckUtil.isEmpty(f.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+
+        List<Score> roundsScores = scoreRulesServ.findRoundsScores(f.getRoundsId(), f.getPackageNumber());
+        if (CheckUtil.isEmpty(roundsScores)) {
+            return ResultUtil.error("没有分包评审数据");
+        }
+
+        if (!CheckUtil.isEmpty(f.getType())){
+            roundsScores = roundsScores.stream().filter(s -> f.getType().equals(s.getType())).collect(Collectors.toList());
+        }
+
+        if (!CheckUtil.isEmpty(f.getTypes())){
+            roundsScores = roundsScores.stream().filter(s -> f.getTypes().contains(s.getType())).collect(Collectors.toList());
+        }
+
+        return ResultUtil.success(roundsScores);
+    }
+
+    @RequestMapping("/roundsScoreConfig/calcScoreXJudge")
+    public Map calcScoreXJudge(ScoreFinder f) {
+        if (CheckUtil.isEmpty(f.getRoundsId()) || CheckUtil.isEmpty(f.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(scoreRulesServ.calcScoreXJudge(f));
+    }
+
+
+}

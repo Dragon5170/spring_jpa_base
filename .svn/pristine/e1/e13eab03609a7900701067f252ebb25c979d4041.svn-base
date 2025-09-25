@@ -1,0 +1,65 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.DepreciationSettFinder;
+import com.huazhou.asset.entity.DepreciationMonth;
+import com.huazhou.asset.service.DepreciationMonthSrv;
+import com.huazhou.asset.service.DepreciationRecordSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+public class DepreciationMonthApi extends BaseController {
+
+    @Autowired
+    DepreciationMonthSrv depreciationMonthSrv;
+
+    @Autowired
+    DepreciationRecordSrv depreciationRecordSrv;
+
+    @RequestMapping("/asset/depreciationMonth/create")
+    public Map create(String month) {
+        if(CheckUtil.isEmpty(month)){
+            month = DateUtil.yearMonth();
+        }
+
+        depreciationMonthSrv.create(month);
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/depreciationMonth/find")
+    public Map find(DepreciationSettFinder finder) {
+        finder.setSort("month");
+        Page<DepreciationMonth> page = depreciationMonthSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    @RequestMapping("/asset/depreciationMonth/doDepreciation")
+    public Map doDepreciation() {
+        DepreciationMonth depreciationMonth = depreciationMonthSrv.getByMonth(DateUtil.yearMonth());
+        if(CheckUtil.isEmpty(depreciationMonth)){
+            return ResultUtil.error();
+        }
+
+        int r = depreciationMonthSrv.doDepreciation(depreciationMonth);
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/asset/depreciationMonth/confirm")
+    public Map confirm() {
+        int r = depreciationMonthSrv.confirm(DateUtil.yearMonth());
+        if(r>0){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+}

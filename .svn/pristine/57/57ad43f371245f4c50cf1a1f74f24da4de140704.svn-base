@@ -1,0 +1,75 @@
+package com.huazhou.demand.util;
+
+import com.huazhou.demand.entity.PurchasePlan;
+import com.huazhou.demand.pojo.AgencyAmount;
+import com.huazhou.util.DtoCheckUtil;
+
+import java.math.BigDecimal;
+
+public class PurchasePlanCheck extends DtoCheckUtil<PurchasePlan> {
+    public PurchasePlanCheck(PurchasePlan plan) {
+        super(plan);
+    }
+
+    @Override
+    protected void check() {
+        if(isEmpty(t.getDemandProjectId())){
+            setErrors("需求项目id不能为空");
+            return;
+        }
+        if(isEmpty(t.getCeilingAmount()) || t.getCeilingAmount().compareTo(BigDecimal.ZERO)<1){
+            setErrors("最高限价不能为空");
+            return;
+        }
+        if(t.getFinancialAmount().add(t.getPrivateAmount()).compareTo(t.getCeilingAmount()) != 0){
+            setErrors("请正确填写资金来源");
+            return;
+        }
+        if(isEmpty(t.getOrganizationalForm())){
+            setErrors("组织形式不能为空");
+            return;
+        }
+
+        if(isEmpty(t.getPurchaseMethod())){
+            setErrors("采购方式不能为空");
+            return;
+        }
+
+        if(isEmpty(t.getNeedApproval())){
+            setErrors("请选择采购方式是否需要财政部门批准");
+            return;
+        }
+
+        if(t.getOrganizationalForm().equals("委托代理机构") && isEmpty(t.getAgencyAmountArray())){
+            setErrors("请选择代理机构不能为空！");
+            return;
+        }
+
+        if(!isEmpty(t.getAgencyAmountArray()) && t.getAgencyAmountArray().stream().filter(agencyAmount -> null == agencyAmount.getAmount()).findAny().isPresent()){
+            setErrors("请选择代理机构金额不能为空！");
+            return;
+        }
+
+        if(!isEmpty(t.getAgencyAmountArray())
+                && t.getAgencyAmountArray().stream().map(AgencyAmount::getAmount).reduce((a,b)->a.add(b)).orElse(BigDecimal.ZERO).compareTo(t.getCeilingAmount())!=0){
+            setErrors("代理机构金额合计必须等于最高限价！");
+            return;
+        }
+
+        if(isEmpty(t.getContractType())){
+            setErrors("合同类型不能为空");
+            return;
+        }
+
+        if(isEmpty(t.getPricingType())){
+            setErrors("定价方式不能为空");
+            return;
+        }
+
+        if(isEmpty(t.getAttachArray())){
+            setErrors("请选择实施计划附件！");
+            return;
+        }
+
+    }
+}

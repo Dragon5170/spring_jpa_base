@@ -1,0 +1,668 @@
+//package com.huazhou.asset.util;
+//
+//import com.alibaba.fastjson.JSON;
+//import com.alibaba.fastjson.JSONObject;
+//import com.huazhou.asset.entity.AssetCard;
+//import com.huazhou.asset.entity.AssetReg;
+//import com.huazhou.base.Result;
+//import com.huazhou.util.CheckUtil;
+//import com.huazhou.util.DateUtil;
+//import com.huazhou.util.DuplicateUtil;
+//import com.huazhou.util.ExcelUtil;
+//import org.apache.poi.ss.usermodel.Row;
+//import org.apache.poi.ss.usermodel.Sheet;
+//import org.apache.poi.ss.usermodel.Workbook;
+//
+//import java.io.File;
+//import java.io.FileInputStream;
+//import java.io.InputStream;
+//import java.math.BigDecimal;
+//import java.util.*;
+//import java.util.stream.Collectors;
+//
+///**
+// * 九其资产导入工具
+// */
+//public class YzAssetImportUtil extends ExcelUtil {
+//
+//    public Result read(String path, List<AssetReg> list, List<AssetCard> cards) {
+//        try {
+//            //创建excel文件对象
+//            File excelFile = new File(path);
+//            //创建输入流对象
+//            InputStream is = new FileInputStream(excelFile);
+//
+//            Workbook workbook = getWorkBook(is, excelFile);
+//
+//            //获取sheet
+//            Sheet sheet = workbook.getSheetAt(0);
+//            if (sheet == null) {
+//                return Result.error("文件为空");
+//            }
+//
+//            //获取标题行
+//            Row hrow = getTitleRow(sheet, "验收单编号");
+//
+//            //判断文件是否可用(标题行必须有序号)
+//            if (null == hrow) {
+//                return Result.error("文件不合法");
+//            }
+//
+//            //临时集合
+//            List<AssetReg> assetRegs = new ArrayList<>();
+//            //如果当前行没有数据跳出循环,第二层循环sheet表中所有行
+//            for (int rowIndex = hrow.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
+//                Row row = sheet.getRow(rowIndex);
+////                根据文件头可以控制从哪一行读取,在下面if中进行控制
+//                if (null == row
+//                        || null == row.getCell(2)
+//                        || CheckUtil.isEmpty(row.getCell(2).toString())) {
+//                    continue;
+//                }
+//
+//                Result result = getAssetReg(hrow, row);
+//                if (result.getCode().equals(400)) {
+//                    return result;
+//                }
+//
+//                AssetReg reg = (AssetReg) result.getData();
+//                //添加到集合
+//                assetRegs.add(reg);
+//
+//
+//                Result result1 = getAssetCard(hrow, row);
+//                if (result1.getCode().equals(400)) {
+//                    return result;
+//                }
+//
+//                AssetCard data = (AssetCard) result1.getData();
+//                data.setAssetReg(reg);
+//
+//                cards.add(data);
+//
+//            }
+//
+//            //reg去重
+//            Map<String, List<AssetReg>> collect = assetRegs.stream().collect(Collectors.groupingBy(AssetReg::getId));
+//            //reg合并总金额
+//            collect.entrySet().forEach(k->{
+//                AssetReg reg = k.getValue().get(0);
+//                reg.setQuantity(k.getValue().size());
+//                reg.setAmount(k.getValue().stream().map(AssetReg::getAmount).reduce((a,b)->a.add(b)).orElse(BigDecimal.ZERO));
+//                list.add(reg);
+//            });
+//
+//            is.close();
+//
+//            return Result.success("导入成功: 共计[" + list.size() + "] 条记录数");
+//        } catch (Exception e) {
+//            e.printStackTrace();
+//            return Result.error("exception is=" + e.toString());
+//        }
+//    }
+//
+//
+//    /**
+//     * 登记单
+//     * enxi:   验收单号     *记账凭证号    *到货日期    *资产名称:   *采购分类：     *资产分类:     *资产数量:   *单价(元):     *总金额(元):     *资产来源:      *管理单位:       *管理人员:         备注：      *录入人员:   *领用人:     *存放地:    *领用日期:
+//     * -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+//     * hnyz:   验收单编号   财务凭单号     录入时间      资产类别     分类号	       国资分类号      数量	    单价	  	    总金额             资产来源_名称   管理单位_名称    管理人            使用方向_名称     录入人_名称
+//     */
+//    Result getAssetReg(Row hrow, Row row) {
+//        AssetReg reg = new AssetReg();
+//
+//        int index = getIndexByTitle(hrow, "财务凭单号");
+//        if (index > -1 && !CheckUtil.isEmpty(row.getCell(index))) {
+//            String voucherNo = getCellValue(row.getCell(index));
+//            if (!"无".equals(voucherNo)) {
+//                //记账凭证号
+//                reg.setVoucherNo(voucherNo);
+//            }
+//        }
+//
+//        //验收单号
+//        index = getIndexByTitle(hrow, "验收单编号");
+//        if (index > -1 && !CheckUtil.isEmpty(row.getCell(index))) {
+//            String acceptanceNo = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(acceptanceNo)) {
+//                //验收单号
+//                reg.setAcceptanceNo(acceptanceNo);
+//            }
+//        }
+//
+//
+//        index = getIndexByTitle(hrow, "录入时间");
+//        if (index > -1) {
+//            Date arrivalDate = getCellDate(row.getCell(index));
+//            //到货日期
+//            reg.setArrivalDate(arrivalDate);
+//        }
+//
+//
+//        index = getIndexByTitle(hrow, "资产名称");
+//        if (index < 0) {
+//            return Result.error("未找到资产名称列");
+//        }
+//        String name = getCellValue(row.getCell(index));
+//        reg.setName(name);
+//
+//
+//        //todo: 资产类别相当于系统的资产顶级分类
+//        index = getIndexByTitle(hrow, "资产类别");
+//        if (index < 0) {
+//            return Result.error("未找到资产类别列");
+//        }
+//        String assetCategory = getCellValue(row.getCell(index));
+//        reg.setAssetCategory(assetCategory);
+//
+//
+//        //数量
+//        index = getIndexByTitle(hrow, "数量");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            reg.setQuantity(Integer.parseInt(value));
+//        }
+//
+//        //资产的单价
+//        index = getIndexByTitle(hrow, "单价");
+//        if (index > -1) {
+//            String price = getCellValue(row.getCell(index));
+//            reg.setPrice(new BigDecimal(price));
+//        }
+//
+//        index = getIndexByTitle(hrow, "总金额");
+//        if (index > -1) {
+//            String price = getCellValue(row.getCell(index));
+//            reg.setAmount(new BigDecimal(price));
+//        }
+//
+//        //资产来源
+//        index = getIndexByTitle(hrow, "资产来源_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            reg.setSourceType(value);
+//        }
+//
+//        //todo: 根据单位名称获取单位id
+//        //管理单位
+//        index = getIndexByTitle(hrow, "管理单位_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            reg.setDeptName(value);
+//        }
+//
+//        //单位资产管理员
+//        index = getIndexByTitle(hrow, "管理人");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            reg.setManager(value);
+//        }
+//
+//
+//        //备注信息
+//        index = getIndexByTitle(hrow, "使用方向_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            reg.setRemarks(value);
+//        }
+//        //经手人
+//        index = getIndexByTitle(hrow, "录入人_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            reg.setHandler(value);
+//        }
+//
+//        //获取登记单唯一标识
+//        String id = getAssetRegId(hrow, row);
+//        System.out.println("id:" + id);
+//
+//        reg.setId(id);
+//
+//        //获取参数
+//        JSONObject param = getParam(hrow, row);
+//        reg.setAstParamAttach(param);
+//
+//        return Result.success(reg);
+//    }
+//
+//    /**
+//     * 资产明细
+//     * enxi: 资产编号  条码   资产名称   资产分类(名称)   领用人部门   领用单位     领用人     领用日期     存放地    状态     入库时间   销账人   销账时间
+//     * ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+//     * hnyz: 资产编号 条码   资产名称    资产类别       使用单位_名称            领用人_名称             存放地点    清查使用状况(现状_名称)                   已提折旧月数          累计折旧
+//     */
+//    Result getAssetCard(Row hrow, Row row) {
+//        AssetCard card = new AssetCard();
+//
+//        //资产编号
+//        int index = getIndexByTitle(hrow, "资产编号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setNum(value);
+//        }
+//
+//        //条码
+//        index = getIndexByTitle(hrow, "条码");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setBarCode(value);
+//        }
+//
+//        index = getIndexByTitle(hrow, "资产名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setName(value);
+//        }
+//
+//        //todo: 根据领用人部门名称，获取领用人单位id等
+//        //领用人部门
+//        index = getIndexByTitle(hrow, "使用单位_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setDeptName(value);
+//        }
+//
+//        //todo: 根据领用人名称，获取领用人id等
+//        index = getIndexByTitle(hrow, "领用人_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setReceiver(value);
+//        }
+//
+//
+//        index = getIndexByTitle(hrow, "存放地点");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setLocation(value);
+//        }
+//
+//        index = getIndexByTitle(hrow, "清查使用状况");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setStatus("在用".equals(value) ? AssetCard.StatusEnum.在用.status : "出租出借".equals(value) ? AssetCard.StatusEnum.租赁.status : 99);
+//        }
+//
+//
+//        index = getIndexByTitle(hrow, "已提折旧月数");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setDepreciatedMonths(value);
+//        }
+//        index = getIndexByTitle(hrow, "累计折旧");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setDepreciatedSum(value);
+//        }
+//
+//        //数量
+//        index = getIndexByTitle(hrow, "数量");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            card.setQuantity(Integer.parseInt(value));
+//        }
+//
+//        //提取资产现值
+//        index = getIndexByTitle(hrow, "总金额");
+//        if (index > -1) {
+//            String price = getCellValue(row.getCell(index));
+//            card.setValue(new BigDecimal(price));
+//        }
+//
+//        String id = UUID.nameUUIDFromBytes(card.getNum().getBytes()).toString().trim().replaceAll("-", "");
+//
+//        //设置资产id
+//        card.setId(id);
+//
+//        System.out.println("card Id=>" + card.getId());
+//
+//        return Result.success(card);
+//    }
+//
+//
+//    /**
+//     * todo: 登记单合并条件？ 资产登记入库单是由国资统一登记，还是有各部门自己登记
+//     * todo: 资产管理员是否分级?国资为一级，各部门为二级？
+//     *
+//     * 验收单编号、资产名称、国资分类号、品牌、型号、规格、单价
+//     * 一致则合并为一个登记单
+//     */
+//    String getAssetRegId(Row hrow, Row row) {
+//        StringJoiner joiner = new StringJoiner("");
+//        //验收单编号
+//        int index = getIndexByTitle(hrow, "验收单编号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//        //资产名称
+//        index = getIndexByTitle(hrow, "资产名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//
+//        //国资分类号
+//        index = getIndexByTitle(hrow, "国资分类号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//
+//        //品牌
+//        index = getIndexByTitle(hrow, "品牌");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//
+//        //型号
+//        index = getIndexByTitle(hrow, "型号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//
+//        //规格
+//        index = getIndexByTitle(hrow, "规格");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//
+//        //单价
+//        index = getIndexByTitle(hrow, "单价");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            joiner.add(value);
+//        }
+//
+//        //录入时间
+//        index = getIndexByTitle(hrow, "录入时间");
+//        if (index > -1) {
+//            Date value = getCellDate(row.getCell(index));
+//            joiner.add(DateUtil.dateTime2Str(value));
+//        }
+//
+//
+//        String s = joiner.toString();
+//        System.out.println("joiner:" + s);
+//
+//        return UUID.nameUUIDFromBytes(s.getBytes()).toString().trim().replaceAll("-", "");
+//    }
+//
+//    /**
+//     * 参数选择
+//     * enxi:  品牌   规格   型号  国别      出版商     供应商    |地上层数    地下层数    坐落地址    使用面积    建筑面积     |车牌号、发动机号、车架号、排气量、车牌颜色、车辆颜色 、座位数
+//     * -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+//     * hnyz:  品牌   规格   型号  国别_名称                       |折旧方法_名称       使用年限        |
+//     */
+//    JSONObject getParam(Row hrow, Row row) {
+//        JSONObject jo = new JSONObject();
+//        //品牌
+//        int index = getIndexByTitle(hrow, "品牌");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("brand", value);
+//            }
+//        }
+//
+//        //型号
+//        index = getIndexByTitle(hrow, "型号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("model", value);
+//            }
+//        }
+//        //规格
+//        index = getIndexByTitle(hrow, "规格");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("specification", value);
+//            }
+//        }
+//
+//        //国别
+//        index = getIndexByTitle(hrow, "国别_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("national", value);
+//            }
+//        }
+//
+//
+//        //坐落地址
+//        index = getIndexByTitle(hrow, "坐落位置");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("address", value);
+//            }
+//        }
+//
+//        //车牌号
+//        index = getIndexByTitle(hrow, "车牌号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("plateNo", value);
+//            }
+//        }
+//        //发动机号
+//        index = getIndexByTitle(hrow, "发动机号");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("engineNo", value);
+//            }
+//        }
+//
+//        //车架号
+//        index = getIndexByTitle(hrow, "车辆识别代码");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("vin", value);
+//            }
+//        }
+//
+//        //排气量
+//        index = getIndexByTitle(hrow, "汽车排气量");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("vehicleDisplacement", value);
+//            }
+//        }
+//
+//        //折旧年限
+//        index = getIndexByTitle(hrow, "折旧方法_名称");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("depreciationType", value);
+//            }
+//        }
+//
+//        //使用年限
+//        index = getIndexByTitle(hrow, "使用年限");
+//        if (index > -1) {
+//            String value = getCellValue(row.getCell(index));
+//            if (!CheckUtil.isEmpty(value)) {
+//                jo.put("depreciationYears", value);
+//            }
+//        }
+//
+//
+//        return jo;
+//    }
+//
+//
+//    /**
+//     * 折旧类型     折旧年限
+//     * ----------------------------------------------------------------------------------------------------------------------------
+//     * 折旧/摊销年限(月)        已提折旧/摊销月数       累计折旧/摊销(元)
+//     */
+//    public static void main(String[] args) {
+//        getXlsx6();
+//    }
+//
+//    private static void getXlsx1() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\2023.6-2023.11\\2023.6\\202306资产admin.xlsx";
+//
+//        List<AssetReg> list = new ArrayList<>();
+//        List<AssetCard> list1 = new ArrayList<>();
+//        YzAssetImportUtil util = new YzAssetImportUtil();
+//        Result read = util.read(xlsx, list, list1);
+//        System.out.println(read.toString());
+//
+//        System.out.println("AssetReg list size:" + list.size());
+//        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+//        System.out.println("去重后数量:" + collect.size());
+//        collect.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//
+//
+//
+//        int size = list1.size();
+//        System.out.println("AssetCard list size:" + size);
+//        list1.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//
+//        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+//        System.out.println("collect2 size:" + collect2.size());
+//    }
+//    private static void getXlsx2() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\2023.6-2023.11\\2023.7\\202307资产admin.xlsx";
+//
+//        List<AssetReg> list = new ArrayList<>();
+//        List<AssetCard> list1 = new ArrayList<>();
+//        YzAssetImportUtil util = new YzAssetImportUtil();
+//        Result read = util.read(xlsx, list, list1);
+//        System.out.println(read.toString());
+//
+//        System.out.println("AssetReg list size:" + list.size());
+//        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+//        System.out.println("去重后数量:" + collect.size());
+//        collect.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//
+//
+//
+//        int size = list1.size();
+//        System.out.println("AssetCard list size:" + size);
+//        list1.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//
+//        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+//        System.out.println("collect2 size:" + collect2.size());
+//    }
+//    private static void getXlsx3() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\2023.6-2023.11\\2023.8\\20238资产admin.xlsx";
+//
+//        List<AssetReg> list = new ArrayList<>();
+//        List<AssetCard> list1 = new ArrayList<>();
+//        YzAssetImportUtil util = new YzAssetImportUtil();
+//        Result read = util.read(xlsx, list, list1);
+//        System.out.println(read.toString());
+//
+//        System.out.println("AssetReg list size:" + list.size());
+//        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+//        System.out.println("去重后数量:" + collect.size());
+//        collect.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//
+//
+//
+//        int size = list1.size();
+//        System.out.println("AssetCard list size:" + size);
+//        list1.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//
+//        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+//        System.out.println("collect2 size:" + collect2.size());
+//    }
+//    private static void getXlsx4() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\2023.6-2023.11\\2023.9\\20239资产admin.xlsx";
+//
+//        List<AssetReg> list = new ArrayList<>();
+//        List<AssetCard> list1 = new ArrayList<>();
+//        YzAssetImportUtil util = new YzAssetImportUtil();
+//        Result read = util.read(xlsx, list, list1);
+//        System.out.println(read.toString());
+//
+//        System.out.println("AssetReg list size:" + list.size());
+//        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+//        System.out.println("去重后数量:" + collect.size());
+//        /*collect.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//*/
+//
+//
+//        int size = list1.size();
+//        System.out.println("AssetCard list size:" + size);
+//        /*list1.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });*/
+//
+//        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+//        System.out.println("collect2 size:" + collect2.size());
+//    }
+//    private static void getXlsx5() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\2023.6-2023.11\\2023.10\\202310资产admin.xlsx";
+//
+//        List<AssetReg> list = new ArrayList<>();
+//        List<AssetCard> list1 = new ArrayList<>();
+//        YzAssetImportUtil util = new YzAssetImportUtil();
+//        Result read = util.read(xlsx, list, list1);
+//        System.out.println(read.toString());
+//
+//        System.out.println("AssetReg list size:" + list.size());
+//        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+//        System.out.println("去重后数量:" + collect.size());
+//        /*collect.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });
+//*/
+//
+//
+//        int size = list1.size();
+//        System.out.println("AssetCard list size:" + size);
+//        /*list1.forEach(reg->{
+//            System.out.println(JSON.toJSONString(reg));
+//        });*/
+//
+//        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+//        System.out.println("collect2 size:" + collect2.size());
+//    }
+//    private static void getXlsx6() {
+//        String xlsx = "C:\\Users\\Lenovo\\Desktop\\河南医专\\资产数据\\2023.6-2023.11\\2023.11\\202311资产admin.xlsx";
+//
+//        List<AssetReg> list = new ArrayList<>();
+//        List<AssetCard> list1 = new ArrayList<>();
+//        YzAssetImportUtil util = new YzAssetImportUtil();
+//        Result read = util.read(xlsx, list, list1);
+//        System.out.println(read.toString());
+//
+//        System.out.println("AssetReg list size:" + list.size());
+//        List<AssetReg> collect = list.stream().filter(DuplicateUtil.distinct(AssetReg::getId)).collect(Collectors.toList());
+//        System.out.println("去重后数量:" + collect.size());
+//
+//
+//        int size = list1.size();
+//        System.out.println("AssetCard list size:" + size);
+//
+//        Map<String, List<AssetCard>> collect2 = list1.stream().collect(Collectors.groupingBy(AssetCard::getNum));
+//        System.out.println("collect2 size:" + collect2.size());
+//    }
+//}

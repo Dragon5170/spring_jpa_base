@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+        let reviewPlanId = getUrlPara('id')
+        let judgeId = getUrlPara('judgeId')
+        let reviewItems = []
+        let loginName = ''
+        let reviewPlan = {}
+        let demandProjectId = ''
+        let result = 0
+
+        $(function () {
+            view(reviewPlanId)
+        })
+
+        function view(reviewPlanId) {
+            loadData('/demand/project/reviewPlan/view?id=' + reviewPlanId, function (item) {
+                reviewPlan = item.data
+                demandProjectId = reviewPlan.demandProject.id
+                ppp(reviewPlan)
+                // + '【' + reviewPlan.demandProject.purchasePlan.purchaseMethod + '】'
+                $('#projectName').html(reviewPlan.demandProject.projectName)
+                showJudge()
+            })
+        }
+
+        function showJudge() {
+            loadData('/demand/project/reviewJudge/list?reviewPlanId=' + reviewPlanId + '&judgeId=' + (judgeId?judgeId:''), function (item) {
+                ppp('judges=', item.data)
+                let html = ''
+                let leaderName = ''
+                let selfName = ''
+                item.data.forEach(function (data) {
+                    if (data.judgeType == 1) {
+                        leaderName = data.userName
+                    }
+                    if (data.self) {
+                        selfName = data.userName
+                        judgeId = data.id
+                        loginName = data.loginName
+                    }
+                })
+                html += '当前审查人员：<span style="color:#ed5565;">' + selfName + '</span></p>'
+                $('#judge_show').html(html)
+
+                if (judgeId == '') {
+                    closeWin('没有审查权限')
+                } else
+                //加载已评分数据
+                    loadNewReviewItem()
+            })
+        }
+
+        function loadNewReviewItem() {
+            let data = {}
+            data.judgeId = judgeId
+            data.reviewPlanId = reviewPlanId
+            loadData('/demand/project/reviewResult/findByJudge?' + $.param(data), function (item) {
+                ppp('new=>', item.data)
+                if (item.data && item.data.reviewItemArray) {
+                    reviewItems = item.data.reviewItemArray
+                    showReviewItem()
+                } else {
+                    loadReviewItem(reviewPlan.type)
+                }
+            })
+        }
+
+        function loadReviewItem(type) {
+            loadData('/demand/project/reviewItem/list?type=' + type, function (item) {
+                let reviewItem = item.data
+                ppp(reviewItem)
+
+                reviewItems = reviewItem
+
+                showReviewItem()
+            })
+        }
+
+        function showReviewItem() {
+            if (reviewItems.length < 1) {
+                return
+            }
+
+            let html = '<li>\n' +
+                '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;\n' +
+                '<span>资审项目</span>\n' +
+                '</li>\n'
+
+            reviewItems.forEach(function (item) {
+                html += '<li onclick="showReviewTerms(\'' + item.id + '\')">\n' +
+                    '<a data-toggle="pill" href="#review_terms">\n' +
+                    '<span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;\n' +
+                    '<span>' + item.title + '</span>\n' +
+                    '</a>\n' +
+                    '</li>'
+            })
+
+            $('#review_items').html(html)
+
+            $('#review_items > li:eq(1) > a').click()
+        }
+
+        function showReviewTerms(id) {
+            if (reviewItems.length < 1) {
+                return
+            }
+
+            let html = ''
+            reviewItems.forEach(function (item, idx) {
+                if (item.id == id) {
+                    html += '<div class="table-form-width">\n' +
+                        '<div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资查标准' +
+                        '    <button onclick="showConfirmPdf()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"\n' +
+                        '            style="float: right;height: 30px;width: 90px;font-size: 14px;background:#FF5722;">\n' +
+                        '            需求确认书' +
+                        '    </button>\n' +
+                        '    <button onclick="showImplementPdf()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"\n' +
+                        '            style="float: right;height: 30px;width: 90px;font-size: 14px;background:#2196F3;margin:0px 10px;">\n' +
+                        '            实施计划书' +
+                        '    </button>\n' +
+                        '    <button onclick="viewOpinion()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"\n' +
+                        '            style="float: right;height: 30px;width: 160px;font-size: 14px;background: #9c27b0">\n' +
+                        '            一般性审查意见书' +
+                        '    </button>\n' +
+                        '    <br class="clear">\n' +
+                        '</div>\n' +
+                        '<div class=" layui-row toggle-content">\n' +
+                        '    <div class="layui-col-xs12">\n' +
+                        '        <label class="huazhou_text-justify" style="line-height: 3.5;"><span>资查标准:&nbsp;&nbsp;&nbsp;</span></label>\n' +
+                        '        <div style="float: left;width:89%;">\n' +
+                        '            <input type="hidden" name="reviewItems[' + idx + '].id" value="' + id + '">\n' +
+                        '            <textarea type="text" class="form-control" style="resize: none" aria-required="true">' + (item.standard ? item.standard : '') + '</textarea>\n' +
+                        '        </div>\n' +
+                        '    </div>\n' +
+                        '    <br class="clear">\n' +
+                        '</div>\n' +
+                        '</div>\n'
+
+                    let html1 = ''
+                    item.termsArray.forEach(function (term, idx1) {
+                        html1 += '<tr>\n' +
+                            '        <td>' + (idx1 + 1) + '</td>\n' +
+                            '        <td>' + term.title + '</td>\n' +
+                            '        <td><input class="form-check-input" type="radio" name="reviewItems[' + idx + '].termsArray[' + idx1 + '].score" value="1" ' + (term.score == 1 ? 'checked' : '') + '>\n' +
+                            '            <span style="margin-right:8px;">合格</span>\n' +
+                            '            <input class="form-check-input" type="radio" name="reviewItems[' + idx + '].termsArray[' + idx1 + '].score" value="-1" ' + (term.score == -1 ? 'checked' : '') + '>\n' +
+                            '            <span style="margin-right:8px;">不合格</span></td>\n' +
+                            '        <td><input type="text" name="reviewItems[' + idx + '].termsArray[' + idx1 + '].memo" value="' + (term.memo ? term.memo : '') + '" class="form-control" placeholder=" "\n' +
+                            '                   aria-required="true"></td>\n' +
+                            '</tr>\n'
+                    })
+
+                    html += '<div class="table-form-width">\n' +
+                        '<div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查项\n' +
+                        '</div>\n' +
+                        '<table class="table table-bordered" style="margin-top: 10px;">\n' +
+                        '    <thead>\n' +
+                        '    <tr>\n' +
+                        '        <th scope="col" style="text-align: center;width: 60px;">序号</th>\n' +
+                        '        <th scope="col" style="text-align: center;">审查内容</th>\n' +
+                        '        <th scope="col" style="text-align: center;">审查结果</th>\n' +
+                        '        <th scope="col" style="text-align: center;">不合格原因</th>\n' +
+                        '    </tr>\n' +
+                        '    </thead>\n' +
+                        '    <tbody style="text-align: center;">\n' +
+                        html1 +
+                        '    </tbody>\n' +
+                        '</table>\n' +
+                        '</div>'
+                }
+            })
+
+            $('#review_terms').html(html)
+
+            $(':radio').prop('disabled', true)
+            $(':text').prop('readOnly', true)
+            $('textarea').prop('readOnly', true)
+        }
+
+        function showProjectWin() {
+            // showLayerTopWin('采购需求', '/html/cgxq/view11.html?id=' + demandProjectId, 0, 0, true)
+            showLayerTopWin('采购需求', '/html/ndAsset/assetFormView11.html?id=' + demandProjectId, 0,0, true)
+        }
+
+        function showResultWin() {
+            showLayerWin('审查意见', '/html/xqsc/xqscPsyjView.html?reviewPlanId=' + reviewPlanId+'&judgeId='+judgeId, 1200,600, 0, function () {
+                if (result) {
+                    closeWin()
+                }
+            })
+        }
+
+        function setResult(r) {
+            result = r
+        }
+
+        function showConfirmPdf(){
+            let url ='/demand/project/pdf2?id='+demandProjectId
+            loadData(url,function (item){
+                window.open(item.url,"pdf2_"+demandProjectId)
+            })
+        }
+        function showImplementPdf(){
+            let url ='/demand/project/pdf1?id='+demandProjectId
+            loadData(url,function (item){
+                window.open(item.url,"pdf1_"+demandProjectId)
+            })
+        }
+
+        function viewOpinion() {
+            let url = '/demand/project/reviewPlan/summary/print1?demandProjectId='+demandProjectId
+            loadData(url,function (item) {
+                if(item.url){
+                    window.open(item.url,'pdf3_'+demandProjectId)
+                }
+            })
+        }
+
+    </script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;">
+                <strong> <i class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>
+                <span id="projectName"></span>
+            </div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button onclick="showResultWin()" type="button" class="layui-btn layui-btn-primary">审查意见</button>
+                <button onclick="showProjectWin()" type="button" class="layui-btn layui-btn-primary">采购需求</button>
+                <!--                <button onclick="closeWin()" type="button" class="layui-btn layui-btn-danger">关闭</button>-->
+            </div>
+            <br class="clear">
+        </div>
+    </div>
+</form>
+<form id="form" class="form-horizontal" onsubmit="return false;">
+    <div class="layui-elem-quote" id="judge_show">
+        <p>当前审查人员：<span style="color:#ed5565;">李良</span>
+        </p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="col-md-2" style="margin-top: 10px;">
+            <ul class="nav nav-pills nav-stacked" id="review_items">
+                <!-- <li>
+                   <span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;
+                   <span>资审项目</span>
+                 </li>
+                 <li class="active">
+                   <a data-toggle="pill" href="#nav1">
+                     <span class="glyphicon glyphicon-list-alt" aria-hidden="true"></span>&nbsp;&nbsp;
+                     <span>采购需求</span>
+                   </a>
+                 </li>
+                 <li>
+                     <a data-toggle="pill" href="#nav2">
+                         <span class="glyphicon glyphicon-modal-window" aria-hidden="true">非歧视性审查</span>&nbsp;&nbsp;
+                     </a>
+                 </li>
+                 <li><a data-toggle="pill" href="#nav3"><span class="glyphicon glyphicon-modal-window"
+                                                              aria-hidden="true"></span>&nbsp;&nbsp;竞争性审查</a></li>
+                 <li><a data-toggle="pill" href="#nav4"><span class="glyphicon glyphicon-modal-window"
+                                                              aria-hidden="true"></span>&nbsp;&nbsp;采购政策审查</a></li>
+                 <li><a data-toggle="pill" href="#nav5"><span class="glyphicon glyphicon-modal-window"
+                                                              aria-hidden="true"></span>&nbsp;&nbsp;履约风险审查</a></li>-->
+            </ul>
+        </div>
+        <div class="col-md-10" style="margin-top: 10px;border-left: 1px #DDDDDD solid">
+            <div class="tab-content">
+                <div id="review_terms" class="tab-pane fade">
+                    <!--<div class="table-form-width">
+                      <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;资查标准
+                      </div>
+                      <div class=" layui-row toggle-content">
+                        <div class="layui-col-xs12">
+                          <label class="huazhou_text-justify" style="line-height: 3.5;"><span>资查标准:&nbsp;&nbsp;&nbsp;</span></label>
+                          <div style="float: left;width:89%;">
+                                      <textarea type="text" name="" required="" class="form-control" style="resize: none"
+                                                aria-required="true">主要审查是否指向特定供应商或者特定产品</textarea>
+                          </div>
+                        </div>
+                        <br class="clear">
+                      </div>
+                    </div>
+                    <div class="table-form-width">
+                      <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查项
+                        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                                style="float: right;height: 30px;width: 90px;font-size: 14px;background: #ed5565">
+                          全部合格
+                        </button>
+                        <br class="clear">
+                      </div>
+                      <table class="table table-bordered" style="margin-top: 10px;">
+                        <thead>
+                        <tr>
+                          <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                          <th scope="col" style="text-align: center;">审查内容</th>
+                          <th scope="col" style="text-align: center;">审查结果</th>
+                          <th scope="col" style="text-align: center;">不合格原因</th>
+                        </tr>
+                        </thead>
+                        <tbody style="text-align: center;">
+                        <tr>
+                          <td>1</td>
+                          <td>如需开展需求调查的，是否按规定开展需求调查</td>
+                          <td><input class="form-check-input" type="radio" name="option1" value="1" checked="">
+                            <span style="margin-right:8px;">合格</span>
+                            <input class="form-check-input" type="radio" name="option1" value="2">
+                            <span style="margin-right:8px;">不合格</span></td>
+                          <td><input type="text" name="" required="" class="form-control" placeholder=" "
+                                     aria-required="true"></td>
+                        </tr>
+                        <tr>
+                          <td>2</td>
+                          <td>采购需求是否符合预算、资产、财务等管理制度规范</td>
+                          <td><input class="form-check-input" type="radio" name="option2" value="3" checked="">
+                            <span style="margin-right:8px;">合格</span>
+                            <input class="form-check-input" type="radio" name="option2" value="4">
+                            <span style="margin-right:8px;">不合格</span></td>
+                          <td><input type="text" name="" required="" class="form-control" placeholder=" "
+                                     aria-required="true"></td>
+                        </tr>
+                        <tr>
+                          <td>3</td>
+                          <td>对采购方式、评审规则、合同类型、定价方式的选择是否说明适用理由</td>
+                          <td><input class="form-check-input" type="radio" name="option3" value="5" checked="">
+                            <span style="margin-right:8px;">合格</span>
+                            <input class="form-check-input" type="radio" name="option3" value="6">
+                            <span style="margin-right:8px;">不合格</span></td>
+                          <td><input type="text" name="" required="" class="form-control" placeholder=" "
+                                     aria-required="true"></td>
+                        </tr>
+                        <tr>
+                          <td>4</td>
+                          <td>属于按规定需要报相关监管部门批准核准的事项是否作出相关安排</td>
+                          <td><input class="form-check-input" type="radio" name="option4" value="7" checked="">
+                            <span style="margin-right:8px;">合格</span>
+                            <input class="form-check-input" type="radio" name="option4" value="8">
+                            <span style="margin-right:8px;">不合格</span></td>
+                          <td><input type="text" name="" required="" class="form-control" placeholder=" "
+                                     aria-required="true"></td>
+                        </tr>
+                        <tr>
+                          <td>5</td>
+                          <td>采购实施计划是否完整</td>
+                          <td><input class="form-check-input" type="radio" name="option5" value="9" checked="">
+                            <span style="margin-right:8px;">合格</span>
+                            <input class="form-check-input" type="radio" name="option5" value="10">
+                            <span style="margin-right:8px;">不合格</span></td>
+                          <td><input type="text" name="" required="" class="form-control" placeholder=" "
+                                     aria-required="true"></td>
+                        </tr>
+                        </tbody>
+                      </table>
+                    </div>-->
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="margin-left: 20px" type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

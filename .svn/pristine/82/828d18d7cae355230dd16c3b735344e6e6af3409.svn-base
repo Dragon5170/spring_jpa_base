@@ -1,0 +1,178 @@
+package com.huazhou.bulletin.entity;
+
+
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Map;
+
+
+/**
+ * 公告信息
+ */
+
+@Data
+@Entity
+@Table(name = "BULLETIN")
+public class Bulletin extends AbstractEntity {
+
+    //公告标题
+    @Column(name = "title", nullable = false)
+    String title;
+
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name=" content")
+    String content;
+
+    //公告类型
+    @Column(name = "type",nullable = false)
+    Integer type;
+
+    //公告状态
+    @Column(name = "status",nullable = false)
+    Integer status = Bulletin.StatusEnum.WAIT.status;
+
+    //审核失败原因
+    @Column(name = "FAIL_INFO")
+    String failInfo;
+
+    //项目id
+    @Column(name = "PROJECT_ID")
+    String projectId;
+    //项目名称
+    @Column(name = "PROJECT_NAME")
+    String projectName;
+    //项目编号
+    @Column(name = "PROJECT_NUMBER")
+    String projectNumber;
+    //采购方式
+    String purchaseMethod;
+    //项目类型
+    String projectType;
+
+    //采购项目id
+    String bidProjectId;
+
+    //采购项目轮次id
+    String roundsId;
+
+    //发布公告的单位id
+    @Column(name = "ORGAN_ID")
+    String organId;
+
+    @Column(name = "UPDATE_NAME",length = 20)
+    String updateName;
+
+
+
+
+    public Bulletin() {
+    }
+
+
+    public Map toIdMap() {
+        return new HashFMap()
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("id", id);
+    }
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("title", title)
+                .append("content", content)
+                .append("type", type)
+                .append("typeTips", TypeEnum.getTips(type))
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("projectId", projectId)
+                .append("projectName", projectName)
+                .append("projectNumber", projectNumber)
+                .append("purchaseMethod", purchaseMethod)
+                .append("projectType", projectType)
+                .append("organId", organId)
+                .append("updateBy", updateBy)
+                .append("updateName", updateName)
+                .append("updateBy", updateBy)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("updateTime", DateUtil.dateTime2Str(updateTime));
+    }
+
+
+    //公告类型: 成交,招标,澄清,资审,资审结果
+    public enum TypeEnum {
+        DEAL(1, "结果公告"),
+        BIDDING(2, "采购公告"),
+        CLARIFY(3, "澄清公告"),
+        EXAMINATION(4, "资审公告"),
+        EXAMINATION_RESULT(5, "资审结果公告"),
+         EVALUATION_NOTICE(6, "评标公告"),
+        OPEN_INTENTION(7, "意向公开"),
+        ABANDONED_NOTICE(8, "废标公告"),
+        OTHERS(9, "其他"),
+        CHANGE(10, "变更公告");
+
+        public Integer type;
+        public String tips;
+
+        TypeEnum(Integer type, String tips) {
+            this.type = type;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(TypeEnum.values())
+                    .filter(t -> t.type.equals(status))
+                    .findFirst()
+                    .map(type -> type.tips)
+                    .orElse("未知");
+        }
+
+        public static String getName(int status) {
+            return Arrays.stream(TypeEnum.values())
+                    .filter(t -> t.type.equals(status))
+                    .findFirst()
+                    .map(type -> type.name())
+                    .orElse("未知");
+        }
+    }
+    public enum StatusEnum {
+        DELETE(-2, "已删除"),
+        OFFILINE(-1, "已撤销"),
+        WAIT(0, "待发布"),
+        AUDIT_SUCCESS(2, "审核成功"),
+        AUDIT_FAIL(3, "审核失败"),
+        ONLINE(1, "已发布");
+
+
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+
+        public static String getName(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+    }
+}

@@ -1,0 +1,82 @@
+package com.huazhou.purchase.science.task;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.purchase.science.service.PurchaseService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 物理所流程控制
+ */
+@Service
+public class PurchaseWlsFlowStart extends AbsPurchaseFlowStart implements ExecutionListener {
+    @Autowired
+    PurchaseService purchaseService;
+    @Autowired
+    OrganService organService;
+
+    /**
+     * 物理所所有审批环节都需要代码判断
+     * <p>
+     * 1.deptLeader 本部门经理[同部门+同岗位]
+     * 2.deptDeputy 部门主管副总[同部门+同岗位]
+     * 3.financialManager 资金审核[同单位+同岗位]
+     * 4.financialDeputy 资金主管审批[同单位+同岗位]
+     * 5.supervisor 单位主管领导审批[同单位+同岗位]
+     *
+     * @param delegateExecution
+     * @throws Exception
+     */
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //启动审核任务修改状态
+        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取采购主表信息
+        AssetForm assetForm = getAssetForm(delegateExecution.getProcessBusinessKey());
+
+
+        Map<String, Object> map = new HashMap<>();
+
+        //当前流程第一步需要获取同部门的部门经理
+        List<User> users = organService.getDeptLeader("deptLeader",assetForm.getSysDeptId());
+        //设置流程启动
+        setAsstFormStart(assetForm,users);
+
+
+        //第一步同部门的部门经理
+        setVars("deptLeader",map, users);
+
+
+        //当前流程第二步需要获取同部门的主管副总审批
+        users = organService.getDeptLeader("deptDeputy",assetForm.getSysDeptId());
+        setVars("deptDeputy",map, users);
+
+        //当前流程第三步需要同单位的资金审核
+        users = organService.getOrganLeader("financialManager");
+        setVars("financialManager",map, users);
+
+
+        //当前流程第四步需要同单位的资金主管审批审批
+        users = organService.getOrganLeaderWithOrganId("financialDeputy",assetForm.getOrganId());
+        setVars("financialDeputy",map, users);
+
+        //当前流程第五步需要同单位的单位主管领导审批
+        users = organService.getOrganLeaderWithOrganId("supervisor",assetForm.getOrganId());
+        setVars("supervisor",map, users);
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+
+}

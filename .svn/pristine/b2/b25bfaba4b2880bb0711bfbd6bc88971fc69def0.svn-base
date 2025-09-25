@@ -1,0 +1,246 @@
+$("#nomal_audit").validate({
+    rules: {
+        agency: {
+            required: true,
+        },
+        purchaseMethod: {
+            required: true,
+        }
+    },
+    submitHandler: function (form) {
+        /*if($("#sfjk").val()=="1"){
+            if($(".adjunct").find("li").length>2){
+                audit();
+            }else{
+                layer.msg("进口产品相关附件每一栏必须上传文件",{icon:1,time: 1500,shade: [0.1,'#fff']},function(){
+                     $.parentReload();
+                 });
+            }
+        }else{
+            audit();
+        }*/
+
+        if ($("#sfjk").val() == '1') {
+            if ($("#_files2 li:visible").length > 0 && $("#_files3 li:visible").length > 0 &&
+                $("#_files4 li:visible").length > 0) {
+
+                audit();
+
+            } else {
+                layer.msg("设备清单和设备参数附件，进口产品相关附件必须上传文件", {icon: 2, time: 2000, shade: [0.1, '#fff']}, function () {
+                    $.parentReload();
+                });
+            }
+        } else {
+            if ($("#_files3 li:visible").length > 0 && $("#_files4 li:visible").length > 0) {
+                audit();
+            } else {
+                layer.msg("非进口产品:设备清单和设备参数附件也必须上传文件", {icon: 2, time: 2000, shade: [0.1, '#fff']}, function () {
+                    $.parentReload();
+                });
+
+            }
+
+        }
+
+    }
+});
+
+function audit() {
+    _ajax_save(ctx + "asset/assetFlow/saveAccessoryAmend", $('#nomal_audit').serialize(), layer_close);
+}
+
+function count() {
+    var moneyScope = $("#moneyScope").val();
+    var numberFormat = $("#numberFormat").val();
+    var context = "";
+    if (moneyScope != null && moneyScope != "" && numberFormat != null && numberFormat != "") {
+        $.post(ctx + "asset/assetForm/selectAssetFormCount", "moneyScope=" + moneyScope, function (data) {
+            $("#assetFormCount").val(data);
+            if (moneyScope == "1") {
+                context = numberFormat + "-磋商-";
+            } else {
+                context = numberFormat + "-";
+            }
+            var myDate = new Date();
+            var myYear = myDate.getFullYear();
+            context = context + myYear + "-" + data;
+            $("#numberRule").val(context);
+        }, "text");
+    }
+}
+
+function purchaseMethodChange() {
+    var moneyScope = $("#moneyScope").val();
+    if (moneyScope == "1") {
+        var purchaseMethod = $("#purchaseMethod").val();
+        var assetFormCount = $("#assetFormCount").val();
+        var myDate = new Date();
+        var myYear = myDate.getFullYear();
+        var context = "HNKXY-" + purchaseMethod + "-" + myYear + "-" + assetFormCount;
+        $("#numberRule").val(context);
+    }
+}
+
+
+/**
+ * 文件上传js
+ */
+function delFile(obj, id) {
+
+
+    var config = {
+        url: ctx + "asset/file/save",
+        type: "post",
+        dataType: "json",
+        data: {"id": id, "flag": 1},
+        success: function (result) {
+
+            $(obj).parents("li").remove();
+        }
+    };
+    $.ajax(config);
+}
+
+var _files_num = $("#_files_num").val();
+$(function () {
+    $('.f0').fileupload({
+        url: ctx + "system/upload/uploadfile",
+        dataType: 'json',
+        add: function (e, data) {
+            data.submit();
+        },
+        done: function (e, data) {
+            if (data.result.state == "SUCCESS") {
+
+                var v_li = '<li>                                                                                 '
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].fileName"  value="' + data.result.title + '" />              '
+                    + '                  <input    type="hidden" name="fileList[' + _files_num + '].type"  value="0" />'
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].filePath"  value="' + data.result.url + '" />              '
+                    + '					<a href="' + ctx + data.result.url + '">' + data.result.title + '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+                    + '</li>                                                                                  ';
+
+                $("#_files0").append(v_li);
+
+                _files_num++;
+            } else if (data.result.state == "FAILED") {
+                $.modalAlert(data.result.msg, "error");
+            }
+        }
+    });
+});
+
+$(function () {
+    $('.f1').fileupload({
+        url: ctx + "system/upload/uploadfile",
+        dataType: 'json',
+        add: function (e, data) {
+            data.submit();
+        },
+        done: function (e, data) {
+            if (data.result.state == "SUCCESS") {
+
+                var v_li = '<li>                                                                                   '
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].fileName"  value="' + data.result.title + '" />              '
+                    + '                  <input    type="hidden" name="fileList[' + _files_num + '].type"  value="1" />'
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].filePath"  value="' + data.result.url + '" />              '
+                    + '					<a href="' + ctx + data.result.url + '">' + data.result.title + '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+                    + ' </li>                                                                                  ';
+
+                $("#_files1").append(v_li);
+
+                _files_num++;
+            } else if (data.result.state == "FAILED") {
+                $.modalAlert(data.result.msg, "error");
+            }
+        }
+    });
+});
+
+$(function () {
+    $('.f2').fileupload({
+        url: ctx + "system/upload/uploadfile",
+        dataType: 'json',
+        add: function (e, data) {
+            data.submit();
+        },
+        done: function (e, data) {
+            if (data.result.state == "SUCCESS") {
+
+                var v_li = '<li>                                                                                    '
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].fileName"  value="' + data.result.title + '" />              '
+                    + '                  <input    type="hidden" name="fileList[' + _files_num + '].type"  value="2" />'
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].filePath"  value="' + data.result.url + '" />              '
+                    + '					<a href="' + ctx + data.result.url + '">' + data.result.title + '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+                    + ' </li>                                                                                  ';
+
+                $("#_files2").append(v_li);
+
+                _files_num++;
+            } else if (data.result.state == "FAILED") {
+                $.modalAlert(data.result.msg, "error");
+            }
+        }
+    });
+});
+$(function () {
+    $('.f3').fileupload({
+        url: ctx + "system/upload/uploadfile",
+        dataType: 'json',
+        add: function (e, data) {
+            data.submit();
+        },
+        done: function (e, data) {
+            if (data.result.state == "SUCCESS") {
+
+                var v_li = '<li>                                                                                   '
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].fileName"  value="' + data.result.title + '" />              '
+                    + '                  <input    type="hidden" name="fileList[' + _files_num + '].type"  value="3" />'
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].filePath"  value="' + data.result.url + '" />              '
+                    + '					<a href="' + ctx + data.result.url + '">' + data.result.title + '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+                    + ' </li>                                                                                  ';
+
+                $("#_files3").append(v_li);
+
+                _files_num++;
+            } else if (data.result.state == "FAILED") {
+                $.modalAlert(data.result.msg, "error");
+            }
+        }
+    });
+});
+
+
+$(function () {
+    $('.f4').fileupload({
+        url: ctx + "system/upload/uploadfile",
+        dataType: 'json',
+        add: function (e, data) {
+            data.submit();
+        },
+        done: function (e, data) {
+            if (data.result.state == "SUCCESS") {
+
+                var v_li = '<li>                                                                                   '
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].fileName"  value="' + data.result.title + '" />              '
+                    + '                  <input    type="hidden" name="fileList[' + _files_num + '].type"  value="4" />'
+                    + '					<input    type="hidden" name="fileList[' + _files_num + '].filePath"  value="' + data.result.url + '" />              '
+                    + '					<a href="' + ctx + data.result.url + '">' + data.result.title + '</a><span class="fa fa-close" onclick="delFile(this);"></span>'
+                    + ' </li>                                                                                  ';
+
+                $("#_files4").append(v_li);
+
+                _files_num++;
+            } else if (data.result.state == "FAILED") {
+                $.modalAlert(data.result.msg, "error");
+            }
+        }
+    });
+});
+
+function deleRowFile(obj) {
+
+    $(obj).prev().attr("value", "1");
+    $(obj).parent().hide();
+
+}

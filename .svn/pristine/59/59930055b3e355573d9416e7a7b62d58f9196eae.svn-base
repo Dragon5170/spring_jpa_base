@@ -1,0 +1,224 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.dto.ScoreXJudge;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.entity.RoundsSteps;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.judge.service.RoundsJudgeServ;
+import com.huazhou.bid.judge.service.RoundsStepsServ;
+import com.huazhou.bid.judge.service.ScoreJudgesServ;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class RoundsStepsApi extends BaseController {
+
+    @Autowired
+    RoundsStepsServ roundsStepsServ;
+
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    RoundsJudgeServ roundsJudgeServ;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Autowired
+    ScoreJudgesServ scoreJudgesServ;
+
+
+    /**
+     * 获取轮次减免
+     */
+    @RequestMapping("/roundsSteps/reduction/find")
+    public Map findReduction(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        if (CheckUtil.isEmpty(rounds)) {
+            return ResultUtil.error();
+        }
+
+        FMap map = new HashFMap<>()
+                .p("micro", "1".equals(rounds.getMicroenterprise()))
+                .p("microDeduct", Optional.ofNullable(rounds.getMdeduction()).orElse("0"))
+                .p("prison", "1".equals(rounds.getPrison()))
+                .p("prisonDeduct", Optional.ofNullable(rounds.getPdeduction()).orElse("0"))
+                .p("welfare", "1".equals(rounds.getDisabilityBenefits()))
+                .p("welfareDeduct", Optional.ofNullable(rounds.getDbdeduction()).orElse("0"))
+                .p("joint", "1".equals(rounds.getJointSubcontracting()))
+                .p("jointDeduct", Optional.ofNullable(rounds.getJsdeduction()).orElse("0"));
+
+        return ResultUtil.success(map);
+    }
+
+    @RequestMapping("/roundsSteps/save")
+    public Map save(@RequestBody RoundsSteps roundsSteps) {
+        RoundsSteps r = roundsStepsServ.save(roundsSteps);
+
+        return ResultUtil.success(r);
+    }
+
+    @RequestMapping("/roundsSteps/plan/find")
+    public Map find(BidFinder finder) {
+        if (CheckUtil.isEmpty(finder.getStatus())) {
+            finder.setStatusList(RoundsSteps.PlanStatusEnum.getStatusList());
+        } else if (200 == finder.getStatus()) {
+            //查询评委已规划=评委已规划、任务已规划
+            finder.setStatus(null);
+            finder.setStatusList(
+                    Arrays.asList(RoundsSteps.PlanStatusEnum.JUDGE_HAVE_PLANED.status,
+                            RoundsSteps.PlanStatusEnum.TASK_HAVE_PLANED.status)
+            );
+        }
+
+        Page<RoundsSteps> page = roundsStepsServ.findByPlan(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(RoundsSteps::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/roundsSteps/find")
+    public Map findByOrgan(BidFinder finder) {
+        finder.setOrganName(getOrgan().getDeptName());
+        Page<RoundsSteps> page = roundsStepsServ.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent().stream().map(RoundsSteps::toMap).collect(Collectors.toList()));
+    }
+
+    @RequestMapping("/roundsSteps/view")
+    public Map view(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+        RoundsSteps roundsSteps = roundsStepsServ.getByRoundsId(roundsId);
+        if (!CheckUtil.isEmpty(roundsSteps)) {
+            return ResultUtil.success(roundsSteps.toMap());
+        }
+
+        Rounds rounds = roundsService.selectRoundsById(roundsId);
+        if (CheckUtil.isEmpty(rounds)) {
+            return ResultUtil.error("轮次信息不能为空");
+        }
+
+        List<PackageInformation> packageInformations = roundsService.selectPackageInfoListByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(packageInformations)) {
+            return ResultUtil.error("轮次分包信息不能为空");
+        }
+
+
+        RoundsSteps trans = roundsStepsServ.trans(rounds, packageInformations);
+
+
+        return ResultUtil.success(trans.toMap());
+    }
+
+    /**
+     * 评委评审任务规划完成
+     *
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/roundsSteps/judge/task/planed")
+    public Map judgeTaskPlaned(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+
+        List<PackageSteps> packageSteps = packageStepsServ.getByRoundsId(roundsId);
+
+        for (int i=0;i<packageSteps.size();i++){
+            //校验是否存在未规划的评审任务
+            List<ScoreXJudge> list = scoreJudgesServ.findByRoundsIdAndPackageNumber(roundsId, packageSteps.get(i).getPackageNumber());
+            if (CheckUtil.isEmpty(list) || list.stream().filter(scoreXJudge -> CheckUtil.isEmpty(scoreXJudge.getJudgeSelects())).findAny().isPresent()) {
+                return ResultUtil.error("请检查标段【"+packageSteps.get(i).getPackageNumber()+"】，确保所有评审因素的评委任务分派！");
+            }
+        }
+
+
+        int r = roundsStepsServ.judgeTaskPlaned(roundsId);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 评委规划完成
+     * 1.总数不少于三个
+     * 2.每种类型必须有一个
+     * 3.必须有且仅有一个评审组长
+     *
+     * @param roundsId
+     * @return
+     */
+    @RequestMapping("/roundsSteps/judge/planed")
+    public Map judgePlaned(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+        //获取专家信息
+        List<RoundsJudge> judges = roundsJudgeServ.findByRoundsId(roundsId);
+
+        //校验专家签到数量，如果排除监督员少于三个，返回错误
+        List<RoundsJudge> collect = judges
+                .stream()
+//                .filter(judge -> !RoundsJudge.UserType.OTHER.type.equals(judge.getUserType()))              //排除监督员
+                .filter(judge -> RoundsJudge.StatusEnum.已签到.status.equals(judge.getStatus()))             //已签到
+                .collect(Collectors.toList());
+
+        if (3 > collect.size()) {
+            return ResultUtil.error("签到评委数量少于3位！");
+        }
+
+        //如果组长数量不等于1返回错误
+        long count = collect
+                .stream()
+                .filter(j -> RoundsJudge.JudgeType.组长.type.equals(j.getJudgeType()))
+                .count();
+
+        if (count!=1) {
+            return ResultUtil.error("已签到评委中,必须设置一位评审组长！");
+        }
+
+        //评委按角色分组，角色数量必须等于RoundsJudge.JudgeType数量
+        if(collect.stream().noneMatch(roundsJudge -> RoundsJudge.UserType.PURCHASER.type.equals(roundsJudge.getUserType()))     //没有匹配到采购人代表
+            || collect.stream().noneMatch(roundsJudge -> RoundsJudge.UserType.OTHER.type.equals(roundsJudge.getUserType()))     //没有匹配到监督人
+            || collect.stream().noneMatch(roundsJudge -> RoundsJudge.UserType.EXPERT1.type.equals(roundsJudge.getUserType())    //三种专家都没有匹配到
+                                                     || RoundsJudge.UserType.EXPERT2.type.equals(roundsJudge.getUserType())
+                                                     || RoundsJudge.UserType.EXPERT3.type.equals(roundsJudge.getUserType()))
+        ){
+            return ResultUtil.error("必须配置【采购人、专家、监督员】三个角色的评委！");
+        }
+
+
+        int r = roundsStepsServ.judgePlaned(roundsId);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+}

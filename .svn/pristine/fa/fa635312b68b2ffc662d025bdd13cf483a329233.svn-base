@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <style>
+ body, html {
+    background: #ffffff;
+    }
+.table-form-width {
+    width: 98%;
+    margin: 5px auto;
+    margin-bottom: 15px;
+    border-radius: 2px;
+    background-color: #fff;
+    box-shadow: 0 1px 2px 2px #ccc;
+        padding-bottom: 10px;
+}
+.layui-row.toggle-content {
+    width: 98% !important;
+    margin: 15px 1%;
+}
+.table-form-title {
+    margin: 0;
+    border: 1px solid #e5e5e5;
+    height: 42px;
+    line-height: 42px;
+    padding: 0 15px;
+    border-bottom: 1px solid #19a4ff;
+    color: #333;
+    border-radius: 2px 2px 0 0;
+    font-size: 15px;
+}
+.fa {
+    color: #19a4ff;
+}
+.form-control {
+    border: 1px #0085ff solid;
+    border-radius: 2px;
+}
+.table-bordered > thead > tr > th, .table-bordered > thead > tr > td {
+    background: #19a4ff;
+    color: #fff !important;
+    border-top: 1px solid #285471 !important;
+    background-image: linear-gradient(to right, #19a4ff 0%, #19a4ff 100%);
+}
+.table-bordered > thead > tr > th, .table-bordered > tbody > tr > th, .table-bordered > tfoot > tr > th, .table-bordered > thead > tr > td, .table-bordered > tbody > tr > td, .table-bordered > tfoot > tr > td {
+    border: 1px solid #19a4ff;
+    line-height: 2;
+}
+.table-bordered {
+    width: 98%;
+    margin: 0 auto;
+}
+.form-bottom {
+    padding-bottom: 60px;
+}
+.form-group{    background: none;}
+.layui-col-xs4, .layui-col-xs5 {
+    margin: 0;
+}
+.huazhou_text-justify span {
+    text-align-last: right;
+}
+.bootstrap-table .table > thead > tr > th {
+    background-image: linear-gradient(to right, #19a4ff 0%, #19a4ff 100%);
+}
+    </style>
+    <script>
+        //注意：选项卡 依赖 element 模块，否则无法进行功能性操作
+        layui.use('element', function () {
+            var element = layui.element;
+        });
+    </script>
+
+    <script>
+
+        let id = getUrlPara('id')
+        let demandProjectId
+        let reviewPlan
+        let judgeList = []
+        $(function () {
+            view(id)
+        })
+
+        function view(id) {
+            loadData('/demand/project/reviewPlan/view?id=' + id, function (item) {
+                $('#form').toForm(item.data, 1)
+
+                loadJudgeList(id)
+
+                showProgress()
+
+                reviewPlan = item.data
+                $('#result').html(item.data.status == 2 ? '(审查结论：通过)' : item.data.status == 1 ? '(审查结论：待汇总)' : '(审查结论：不通过)')
+                $('[name="opinion"]').html(reviewPlan.opinion)
+                $('[name="opinion"]').attr('readonly', true)
+
+                showResult()
+            })
+        }
+
+        function loadJudgeList(id) {
+            loadData('/demand/project/reviewJudge/list?reviewPlanId=' + id, function (item) {
+                judgeList = item.data
+                showExpert()
+            })
+        }
+
+        function showExpert() {
+            let html = ''
+            judgeList.forEach(function (item, index) {
+                html += '<tr>' +
+                    '<td>' + (index + 1) + '</td>\n' +
+                    '<td>' + item.userName + '</td>\n' +
+                    '<td>' + item.unitName + '</td>\n' +
+                    '<td>' + (item.position ? item.position : '-') + '</td>\n' +
+                    '<td>' + item.phone + '</td>\n' +
+                    '<td>' + item.loginName + '</td>\n' +
+                    '<td> ' + (item.judgeType == 0 ? '审查人员' : '汇总人员') + ' </td>\n' +
+                    '</tr>'
+            })
+
+
+            $('#table tbody').html(html)
+        }
+
+        function showProgress() {
+            $('#table_progress').bootstrapTable({
+                method: 'GET',
+                url: ' /demand/project/reviewJudge/progress?reviewPlanId=' + id,
+                cache: false,
+                contentType: "application/json",
+                pagination: false, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        projectName: $('#projectName').val(),
+                        type: $('[name="type"]').val(),
+                        status: $('#status').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'userName',
+                        align: 'center',
+                        title: '专家姓名'
+                    }, {
+                        field: 'result.progress',
+                        align: 'center',
+                        title: '审查进度',
+                        formatter: function (val, row) {
+                            let actions = []
+                            let progress = val | 0
+                            actions.push(
+                                '<div class="layui-progress layui-progress-big" lay-showpercent="true">\n' +
+                                '<div class="layui-progress-bar" lay-percent="' + progress + '%" style="width: ' + progress + '%;">\n' +
+                                '<span class="layui-progress-text">' + progress + '%</span>\n' +
+                                '</div>\n' +
+                                '</div>'
+                            )
+
+                            return actions.join('')
+                        }
+                    }, {
+                        field: 'result.status',
+                        align: 'center',
+                        title: '审查类型',
+                        formatter: function (val, row) {
+                            let actions = []
+                            actions.push(
+                                val == 1 ? '已确认' : '未确认'
+                            )
+                            return actions.join('')
+                        }
+                    }, {
+                        field: 'result.updateTime',
+                        align: 'center',
+                        title: '审查提交时间'
+                    }, {
+                        field: 'result.agree',
+                        align: 'center',
+                        title: '审查结果',
+                        formatter: function (val, row) {
+                            let actions = []
+                            actions.push(
+                                val == 1 ? '通过' : val == -1 ? '不通过' : '待定'
+                            )
+                            return actions.join('')
+                        }
+                    }, {
+                        field: 'result',
+                        align: 'center',
+                        title: '操作',
+                        formatter: function (val, row) {
+                            ppp(row)
+                            let actions = []
+                            if (val)
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="viewReview(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看情况</button>')
+                            return actions.join('')
+                        }
+                    }]
+            })
+        }
+
+        function showResult() {
+            $('#table_result').bootstrapTable({
+                method: 'GET',
+                url: ' /demand/project/reviewJudge/progress?reviewPlanId=' + id,
+                cache: false,
+                contentType: "application/json",
+                pagination: false, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        projectName: $('#projectName').val(),
+                        type: $('[name="type"]').val(),
+                        status: $('#status').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'userName',
+                        align: 'center',
+                        title: '专家姓名'
+                    }, {
+                        field: 'result.agree',
+                        align: 'center',
+                        title: '审查结果',
+                        formatter: function (val, row) {
+                            let actions = []
+                            actions.push(
+                                val == 1 ? '通过' : val == -1 ? '不通过' : '待定'
+                            )
+                            return actions.join('')
+                        }
+                    }, {
+                        field: 'result.status',
+                        align: 'center',
+                        title: '状态',
+                        formatter: function (val, row) {
+                            let actions = []
+                            actions.push(
+                                val == 1 ? '已确认' : '未确认'
+                            )
+                            return actions.join('')
+                        }
+                    }, {
+                        field: 'result.updateTime',
+                        align: 'center',
+                        title: '审查提交时间'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter: function (val, row) {
+                            let actions = []
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="viewReview(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看情况</button>')
+                            return actions.join('')
+                        }
+                    }]
+            })
+        }
+
+        function viewReview(judgeId) {
+            if (reviewPlan.type == 1) {
+                showLayerTopWin('审查查看', '/html/xqsc/xqscYbxView.html?id=' + reviewPlan.id + '&judgeId=' + judgeId, 0, 0, 1, 1)
+            } else {
+                showLayerTopWin('审查查看', '/html/xqsc/xqscZdxView.html?id=' + reviewPlan.id + '&judgeId=' + judgeId, 0, 0, 1, 1)
+            }
+        }
+
+        function viewOpinion() {
+            loadData('/demand/project/reviewPlan/summary/print?id='+id,function (item) {
+                if(item.url){
+                    window.open(item.url, '_blank')
+                }
+            })
+        }
+
+    </script>
+
+</head>
+<body>
+<div class="form_div">
+    <div class="table-form-width" style="box-shadow: none;border: none;background: none;padding-bottom: 0px;margin-bottom: 0px;width: 100%;">
+        <!--选项卡-->
+        <div class="layui-tab layui-tab-card">
+            <ul class="layui-tab-title">
+                <li class="layui-this">审查组织</li>
+                <li>审查进度</li>
+                <li>审查结果</li>
+            </ul>
+            <div class="layui-tab-content">
+                <!--审查组织-->
+                <div class="layui-tab-item layui-show">
+                    <form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+                        <div class="form_div">
+                            <!--<div class="table-form-width">
+                                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目信息</div>
+                                <div class="layui-row toggle-content">
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>项目名称:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="projectName" required="" class="form-control noreadonly"
+                                                   value="演示项目002" readonly>
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>采购方式:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="purchaseMethod" value="" class="form-control noreadonly" readonly>
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>项目预算(元):&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="amount" value="" class="form-control noreadonly" readonly>
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>采购单位:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="unitName" value="" class="form-control noreadonly" placeholder=""
+                                                   readonly>
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>联系人:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="contact" value="" class="form-control noreadonly" placeholder=""
+                                                   readonly>
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box">
+                                            <input type="text" name="phone" value="" class="form-control noreadonly" placeholder="xxx"
+                                                   readonly>
+                                        </div>
+                                    </div>
+                                    <br class="clear">
+                                </div>
+                            </div>-->
+                            <div class="table-form-width">
+                                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查信息
+                                </div>
+                                <div class="layui-row toggle-content">
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>审查时间:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box4">
+                                            <input type="text" name="reviewTime" value=""
+                                                   class="form-control" placeholder=" "
+                                                   aria-required="true">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>审查地点:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box4">
+                                            <input type="text" name="venue" value="" class="form-control"
+                                                   placeholder=" "
+                                                   aria-required="true">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>会议室:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box4">
+                                            <input type="text" name="meetingRoom" required=""
+                                                   class="form-control noreadonly" placeholder=""
+                                                   style="width: 65%;float: left;" aria-required="true">
+                                        </div>
+                                    </div>
+                                    <div class="layui-col-xs4">
+                                        <label class="huazhou_text-justify"><span>审查类型:&nbsp;&nbsp;&nbsp;</span></label>
+                                        <div class="input-box3">
+                                            <input class="form-check-input" type="radio" name="type" value="1" checked>
+                                            一般性审查
+                                            <input class="form-check-input" type="radio" name="type" value="2">
+                                            重点性审查
+                                        </div>
+                                    </div>
+                                    <br class="clear">
+                                </div>
+                            </div>
+                            <div class="table-form-width">
+                                <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查人员信息
+                                </div>
+                                <div class="layui-row toggle-content">
+                                    <table class="table table-bordered" id="table">
+                                        <thead>
+                                        <tr>
+                                            <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                                            <th scope="col" style="text-align: center;">专家姓名</th>
+                                            <th scope="col" style="text-align: center;">审查人员单位</th>
+                                            <th scope="col" style="text-align: center;">职务/职称</th>
+                                            <th scope="col" style="text-align: center;">联系电话</th>
+                                            <th scope="col" style="text-align: center;">登录账号</th>
+                                            <th scope="col" style="text-align: center;">类型</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody style="text-align: center;">
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <!--审查组织-->
+                <!--审查进度-->
+                <div class="layui-tab-item">
+                    <div class="table-form-width">
+                        <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查进度</div>
+                        <div class="layui-row toggle-content">
+                            <table id="table_progress" class="table table-bordered">
+                            </table>
+                        </div>
+
+                    </div>
+                </div>
+                <!--审查进度-->
+                <!--审查结果-->
+                <div class="layui-tab-item">
+                    <div class="table-form-width">
+                        <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查汇总结果
+                            <span style="font-size: 14px;color: #FF9800;margin-left: 10px;" id="result">(审查结论：不通过)</span>
+                            <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+                                    type="button"
+                                    onclick="viewOpinion()"
+                                    style="float: right;height: 30px;width: 100px;font-size: 14px;">审查意见书
+                            </button>
+                        </div>
+                        <div class="layui-row toggle-content">
+                            <table id="table_result" class="table table-bordered">
+                            </table>
+                        </div>
+
+                    </div>
+                    <div class="table-form-width">
+                        <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审查意见
+                        </div>
+                        <div class="layui-row toggle-content">
+                            <div class="layui-col-xs12">
+                                <label class="huazhou_text-justify"><span>审查意见:&nbsp;&nbsp;&nbsp;</span></label>
+                                <div style="float: left;width:88%;">
+                                    <textarea type="text" name="opinion" required="" class="form-control" style="resize: none" aria-required="true"></textarea>
+                                </div>
+                            </div>
+                            <br class="clear">
+                        </div>
+                    </div>
+                </div>
+                <!--审查结果-->
+            </div>
+        </div>
+        <!--选项卡-->
+    </div>
+</div>
+</body>
+</html>

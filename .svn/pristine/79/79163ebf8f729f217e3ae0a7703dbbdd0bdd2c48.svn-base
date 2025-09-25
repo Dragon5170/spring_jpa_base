@@ -1,0 +1,269 @@
+package com.huazhou.consumption.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.github.pagehelper.PageInfo;
+import com.huazhou.asset.dto.AssetAllotCheck;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.WarehouseEntryCheck;
+import com.huazhou.consumption.entity.ConsumptionGoods;
+import com.huazhou.consumption.entity.LowConsumptionContract;
+import com.huazhou.consumption.entity.WarehouseEntry;
+import com.huazhou.consumption.service.LowConsumptionContractService;
+import com.huazhou.consumption.service.WarehouseEntryService;
+import com.huazhou.contract.dto.ContractFinder;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.service.ContractServ;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.assetItems.domain.NdAssetItems;
+import com.huazhou.project.asset.assetItems.service.INdAssetItemsService;
+import com.huazhou.project.asset.cgyx.domain.Cgyx;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.workflow.common.WorkFlowUtil;
+import com.huazhou.workflow.dto.WFApproveCheck;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.stream.Collectors;
+
+/**
+ * @Description 入库
+ **/
+@RestController
+@RequestMapping("/dh/warehouseEntry/")
+public class WarehouseEntryController extends BaseController {
+
+    @Autowired
+    WarehouseEntryService warehouseEntryService;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    LowConsumptionContractService lowConsumptionContractService;
+    @Autowired
+    INdAssetFormService assetFormService;
+    @Autowired
+    INdAssetItemsService iAssetItemsService;
+
+    @RequestMapping("/project/find")
+    public Map passedList(NdAssetForm assetForm) {
+
+        //G_选择计划审批通过的项目
+        assetForm.setZt(PurchaseStatus.PASSED.status);
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            assetForm.setSysDeptId(getUser().getDeptId());
+        }
+        setPageInfo(assetForm);
+        List<NdAssetForm> list = assetFormService.selectNdAssetFormList(assetForm);
+        //添加采购单位名称
+        list.forEach(assetForm1 -> {
+            assetForm1.setDeptName(assetForm1.getSysDeptId() == null ? "" : getDeptById(assetForm1.getSysDeptId()).getDeptName());
+            List<NdAssetItems> ndAssetItems = iAssetItemsService.selectNdAssetItemsZb(assetForm1.getId());
+            assetForm1.setItems(ndAssetItems);
+        });
+
+        return ResultUtil.success(new PageInfo(list).getTotal(), list);
+    }
+
+
+
+    @PostMapping("contract/find")
+    public FMap contractFind(){
+        //暂用后期需要修改
+        ConsumptionFinder f = new ConsumptionFinder();
+        f.setStatus(LowConsumptionContract.StatusEnum.启用.status);
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            f.setPutUnderDeptId(getUser().getParentId());
+        }
+        Page<LowConsumptionContract> page = lowConsumptionContractService.list(f);
+        return ResultUtil.success(page.getContent());
+    }
+
+
+    @PostMapping("baseInfoData")
+    public FMap baseInfoData(){
+        JSONObject result = new JSONObject();
+        User user = ShiroUtils.getUser();
+        result.put("deptId",user.getDeptId());
+        result.put("deptName",user.getDeptName());
+        result.put("numberNo",getNumberNo());
+        return ResultUtil.success(result);
+    }
+
+    public String getNumberNo(){
+          Random random = new Random();
+          int randomNumber = random.nextInt(9000) + 1000;
+      return  "DH"+DateUtil.yyyymmdd()+randomNumber;
+    }
+
+
+    /**
+     * @Description :  入庫列表
+     */
+    @GetMapping("list")
+    public FMap list(ConsumptionFinder find){
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            //如果二级采管员,查询自己的
+            if(ShiroUtils.getSubjct().hasRole("erjicgy")){
+                find.setUserId(ShiroUtils.getUserId());
+            }
+            //如果项目部门负责人,查询自己的部门的
+            if(ShiroUtils.getSubjct().hasRole("ROLE_ORGAN_NORMAL_AUDIT")){
+                find.setDeptId(ShiroUtils.getUser().getDeptId());
+            }
+            //如果一级采管员,查询自己的单位的
+            if(ShiroUtils.getSubjct().hasRole("yjcgy")){
+                find.setOrganId(getOrgan().getDeptId());
+            }
+        }
+       Page<WarehouseEntry> page =   warehouseEntryService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+
+
+    /**
+     * @Description :  入庫申請
+    */
+    @PostMapping("save")
+    public FMap save(@RequestBody WarehouseEntry warehouseEntry){
+        WarehouseEntryCheck check = new WarehouseEntryCheck(warehouseEntry);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+        warehouseEntry.setOrganId(getOrgan().getDeptId());
+        warehouseEntry.setOrganName(getOrgan().getDeptName());
+        warehouseEntry.setQuantity(warehouseEntry.getDetailsList().stream().map(ConsumptionGoods::getQuantity).reduce(BigDecimal.ZERO, (b1, b2) -> b1.add(b2)));
+        warehouseEntry.setTotalAmount(warehouseEntry.getDetailsList().stream().map(ConsumptionGoods::getAmount).reduce(BigDecimal.ZERO, (b1, b2) -> b1.add(b2)));
+        warehouseEntry.setGoodsNames(warehouseEntry.getDetailsList().stream().map(ConsumptionGoods::getGoodsName).collect(Collectors.joining("、")));
+        warehouseEntryService.save(warehouseEntry);
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * @Description :  入庫查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        WarehouseEntry warehouseEntry =   warehouseEntryService.view(id);
+        return ResultUtil.success(warehouseEntry);
+    }
+
+
+    /**
+     * @Description :  删除
+     */
+    @PostMapping("delete/{id}")
+    public FMap delete(@PathVariable("id") String id){
+        WarehouseEntry  warehouseEntry =  warehouseEntryService.findById(id);
+        if(CheckUtil.isEmpty(warehouseEntry)){
+            return ResultUtil.error();
+        }
+        warehouseEntryService.delete(warehouseEntry);
+        return ResultUtil.success();
+    }
+
+    /**
+     * @Description :  提交
+     */
+    @PostMapping("submit/{id}")
+    public FMap submit(@PathVariable("id") String id){
+        WarehouseEntry warehouseEntry = warehouseEntryService.findById(id);
+        if(CheckUtil.isEmpty(warehouseEntry)){
+            return ResultUtil.error();
+        }
+        warehouseEntryService.submit(warehouseEntry);
+        startTask(warehouseEntry);
+        return ResultUtil.success();
+    }
+
+    private  void  startTask(WarehouseEntry warehouseEntry){
+
+        //启动流程
+        WfTask t = new WfTask();
+        t.setInstanceId(warehouseEntry.getId());
+        t.setInstanceLink("/html/lowconsumptionmanagement/warehousemanagement/audit.html?id=" + warehouseEntry.getId());
+        t.setSponsorLink("/html/lowconsumptionmanagement/warehousemanagement/view.html?id=" + warehouseEntry.getId());
+        t.setTitle("低耗入库");
+        //转换成真实的key
+        t.setDefinitionKey(WorkFlowUtil.HNYZ_DH_WAREHOUSE_ENTRY);
+        t.setDefinitionName(WorkFlowUtil.TaskType.HNYZ_DH_WAREHOUSE_ENTRY.name);
+        //设置任务类型
+        t.setTaskType(WorkFlowUtil.HNYZ_DH_WAREHOUSE_ENTRY);
+        //启动工作流审批流程
+        wfTaskService.startTask(t);
+    }
+
+    /**
+     * @Description :  入庫审核列表
+     */
+    @GetMapping("auditList")
+    public FMap auditList(ConsumptionFinder find){
+        if(CheckUtil.isEmpty(find.getStatus())){
+            find.setStatus(WarehouseEntry.StatusEnum.待审核.status);
+        }
+        List<WfTask> waitList = wfTaskService.findWaitList(WorkFlowUtil.HNYZ_DH_WAREHOUSE_ENTRY, ShiroUtils.getUserId());
+        if(CheckUtil.isEmpty(waitList)){
+            return   ResultUtil.success();
+        }
+        List<String> ids = waitList.stream().map(WfTask::getInstanceId).collect(Collectors.toList());
+        find.setIds(ids);
+        Page<WarehouseEntry> page =   warehouseEntryService.list(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    /**
+     * @Description :  审核
+     */
+    @PostMapping("audit")
+    public FMap audit(@RequestBody Approve approve){
+        DtoCheckUtil approveCheck = new WFApproveCheck(approve);
+        if(approveCheck.hasErrors()){
+            return ResultUtil.error(approveCheck.getMsg());
+        }
+        User user = ShiroUtils.getUser();
+        approve.setUserId(user.getUserId());
+        approve.setUserName(user.getUserName());
+        approve.setDateTime(DateUtil.yearMonthDayTime());
+
+        if (CheckUtil.isEmpty(approve.getParams())) {
+            approve.setParams(new HashFMap<>().p("agree", approve.getAgree()));
+        } else {
+            approve.getParams().put("agree", approve.getAgree());
+        }
+
+        if (!CheckUtil.isEmpty(approve.getComment())) {
+            approve.getParams().put("comment", approve.getComment());
+        }
+        //执行审批
+        wfTaskService.complete(approve);
+
+        return ResultUtil.success();
+    }
+
+
+
+
+}

@@ -1,0 +1,227 @@
+package com.huazhou.project.wx.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.FMap;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.wx.domain.Bdwx;
+import com.huazhou.project.wx.service.IWxService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpSession;
+import java.util.List;
+
+/**
+ * 绑定微信
+ * 
+ * @author
+ * @date
+ */
+@Controller
+@RequestMapping("/bank/bdwx")
+public class bdwxController extends BaseController
+{
+    private String prefix = "bank/bdwx";
+    
+    
+    @Autowired
+    private IWxService wxService;
+
+	@Autowired
+	private IUserService userService;
+	
+	
+	@GetMapping()
+	String bdwx(Model m)
+	{
+		/*Session session = SecurityUtils.getSubject().getSession();
+		String loginname = (String) session.getAttribute("loginname");
+		m.addAttribute("loginname", loginname);*/
+	    return prefix + "/bdjl";
+	}
+	
+	
+	/**
+	 * 管理员查询绑定列表
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo list(Bdwx bdwx)
+	{
+		setPageInfo(bdwx);
+        List<Bdwx> list = wxService.selectBdwxList(bdwx);
+		return getDataTable(list);
+	}
+
+	/**
+	 * 个人查询绑定列表
+	 */
+	@GetMapping("/personal")
+	String personal(Model m)
+	{
+		return prefix + "/bdjl2";
+	}
+
+
+	/**
+	 * 个人查询绑定列表
+	 */
+	@GetMapping("/personalList")
+	@ResponseBody
+	public TableDataInfo personalList(Bdwx bdwx)
+	{
+		bdwx.setLoginName(getLoginName());
+		setPageInfo(bdwx);
+		List<Bdwx> list = wxService.selectBdwxList(bdwx);
+		return getDataTable(list);
+	}
+	
+	
+	/**
+     * 生成需要关注的二维码
+     */
+//	@RequestMapping("/makeQr/{loginname}")
+//    @ResponseBody
+//    public AjaxResult makeQr(@PathVariable("loginname") String loginname, HttpSession session){
+//        System.out.println(loginname);
+//        //在loginname前加1位数字用来区分是哪个系统生成的二维码  1为电商系统、2为采购管理系统、3为农大系统
+//
+//		String qRcodeUrl = WxHelper.makeQRcodeByPhone("2"+loginname,session);
+//        return AjaxResult.success(qRcodeUrl.substring(12));
+//    }
+
+
+	/**
+	 * 接收80端口微信推送过来关注者的信息
+	 * 微信推送给80端口的wxmbxx服务，wxmbxx再推送给采购管理系统
+	 */
+	@RequestMapping("/sendGzCggl")
+	@ResponseBody
+	public JSONObject sendGzCggl(@RequestBody Bdwx beanRequest){
+		JSONObject js = new JSONObject();
+		if(null == beanRequest){
+			js.put("FAIL","消息为空！");
+			return js;
+		}
+		User user = userService.selectUserByName(beanRequest.getLoginName());
+		Bdwx bd = new Bdwx();
+		bd.setId(StringUtils.uuid());
+		bd.setDeptId(user.getDeptId());
+		bd.setLoginName(beanRequest.getLoginName());
+		bd.setOpenId(beanRequest.getOpenId());
+		//1绑定  2取消
+		bd.setZt(beanRequest.getZt());
+		bd.setWxnc(beanRequest.getWxnc());
+		wxService.saveBdwx(bd);
+
+		js.put("SUCCESS",beanRequest);
+		return js;
+	}
+
+	/**
+	 * 接收80端口微信推送过来关注者的信息
+	 * 微信推送给80端口的wxmbxx服务，wxmbxx再推送给采购管理系统
+	 */
+	@RequestMapping("/sendQxCggl")
+	@ResponseBody
+	public JSONObject sendQxCggl(@RequestBody Bdwx beanRequest){
+		JSONObject js = new JSONObject();
+		if(null == beanRequest){
+			js.put("FAIL","消息为空！");
+			return js;
+		}
+		Bdwx bd = wxService.selectBdwxByOpenidAndLoginName(beanRequest.getOpenId(),beanRequest.getLoginName());
+		if(bd == null){
+			js.put("FAIL","采购系统中没有该openID！");
+			return js;
+		}
+		Bdwx bdwx = new Bdwx();
+		//1绑定  2取消
+		bdwx.setZt(beanRequest.getZt());
+		bdwx.setId(bd.getId());
+		wxService.updateBdwx(bdwx);
+
+		js.put("SUCCESS",beanRequest);
+		return js;
+	}
+
+	/**
+	 * 接收80端口微信推送过来关注者的信息
+	 * 微信推送给80端口的wxmbxx服务，wxmbxx再推送给采购管理系统
+	 */
+	@RequestMapping("/sendGxCggl")
+	@ResponseBody
+	public JSONObject sendGxCggl(@RequestBody Bdwx beanRequest){
+		JSONObject js = new JSONObject();
+		if(null == beanRequest){
+			js.put("FAIL","消息为空！");
+			return js;
+		}
+		String loginName = beanRequest.getLoginName();
+		User user = userService.selectUserByName(loginName);
+		Bdwx bd = wxService.selectBdwxByOpenidAndLoginName(beanRequest.getOpenId(),beanRequest.getLoginName());
+		if(bd == null){
+			Bdwx bdwx = new Bdwx();
+			bdwx.setId(StringUtils.uuid());
+			bdwx.setDeptId(user.getDeptId());
+			bdwx.setLoginName(beanRequest.getLoginName());
+			bdwx.setOpenId(beanRequest.getOpenId());
+			//1绑定  2取消
+			bdwx.setZt(beanRequest.getZt());
+			bdwx.setWxnc(beanRequest.getWxnc());
+			wxService.saveBdwx(bdwx);
+		}else {
+			Bdwx bdwx = new Bdwx();
+			bdwx.setDeptId(user.getDeptId());
+			bdwx.setLoginName(loginName);
+			//1绑定  2取消
+			bdwx.setZt("1");
+			bdwx.setWxnc(beanRequest.getWxnc());
+			bdwx.setId(bd.getId());
+			wxService.updateBdwx(bdwx);
+		}
+		js.put("SUCCESS",beanRequest);
+		return js;
+	}
+
+    @GetMapping("/gysBdwx")
+    String gysBdwx(Model m)
+    {
+		/*Session session = SecurityUtils.getSubject().getSession();
+		String loginname = (String) session.getAttribute("loginname");
+		m.addAttribute("loginname", loginname);*/
+        return prefix + "/gysBdjl";
+    }
+
+    /**
+     * 供应商查询当前账号绑定列表
+     */
+    @GetMapping("/gysList")
+    @ResponseBody
+    public TableDataInfo gysList(Bdwx bdwx)
+    {
+
+        String loginName = getUser().getLoginName();
+        bdwx.setLoginName(loginName);
+        setPageInfo(bdwx);
+        List<Bdwx> list = wxService.selectGysBdwxList(bdwx);
+        return getDataTable(list);
+    }
+
+	/**
+	 * 解绑微信
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	public FMap remove(@PathVariable("id") String id)
+	{
+		return wxService.deleteBdwxById(id);
+	}
+}

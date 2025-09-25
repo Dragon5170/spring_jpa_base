@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>资产领用申请</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+    <script>
+        function toggle() {
+            $('.toggle-content').toggle()
+        }
+    </script>
+    <script>
+        //启动加载数据
+        $(function () {
+            showPage();
+        });
+
+        function showPage() {
+            $('#table').bootstrapTable({
+                method: 'GET',
+                url: '/asset/claim/find',
+                cache: false,
+                contentType: "application/json",
+                pagination: true, //是否显示分页（*）
+                sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+                detailView: false, //是否显示父子表
+                dataField: "data",
+                sortable: true, //是否启用排序
+                sortOrder: "desc", //排序方式
+                queryParamsType: '',
+                queryParams: function (params) {
+                    return {
+                        name: $('[name="name"]').val(),
+                        num: $('[name="num"]').val(),
+                        status: $('[name="status"]').val(),
+                        pageNo: params.pageNumber - 1,
+                        limit: params.pageSize
+                    }
+                },
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'num',
+                        align: 'center',
+                        title: '申领编号'
+                    }, {
+                        field: 'name',
+                        align: 'center',
+                        title: '资产名称'
+                     },
+                    //{
+                    //     field: 'category',
+                    //     align: 'center',
+                    //     title: '资产分类'
+                    // },
+                    {
+                        field: 'specification',
+                        align: 'center',
+                        title: '规格要求'
+                    }, {
+                        field: 'quantity',
+                        align: 'center',
+                        title: '数量'
+                    }, {
+                        field: 'deptName',
+                        align: 'center',
+                        title: '申请单位'
+                    }, {
+                        field: 'receiver',
+                        align: 'center',
+                        title: '申请人'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '状态'
+                    }, {
+                        field: 'createTime',
+                        align: 'center',
+                        title: '创建时间'
+                    }, {
+                        field: '',
+                        align: 'center',
+                        title: '操作',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+
+
+                            if (row.status == 0 || row.status == -1) {
+                                actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit(\'' + row.id + '\')" style="color:#7a05b9;"><i class="fa fa-edit"></i> 编辑</button>\n');
+                                actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:;" onclick="submit(\'' + row.id + '\')" style="color:#ffb400;"><i class="layui-icon layui-icon-ok-circle"></i>&nbsp;提交 </button>\n');
+                                actions.push('<button class="btn btn-primary btn-sm btnsc" href="javascript:;" onclick="remove(\'' + row.id + '\')" style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>&nbsp;删除</button>');
+                            }
+
+                            if(row.status == 6){
+                                actions.push('<button class="btn btn-primary btn-sm" onclick="receipt(\'' + row.id + '\')" style="color: #0d0eff;"><i class="fa fa-eye" aria-hidden="true"></i>收货确认</button>\n');
+                            }
+
+                            return actions.join('')
+
+                        }
+                    }]
+            })
+
+            $('#search').on('click', function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status"]').val('')
+            $('[name="name"]').val('')
+            $('[name="num"]').val('');
+
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+        function remove(id) {
+            doConfirm('是否确定删除？', function () {
+                loadData('/asset/claim/delete?id=' + id, function (item) {
+                    reload()
+                })
+            })
+        }
+
+        function submit(id) {
+            doConfirm('是否确定提交？', function () {
+                loadData('/asset/claim/submit?id=' + id, function (item) {
+                    ppp('item',item)
+                    if(item.next){
+                        showMsg(item.next,20000, 1,function () {
+                            reload();
+                        });
+                    }else{
+                        reload()
+                    }
+                })
+            })
+        }
+
+        function view(id) {
+            showLayerTopWin("领用申请查看", "/html/asset/claimView.html?id=" + id, 0, 0, 1)
+        }
+
+        function edit(id) {
+            showLayerTopWin("领用申请编辑", "/html/asset/claimEdit.html?id=" + id, 0, 0, 1, 1)
+        }
+
+        function add() {
+            showLayerTopWin("领用申请新增", "/html/asset/claimAdd.html", 0, 0, 1, 1)
+        }
+
+        function viewPdf(id) {
+            window.open('/asset/claim/pdf/view?id=' + id);
+        }
+
+        function uploadLabel(id) {
+            layer_showAuto("上传标签", "/html/asset/claimUpload.html?id="+id, 1100, 700, false)
+        }
+
+        function receipt(id) {
+            let url ='/asset/claim/receipt/confirm?id='+id
+            loadData(url,function (){
+                showAlert('提交成功')
+                reload()
+            })
+        }
+
+    </script>
+</head>
+<body>
+<form>
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right"
+                     style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">资产名称:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="name" required="" lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+            </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">申请编号:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" name="num" required="" lay-verify="required" autocomplete="off"
+                               class="form-control">
+                    </div>
+                </div>
+        </div>
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">状&nbsp;&nbsp;态:&nbsp;&nbsp;&nbsp;</label>
+                    <div class="layui-input-block ml_100">
+                        <select class="form-contro2" name="status">
+                            <option value="">全部</option>
+                            <option value="0">待提交</option>
+                            <option value="1">待审核</option>
+                            <option value="2">待分配资产</option>
+                            <option value="3">标签待上传</option>
+                            <option value="-1">审核不通过</option>
+                            <option value="4">标签待确认</option>
+                            <option value="6">领用完成</option>
+                            <option value="5">标签退回</option>
+                        </select>
+                    </div>
+                </div>
+    </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"
+                                                          style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产领用申请列表
+        </div>
+        <div class="layui-col-xs6 text-right">
+            <button onclick="add()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"><i class="layui-icon layui-icon-add-1"></i> 新增
+            </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>
+</body>
+</html>

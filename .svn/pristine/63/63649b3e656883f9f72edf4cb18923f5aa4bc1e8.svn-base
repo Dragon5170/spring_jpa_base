@@ -1,0 +1,139 @@
+package com.huazhou.docTemplate.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.docTemplate.dto.DocCheck;
+import com.huazhou.docTemplate.dto.DocFinder;
+import com.huazhou.docTemplate.entity.DocTemplate;
+import com.huazhou.docTemplate.service.DocTemplateServ;
+import com.huazhou.contract.util.ContractTemplateUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+public class DocTemplateApi extends BaseController {
+    @Autowired
+    DocTemplateServ docTemplateServ;
+
+    @RequestMapping("/docTemplate/save")
+    public Map save(@RequestBody DocTemplate docTemplate) {
+        DtoCheckUtil check = new DocCheck(docTemplate);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+
+        //如果是合同模板
+        if (DocTemplate.Type.合同文件.type.equals(docTemplate.getType())) {
+            ContractTemplateUtil u = new ContractTemplateUtil();
+            UploadFile file = docTemplate.getDocList().get(0);
+            //文件附件不能为空，本地路径不能为空
+            if (!CheckUtil.isEmpty(file) && !CheckUtil.isEmpty(file.getFilePath())) {
+                //根据上传的文件获取不可编辑的条款
+                List<String> clauses = u.getClauses(file.getLocalPath());
+                if (!clauses.isEmpty()) {
+                    //保存条款内容
+                    docTemplate.setClauses(clauses);
+                }
+            }
+        }
+
+
+        int r = docTemplateServ.save(docTemplate);
+        if (r == 0) {
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/docTemplate/find")
+    public Map find(DocFinder finder) {
+
+        Page<DocTemplate> page = docTemplateServ.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/docTemplate/params")
+    public Map params() {
+        return ResultUtil.success(docTemplateServ.findParam());
+    }
+
+    @RequestMapping("/docTemplate/view")
+    public Map view(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(docTemplateServ.getById(id));
+    }
+
+    @RequestMapping("/docTemplate/delete")
+    public Map delete(String ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error();
+        }
+        int i = docTemplateServ.deleteByIds(ids);
+        if (i == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/docTemplate/type/view")
+    public Map viewByType(String type) {
+        if (CheckUtil.isEmpty(type)) {
+            return ResultUtil.error();
+        }
+
+        List<DocTemplate> list = docTemplateServ.getByType(type);
+
+        return ResultUtil.success(list);
+    }
+
+    @RequestMapping("/docTemplate/findByNo")
+    public Map viewByNo(String no) {
+        if (CheckUtil.isEmpty(no)) {
+            return ResultUtil.error();
+        }
+
+        List<DocTemplate> list = docTemplateServ.getByNo(no);
+
+        return ResultUtil.success(list);
+    }
+
+
+    @RequestMapping("/docTemplate/stop")
+    public Map stop(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        int i = docTemplateServ.stop(id);
+        if (i == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+
+    @RequestMapping("/docTemplate/start")
+    public Map start(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        int i = docTemplateServ.start(id);
+        if (i == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+}

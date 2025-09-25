@@ -1,0 +1,69 @@
+package com.huazhou.purchase.science.task;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.purchase.science.service.PurchaseService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+public abstract class AbsPurchaseFlowStart {
+    @Autowired
+    OrganService organService;
+
+    @Autowired
+    PurchaseService purchaseService;
+    @Autowired
+    protected IAssetFormService assetFormService;
+
+    //获取采购主表
+    protected AssetForm getAssetForm(String key) {
+        return assetFormService.selectAssetFormById(key);
+    }
+
+    //启动工作流
+    protected void startWorkflow(String key) {
+        purchaseService.startWorkflow(key);
+    }
+
+    //设置主表流程启动
+    protected void setAsstFormStart(AssetForm assetForm, List<User> users) {
+        //保存第一步办理人名称到主表
+        String userNames =users
+                .stream().map(User::getUserName)
+                .collect(Collectors.joining(","));
+
+        setAsstFormStart(assetForm,userNames);
+    }
+
+    //设置流程启动
+    protected void setAsstFormStart(AssetForm assetForm, String userNames) {
+        //保存第一步办理人名称到主表
+        assetForm.setShrmc(userNames);
+
+        //设置状态
+        assetForm.setZt(PurchaseStatus.AUDITING.status);
+        assetForm.setZtmc(PurchaseStatus.AUDITING.tips);
+        assetForm.setDeclareDate(DateUtil.now());
+        assetFormService.updateAssetForm(assetForm);
+    }
+
+    //设置变量通用方法
+    protected void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key +"=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+}

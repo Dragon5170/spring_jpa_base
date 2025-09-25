@@ -1,0 +1,694 @@
+package com.huazhou.project.system.user.controller;
+
+import com.alibaba.fastjson.JSONObject;
+import com.google.common.collect.Lists;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.asset.service.AssetCardSrv;
+import com.huazhou.base.FMap;
+import com.huazhou.base.Finder;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.common.constant.CommonConstant;
+import com.huazhou.common.msg.Data;
+import com.huazhou.common.msg.SeriesData;
+import com.huazhou.common.msg.SeriesMsg;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.project.asset.assetFlow.service.IAssetFlowService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.project.asset.fbxxb.service.IFBXXBService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.monitor.logininfor.domain.Logininfor;
+import com.huazhou.project.monitor.logininfor.service.ILogininforService;
+import com.huazhou.project.system.change.domain.ChangeDiagram;
+import com.huazhou.project.system.change.service.IChangeDiagramService;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.menu.domain.Menu;
+import com.huazhou.project.system.menu.service.IMenuService;
+import com.huazhou.project.system.role.domain.Role;
+import com.huazhou.project.system.role.service.IRoleService;
+import com.huazhou.project.system.user.domain.Amount;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.dao.ScPszjLogMapper;
+import com.huazhou.project.zj.dao.ScZjcqcjrMapper;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.domain.ScPszjLog;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.AesUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.ActivitiServ;
+import com.huazhou.workflow.service.WfDeployService;
+import com.huazhou.workflow.service.WfTaskService;
+import com.qcloud.cos.utils.Md5Utils;
+import org.activiti.engine.task.Task;
+import org.apache.commons.codec.digest.Md5Crypt;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.crypto.hash.Hash;
+import org.apache.xmlbeans.impl.common.XmlObjectList;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 首页 业务处理
+ *
+ * @author huazhou
+ */
+@Controller
+public class IndexController extends BaseController {
+    @Autowired
+    private IMenuService menuService;
+
+    @Autowired
+    private HuazhouConfig huazhouConfig;
+
+    @Autowired
+    private IAssetFormService assetFormService;
+    @Autowired
+    private INdAssetFormService ndAssetFormService;
+
+    @Autowired
+    private IDeptService deptService;
+
+    @Autowired
+    private ILogininforService logininforService;
+
+    @Autowired
+    private IFBXXBService fBXXBService;
+
+    @Autowired
+    private IAssetFlowService assetFlowService;
+
+
+    @Autowired
+    IRoleService roleService;
+
+    @Autowired
+    private SupplierServ supplierServ;
+    @Autowired
+    IFileService ifileService;
+
+    @Autowired
+    private IScPszjService scPszjService;
+    @Autowired
+    private ScPszjLogMapper scPszjLogMapper;
+    @Autowired
+    private ScZjcqcjrMapper scZjcqcjrMapper;
+    @Autowired
+    private IChangeDiagramService changeDiagramService;
+
+    @Autowired
+    private ICategoryService categoryService;
+
+    @Autowired
+    private AssetCardSrv  assetCardSrv;
+    @Autowired
+    WfDeployService wfDeployService;
+
+    @Autowired
+    ActivitiServ activitiServ;
+
+    @Autowired
+    private IRoundsService roundsService;
+
+    @Value("${huazhou.host}")
+    private String  host;
+
+
+    // 系统首页
+    @GetMapping("/index")
+    public String index(Model model,String source) {
+         if(CheckUtil.isNotEmpty(source)){
+             String str = source.substring(source.lastIndexOf("=") + 1);
+             model.addAttribute("source", AesUtil.getDeCode(str,AesUtil.key));
+         }
+        // 取身份信息
+        User user = getUser();
+
+        //如果是admin账号没有部门信息
+        if (!"admin".equals(user.getLoginName())) {
+            model.addAttribute("deptName", user.getDept().getDeptName());
+            model.addAttribute("dwname", getOrgan().getDeptName());
+        }
+
+        List<Role> roles = roleService.selectRolesByUserId(user.getUserId());
+        //如果是供应商
+        if (user.getDeptId() != null
+                && roles.stream().anyMatch(r -> r.getRoleId().equals("48c7e505c0b94be698e31aa50d6a00f5"))) {
+            //获取供应商信息
+            Supplier supplier = supplierServ.findById(user.getDeptId());
+
+            //如果未审核通过，跳转到完善供应商信息页面
+            if (null != supplier) {
+                model.addAttribute("supplier", supplier);
+                //审核通过正常登录
+                if(supplier.getStatus().equals(Supplier.StatusEnum.FAILURE.status) || supplier.getStatus().equals(Supplier.StatusEnum.TO_BE_SUBMIT.status)) {
+                    //不通过可重新编辑
+                    return "supplier/edit1";
+                } else if(supplier.getStatus().equals(Supplier.StatusEnum.WAIT.status)) {
+                    //等待审核只能查看
+                    return "supplier/view";
+                }else if (supplier.getStatus().equals(Supplier.StatusEnum.DELETED.status)) {
+                    return "login";
+                }
+            }
+
+
+        }
+
+
+        //如果是专家
+        if (user.getDeptId() != null
+                && roles.stream().anyMatch(r -> r.getRoleId().equals("05bd367cb8e0431b9dc6d1459c296836"))) {
+            //获取供专家信息
+            ScPszj scPszj = scPszjService.selectScPszjById(user.getDeptId());
+
+            //如果未审核通过，跳转到完善供应商信息页面
+            if (null != scPszj) {
+                ScPszjLog  log = new ScPszjLog();
+                log.setScPszjId(scPszj.getId());
+                log.setUserId(scPszj.getLoginName());
+                List<ScPszjLog> scPszjLogs = scPszjLogMapper.selectScPszjLogList(log);
+
+                ScPszj scPszj1 = scPszjService.selectScPszjFromId(user.getDeptId());
+                String pmstr="";
+                String pspm = scPszj.getPspm();
+                if (pspm !=null){
+
+                    String[] split = pspm.split(",");
+                    List<String> stringList = new ArrayList<String>(Arrays.asList(split));
+
+                    if (stringList!=null && stringList.size()>0){
+                        List<String> dmmcList= scZjcqcjrMapper.selectDmmcByDmid(stringList);
+                        for (String s : dmmcList) {
+                            pmstr+=s;
+                            pmstr+=",";
+                        }
+                    }
+                    //查询代码内容返回代码名称
+
+                }
+
+                if (pmstr.length()>2){
+                    String substring = pmstr.substring(0, pmstr.length() - 1);
+                    scPszj.setPspm(substring);
+                }
+
+                model.addAttribute("pszj", scPszj);
+                model.addAttribute("scPszjLogs", scPszjLogs);
+                model.addAttribute("scPszj1", scPszj1);
+
+                //审核通过正常登录
+//                if(scPszj.getEnabled().equals(ScPszj.EnabledEnum.FAILURE.status) ) {
+//                    //不通过可重新编辑
+//                    return "expert_regist";
+//                }else if(scPszj.getEnabled().equals(ScPszj.EnabledEnum.WAIT.status)) {
+//                    //等待审核只能查看
+//                    return "expert_regist";
+//                }else if(scPszj.getEnabled().equals(ScPszj.EnabledEnum.DELETED.status)) {
+//                    //等待审核只能查看
+//                    return "expert_regist";
+//              }
+                if(scPszj.getEnabled().equals(ScPszj.EnabledEnum.FAILURE.status)  || scPszj.getEnabled().equals(ScPszj.EnabledEnum.DELETED.status) || scPszj.getEnabled().equals(ScPszj.EnabledEnum.TO_BE_SUBMIT.status)) {
+                    return "expert_regist";
+                }
+
+                if( scPszj.getEnabled().equals(ScPszj.EnabledEnum.WAIT.status)) {
+                    return "expert_auditView";
+                }
+
+            }
+        }
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            Supplier supplier = supplierServ.findById(user.getDeptId());
+            model.addAttribute("gys", supplier.getName());
+        }
+        // 根据用户id取出菜单
+        List<Menu> menus = menuService.selectMenusByUserId(user.getUserId());
+        model.addAttribute("menus", menus);
+        model.addAttribute("user", user);
+
+        model.addAttribute("copyrightYear", huazhouConfig.getCopyrightYear());
+
+        model.addAttribute("huazhouConfig", huazhouConfig);
+
+        ChangeDiagram cd = changeDiagramService.loadPicture();
+        model.addAttribute("cd", cd);
+
+        model.addAttribute("host", host);
+        //如果是供应商
+        if (ShiroUtils.getSubjct().hasRole("gys")) {
+            return "index_other";
+        }
+        //如果是专家
+        if (ShiroUtils.getSubjct().hasRole("zj")) {
+            return "index_other";
+        }
+        //如果是代理机构
+        if (ShiroUtils.getSubjct().hasRole("daili")) {
+            return "index_other";
+        }
+        return "index";
+    }
+
+
+    @ResponseBody
+    @PostMapping("/system/amount")
+    public Amount amount(Model model) {
+
+        Amount amount = null;
+        return amount;
+    }
+
+
+    @ResponseBody
+    @PostMapping("/system/gysxx")
+    public Amount gysxx(Model model) {
+        return null;
+    }
+
+
+    @ResponseBody
+    @PostMapping("/system/contract")
+    public Amount contract(Model model) {
+        return null;
+    }
+
+
+    //首页图标统计分析
+    @GetMapping("/system/main")
+    public String main(AssetForm assetForm, Amount amount, Model model) {
+        model.addAttribute("config", huazhouConfig);
+        model.addAttribute("version", huazhouConfig.getVersion());
+        List<Map<String, Object>> pieDatas = new ArrayList<Map<String, Object>>();
+        model.addAttribute("pieDatas", pieDatas);
+
+        List<Map<String, Object>> assetFormList = Lists.newArrayList();
+        //图表提示信息
+        List<String> legend_data = new ArrayList<String>();
+        //x轴坐标信息
+        List<String> yAxis_data = new ArrayList<String>();
+        //部门id
+        List<String> deptIds = new ArrayList<String>();
+        //项目金额区间
+        Set<Integer> moneyScopes = new HashSet<Integer>();
+        Map<String, Double> series = new HashMap<String, Double>();
+        //图表数据结果集信息
+        List<Object> series_datas = Lists.newArrayList();
+        //任务块信息
+        ArrayList<SeriesMsg> msgs = new ArrayList<>();
+
+        //判断权限是否可以查看所有列表
+        /*if (!SecurityUtils.getSubject().isPermitted("asset:assetForm:all")) {
+            assetForm.setSysDeptId(getUser().getDeptId());
+        }*/
+
+
+        User u = getUser();
+        /*List<Role> re = userService.selectUserRoles(u.getUserId());
+        //boolean b =re.contains(SystemEntityVariables.role_cgdw);
+        int i = 0;
+        for (Role role : re) {
+            if (SystemEntityVariables.role_cgdw.equals(role.getRoleKey())){
+                i=1;
+            }
+            if (SystemEntityVariables.role_zjshr.equals(role.getRoleKey())){
+                i=2;
+            }
+
+        }*/
+        String leader = u.getLeader();
+        if ("0".equals(leader) || "admin".equals(u.getLoginName())) {
+            //申报人填充信息块
+            msgs.add(new SeriesMsg("已申报项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "").size()), "layui-bg-blue", "iconfont icon-weitongguohetong", "/asset/assetForm/cgrysb"));
+            msgs.add(new SeriesMsg("未提交项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "0").size()), "layui-bg-orange", "iconfont icon-yitongguohetong", "/asset/assetForm"));
+            msgs.add(new SeriesMsg("审核完成项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "2").size()), "layui-bg-red", "iconfont icon-yishenhe", "/asset/assetForm/cgr"));
+            msgs.add(new SeriesMsg("全部项目", String.valueOf(assetFormService.selectAssetFormMyListNumAll(assetForm, "").size()), "layui-bg-green", "iconfont icon-weishenhe", "/asset/assetForm/cgr"));
+        } else {
+            /*String deptId = userService.getDeptId(u.getUserId());
+            Dept dept = deptService.selectDeptById(deptId);
+            assetForm.setDwId(dept.getParentId());*/
+            assetForm.setDwId(getOrgan().getDeptId());
+            //封装处室id
+            assetFormList = assetFormService.selectAssetSumMap(assetForm);
+
+            AssetForm s = new AssetForm();
+            s.setLoginName(getUser().getUserName());
+            s.setPageNum(1);
+            s.setPageSize(1000);
+            //审批人填充信息块
+            msgs.add(new SeriesMsg("已审批项目", String.valueOf(assetFormService.selectAssetFormListAllNum(assetForm, "").size()), "layui-bg-blue", "iconfont icon-weitongguohetong", "/asset/assetForm/bdw"));
+            //msgs.add(new SeriesMsg("未审批项目", String.valueOf(assetFlowService.selectAssetFlowListNum(new AssetForm()).size()), "layui-bg-orange", "iconfont icon-yitongguohetong", "/asset/assetFlow"));
+            msgs.add(new SeriesMsg("未审批项目", String.valueOf(assetFlowService.getAssetForms(s).size()), "layui-bg-orange", "iconfont icon-yitongguohetong", "/asset/assetFlow"));
+            //msgs.add(new SeriesMsg("单位审批完成总金额", assetFormService.selectAssetFormListAllSum(assetForm, assetFormList).getSunMoney(), "layui-bg-green", "iconfont icon-weishenhe", "/asset/manySided"));
+            msgs.add(new SeriesMsg("单位审批完成总金额", assetFormService.selectAssetFormListDwAllSum(assetForm).getSunMoney(), "layui-bg-green", "iconfont icon-weishenhe", "/asset/manySided"));
+            msgs.add(new SeriesMsg("审核完成项目", String.valueOf(assetFormService.selectAssetFormListAllNum(assetForm, "2").size()), "layui-bg-red", "iconfont icon-yishenhe", "/asset/assetForm/bdw"));
+        }
+
+        /*//根据权限判断申报人和审批人
+        if (SecurityUtils.getSubject().isPermitted("asset:assetForm:batchRemove")) {
+            //申报人填充信息块
+            msgs.add(new SeriesMsg("已申报项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "").size()), "layui-bg-blue", "iconfont icon-weitongguohetong", "/asset/assetForm/cgrysb"));
+            msgs.add(new SeriesMsg("未提交项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "0").size()), "layui-bg-orange", "iconfont icon-yitongguohetong", "/asset/assetForm"));
+            msgs.add(new SeriesMsg("审核完成项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "2").size()), "layui-bg-red", "iconfont icon-yishenhe", "/asset/assetForm/cgrysh"));
+            msgs.add(new SeriesMsg("全部项目", String.valueOf(assetFormService.selectAssetFormMyListNum(assetForm, "").size()), "layui-bg-green", "iconfont icon-weishenhe", "/asset/assetForm/cgr"));
+        } else {
+//            if(SecurityUtils.getSubject().isPermitted("asset:assetForm:batchRemove")){
+//
+//            }
+            //审批人填充信息块
+            msgs.add(new SeriesMsg("已审批项目", String.valueOf(assetFormService.selectAssetFormListAllNum(assetForm, "").size()), "layui-bg-blue", "iconfont icon-weitongguohetong", "/asset/assetForm/bdw"));
+            msgs.add(new SeriesMsg("未审批项目", String.valueOf(assetFlowService.selectAssetFlowListNum(new AssetForm()).size()), "layui-bg-orange", "iconfont icon-yitongguohetong", "/asset/assetFlow"));
+            msgs.add(new SeriesMsg("单位审批完成总金额", assetFormService.selectAssetFormListAllSum(assetForm, assetFormList).getSunMoney(), "layui-bg-green", "iconfont icon-weishenhe", "/asset/manySided"));
+            msgs.add(new SeriesMsg("审核完成项目", String.valueOf(assetFormService.selectAssetFormListAllNum(assetForm, "2").size()), "layui-bg-red", "iconfont icon-yishenhe", "/asset/assetForm/bdw"));
+        }*/
+
+        //区分代理机构数据
+        if (!SecurityUtils.getSubject().isPermitted("asset:fBXXBA:container")) {
+
+            //价格金额区间
+            for (Map<String, Object> map : assetFormList) {
+                String deptId = (String) map.get("SYS_DEPT_ID");
+                assetForm.setSysDeptId(deptId);
+                List<Map<String, Object>> asset = assetFormService.selectScopeSumMap(assetForm);
+                map.put("SCOPEMAP", asset);
+
+                deptIds.add(deptId);
+
+                for (Map<String, Object> data : asset) {
+                    series.put(deptId + "--" + data.get("MONEY_SCOPE"),
+                            ((java.math.BigDecimal) (data.get("SCOPESUM"))).doubleValue());
+
+                    if (CheckUtil.isEmpty(data.get("MONEY_SCOPE"))) {
+                        moneyScopes.add(0);
+                    } else {
+                        moneyScopes.add(((java.math.BigDecimal) (data.get("MONEY_SCOPE"))).intValue());
+                    }
+                }
+            }
+
+            //对集合进行排序
+            Collections.reverse(deptIds);
+
+            //价格金额区间对应统计
+            for (Integer moneyScope : moneyScopes) {
+                //封装返回的eachars series属性数据
+                SeriesData series_data = new SeriesData();
+
+                List<Double> v_data = Lists.newArrayList();
+                for (String deptId : deptIds) {
+                    Double data = series.get(deptId + "--" + moneyScope);
+                    v_data.add(data == null ? 0.0 : data);
+                }
+
+                series_data.setName(CommonConstant.OA_ASSET_FORM_MONEY_SCOPE_Map.get(moneyScope));
+                series_data.setData(v_data);
+                series_data.setBarMaxWidth("100");
+                series_datas.add(series_data);
+                legend_data.add(CommonConstant.OA_ASSET_FORM_MONEY_SCOPE_Map.get(moneyScope));
+            }
+
+
+            //封装各处室名称
+            for (String deptId : deptIds) {
+                yAxis_data.add("" + deptService.selectDeptOnlyById(deptId).getDeptName() + "");
+            }
+        } else {
+
+            //封装返回数据属性
+            Data data = new Data();
+            ArrayList<Integer> integers = new ArrayList<>();
+            //根据当前月份第一天最后一天查询对应的数据
+            for (Map.Entry<String, String> entry : CommonConstant.OA_ASSET_FORM_MONTH_Map.entrySet()) {
+
+                assetForm.setStartDate(entry.getKey());
+                assetForm.setEndDate(entry.getValue());
+                List<AssetForm> assetForms = fBXXBService.selectListForChart(assetForm);
+                integers.add(assetForms.size());
+            }
+            //统计提示信息
+            data.setName("月份总计项目数量");
+            //统计数据
+            data.setData(integers);
+            series_datas.add(data);
+
+            //封装月份
+            for (String s : CommonConstant.MONTH_DATA) {
+                yAxis_data.add(s + "月");
+            }
+
+            msgs.clear();
+            //代理机构返回的信息块
+            msgs.add(new SeriesMsg("已备案项目", String.valueOf(fBXXBService.selectListForStatus("1").size()), "layui-bg-blue", "iconfont icon-weitongguohetong", "/asset/fBXXB/xmcx"));
+            msgs.add(new SeriesMsg("未备案项目", String.valueOf(fBXXBService.selectListForStatus("").size()), "layui-bg-orange", "iconfont icon-yitongguohetong", "/asset/fBXXB"));
+            msgs.add(new SeriesMsg("已备案合同项目", String.valueOf(fBXXBService.selectListForHtzt("1").size()), "layui-bg-green", "iconfont icon-weishenhe", "/asset/fBXXB/xmcx"));
+            msgs.add(new SeriesMsg("未备案合同项目", String.valueOf(fBXXBService.selectListForHtzt("").size()), "layui-bg-red", "iconfont icon-yishenhe", "/asset/fBXXB/xmcx"));
+
+        }
+
+        // 取身份信息查询登录日志
+        User user = getUser();
+        Logininfor logininfor = new Logininfor();
+        logininfor.setLoginName(user.getLoginName());
+        List<Logininfor> logininfors = logininforService.selectLogininForLoginName(logininfor);
+
+
+        model.addAttribute("legend_data", legend_data);
+        model.addAttribute("yAxis_data", yAxis_data);
+        model.addAttribute("series_data", series_datas);
+        model.addAttribute("user", user);
+        model.addAttribute("logininfo", logininfors);
+        model.addAttribute("msg_data", msgs);
+        model.addAttribute("assetFormList", assetFormList);
+//        if(SecurityUtils.getSubject().isPermitted("asset:assetForm:all")){
+//            return "main1";
+//        }else {
+//            return "main";
+//        }
+        return "main";
+    }
+
+
+    @GetMapping("/system/main1")
+    public String main1(Model model) {
+        return "main1";
+    }
+
+
+
+
+
+    @ResponseBody
+    @PostMapping("/system/lineamount")
+    public List<Amount> lineAmount(Amount amount, Model model) {
+
+        return null;
+    }
+
+
+    // 系统介绍
+    @ResponseBody
+    @PostMapping("/system/cust")
+    public List<Amount> cust(Amount amount, Model model) {
+        return null;
+    }
+
+
+    @ResponseBody
+    @PostMapping("/system/index")
+    public FMap  indexData(){
+        JSONObject result = new JSONObject();
+        //资产统计
+          statisticsAssetCard(result);
+        //采购统计  计划总数  审批完成总金额  已审批  待审批
+         statisticsAssetForm(result);
+        return ResultUtil.success(result);
+    }
+
+//    @ResponseBody
+//    @PostMapping("/system/index/asset")
+//    public FMap  indexAssetData(){
+//        JSONObject result = new JSONObject();
+//         //资产统计
+//          statisticsAssetCard(result);
+//        return ResultUtil.success(result);
+//    }
+
+
+
+    @ResponseBody
+    @PostMapping("/system/indexDayData")
+    public FMap  indexDayData(@RequestBody Finder finder) {
+        //开标日历
+        return ResultUtil.success(openingDay(finder));
+    }
+
+    private JSONObject statisticsAssetForm(JSONObject result) {
+        //采购统计  计划总数  审批完成总金额  已审批  待审批
+        List<NdAssetForm> assetFormList = ndAssetFormService.selectNdAssetFormList(null);
+        //计划总数
+        result.put("assetFormTotalNumber",assetFormList.stream().filter(item -> !item.getZt().equals("0")).count());
+        //审批完成总金额
+        result.put("assetFormTotalAmount",assetFormList.stream().filter(item -> item.getZt().equals("2")).map(NdAssetForm::getProgramBudget).reduce(BigDecimal.ZERO,BigDecimal::add));
+        //已审批数
+        result.put("assetFormApproved",assetFormList.stream().filter(item -> item.getZt().equals("2") || item.getZt().equals("applyAsset")).count());
+        //待审批数
+        result.put("assetFormPendingApproved",assetFormList.stream().filter(item -> !item.getZt().equals("2") && !item.getZt().equals("0") && !item.getZt().equals("applyAsset")).count());
+        //获取审批流程名称
+        List<DictData> auditList = super.getByDict("audit_list");
+        //审批部门
+        List<String>  taskNames = new ArrayList<>();
+        //审批部门代办任务
+        List<Long>  taskNumbers = new ArrayList<>();
+        auditList.stream().filter(item -> !item.getDictValue().equals("1")).forEach(item -> {
+                taskNames.add(item.getDictLabel());
+                taskNumbers.add(assetFormList.stream().filter(as -> as.getZt().equals(item.getDictValue())).count());
+      });
+
+        //获取所有代办用户Id
+        result.put("taskNames",taskNames);
+        result.put("taskNumbers",taskNumbers);
+        return result;
+    }
+
+
+    public  JSONObject   statisticsAssetCard(JSONObject result){
+        List<Category> categoryList = categoryService.selectAssetCartCategoryData();
+         long assetCount = assetCardSrv.findByAssetCount();
+       //资产总数
+        result.put("assetCardTotalNumber",assetCount);
+        //在用资产
+        result.put("inUseTotalNumber",0);
+        //空闲资产
+        result.put("leaveUnusedTotalNumber",0);
+        //变更资产
+        result.put("changeTotalNumber",0);
+        //资产名称
+        List<String>  assetCardNames = new ArrayList<>();
+        //在用数量
+        List<Long>  assetCardInUseNumbers= new ArrayList<>();
+        //空闲数量
+        List<Long>  assetCardIdleNumbers= new ArrayList<>();
+        //在用数量
+        List<Map<String,Object>>  assetCardUseData = new ArrayList<>();
+        //空闲数量
+        List<Map<String,String>>  assetCardIdleData = new ArrayList<>();
+        long  totalNumber = 0;
+        result.put("inUseTotalNumber",assetCardSrv.findTotalNumber(AssetCard.StatusEnum.在用.status));
+        result.put("leaveUnusedTotalNumber",assetCardSrv.findTotalNumber(AssetCard.StatusEnum.闲置.status));
+        result.put("changeTotalNumber",assetCardSrv.findTotalNumber(AssetCard.StatusEnum.在途.status));
+          for(Category item:categoryList){
+                assetCardNames.add(item.getDmmc());
+                String id = item.getId().substring(0, 3);
+                assetCardInUseNumbers.add(assetCardSrv.findTypeTotalNumber(id,AssetCard.StatusEnum.在用.status.intValue()));
+                assetCardIdleNumbers.add(assetCardSrv.findTypeTotalNumber(id,AssetCard.StatusEnum.闲置.status.intValue()));
+                Map<String,Object>  pMap = new HashMap<>();
+                long assetCartCount = assetCardSrv.findTypeTotalNumber(id, AssetCard.StatusEnum.在用.status.intValue());
+                pMap.put("value",assetCartCount);
+                pMap.put("name",item.getDmmc());
+                totalNumber += assetCartCount;
+                assetCardUseData.add(pMap);
+                Map<String,String>  pMap1 = new HashMap<>();
+                pMap1.put("value",String.valueOf(assetCardSrv.findTypeTotalNumber(id, AssetCard.StatusEnum.闲置.status.intValue())));
+                pMap1.put("name",item.getDmmc());
+                assetCardIdleData.add(pMap1);
+            };
+        Map<String,Object>  useObj = new HashMap<>(1);
+        useObj.put("value",totalNumber);
+
+        Map<String,String>  decalObj = new HashMap<>(1);
+        decalObj.put("symbol","none");
+        Map<String,Object>  itemStyleObj = new HashMap<>(2);
+        itemStyleObj.put("color","none");
+        itemStyleObj.put("decal",decalObj);
+        useObj.put("itemStyle",itemStyleObj);
+
+        Map<String,Object>  labelObj = new HashMap<>(1);
+        labelObj.put("show",false);
+        useObj.put("label",labelObj);
+        assetCardUseData.add(useObj);
+
+        result.put("assetCardNames",assetCardNames);
+        result.put("assetCardNumbers",assetCardInUseNumbers);
+        result.put("assetCardIdleNumbers",assetCardIdleNumbers);
+        result.put("assetCardIdleData",assetCardIdleData);
+        result.put("assetCardUseData",assetCardUseData);
+      return  result;
+    }
+
+
+ public  long getAssetCartCount(List<AssetCard> assetCards ,String id,int  status){
+     return   assetCards.stream().filter(it ->  CheckUtil.isNotEmpty(it.getAssetReg()) && it.getStatus() == status && it.getAssetReg().getAssetCategoryNo().contains(id)).count();
+ }
+
+
+    List<JSONObject> openingDay(@RequestBody Finder finder){
+        Rounds findRounds = new Rounds();
+        String startTime = finder.getStartTime();
+        Date formartDate = DateUtil.str2Date(startTime);
+        Calendar ca  = Calendar.getInstance();
+        ca.setTime(formartDate);
+        int year = ca.get(Calendar.YEAR);
+        int month =  ca.get(Calendar.MONTH)+1;
+        String firstDayOfMonth = DateUtils.getFisrtDayOfMonth(year, month);
+        String lastDayOfMonth = DateUtils.getLastDayOfMonth(year, month);
+        findRounds.setStartTime(DateUtil.str2DateTime(firstDayOfMonth));
+        findRounds.setEndTime(DateUtil.str2DateTime(lastDayOfMonth));
+        findRounds.setReleaseState("2");
+        List<Rounds> rounds = roundsService.selectRoundsList(findRounds);
+        Map<String ,Integer> roundsMap = new HashMap<>();
+        for(Rounds item : rounds){
+            Integer count = 0;
+            String date = getKey(item.getBidOpeningTime());
+            if(roundsMap.containsKey(date)){
+                count = roundsMap.get(date);
+            }
+            count ++;
+            roundsMap.put(date,count);
+        }
+      List<JSONObject> dayList = new ArrayList<>();
+    for(String key : roundsMap.keySet()){
+        JSONObject obj = new JSONObject();
+        obj.put("day",key);
+        obj.put("val",roundsMap.get(key));
+        dayList.add(obj);
+    }
+        return dayList;
+    }
+
+
+    public  String getKey(Date date){
+        Calendar ca  = Calendar.getInstance();
+        ca.setTime(date);
+        int year = ca.get(Calendar.YEAR);
+        int month =  ca.get(Calendar.MONTH)+1;
+        int day=  ca.get(Calendar.DATE);
+        return year +"-"+  month + "-" +day;
+    }
+
+}

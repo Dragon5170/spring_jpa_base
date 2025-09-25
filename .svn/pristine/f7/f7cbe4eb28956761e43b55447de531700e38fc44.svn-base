@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<head>
+</head>
+<script src="/js/commonCss.js"></script>
+<script src="/js/commonJs.js"></script>
+<link href="/css/styleList.css" rel="stylesheet">
+<body class="white-bg">
+<form id="sbdj_">
+    <!--查询表头-->
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6">
+                    <i class="layui-icon layui-icon-search c_e01f1f"></i>
+                    查询条件
+                </div>
+                <div class="layui-col-xs6 text-right" style="padding-right: 25px;">
+                    展开更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">项目名称:&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                        <input type="text" id="searchName" name="searchName" required lay-verify="required" placeholder="请输入项目名称"
+                               autocomplete="off" class="form-control">
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search"></i>搜索</button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</form>
+<!--供应商列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s">
+            <i class="layui-icon layui-icon-list c_e01f1f"></i>
+            评价项目列表
+        </div>
+
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <table id="table" class="bootstrap-table table-striped"></table>
+    </div>
+
+</div>
+
+<div class="iframe-layer" id="task_detail_win" style="display:none;">
+    <iframe id="task_detail" src="" width="100%" height="470" frameborder="0"></iframe>
+    <br class="clearfloat">
+    <p class="line"></p>
+</div>
+
+
+<div class="foot_btn">
+</div>
+
+
+<script>
+   let agencyId =  getUrlPara("agencyId");
+   let systemType =  getUrlPara("systemType");
+   let startTime =  getUrlPara("startTime");
+   let endTime =  getUrlPara("endTime");
+
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+    $(function() {
+        showPage()
+    });
+
+    function showPage() {
+        $('.bootstrap-table').bootstrapTable({
+            method: 'get',
+            url: '/evaluate/agency/summaryDetail',
+            cache: false,
+            contentType: "application/json",
+            pagination: true, //是否显示分页（*）
+            sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+            detailView: false, //是否显示父子表
+            dataField: "rows",
+            sortable: true, //是否启用排序
+            sortOrder: "desc", //排序方式
+            queryParamsType: '',
+            queryParams: function (params) {
+                return {
+                    searchName: $('#searchName').val(),
+                    systemType: systemType,
+                    startTime: startTime,
+                    endTime: endTime,
+                    id: agencyId,
+                    pageNum: params.pageNumber,
+                    pageSize: params.pageSize,
+                }
+            },
+              columns : [
+                {
+                    title: '序号',
+                    width: 60,
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        return index + 1;
+                    }
+                }, {
+                    field: 'PROGRAM_NAME',
+                    title: '项目名称',
+                    align: 'center',
+                }, {
+                    field: 'PURCHASE_COMPANY',
+                    title: '采购单位',
+                    align: 'center',
+                }, {
+                    field: 'PROGRAM_BUDGET',
+                    title: '项目金额(元)',
+                    align: 'center',
+                }, {
+                    field: 'SYSTEM_NAME',
+                    title: '评价体系',
+                    align: 'center',
+                }, {
+                    field: 'SYSTEM_TYPE',
+                    title: '评价类型',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        if (value == 1) {
+                            return '<span >项目评价</span>';
+                        } else if (value == 2) {
+                            return '<span >信用评价</span>';
+                        }
+                    }
+                },{
+                    field: 'EVALUATE_USER_NAME',
+                    title: '评价人员',
+                    align: 'center',
+                }, {
+                    field: 'SCORE_TIME',
+                    title: '评价时间',
+                    align: 'center',
+                    width:160
+                },{
+                    field: 'TOTAL_SCORE',
+                    title: '评价总得分',
+                    align: 'center',
+                    width:160
+                },{
+                    field: 'cz',
+                    title: '<i class="fa fa-hand-paper-o c_e66f09"></i>&nbsp;操作',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        var actions = [];
+                        actions.push('<button class="btn btn-primary btn-sm"  title="查看" onclick="view(\''+row.PROJECT_ID+'\')" ><i class="fa fa-eye" aria-hidden="true"></i>&nbsp;查看</button> ');
+                        return actions.join('')
+                    }
+                }]
+        });
+    }
+
+
+   function view(id) {
+       var url = '/html/evaluate/agency/view.html?id='+id
+       layer_showAuto('查看',url,1100,900,true);
+   }
+
+    //启动加载数据
+    $(function () {
+        $('#search').click(function () {
+            reload();
+        });
+
+        $('#keyword').keyup(function (event) {
+            if (event.keyCode == '13') {
+                reload();
+            }
+        });
+
+    });
+
+
+    function reset_form() {
+        $("#searchName").val('');
+        $('.bootstrap-table').bootstrapTable('refresh', {
+            query: {
+                "pageNum": 0
+            }
+        });
+    }
+
+
+    //刷新数据
+    function reload() {
+        var user_search_value = {};
+        var search_form = $("#sbdj_form").serializeArray();
+        $.each(search_form, function (i, field) {
+            user_search_value[field.name] = field.value;
+        });
+
+        var opt = {query: user_search_value};
+        $('#table').bootstrapTable('refresh', opt);
+        //   $('#table').bootstrapTable('refresh');
+    }
+
+
+</script>
+</body>
+</html>

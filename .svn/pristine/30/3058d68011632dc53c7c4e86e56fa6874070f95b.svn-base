@@ -1,0 +1,402 @@
+/*package com.huazhou.project.monitor.job.task;
+
+import java.util.Date;
+import java.util.List;
+
+import org.apache.commons.lang3.math.NumberUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import com.huazhou.common.interfaceBean.BidRecord;
+import com.huazhou.common.interfaceBean.ContractAnnou;
+import com.huazhou.common.interfaceBean.ContractRecord;
+import com.huazhou.common.interfaceBean.RequestRecord;
+import com.huazhou.common.msg.BidResponse;
+import com.huazhou.common.msg.ContractResponse;
+import com.huazhou.common.msg.RecordResponse;
+import com.huazhou.common.utils.BankInterCoreUtils;
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.bank.bidRecord.service.IBidRecordService;
+import com.huazhou.project.bank.contractAnnou.service.IContractAnnouService;
+import com.huazhou.project.bank.contractRecord.service.IContractRecordService;
+
+*//**
+ * 定时任务调度测试
+ * 
+ * @author huazhou
+ *//*
+@Component("bankTask")
+public class CopyOfBankBidDataTask
+{
+
+	
+	 @Autowired
+	 private IBidRecordService bidRecordService;
+	 
+	 @Autowired
+	 private IContractAnnouService contractAnnouService;	 
+	 
+	 
+	 
+	 @Autowired
+	 private IContractRecordService contractRecordService ;
+	 
+	 @Autowired
+	 private HuazhouConfig huazhouConfig ;
+	
+ *//**
+  * 
+  5.1	供应商中标信息反馈接口()
+?	接口说明：银行从财政厅实时查询供应商中标环节的数据
+?	数字签名需要组织的字符串的数据字段：
+?	transcode+userid+reqdate+ReqTime+startdate+enddate+pageno+querynum
+?	必须按照这个字段的顺序来组织字符串否则会造成数据的不匹配
+?	请求报文
+序号	名称	字段含义	类型长度	是否必输	描述
+1	StartDate	查询起始日期	NUMBER(8)	必输	中标日期
+2	EndDate	查询终止日期	NUMBER(8)	必输	中标日期
+3	PageNo	显示页号	NUMBER(2)		从起始页开始显示分页的页码，每次请求报文上送要请求的页码，从1开始
+4	QueryNum	每页显示条数	NUMBER(2)		缺省值最大50条
+分页的每一页显示的记录的条数，这个分页显示的条数不允许修改
+5	DigitalSign	数字签名加密后的字符串	VARCHAR(2000)		私钥签名后的字符串 
+  *//*
+    public void bankBidDataTask(String params )
+    {
+    	Date beginDate = DateUtils.addDays(new Date(), -1);
+    	String startDate = DateUtils.parseDateToStr("yyyyMMdd", beginDate);
+    	String endDate = DateUtils.dateTimeNow("yyyyMMdd");
+    	
+    	if(StringUtils.isNotEmpty(params) && params.contains(";")){
+    		String[] dates = params.split(";");
+    		
+    		if(dates!=null && dates.length == 2 && StringUtils.isNotEmpty(dates[0])  && StringUtils.isNotEmpty(dates[1]) ){
+    			startDate = dates[0] ;
+    			endDate = dates[1] ;
+    		}
+    		
+    	}
+    	
+    	
+    	Integer curPage = 1;
+    	
+    
+    	RequestRecord recode = new RequestRecord();
+		recode.setStartDate(startDate);
+		recode.setEndDate(endDate);
+		recode.setPageNo(curPage);
+		recode.setQueryNum(huazhouConfig.getQueryNum());
+		
+		BidResponse reponse =  BankInterCoreUtils.BankBidData(recode); 
+		
+		
+		Integer pageCount = 1;
+		
+		
+		if(reponse != null && reponse.getBidResponseBody()!= null &&  reponse.getBidResponseBody().getBidRecord()!=null){
+			
+			List<BidRecord> bidRecords = reponse.getBidResponseBody().getBidRecord();
+			
+			 
+			
+			
+			pageCount  =	saveOrUpdateBidRecord(bidRecords,pageCount);
+			  
+			
+			for(curPage++ ; curPage <= pageCount ; ){
+				bankBidData(curPage);
+				curPage++;
+			}
+			
+			
+		}
+		
+		
+    }
+    
+    
+    *//**
+     * 5.2	供应商合同公告信息反馈接口（）
+接口说明：银行从财政厅实时查询供应商合同公告环节的数据。
+?	数字签名需要组织的字符串的数据字段：
+?	transcode+userid+reqdate+ReqTime+startdate+enddate+pageno+querynum
+?	必须按照这个字段的顺序来组织字符串否则会造成数据的不匹配
+
+?	请求报文
+序号	名称	字段含义	类型长度	是否必输	描述
+1	StartDate	查询起始日期	NUMBER(8)	必输	合同公告日期
+2	EndDate	查询终止日期	NUMBER(8)	必输	合同公告日期
+3	PageNo	显示页号	NUMBER(2)		从起始页开始显示分页的页码
+4	QueryNum	每页显示条数	NUMBER(2)		缺省值最大50条
+分页的每一页显示的记录的条数，这个分页显示的条数的值可以修改自己定义
+5	DigitalSign	数字签名加密后的字符串	VARCHAR(2000)		私钥签名后的字符串 
+      
+     *//*
+    public void bankContractDataTask(String params )
+    {
+    	
+    	Date beginDate = DateUtils.addDays(new Date(), -1);
+    	String startDate = DateUtils.parseDateToStr("yyyyMMdd", beginDate);
+    	String endDate = DateUtils.dateTimeNow("yyyyMMdd");
+    	
+    	if(StringUtils.isNotEmpty(params) && params.contains(";")){
+    		String[] dates = params.split(";");
+    		
+    		if(dates!=null && dates.length == 2 
+    				&& StringUtils.isNotEmpty(dates[0])  
+    				&& StringUtils.isNotEmpty(dates[1]) ){
+    			startDate = dates[0] ;
+    			endDate = dates[1] ;
+    		}
+    		
+    	}
+    	
+    	
+    	Integer curPage = 1;
+    	
+    
+    	RequestRecord recode = new RequestRecord();
+		recode.setStartDate(startDate);
+		recode.setEndDate(endDate);
+		recode.setPageNo(curPage);
+		recode.setQueryNum(huazhouConfig.getQueryNum());
+		
+		
+		contractAnnousData(recode,curPage);
+		
+		
+    }
+     
+    private void  contractAnnousData(RequestRecord recode,Integer curPage)
+    {
+    	 recode.setPageNo(curPage);
+ 		
+		ContractResponse reponse  =  BankInterCoreUtils.BankContractData(recode); 
+		
+		 Integer pageCount =  1;
+		
+		if(reponse != null && reponse.getContractResponseBody()!= null &&  reponse.getContractResponseBody().getContracts()!=null){
+			
+			List<ContractAnnou> contractAnnous = reponse.getContractResponseBody().getContracts();
+			
+			if(!contractAnnous.isEmpty()){
+				
+				
+				for(ContractAnnou contractAnnou  :contractAnnous){
+		     		 
+					
+					
+		    		if(  pageCount != contractAnnou.getPageCount()){
+		    			
+		    			pageCount = contractAnnou.getPageCount();
+		    		}
+					
+		    		
+		    		if(!NumberUtils.isParsable(contractAnnou.getContractAmount())){
+		    			
+		    			contractAnnou.setContractAmount(null);
+		    		}
+		    		
+					
+		     		ContractAnnou tempContractAnnou  = contractAnnouService.selectContractAnnouById(contractAnnou.getContractNoticeId());
+		    		
+		    		if(tempContractAnnou == null ){
+		    			  
+		    			contractAnnouService.insertContractAnnou(contractAnnou);
+		    		
+		    		}else{
+		    			 
+		    			contractAnnouService.updateContractAnnou(contractAnnou);
+		    		}
+					
+						
+				}
+                 
+				
+				if(curPage < pageCount)
+				    contractAnnousData(recode, ++curPage);
+                 
+			}
+			
+		}
+		
+		 
+    }
+    
+    *//**
+     * 5.3 供应商合同备案信息反馈接口（）
+接口说明：银行从财政厅实时查询供应商合同备案环节的数据。
+?	数字签名需要组织的字符串的数据字段：
+?	transcode+userid+reqdate+ReqTime+startdate+enddate+pageno+querynum
+?	必须按照这个字段的顺序来组织字符串否则会造成数据的不匹配
+
+?	传输格式
+请求报文
+序号	名称	字段含义	类型长度	是否必输	描述
+1	StartDate	查询起始日期	NUMBER(8)	必输	合同备案日期
+2	EndDate	查询终止日期	NUMBER(8)	必输	合同备案日期
+3	PageNo	显示页号	NUMBER(2)		从起始页开始显示分页的页码
+4	QueryNum	每页显示条数	NUMBER(2)		缺省值最大50条
+分页的每一页显示的记录的条数，这个分页显示的条数的值可以修改自己定义
+5	DigitalSign	数字签名加密后的字符串	VARCHAR(2000)		私钥签名后的字符串 
+       
+     *//*
+     
+    public void BankContractRecordDataTask(String params )
+    {
+    	
+    	Date beginDate = DateUtils.addDays(new Date(), -1);
+    	String startDate = DateUtils.parseDateToStr("yyyyMMdd", beginDate);
+    	String endDate = DateUtils.dateTimeNow("yyyyMMdd");
+    	
+    	if(StringUtils.isNotEmpty(params) && params.contains(";")){
+    		String[] dates = params.split(";");
+    		
+    		if(dates!=null && dates.length == 2 && StringUtils.isNotEmpty(dates[0])  && StringUtils.isNotEmpty(dates[1]) ){
+    			startDate = dates[0] ;
+    			endDate = dates[1] ;
+    		}
+    		
+    	}
+    	
+    	
+    	Integer curPage = 1;
+    	
+    
+    	RequestRecord recode = new RequestRecord();
+		recode.setStartDate(startDate);
+		recode.setEndDate(endDate);
+		recode.setPageNo(curPage);
+		recode.setQueryNum(huazhouConfig.getQueryNum());
+ 		
+		ContractRecordData(recode,curPage);
+		
+		
+    }
+     
+    private void  ContractRecordData(RequestRecord recode,Integer curPage)
+    {
+    	 recode.setPageNo(curPage);
+ 		
+    	 RecordResponse reponse  =  BankInterCoreUtils.BankRecordData(recode); 
+		
+		 Integer pageCount =  1;
+		
+		if(reponse != null && reponse.getRecordResponseBody()!= null &&  reponse.getRecordResponseBody().getRecords()!=null){
+			
+			List<ContractRecord> contractRecords = reponse.getRecordResponseBody().getRecords();
+			
+			if(!contractRecords.isEmpty()){
+				
+				
+				for(ContractRecord contractRecord  :contractRecords){
+		     		 
+					
+					
+		    		if(  pageCount != contractRecord.getPageCount()){
+		    			
+		    			pageCount = contractRecord.getPageCount();
+		    		}
+					
+					
+		    		ContractRecord tempContractRecord  =  this.contractRecordService.selectContractRecordById(contractRecord.getContractId());
+		    		
+		    		if(tempContractRecord == null ){
+		    			  
+		    			contractRecordService.insertContractRecord(contractRecord);
+		    		
+		    		}else{
+		    			 
+		    			contractRecordService.updateContractRecord(contractRecord);
+		    		}
+					
+						
+				}
+                 
+				
+				if(curPage < pageCount)
+					ContractRecordData(recode, ++curPage);
+                 
+			}
+			
+		}
+		
+		 
+    }
+    
+     
+    
+    
+    
+    
+    private void  bankBidData(Integer curPage)
+    {
+    	
+    	 
+    	
+    	Date beginDate = DateUtils.addDays(new Date(), -1);
+    	RequestRecord recode = new RequestRecord();
+		recode.setStartDate(DateUtils.parseDateToStr("yyyyMMdd", beginDate));
+		recode.setEndDate(DateUtils.dateTimeNow("yyyyMMdd"));
+		recode.setPageNo(curPage);
+		recode.setQueryNum(huazhouConfig.getQueryNum());
+		
+		BidResponse reponse =  BankInterCoreUtils.BankBidData(recode); 
+		
+		
+		 
+		
+		
+		if(reponse != null && reponse.getBidResponseBody()!= null &&  reponse.getBidResponseBody().getBidRecord()!=null){
+			
+			List<BidRecord> bidRecords = reponse.getBidResponseBody().getBidRecord();
+			
+			 saveOrUpdateBidRecord(bidRecords, null);
+		}
+		
+		 
+    }
+    
+    
+    
+    
+    private Integer saveOrUpdateBidRecord(List<BidRecord> bidRecords,Integer pageCount){
+    	 
+    	
+    	for(BidRecord bidRecord  :bidRecords){
+    		
+    		
+    		if(pageCount != null && pageCount != bidRecord.getPageCount()){
+    			
+    			pageCount = bidRecord.getPageCount();
+    		}
+    		
+    		
+    		if(!NumberUtils.isParsable(bidRecord.getBidAmount())){
+    			
+    			bidRecord.setBidAmount(null);
+    		}
+    		
+			 
+    		BidRecord tempbidRecord  = bidRecordService.selectBidRecordById(bidRecord.getNoticeId());
+    		
+    		if(tempbidRecord == null ){
+    			  
+    			bidRecordService.insertBidRecord(bidRecord) ;
+    		
+    		}else{
+    			 
+    			bidRecordService.updateBidRecord(bidRecord) ;
+    		}
+			
+				
+		}
+    	
+    	
+    	return pageCount;
+    	
+    }
+
+}
+*/

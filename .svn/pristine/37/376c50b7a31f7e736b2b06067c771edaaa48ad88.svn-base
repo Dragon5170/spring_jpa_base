@@ -1,0 +1,200 @@
+package com.huazhou.bid.supplier.controller;
+
+import com.huazhou.base.FMap;
+import com.huazhou.bid.opening.dto.Quotation;
+import com.huazhou.bid.opening.entity.AuxiliaryQuotation;
+import com.huazhou.bid.opening.service.IAuxiliaryQuotationService;
+import com.huazhou.bid.supplier.service.IFileDownloadService;
+import com.huazhou.bid.supplier.service.IFileUploadService;
+import com.huazhou.bid.supplier.service.PackageService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+
+/**
+ * 供应商报名--分包
+ * */
+@RestController
+@RequestMapping("/registration/package")
+public class RegistrationPackageController extends BaseController {
+
+    @Autowired
+    private IRegistrationPackageService registrationPackageService;
+
+    @Autowired
+    private SupplierServ supplierServ;
+
+    @Autowired
+    private  PackageService packageService;
+
+    @Autowired
+    private IFileUploadService uploadService;
+
+    @Autowired
+    private IFileDownloadService downloadService;
+
+    @Autowired
+    IAuxiliaryQuotationService auxiliaryQuotationService;
+
+    @GetMapping("/list")
+    public  Map  list(RegistrationPackage registrationPackage){
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            registrationPackage.setSupplierId(getSupplier().getId());
+        }
+        Page<RegistrationPackage> page = registrationPackageService.list(registrationPackage);
+      return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    public Supplier getSupplier(){
+        return supplierServ.findByLoginName(ShiroUtils.getLoginName());
+    }
+
+
+    @GetMapping("/upload_list")
+    public TableDataInfo uploadList(RegistrationPackage registration){
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            registration.setSupplierId(getSupplier().getId());
+            registration.setCreateBy(ShiroUtils.getUserId());
+        }
+        startPage();
+        List<Map<String,Object>> packageList = packageService.registrationUploadList(registration);
+        if(!CollectionUtils.isEmpty(packageList)){
+            for(Map<String,Object> item:packageList){
+                if(CheckUtil.isEmpty(item.get("STATUS"))){
+                    if(DateUtil.str2DateTime(item.get("BID_OPENING_TIME").toString()).before(new Date())){
+                        item.put("STATUS",2);
+                        continue;
+                    }
+                }else{
+                    if(!"1".equals(item.get("STATUS").toString())) {
+                        if(DateUtil.str2DateTime(item.get("BID_OPENING_TIME").toString()).before(new Date())){
+                            item.put("STATUS",2);
+                            continue;
+                        }
+                    }
+                }
+
+            }
+        }
+
+        /*        if(!CollectionUtils.isEmpty(packageList)){
+            List<String>  packageIds = new ArrayList<>(packageList.size());
+            packageList.forEach(item ->{
+                packageIds.add(item.get("ID").toString());
+            });
+            List<FileUpload> uploadList =  uploadService.findBySupplierIdAndRegistrationPackageIdIn(registration.getSupplierId(),packageIds);
+            Map<String ,FileUpload>  uploadMap = new HashFMap<>();
+            if(!CollectionUtils.isEmpty(uploadList))  {
+                uploadList.forEach(item ->{
+                    uploadMap.put(item.getRegistrationPackageId(),item);
+                });
+            }
+            packageList.forEach(item ->{
+                if(uploadMap.containsKey(item.get("ID").toString())){
+                    item.put("STATUS",uploadMap.get(item.get("ID").toString()).getStatus());
+                    item.put("UPDATE_TIME", DateUtil.dateTime2Str(uploadMap.get(item.get("ID").toString()).getUpdateTime()));
+                }else{
+                    item.put("STATUS",0);
+                    item.put("UPDATE_TIME","--");
+                }
+            });
+        }*/
+        return getDataTable(packageList);
+    }
+
+
+
+    @GetMapping("/download_list")
+    public TableDataInfo downloadList(RegistrationPackage registration){
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            registration.setSupplierId(getSupplier().getId());
+            registration.setCreateBy(ShiroUtils.getUserId());
+        }
+        startPage();
+        List<Map<String,Object>> packageList = packageService.registrationDownloadList(registration);
+        if(!CollectionUtils.isEmpty(packageList)){
+           for(Map<String,Object> item:packageList){
+               if(CheckUtil.isEmpty(item.get("STATUS"))){
+                   if(DateUtil.str2DateTime(item.get("FILE_ACCESS_END_TIME").toString()).after(new Date())){
+                       item.put("STATUS",2);
+                       continue;
+                   }
+                   if(DateUtil.str2DateTime(item.get("FILE_ACCESS_END_TIME").toString()).before(new Date())){
+                       item.put("STATUS",3);
+                   }
+               }
+           }
+        }
+
+        /*     if(!CollectionUtils.isEmpty(packageList)){
+            List<String>  packageIds = new ArrayList<>(packageList.size());
+            packageList.forEach(item ->{
+                packageIds.add(item.get("ID").toString());
+            });
+            List<FileDownload> downloadList =  downloadService.findBySupplierIdAndRegistrationPackageIdIn(registration.getSupplierId(),packageIds);
+            Map<String ,FileDownload>  downloadMap = new HashFMap<>();
+            if(!CollectionUtils.isEmpty(downloadList))  {
+                downloadList.forEach(item ->{
+                    downloadMap.put(item.getRegistrationPackageId(),item);
+                });
+            }
+            packageList.forEach(item ->{
+                if(downloadMap.containsKey(item.get("ID").toString())){
+                    item.put("STATUS",downloadMap.get(item.get("ID")).getStatus());
+                }else{
+                    item.put("STATUS",0);
+                }
+            });
+        }*/
+        return getDataTable(packageList);
+    }
+
+
+    @PostMapping("getSupplierRegistration/{roundsId}/{packageId}")
+    public FMap getSupplierRegistration(@PathVariable("roundsId") String roundsId,@PathVariable("packageId")String packageId){
+      List<RegistrationPackage>  tpList =  registrationPackageService.findByRoundsIdAndPackageInformationId(roundsId,packageId);
+        AuxiliaryQuotation quotation = auxiliaryQuotationService.findByPackageIdAndRoundsId(packageId, roundsId);
+        if(CheckUtil.isNotEmpty(quotation) ){
+            Map<String, Quotation> qMap = new HashMap<>(quotation.getQuotationList().size());
+             if(CheckUtil.isNotEmpty(quotation.getQuotationList())){
+                 quotation.getQuotationList().stream().forEach(item -> {qMap.put(item.getSupplierId(),item);});
+             }
+
+            tpList =  tpList.stream().map(item -> {
+                item.setAmount(CheckUtil.isNotEmpty(qMap.get(item.getSupplierId())) ? qMap.get(item.getSupplierId()).getAmount(): BigDecimal.ZERO);
+                item.setDescription(CheckUtil.isNotEmpty(qMap.get(item.getSupplierId())) ? qMap.get(item.getSupplierId()).getRemarks(): "");
+                item.setStatus(CheckUtil.isNotEmpty(qMap.get(item.getSupplierId())) ? qMap.get(item.getSupplierId()).getFileStatus(): 1);
+                item.setFileName(CheckUtil.isNotEmpty(qMap.get(item.getSupplierId())) ? qMap.get(item.getSupplierId()).getFileName(): "");
+                item.setFilePath(CheckUtil.isNotEmpty(qMap.get(item.getSupplierId())) ? qMap.get(item.getSupplierId()).getFilePath(): "");
+                return item;
+            }).collect(Collectors.toList());
+        }else{
+            tpList =  tpList.stream().map(item -> {
+                item.setAmount(BigDecimal.ZERO);
+                item.setDescription("");
+                item.setStatus(1);
+                return item;
+            }).collect(Collectors.toList());
+        }
+        return  ResultUtil.success(tpList);
+    }
+
+}

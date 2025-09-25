@@ -1,0 +1,277 @@
+package com.huazhou.inquiry.entity;
+
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.Goods;
+import com.huazhou.base.HashFMap;
+import com.huazhou.inquiry.dto.InquiryFile;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+
+/**
+ * 询价信息主表
+ */
+
+@Data
+@Entity
+@Table(name = "OA_INQUIRY")
+public class Inquiry extends AbstractEntity implements Cloneable {
+
+    //询价单号(自动生成)
+    @Column(name = "INQUIRY_NO", length = 32)
+    String inquiryNo;
+
+    //发布询价的单位id
+    @Column(name = "ORGAN_ID", length = 32)
+    String organId;
+
+    //询价单位
+    @Column(name = "ORGAN_NAME", length = 128)
+    String organName;
+
+
+    //申请人
+    @Column(name = "CREATOR_NAME", length = 32)
+    String creatorName;
+
+    //修改人名称
+    @Column(name = "EDITOR_NAME", length = 20)
+    String editorName;
+
+
+    //联系人
+    @Column(name = "CONTACTS", length = 32)
+    String contacts;
+    //联系电话
+    @Column(name = "PHONE", length = 32)
+    String phone;
+
+
+    //项目分包id -> XjwjFbxx.id
+    @Column(name = "PROJECT_ID", length = 32)
+    String projectId;
+    //项目分包名称 -> XjwjFbxx.bMC
+    @Column(name = "PROJECT_NAME", length = 64)
+    String projectName;
+    //项目分包编号 -> XjwjFbxx.bBH
+    @Column(name = "PROJECT_NUMBER", length = 32)
+    String projectNumber;
+
+    //采购方式
+    @Column(name = "PURCHASE_METHOD", length = 16)
+    String purchaseMethod;
+    //项目类型
+    @Column(name = "PROJECT_TYPE", length = 16)
+    String projectType;
+
+
+    //是否收费{0:否,1:是}
+    Integer isCharge = 0;
+    //收费金额
+    BigDecimal chargeAmount;
+    //预算总额
+    BigDecimal amount;
+
+
+    //询价项目名称
+    @Column(name = "title", length = 64)
+    String title;
+
+    //商务服务要求
+    @Column(name = "BUSINESS_SERVICE", nullable = false, length = 2000)
+    String businessService;
+
+
+    /**
+     * 公告结束时间=报名开始时间
+     */
+
+    //询价开始时间=报名结束时间=报价开始时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "GMT+8")
+    @Temporal(TemporalType.DATE)
+    @Column(name = "START_TIME", nullable = false)
+    Date startTime;
+
+    //询价结束时间=报价结束时间=评标开始时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "GMT+8")
+    @Temporal(TemporalType.DATE)
+    @Column(name = "END_TIME", nullable = false)
+    Date endTime;
+
+
+
+
+    //供应商资质要求
+    @Column(name = "SUPPLIER_REQUIREMENT", length = 2000)
+    String supplierRequirement;
+
+    //备注
+    @Column(name = "REMARKS", length = 2000)
+    String remarks;
+
+    //询价状态
+    @Column(name = "STATUS", nullable = false)
+    Integer status;
+
+
+    //JSONArray格式保存附件文件信息 fileList=>attachArray
+    @Column(name = "ATTACH_ARRAY", length = 4000)
+    String attachArray;
+
+    //JSONArray格式保存商品信息 goodsList=>goodsArray
+    @Column(name = "GOODS_ARRAY", length = 4000)
+    String goodsArray;
+
+    //JSONArray格式保存时间延迟信息
+    @Column(name = "DELAY_ENDTIME_ARRAY", length = 4000)
+    String delayEndTimeArray;
+
+    //组织单位名称
+    @Column(name = "AGENT_NAME", length = 60)
+    String agentName;
+    //组织单位联系人
+    @Column(name = "AGENT_CONTACTS", length = 16)
+    String agentContacts;
+    //组织单位联系方式
+    @Column(name = "AGENT_PHONE", length = 16)
+    String agentPhone;
+
+    //供应商抽取方式{0:手工选择,1:随机抽取}
+    @Column(name = "SUPPLIER_SELECT_WAY", length = 2)
+    Integer supplierSelectWay = 0;
+
+    //询价通知供应商数量{0:公开征集(不限),1:一个,2:两个},表示内定供应商范围
+    @Column(name = "SUPPLIER_LIMIT", length = 2)
+    Integer supplierLimit=0;
+
+    //限制供应商id集合(用来查询)
+    @Column(name = "SUPPLIER_IDS", length = 1000)
+    String supplierIds;
+
+    //限制供应商集合[{id:'',name:'',contacts:'',telephone:''}],集合数量必须与supplierLimit数量相同
+    @Column(name = "SUPPLIER_ARRAY", length = 4000)
+    String supplierArray;
+
+
+    @Transient
+    private List<InquiryFile> fileList = new ArrayList<>();
+    @Transient
+    private List<Goods> goodsList = new ArrayList<>();
+    @Transient
+    private List<Supplier> supplierList = new ArrayList<>();
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("inquiryNo", inquiryNo)
+                .append("title", title)
+                .append("organId", organId)
+                .append("organName", organName)
+                .append("contacts", contacts)
+                .append("phone", phone)
+                .append("projectId", projectId)
+                .append("projectName", projectName)
+                .append("projectNumber", projectNumber)
+                .append("amount", amount)
+                .append("purchaseMethod", purchaseMethod)
+                .append("projectType", projectType)
+                .append("isCharge", "" + isCharge)
+                .append("chargeAmount", chargeAmount)
+                .append("businessService", businessService)
+                .append("startTime", DateUtil.dateTime2MinuteStr(startTime))
+                .append("endTime", DateUtil.dateTime2MinuteStr(endTime))
+                .append("supplierRequirement", supplierRequirement)
+                .append("remarks", remarks)
+                .append("status", status)
+                .append("statusTips", StatusEnum.getTips(status))
+                .append("fileList", fileList)
+                .append("createBy", createBy)
+                .append("creatorName", creatorName)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("updateBy", updateBy)
+                .append("editorName", editorName)
+                .p("goodsArray", CheckUtil.isEmpty(goodsArray) ? new HashFMap<>() : JSON.parseArray(goodsArray))
+                .p("attachArray", CheckUtil.isEmpty(attachArray) ? new HashFMap<>() : JSON.parseArray(attachArray))
+                .p("agentName",Optional.ofNullable(agentName).orElse(""))
+                .p("agentContacts",Optional.ofNullable(agentContacts).orElse(""))
+                .p("agentPhone",Optional.ofNullable(agentPhone).orElse(""))
+                .p("supplierSelectWay",supplierSelectWay)
+                .p("supplierLimit",supplierLimit)
+                .p("supplierArray", CheckUtil.isEmpty(supplierArray)?new HashFMap<>():JSON.parseArray(supplierArray))
+                .append("updateTime", DateUtil.dateTime2Str(updateTime));
+
+    }
+
+
+    /**
+     * G_ 11.29添加内定供应商
+     * 如果内定供应商则不公告,直接进入代报名状态
+     * supplierLimit数量表示内定供应商范围
+     */
+    public enum StatusEnum {
+        DELETED(-2, "已删除"),
+        FAILURE(-1, "审核不通过"),
+        WAIT_APPROVE(0, "待提交"),
+        AUDITING(1, "待审核"),
+        WAIT_BULLETIN(2, "待公告"),
+        WAIT_SIGN_UP(3, "报名中"),
+        WAIT_DECRYPT(4, "待解密"),
+        WAIT_CONFIRM(5, "确认中"),
+        FINISHED(6, "已结束"),
+        PUBLISHED(7,"已公告");
+
+
+        public Integer status;
+        public String tips;
+
+        StatusEnum(Integer status, String tips) {
+            this.status = status;
+            this.tips = tips;
+        }
+
+        public static String getTips(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.tips)
+                    .orElse("未知");
+        }
+
+        public static String getName(int status) {
+            return Arrays.stream(StatusEnum.values())
+                    .filter(s -> s.status.equals(status))
+                    .findFirst()
+                    .map(s -> s.name())
+                    .orElse("未知");
+        }
+
+        public static List<Map> findAll() {
+            return Arrays.stream(StatusEnum.values())
+                    .map(s -> new HashFMap().p("status",s.status).p("name",s.tips))
+                    .collect(Collectors.toList());
+        }
+    }
+
+
+    @Override
+    public Inquiry clone() {
+        Inquiry inquiry = null;
+        try {
+            inquiry = (Inquiry) super.clone();
+        } catch (CloneNotSupportedException e) {
+            e.printStackTrace();
+        }
+        return inquiry;
+    }
+
+}

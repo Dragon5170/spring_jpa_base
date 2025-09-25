@@ -1,0 +1,531 @@
+package com.huazhou.bidding.service.ipml;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.dao.*;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.bidding.service.IJj_spbjService;
+import com.huazhou.common.text.Convert;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.zj.util.StringUtils;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.LockUtil;
+import lombok.Data;
+import org.apache.shiro.SecurityUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * 商品报价Service业务层处理
+ *
+ * @author 小蒜苗
+ * @date 2020-08-19
+ */
+@Service
+public class Jj_spbjServiceImpl implements IJj_spbjService {
+    @Autowired
+    private Jj_spbjMapper jj_spbjMapper;
+
+    @Autowired
+    private Jj_spbjlsMapper jj_spbjlsMapper;
+
+    @Autowired
+    private Jj_cgxmMapper jj_cgxmMapper;
+
+    @Autowired
+    private Jj_cgspMapper cgspMapper;
+
+    @Autowired
+    private Jj_fpgzMapper jj_fpgzMapper;
+
+    @Autowired
+    private SupplierServ supplierServ;
+
+    @Autowired
+    private JjCjjgMapper jjCjjgMapper;
+
+    /**
+     * 查询商品报价
+     *
+     * @param id 商品报价ID
+     * @return 商品报价
+     */
+    @Override
+    public Jj_spbj selectJj_spbjById(String id) {
+        return jj_spbjMapper.selectJj_spbjById(id);
+    }
+
+    /**
+     * 查询商品报价列表
+     *
+     * @param jj_spbj 商品报价
+     * @return 商品报价
+     */
+    @Override
+    public List<Jj_spbj> selectJj_spbjList(Jj_spbj jj_spbj) {
+        return jj_spbjMapper.selectJj_spbjList(jj_spbj);
+    }
+
+    /**
+     * 新增商品报价
+     *
+     * @param jj_spbj 商品报价
+     * @return 结果
+     */
+    @Transactional
+    @Override
+    public int insertJj_spbj(Jj_spbj jj_spbj) {
+        User user = (User) SecurityUtils.getSubject().getPrincipal();
+        jj_spbj.setBjsj(new Date().getTime());
+        jj_spbj.setId(StringUtils.genUUID());
+        jj_spbj.setGysbh(user.getUserId());
+        jj_spbj.setSupplierName(user.getUserName());
+        //根据项目分包查询是否已经有报价
+        Jj_spbj mybjsp = jj_spbjMapper.findByBjsp(jj_spbj.getBbh(), jj_spbj.getXmxh(), jj_spbj.getSpbh(), jj_spbj.getGysbh());
+        if (mybjsp != null) {
+            mybjsp.setScbj(mybjsp.getBjdx());
+            mybjsp.setBjdx(jj_spbj.getBjdx());
+            mybjsp.setSpbh(jj_spbj.getSpbh());
+            mybjsp.setBjsj(new Date().getTime());
+            mybjsp.setGysbh(user.getUserId());
+            mybjsp.setZj(jj_spbj.getZj());
+            jj_spbjMapper.updateJj_spbj(mybjsp);
+        } else {
+            jj_spbjMapper.insertJj_spbj(jj_spbj);
+        }
+        Jj_spbjls jj_spbjls = new Jj_spbjls();
+        jj_spbjls.setId(StringUtils.genUUID());
+        jj_spbjls.setXmxh(jj_spbj.getXmxh());
+        jj_spbjls.setGysbh(user.getUserId());
+        jj_spbjls.setGysmc(user.getDept() != null ? user.getDept().getDeptName() : "admin");
+        jj_spbjls.setBbh(jj_spbj.getBbh());
+        jj_spbjls.setCgsl(jj_spbj.getCgsl());
+        jj_spbjls.setSpbh(jj_spbj.getSpbh());
+        jj_spbjls.setBjbh(mybjsp != null ? mybjsp.getId() : jj_spbj.getId());
+        jj_spbjls.setMyxh(jj_spbj.getXmxh());
+        jj_spbjls.setSpms(jj_spbj.getSpms());
+        jj_spbjls.setBj(jj_spbj.getBjdx());
+        jj_spbjls.setZj(jj_spbjlsMapper.setlectQsjForId(jj_spbj.getSpbh()));
+        jj_spbjls.setBjsj(jj_spbj.getBjsj());
+        jj_spbjlsMapper.insertJj_spbjls(jj_spbjls);
+
+        //修改项目进度
+        editJjCgxm(jj_spbj.getXmxh());
+        return 1;
+    }
+
+    @Override
+    @Transactional
+    public AjaxResult bj(Jj_spbj jj_spbj) {
+        User user = ShiroUtils.getUser();
+        jj_spbj.setGysbh(user.getUserId());
+        String lock = jj_spbj.getBbh() +  jj_spbj.getXmxh() + user.getUserId();
+        boolean flag = LockUtil.lock(lock);
+        if(!flag){
+            return AjaxResult.error("请勿重复报价 !");
+        }
+        try {
+            List<Jj_cgsp> cgspList = jj_spbj.getCgspList();
+            if(CheckUtil.isEmpty(cgspList)){
+                return  AjaxResult.error("报价信息不完整 !");
+            }
+            Jj_fpgz fbgz = jj_fpgzMapper.findFpgzForXmid( jj_spbj.getXmxh());
+
+            for (Jj_cgsp sp : cgspList) {
+                List<GoodsDetail> detailsList = sp.getDetailsList();
+                if(detailsList.size()<=0){
+                    return  AjaxResult.error("报价信息不完整 !");
+                }
+                if(detailsList.size()>1){
+                    return  AjaxResult.error("同一种商品只能报价一种品牌型号 !");
+                }
+                GoodsDetail goodsDetail = sp.getDetailsList().get(0);
+                if ((goodsDetail.getBcbj()*sp.getCgsl()) > sp.getZj()) {
+                    return AjaxResult.error("本轮报价不能超过商品预算！");
+                }
+                Jj_spbj mybjsp = jj_spbjMapper.findNewByBjsp(jj_spbj.getBbh(), jj_spbj.getXmxh(), sp.getId(), user.getUserId());
+                if (mybjsp != null && goodsDetail.getBcbj() > mybjsp.getScbj()) {
+                        return AjaxResult.error("本轮报价需低于上次报价！");
+                }
+            }
+
+            long time = new Date().getTime();
+            Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(jj_spbj.getXmxh());
+            if(time < cgxm.getFpkssj().getTime()){
+                return AjaxResult.error("未到报价时间！");
+            }
+            if(time > cgxm.getFpjssj().getTime()){
+                return AjaxResult.error("已结束报价！");
+            }
+
+            for (Jj_cgsp sp : cgspList) {
+                GoodsDetail goodsDetail = sp.getDetailsList().get(0);
+
+                Jj_cgsp cgsp = cgspMapper.selectJj_cgspById(sp.getId());
+                //根据项目分包查询是否已经有报价
+                Jj_spbj mybjsp = jj_spbjMapper.findNewByBjsp(jj_spbj.getBbh(), jj_spbj.getXmxh(), sp.getId(), user.getUserId());
+                //一次报价
+                if(Integer.valueOf(fbgz.getBjcs()) == 0 && mybjsp != null){
+                    return  AjaxResult.error("最多只能报价1次  !");
+                }
+                if (mybjsp != null) {
+                    mybjsp.setScbj(goodsDetail.getBcbj());
+                    mybjsp.setBjdx(goodsDetail.getBcbj());
+                    mybjsp.setBcbj(goodsDetail.getBcbj());
+                    mybjsp.setBjsj(time);
+                    mybjsp.setZj((BigDecimal.valueOf(goodsDetail.getBcbj()).multiply(BigDecimal.valueOf(sp.getCgsl()))).setScale(2,BigDecimal.ROUND_HALF_UP).doubleValue());
+                    jj_spbjMapper.updateJj_spbj(mybjsp);
+                    mybjsp.setGoodsName(sp.getSpmc());
+                    mybjsp.setQsj(goodsDetail.getBcbj());
+                    mybjsp.setScbj(sp.getScbj());
+                    createbjls(mybjsp, mybjsp.getId());
+                } else {
+                    String bjId = StringUtils.genUUID();
+                    cgsp.setScbj(goodsDetail.getBcbj());
+                    cgsp.setBcbj(goodsDetail.getBcbj());
+                    cgsp.setQsj(goodsDetail.getBcbj());
+                    cgsp.setCgsl(sp.getCgsl());
+                    jj_spbj = createSpbj(cgsp, user, bjId, time,goodsDetail);
+                    jj_spbj.setGoodsName(sp.getSpmc());
+                    jj_spbj.setQsj(goodsDetail.getBcbj());
+                    jj_spbj.setScbj(sp.getScbj());
+                    createbjls(jj_spbj, bjId);
+                }
+
+                //修改项目进度
+                //   editJjCgxm(jj_spbj.getXmxh());
+            }
+            return AjaxResult.success("报价成功");
+        }finally {
+            LockUtil.unlock(lock);
+        }
+
+    }
+
+
+
+    @Override
+    public AjaxResult bjls(String bbh, String xmxh, String gysbh) {
+        if ("0".equals(gysbh)) {
+            gysbh = ShiroUtils.getUserId();
+        }
+        if ("-1".equals(gysbh)) {
+            gysbh = null;
+        }
+        List<Jj_spbjls> hositoryList = jj_spbjlsMapper.selectByHository(bbh, xmxh, gysbh);
+        Map<Long, List<Jj_spbjls>> resultList = new HashMap<>();
+        if (!CollectionUtils.isEmpty(hositoryList)) {
+            for (Jj_spbjls ls : hositoryList) {
+                List<Jj_spbjls> lsList = new ArrayList<>(1);
+                if (resultList.containsKey(ls.getBjcs())) {
+                    lsList = resultList.get(ls.getBjcs());
+                }
+                lsList.add(ls);
+                resultList.put(ls.getBjcs(), lsList);
+            }
+        }
+        return AjaxResult.success(resultList);
+    }
+
+
+    private Jj_spbj createSpbj(Jj_cgsp cgsp, User user, String bjId, long time,GoodsDetail goodsDetail) {
+        Jj_spbj jj_spbj = new Jj_spbj();
+        jj_spbj.setId(bjId);
+        jj_spbj.setXmxh(cgsp.getXmbh());
+        jj_spbj.setGysbh(user.getUserId());
+        jj_spbj.setBbh(cgsp.getBbh());
+        jj_spbj.setSpbh(cgsp.getId());
+        jj_spbj.setSpecParam(goodsDetail.getGoodsSpecParam());
+        jj_spbj.setScbj(cgsp.getScbj());
+        jj_spbj.setBcbj(cgsp.getBcbj());
+        jj_spbj.setCgsl(cgsp.getCgsl());
+        jj_spbj.setZj((BigDecimal.valueOf(cgsp.getBcbj()).multiply(BigDecimal.valueOf(cgsp.getCgsl()))).setScale(2,BigDecimal.ROUND_HALF_UP).doubleValue());
+        jj_spbj.setBjsj(time);
+        jj_spbj.setXh(goodsDetail.getGoodsModel());
+        jj_spbj.setPp(goodsDetail.getGoodsGrand());
+        jj_spbj.setGoodsName(cgsp.getSpmc());
+        jj_spbj.setSupplierName(getSupplier(user).getName());
+        jj_spbj.setGoodsNumber(cgsp.getCgsl().intValue());
+        jj_spbj.setBmc(cgsp.getBmc());
+        jj_spbj.setQsj(cgsp.getQsj());
+        if ("1".equals(user.getUserId())) {
+            jj_spbj.setSupplierContacts("1");
+            jj_spbj.setSupplierPhone("1");
+        } else {
+            jj_spbj.setSupplierContacts(getSupplier(user).getContacts());
+            jj_spbj.setSupplierPhone(getSupplier(user).getTelephone());
+        }
+
+        jj_spbjMapper.insertJj_spbj(jj_spbj);
+        return jj_spbj;
+    }
+
+    public Supplier getSupplier(User user) {
+        String id = user.getLoginName();
+        Supplier supplier = supplierServ.findByLoginName(id);
+        return supplier;
+    }
+
+
+    public void createbjls(Jj_spbj jj_spbj, String bjId) {
+        Jj_spbjls spbjs = jj_spbjlsMapper.selectOneHository(jj_spbj.getBbh(), jj_spbj.getXmxh(), jj_spbj.getGysbh(), jj_spbj.getSpbh());
+        Jj_spbjls jj_spbjls = new Jj_spbjls();
+        jj_spbjls.setId(StringUtils.genUUID());
+        jj_spbjls.setXmxh(jj_spbj.getXmxh());
+        jj_spbjls.setGysbh(jj_spbj.getGysbh());
+        jj_spbjls.setGysmc(jj_spbj.getSupplierName());
+        jj_spbjls.setBbh(jj_spbj.getBbh());
+        jj_spbjls.setCgsl(jj_spbj.getCgsl());
+        jj_spbjls.setSpbh(jj_spbj.getSpbh());
+        jj_spbjls.setBjbh(bjId);
+        jj_spbjls.setMyxh(jj_spbj.getXh());
+        jj_spbjls.setSpms(jj_spbj.getSpms());
+        jj_spbjls.setBj(jj_spbj.getBcbj());
+        jj_spbjls.setZj(jj_spbj.getBcbj()*jj_spbj.getCgsl());
+        jj_spbjls.setBjsj(jj_spbj.getBjsj());
+        jj_spbjls.setMypp(jj_spbj.getPp());
+        jj_spbjls.setSpecParam(jj_spbj.getSpecParam());
+        jj_spbjls.setBjcs(1l);
+        if (spbjs != null) {
+            long count = spbjs.getBjcs() != null ? spbjs.getBjcs() : 1;
+            jj_spbjls.setBjcs(count + 1);
+        }
+        jj_spbjls.setQsj(jj_spbj.getZj());
+        jj_spbjls.setGoodsName(jj_spbj.getGoodsName());
+        jj_spbjls.setSupplierPhone(jj_spbj.getSupplierPhone());
+        jj_spbjls.setSupplierContacts(jj_spbj.getSupplierContacts());
+        jj_spbjls.setScbj(jj_spbj.getScbj());
+        jj_spbjlsMapper.insertJj_spbjls(jj_spbjls);
+    }
+
+
+    private void editJjCgxm(String id) {
+        Jj_cgxm jj_cgxm = jj_cgxmMapper.selectJj_cgxmById(id);
+        if (jj_cgxm.getProcessStatus() == JjStatuEnum.StatusEnum.STATE_ZONE.status || jj_cgxm.getProcessStatus() == JjStatuEnum.StatusEnum.STATE_FIRST.status) {
+            jj_cgxm.setProcessStatus(JjStatuEnum.StatusEnum.STATE_SECOND.status);
+            jj_cgxmMapper.updateJj_cgxm(jj_cgxm);
+        }
+    }
+
+    /**
+     * 修改商品报价
+     *
+     * @param jj_spbj 商品报价
+     * @return 结果
+     */
+    @Override
+    public int updateJj_spbj(Jj_spbj jj_spbj) {
+        return jj_spbjMapper.updateJj_spbj(jj_spbj);
+    }
+
+    /**
+     * 删除商品报价对象
+     *
+     * @param ids 需要删除的数据ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_spbjByIds(String ids) {
+        return jj_spbjMapper.deleteJj_spbjByIds(Convert.toStrArray(ids));
+    }
+
+    /**
+     * 删除商品报价信息
+     *
+     * @param id 商品报价ID
+     * @return 结果
+     */
+    @Override
+    public int deleteJj_spbjById(String id) {
+        return jj_spbjMapper.deleteJj_spbjById(id);
+    }
+
+    @Override
+    public int findCountBjcs(String spid) {
+        return jj_spbjMapper.findCountBjcs(spid, ShiroUtils.getUserId());
+    }
+
+
+    @Override
+    public Map getBjList(String xmbh) {
+        JSONObject result = new JSONObject();
+        Jj_fpgz fbgz = jj_fpgzMapper.findFpgzForXmid(xmbh);
+        Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(xmbh);
+
+        result.put("rule", fbgz);
+        result.put("cgxm", cgxm);
+
+
+        List<Jj_spbj> spbjs = jj_spbjMapper.getBjList(xmbh);
+
+        Map<String, List<Jj_spbj>> bjMap = spbjs
+                .stream()
+                .filter(Objects::nonNull)
+                .filter(bj -> !CheckUtil.isEmpty(bj.getBmc()))
+                .map(bj -> {
+                    /**
+                     * G_20220417判断竞价规则结束时间是否已到
+                     */
+                    //竞价结束时间
+                    Date endTime = fbgz.getFpjssj();
+                    //当前时间-结束时间=未开始
+                    if (DateUtil.compareTimeNow(endTime) < 0) {
+                   //     trans(bj);
+                    }
+                    return bj;
+                })
+                .collect(Collectors.groupingBy(Jj_spbj::getBmc, TreeMap::new, Collectors.toList()));
+        
+
+        result.put("list", bjMap);
+
+        //合成投标报价,map中存放包名称：供应商报价
+        Map quots = new TreeMap<>();
+        bjMap.keySet()
+                .stream()
+                .forEach((bmc) -> {
+                    List<BidQuotation> list = new ArrayList<>();
+                    //按供应商编号分组
+                    Map<String, List<Jj_spbj>> collect = bjMap.get(bmc).stream().collect(Collectors.groupingBy(Jj_spbj::getGysbh));
+
+                    //供应商名称	联系人	联系电话	报价总金额（元）	报价时间
+                    collect.keySet().forEach(gysbh -> {
+                        Jj_spbj spbj = collect.get(gysbh).get(0);
+                        BidQuotation bidQuotation = new BidQuotation();
+                        bidQuotation.setGysbh(gysbh);
+                        bidQuotation.setSupplierName(spbj.getSupplierName());
+                        bidQuotation.setContacts(spbj.getSupplierContacts());
+                        bidQuotation.setPhone(spbj.getSupplierPhone());
+                        bidQuotation.setTime(DateUtil.dateTime2Str(new Date(spbj.getBjsj())));
+                        bidQuotation.setAmount(collect.get(gysbh).stream().map(Jj_spbj::getZj).reduce((a, b) -> a + b).get());
+                        bidQuotation.setQuotItem(collect.get(gysbh));
+                        bidQuotation.setBbh(spbj.getBbh());
+                        bidQuotation.setBmc(bmc);
+                        bidQuotation.setXmxh(spbj.getXmxh());
+                        list.add(bidQuotation);
+                    });
+
+                    quots.put(bmc, list);
+                });
+
+
+        result.put("quots",quots);
+
+        return ResultUtil.success(result);
+    }
+
+    @Data
+    class BidQuotation {
+        String gysbh;
+        String bbh;
+        String bmc;
+        String xmxh;
+        String supplierName;
+        String contacts;
+        String phone;
+        Double amount;
+        String time;
+        List quotItem;
+    }
+
+
+    @Override
+    public List<Jj_spbj> selectByXmbh(String xmbh) {
+        return jj_spbjMapper.getBjList(xmbh);
+    }
+
+    @Override
+    public List<Jj_spbj> getGyoupByXmbh(String xmbh,String supplierId) {
+        return jj_spbjMapper.getGyoupByXmbh(xmbh,supplierId);
+    }
+    /**
+     * 时间未到数据加密
+     *
+     * @param spbj
+     */
+    void trans(Jj_spbj spbj) {
+        spbj.setSupplierName("******");
+        spbj.setSupplierContacts("********");
+        spbj.setSupplierPhone("********");
+        spbj.setZj(new Double("-1"));
+    }
+
+
+    @Override
+    public Map getbjDetail(String bbh, String gysbh) {
+        Jj_spbj bj = new Jj_spbj();
+        bj.setBbh(bbh);
+        bj.setGysbh(gysbh);
+        List<Jj_spbj> jj_spbjs = jj_spbjMapper.selectJj_spbjList(bj);
+        return ResultUtil.success(jj_spbjs);
+    }
+
+
+    @Override
+    public AjaxResult supplierInfo(String bbh, String xmxh) {
+        String  supplierId = "";
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            supplierId = ShiroUtils.getUserId();
+        }
+        Jj_cgxm cgxm = jj_cgxmMapper.selectJj_cgxmById(xmxh);
+        List<Jj_spbj> jj_spbjs = jj_spbjMapper.supplierInfo(bbh, xmxh,supplierId);
+        JjCjjg cjjg = new JjCjjg();
+        cjjg.setBbh(bbh);
+        cjjg.setXmxh(xmxh);
+        List<JjCjjg> jjCjjgs = jjCjjgMapper.selectJjCjjgList(cjjg);
+        if (!CollectionUtils.isEmpty(jj_spbjs)) {
+            for (Jj_spbj sp : jj_spbjs) {
+                if(cgxm.getSybz().equals("4")){
+                    sp.setIsEndConfirm("已确认");
+                }else {
+                    sp.setIsEndConfirm("待确认");
+                }
+                sp.setIsConfirm(0);
+                sp.setInfo("--");
+                if (!CollectionUtils.isEmpty(jjCjjgs)) {
+                    JjCjjg jjCjjg = jjCjjgs.get(0);
+                    if (sp.getGysbh().equals(jjCjjg.getCjgysbh())) {
+                        sp.setIsConfirm(1);
+                        sp.setInfo(jjCjjg.getCjly());
+                        if("2".equals(jjCjjg.getCjzt())){
+                            sp.setIsEndConfirm("已确认");
+                        }
+                    }
+                    sp.setCreateTime(jjCjjg.getCjsj());
+                    sp.setCreateBy(jjCjjg.getCreateBy());
+                }
+            }
+        }
+        return AjaxResult.success(jj_spbjs);
+    }
+
+    @Override
+    public List<Jj_spbj> spbjInfo(String bbh, String xmxh, String gysbh) {
+        Jj_spbj bj = new Jj_spbj();
+        bj.setXmxh(xmxh);
+        bj.setBbh(bbh);
+        bj.setGysbh(gysbh);
+        List<Jj_spbj> jj_spbjs = jj_spbjMapper.selectJj_spbjList(bj);
+        return jj_spbjs;
+    }
+
+    @Override
+    public List<Jj_spbjls> spbjHistoryInfo(String bbh, String xmxh, String gysbh) {
+        return jj_spbjlsMapper.selectByHository(bbh, xmxh, gysbh);
+    }
+
+}

@@ -1,0 +1,109 @@
+package com.huazhou.consumption.controller;
+
+import com.huazhou.base.*;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.entity.ConsumptionGoods;
+import com.huazhou.consumption.entity.WriteOffAccount;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.zj.util.ExcelUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * @Description 入库明细
+ **/
+@RestController
+@RequestMapping("/dh/consumptionGoods/")
+public class ConsumptionGoodsController extends BaseController {
+
+    @Autowired
+    ConsumptionGoodsService consumptionGoodsService;
+
+    /**
+     * @Description :  根据低耗名称查询
+     */
+    @GetMapping("selectGoods")
+    public FMap list(ConsumptionFinder find){
+        List<Integer> status = new ArrayList<>();
+        status.add(ConsumptionGoods.StatusEnum.闲置.status);
+        status.add(ConsumptionGoods.StatusEnum.部分闲置.status);
+        find.setStatusList(status);
+        find.setQuantity(BigDecimal.ZERO);
+        find.setIsLock(1);
+
+        if(ShiroUtils.getSubjct().hasRole("erjicgy")){
+            find.setDeptId(ShiroUtils.getUser().getDeptId());
+        }
+        Page<ConsumptionGoods> page = consumptionGoodsService.find(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+    /**
+     * @Description :  查看
+     */
+    @PostMapping("view/{id}")
+    public FMap view(@PathVariable("id") String id){
+        return ResultUtil.success(consumptionGoodsService.view(id));
+    }
+
+
+    /**
+     * @Description :  查看
+     */
+    @PostMapping("findByWarehouseEntry/{id}")
+    public FMap findByWarehouseEntry(@PathVariable("id") String id){
+        return ResultUtil.success(consumptionGoodsService.findByWarehouseEntryId(id));
+    }
+
+    @GetMapping("findAll")
+    public FMap findAll(ConsumptionFinder find){
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            //如果二级采管员,查询自己的
+            if(ShiroUtils.getSubjct().hasRole("erjicgy") || ShiroUtils.getSubjct().hasRole("buyingUnitNd") ){
+                find.setUserId(ShiroUtils.getUserId());
+            }
+            //如果项目部门负责人,查询自己的部门的
+            if(ShiroUtils.getSubjct().hasRole("ROLE_ORGAN_NORMAL_AUDIT")){
+                find.setDeptId(ShiroUtils.getUser().getDeptId());
+            }
+        }
+        Page<ConsumptionGoods> page =   consumptionGoodsService.find(find);
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+
+
+    @RequestMapping("exportItems/{id}")
+    public AjaxResult exportItems(@PathVariable("id") String id){
+        List<ConsumptionGoods> cgList = consumptionGoodsService.findByWarehouseEntryId(id);
+        ExcelUtil<ConsumptionGoods> util = new ExcelUtil<ConsumptionGoods>(ConsumptionGoods.class);
+        return util.exportExcel(cgList, "低耗明细");
+    }
+
+    @RequestMapping("/exportExcel")
+    public AjaxResult exportExcel(ConsumptionFinder finder) {
+        if(!ShiroUtils.getSubjct().hasRole("1")){
+            //如果二级采管员,查询自己的
+            if(ShiroUtils.getSubjct().hasRole("erjicgy") || ShiroUtils.getSubjct().hasRole("buyingUnitNd") ){
+                finder.setUserId(ShiroUtils.getUserId());
+            }
+            //如果项目部门负责人,查询自己的部门的
+            if(ShiroUtils.getSubjct().hasRole("ROLE_ORGAN_NORMAL_AUDIT")){
+                finder.setDeptId(ShiroUtils.getUser().getDeptId());
+            }
+        }
+        List<ConsumptionGoods> list = consumptionGoodsService.findAll(finder);
+        ExcelUtil<ConsumptionGoods> util = new ExcelUtil<ConsumptionGoods>(ConsumptionGoods.class);
+        AjaxResult   result = util.exportExcel(list, "入库明细");
+        File file = new File(HuazhouConfig.getProfile() + result.get("msg"));
+        sendFile(file);
+        return AjaxResult.success();
+    }
+}

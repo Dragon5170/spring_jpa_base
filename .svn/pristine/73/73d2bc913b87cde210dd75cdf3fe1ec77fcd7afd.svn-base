@@ -1,0 +1,267 @@
+package com.huazhou.evaluate.controller;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+import com.huazhou.evaluate.dto.FindSearch;
+import com.huazhou.evaluate.entity.PjScoreRecord;
+import com.huazhou.evaluate.service.IPjScoreRecordService;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.inquiry.dao.BidQuotationDao;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.zj.domain.ScCqhd;
+import com.huazhou.project.zj.service.IScCqhdService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+
+/**
+ * 评价记录 控制层处理
+
+ */
+@Controller
+@RequestMapping("/evaluate/scoreRecord")
+public class PjScoreRecordController extends BaseController
+{
+    private String prefix = "evaluate";
+	
+	@Autowired
+	private IPjScoreRecordService scoreRecordService;
+
+
+	@Autowired
+	private IAssetFormService assetFormService;
+
+	@Autowired
+	BidQuotationDao  bidQuotationDao;
+
+
+	@Autowired
+	IScCqhdService scCqhdService;
+	
+	@GetMapping("/agency")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	String agencyRecord()
+	{
+	    return prefix + "/agency/record/pjck";
+	}
+
+	@GetMapping("/agent")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	String agentRecord()
+	{
+		return prefix + "/agent/record/pjck";
+	}
+
+
+	@GetMapping("/expert")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	String expertRecord()
+	{
+		return prefix + "/expert/record/pjck";
+	}
+	
+	/**
+	 * 查询评价记录列表
+	 */
+	@GetMapping("/list/{type}")
+	@RequiresPermissions("evaluate:scoreRecord:list")
+	@ResponseBody
+	public TableDataInfo list(@PathVariable(value = "type") String type, FindSearch findSearch)
+	{
+		//scoreRecord.setEvaluateType(type);
+		 setPageInfo(findSearch);
+		List<Map<String,Object>> list = null;
+         if("1".equals(type)){
+			 list= scoreRecordService.selectTypeRecordList(findSearch);
+		 }else if("2".equals(type)){
+			 list = scoreRecordService.selectExpertList(findSearch);
+		 }else if("3".equals(type)){
+			 list = scoreRecordService.selectAgentRecordList(findSearch);
+		 }
+		return getDataTable(list);
+	}
+	
+
+	/**
+	 * 查看评价明细
+	 */
+	@GetMapping("/detail/{id}/{type}")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	public String view(@PathVariable("id") String id,@PathVariable("type") String type, Model model)
+	{
+		model.addAttribute("id", id);
+		if("1".equals(type)){
+			return prefix + "/agency/record/pjckMx";
+		}else if("2".equals(type)){
+			return prefix + "/expert/record/pjckMx";
+		}else if("3".equals(type)){
+			return prefix + "/agent/record/pjckMx";
+		}
+		return prefix + "/agency/record/pjckMx";
+	}
+
+
+	/**
+	 * 代理机构查看评价明细
+	 */
+	@GetMapping("/detailList/{id}")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	@ResponseBody
+	public TableDataInfo detailList(@PathVariable("id") String id,PjScoreRecord scoreRecord)
+	{
+		setPageInfo(scoreRecord);
+		List<Map<String,Object>> list = scoreRecordService.selectByAssetFormList(id);
+		return getDataTable(list);
+	}
+
+
+	/**
+	 * 专家查看评价明细
+	 */
+	@GetMapping("/expert/detailList/{id}")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	@ResponseBody
+	public TableDataInfo detailExpertList(@PathVariable("id") String id,FindSearch findSearch)
+	{
+
+		findSearch.setId(id);
+		setPageInfo(findSearch);
+		List<Map<String,Object>> list = scoreRecordService.selectByPszjList(findSearch);
+		return getDataTable(list);
+	}
+
+
+
+	/**
+	 * 专家查看评价明细
+	 */
+	@GetMapping("/agent/detailList/{id}")
+	@RequiresPermissions("evaluate:scoreRecord:view")
+	@ResponseBody
+	public TableDataInfo detailAgentList(@PathVariable("id") String id,FindSearch findSearch)
+	{
+		findSearch.setId(id);
+		setPageInfo(findSearch);
+		List<Map<String,Object>> list = scoreRecordService.selectByAgentList(findSearch);
+		return getDataTable(list);
+	}
+	/**
+	 * 代理机构评价记录
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	public Message save(PjScoreRecord scoreRecord)
+	{
+		PjScoreRecord  findRecord = new PjScoreRecord();
+		findRecord.setSystemId(scoreRecord.getSystemId());
+		findRecord.setProjectId(scoreRecord.getProjectId());
+		List<PjScoreRecord> pjScoreRecords = scoreRecordService.selectScoreRecordList(findRecord);
+		if(!CollectionUtils.isEmpty(pjScoreRecords)){
+			return  Message.error("该项目已评价");
+		}
+		scoreRecord.setScoreTime(new Date());
+		if (scoreRecordService.saveScoreRecord(scoreRecord) > 0)
+		{
+			AssetForm  assetForm = new AssetForm();
+			assetForm.setId(scoreRecord.getProjectId());
+			assetForm.setIsEvaluate("1");
+			assetFormService.updateAssetForm(assetForm);
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+	/**
+	 * 保存评价记录
+	 */
+	@ResponseBody
+	@PostMapping("/supplier_save")
+	public Message supplieSave(PjScoreRecord scoreRecord)
+	{
+		PjScoreRecord  findRecord = new PjScoreRecord();
+		findRecord.setSystemId(scoreRecord.getSystemId());
+		findRecord.setProjectId(scoreRecord.getProjectId());
+		List<PjScoreRecord> pjScoreRecords = scoreRecordService.selectScoreRecordList(findRecord);
+		if(!CollectionUtils.isEmpty(pjScoreRecords)){
+			return  Message.error("该项目已评价");
+		}
+		scoreRecord.setScoreTime(new Date());
+		if (scoreRecordService.saveScoreRecord(scoreRecord) > 0)
+		{
+			//bidQuotationDao.update(new Date(),1,scoreRecord.getProjectId());
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+
+	/**
+	 * 保存评价记录
+	 */
+	@ResponseBody
+	@PostMapping("/expert_save")
+	public Message expertSave(@RequestBody PjScoreRecord scoreRecord)
+	{
+		PjScoreRecord  findRecord = new PjScoreRecord();
+		findRecord.setSystemId(scoreRecord.getSystemId());
+		findRecord.setProjectId(scoreRecord.getProjectId());
+		List<PjScoreRecord> pjScoreRecords = scoreRecordService.selectScoreRecordList(findRecord);
+		if(!CollectionUtils.isEmpty(pjScoreRecords)){
+			return  Message.error("该项目已评价");
+		}
+		scoreRecord.setScoreTime(new Date());
+		if (scoreRecordService.saveScoreRecord(scoreRecord) > 0)
+		{
+			ScCqhd scCqhd = new ScCqhd();
+			scCqhd.setId(scoreRecord.getProjectId());
+			scCqhd.setEvaluateTime(new Date());
+			scCqhd.setIsEvaluate(1);
+			scCqhdService.updateScCqhd(scCqhd);
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 删除评价记录
+	 */
+	@PostMapping( "/remove/{id}")
+	@ResponseBody
+	@RequiresPermissions("evaluate:scoreRecord:remove")
+	public Message remove(@PathVariable("id") String id)
+	{
+		if (scoreRecordService.deleteScoreRecordById(id) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+	/**
+	 * 批量删除评价记录
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("evaluate:scoreRecord:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = scoreRecordService.batchDeleteScoreRecord(iDs);
+		if (rows > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+
+}
+
+

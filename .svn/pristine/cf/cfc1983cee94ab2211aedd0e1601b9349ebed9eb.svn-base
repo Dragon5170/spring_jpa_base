@@ -1,0 +1,61 @@
+package com.huazhou.exMenu.service;
+
+import com.huazhou.exMenu.api.ExMenuDto;
+import com.huazhou.exMenu.dao.ExMenuDataDao;
+import com.huazhou.exMenu.entity.ExMenuData;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+public class ExMenuDataSrvImpl extends BaseServiceImpl implements ExMenuDataSrv{
+
+    @Autowired
+    ExMenuDataDao exMenuDataDao;
+
+    @Override
+    @Transactional
+    public int create(ExMenuDto exMenuDto) {
+        //删除旧的
+        List<ExMenuData> old = exMenuDataDao.findByUserId(getUser().getUserId());
+        old.forEach(ex->{
+            exMenuDataDao.delete(ex);
+        });
+
+        //添加新的
+        if(!CheckUtil.isEmpty(exMenuDto.getList())){
+            exMenuDto.getList().forEach(exm->{
+                save(exm);
+            });
+        }
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int save(ExMenuData exMenuData) {
+        User user = getUser();
+        ExMenuData old = exMenuDataDao.findByHrefAndUserId(exMenuData.getHref(), user.getUserId());
+        if(!CheckUtil.isEmpty(old)){
+            return 1;
+        }
+
+        exMenuData.setId(getAutoId());
+        exMenuData.setUserId(user.getUserId());
+        exMenuData.setCreateTime(DateUtil.now());
+        exMenuDataDao.save(exMenuData);
+        return 0;
+    }
+
+    @Override
+    public List<ExMenuData> getByUserId(String userId) {
+        return exMenuDataDao.findByUserId(userId);
+    }
+}

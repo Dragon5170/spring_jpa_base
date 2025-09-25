@@ -1,0 +1,146 @@
+package com.huazhou.asset.util;
+
+import com.huazhou.asset.dto.AssetCardDto;
+import com.huazhou.asset.entity.AssetCard;
+import com.huazhou.base.Result;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.ExcelUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.util.List;
+
+/**
+ * 实验室资产导出工具
+ * 表头
+ * 资产编号	资产分类	资产分类名称	资产名称	型号	规格	资产来源	资产国别	单价	到货日期	资产状态	使用方向	部门编号	部门名称
+ */
+public class LabExportUtil extends ExcelUtil {
+
+    public Result write(String path, List<AssetCardDto> cards) {
+        try {
+            File excelFile = FileUtil.createFileOrFolder(path);
+
+            getWorkBook(excelFile);
+
+            //获取sheet
+            Sheet sheet = workbook.createSheet();
+            if (sheet == null) {
+                return Result.error("文件为空");
+            }
+
+            setTitle(sheet, 0);
+
+            cards.stream().forEach(e -> {
+                addToExcel(sheet, cards.indexOf(e), e);
+            });
+
+            outputExcel(workbook, path);
+
+            return Result.success("导出成功");
+        } catch (Exception e) {
+            e.printStackTrace();
+            return Result.error("导出失败");
+        }
+    }
+
+    //资产编号 资产分类 资产分类名称	资产名称	型号	规格	资产来源	资产国别	单价	到货日期	资产状态 使用方向	部门编号	部门名称
+    void setTitle(Sheet sheet, Integer index) {
+        int cindex = 0;
+        Row row = sheet.createRow(index);
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue(getRichTitleStr("资产编号"));
+        Cell cell2 = row.createCell(cindex++);
+        cell2.setCellValue(getRichTitleStr("资产分类"));
+        Cell cell3 = row.createCell(cindex++);
+        cell3.setCellValue(getRichTitleStr("资产分类名称"));
+        Cell cell4 = row.createCell(cindex++);
+        cell4.setCellValue(getRichTitleStr("资产名称"));
+        Cell cell5 = row.createCell(cindex++);
+        cell5.setCellValue(getRichTitleStr("型号"));
+        Cell cell6 = row.createCell(cindex++);
+        cell6.setCellValue(getRichTitleStr("规格"));
+
+        Cell cell7 = row.createCell(cindex++);
+        cell7.setCellValue(getRichTitleStr("资产来源"));
+
+        Cell cell8 = row.createCell(cindex++);
+        cell8.setCellValue(getRichTitleStr("资产国别"));
+        Cell cell9 = row.createCell(cindex++);
+        cell9.setCellValue(getRichTitleStr("单价"));
+        Cell cell10 = row.createCell(cindex++);
+        cell10.setCellValue(getRichTitleStr("到货日期"));
+        Cell cell11 = row.createCell(cindex++);
+        cell11.setCellValue(getRichTitleStr("资产状态"));
+        Cell cell12 = row.createCell(cindex++);
+        cell12.setCellValue(getRichTitleStr("使用方向"));
+
+        Cell cell13 = row.createCell(cindex++);
+        cell13.setCellValue(getRichTitleStr("部门编号"));
+        Cell cell14 = row.createCell(cindex++);
+        cell14.setCellValue(getRichTitleStr("部门名称"));
+
+    }
+
+    void addToExcel(Sheet sheet, Integer index, AssetCardDto card) {
+        int cindex = 0;
+        Row row = sheet.createRow(index + 1);
+        //资产编号
+        Cell cell1 = row.createCell(cindex++);
+        cell1.setCellValue(card.getNum());
+        //资产分类
+        Cell cell2 = row.createCell(cindex++);
+        cell2.setCellValue(card.getAssetCategoryNo());
+        //资产分类名称
+        Cell cell3 = row.createCell(cindex++);
+        cell3.setCellValue(card.getAssetCategory());
+        //资产名称
+        Cell cell4 = row.createCell(cindex++);
+        cell4.setCellValue(card.getName());
+        //型号
+        Object model = card.getAstParamAttach().get("model");
+        Cell cell5 = row.createCell(cindex++);
+        cell5.setCellValue(CheckUtil.isEmpty(model) ? "" : model.toString());
+        //规格
+        Object specification = card.getAstParamAttach().get("specification");
+        Cell cell6 = row.createCell(cindex++);
+        cell6.setCellValue(CheckUtil.isEmpty(specification) ? "" : specification.toString());
+        //	资产来源
+        Cell cell7 = row.createCell(cindex++);
+        cell7.setCellValue(card.getSourceType());
+        //资产国别
+        Object national = card.getAstParamAttach().get("national");;
+        Cell cell8 = row.createCell(cindex++);
+        cell8.setCellValue(CheckUtil.isEmpty(national) ? "" : national.toString());
+        //单价
+        Cell cell9 = row.createCell(cindex++);
+        cell9.setCellValue(card.getPrice() + "");
+        //到货日期
+        Cell cell10 = row.createCell(cindex++);
+        cell10.setCellValue(DateUtil.date2Str(card.getArrivalDate()));
+        //资产状态
+        Cell cell11 = row.createCell(cindex++);
+        cell11.setCellValue(card.getStatusTips());
+
+        //使用方向
+        Cell cell12 = row.createCell(cindex++);
+        cell12.setCellValue(CheckUtil.isEmpty(card.getUsageDirection()) ? "" : card.getUsageDirection());
+        //部门编号
+        Cell cell13 = row.createCell(cindex++);
+        cell13.setCellValue(card.getDeptId());
+
+        //部门名称
+        Cell cell14 = row.createCell(cindex++);
+        cell14.setCellValue(card.getDeptName());
+
+    }
+
+}

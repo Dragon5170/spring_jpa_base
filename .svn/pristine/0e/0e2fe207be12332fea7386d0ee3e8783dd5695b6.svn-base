@@ -1,0 +1,80 @@
+package com.huazhou.project.asset.entrust.task;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 采购文件工作流启动监听器
+ * 1. 资产处审核             handledByLeader
+ * 2. 资产处负责人           assetLeader
+ * 3. 资产处分管校领导        schoolLeader  非必经，由资产处负责人决定是否需校领导审批
+ */
+@Service
+public class FileFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    IDeptService deptService;
+    @Autowired
+    IUserService  userService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        HashFMap map = new HashFMap<>();
+
+        List<User> users = organService.getDeptLeader("handledByLeader", "handledByLeader");
+
+        List<User> users1 = organService.getDeptLeader("assetLeader","handledByLeader");
+
+        List<User> users2 = organService.getDeptLeader("assetLeader","handledByLeader");
+        List<User> users3 = new ArrayList<>();
+        if(CheckUtil.isNotEmpty(users2)){
+            users2.stream().forEach(item ->{
+                Dept dept = deptService.selectDeptById(item.getDeptId());
+                if(CheckUtil.isNotEmpty(dept) && CheckUtil.isNotEmpty(dept.getLeader())){
+                    User user = userService.selectUserById(dept.getLeader());
+                    users3.add(user);
+                }
+            });
+        }
+      
+
+        setVars("handledByLeader", map, users);
+
+        setVars("assetLeader",map, users1);
+
+        setVars("schoolLeader",map, users3);
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+}

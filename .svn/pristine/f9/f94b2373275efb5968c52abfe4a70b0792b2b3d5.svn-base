@@ -1,0 +1,605 @@
+package com.huazhou.project.asset.assetFlow.service;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import com.huazhou.base.Finder;
+import com.huazhou.base.OrganService;
+import com.huazhou.base.Page;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.agency.service.INdAgencyService;
+import com.huazhou.project.asset.agencyformExp.dao.IAgencyFromExpDao;
+import com.huazhou.project.asset.agencyformExp.dao.INdAgencyFromExpDao;
+import com.huazhou.project.asset.agencyformExp.domain.AgencyFormExp;
+import com.huazhou.project.asset.agencyformExp.domain.NdAgencyFormExp;
+import com.huazhou.project.asset.assetFlow.dao.INdAssetFlowDao;
+import com.huazhou.project.asset.assetFlow.domain.AuditRecord;
+import com.huazhou.project.asset.assetFlow.domain.NdAuditRecord;
+import com.huazhou.project.asset.assetForm.dao.INdAssetFormDao;
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetForm.service.INdAssetFormService;
+import com.huazhou.project.asset.projectBid.dao.INdProjectBidDao;
+import com.huazhou.project.asset.projectBid.dao.IProjectBidDao;
+import com.huazhou.project.asset.projectBid.domain.NdProjectBid;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.projectnameLog.dao.INdProjectnameLogDao;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.project.system.user.dao.IUserDao;
+import com.huazhou.project.system.workflow.domain.Act;
+import com.huazhou.project.system.xtkz.service.IXTKZMXService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.dto.TaskFinder;
+import com.huazhou.workflow.entity.WfTask;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.task.Task;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.huazhou.common.utils.DateUtils;
+import com.huazhou.project.asset.assetFlow.dao.IAssetFlowDao;
+import com.huazhou.project.asset.assetForm.dao.IAssetFormDao;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.asset.projectnameLog.dao.IProjectnameLogDao;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.workflow.service.ActTaskService;
+import org.springframework.transaction.annotation.Transactional;
+
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+
+/**
+ * 资产审批流程 服务层实现
+ *
+ * @author huazhou
+ * @date 2018-09-30
+ */
+@Service
+public class NdAssetFlowServiceImpl implements INdAssetFlowService {
+	@Autowired
+	private IFileLogDao iFileLogDao;
+	@Autowired
+	private INdAssetFlowDao assetFlowDao;
+
+	@Autowired
+	private INdAssetFormDao assetFormDao;
+
+	@Autowired
+	private ActTaskService actTaskService;
+	@Autowired
+	private IFileDao fileDao;
+
+	@Autowired
+	private INdAgencyService agencyService;
+
+	@Autowired
+	private INdProjectnameLogDao projectnameLogDao;
+	@Autowired
+	private INdAgencyFromExpDao agencyFromExpDao;
+	@Autowired
+	private INdProjectBidDao projectBidDao;
+	@Autowired
+	private INdAuditRecordService recordService;
+	@Autowired
+	private IPostService 	postService;
+
+	@Autowired
+	private IXTKZMXService ixtkzmxService;
+
+	@Autowired
+	private OrganService organService;
+
+	@Autowired
+	private INdAssetFormService assetFormService;
+
+	@Autowired
+	WfTaskService wfTaskService;
+
+	/**
+	 * 查询资产审批流程信息
+	 *
+	 * @param taskId 资产审批流程ID
+	 * @return 资产审批流程信息
+	 */
+	@Override
+	public NdAssetForm selectNdAssetFlowById(String taskId) {
+		return assetFlowDao.selectNdAssetFlowById(taskId);
+	}
+
+	/**
+	 * 查询资产审批流程列表
+	 *
+	 * @param  assetForm 资产审批流程信息
+	 * @return 资产审批流程集合
+	 */
+	@Override
+	public List<NdAssetForm> selectNdAssetFlowList(NdAssetForm assetForm) {
+		return assetFlowDao.selectNdAssetFlowList(assetForm);
+	}
+
+	/**
+	 * 新增资产审批流程
+	 *
+	 * @param assetForm 资产审批流程信息
+	 * @return 结果
+	 */
+	@Override
+	public int insertNdAssetFlow(NdAssetForm assetForm) {
+		return assetFlowDao.insertNdAssetFlow(assetForm);
+	}
+
+	/**
+	 * 修改资产审批流程
+	 *
+	 * @param assetForm 资产审批流程信息
+	 * @return 结果
+	 */
+	@Override
+	public int updateNdAssetFlow(NdAssetForm assetForm) {
+		return assetFlowDao.updateNdAssetFlow(assetForm);
+	}
+
+	@Override
+	public int updateNdApprovalLink(String xmid, String procInsId) {
+		return assetFlowDao.updateNdApprovalLink(xmid,procInsId);
+	}
+
+	@Override
+	public int updateNdApprover(String xmid, String procInsId) {
+		return assetFlowDao.updateNdApprover(xmid,procInsId);
+	}
+
+	/**
+	 * 补充材料流程
+	 */
+	@Override
+	public int saveNdAccessoryAmend(NdAssetForm assetForm, User user) {
+		String taskId = assetForm.getAct().getTaskId();
+		int rows = 0;
+		if (StringUtils.isNoneBlank(taskId)) {
+
+			Task take = actTaskService.getTask(taskId);
+			rows = assetFormDao.updateNdAssetForm(assetForm);
+
+			int i = 0;
+			for (File oafile : assetForm.getFileList()) {
+
+				if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+					if (StringUtils.isNotEmpty(oafile.getId())) {
+						if("1".equals(oafile.getFlag())){
+							fileDao.updateFILE(oafile);
+							File file=fileDao.selectFILEById(oafile.getId());
+							//删除记录日志
+							FileLog fileLog=new FileLog();
+							fileLog.setId(com.huazhou.common.utils.StringUtils.uuid());
+							fileLog.setFileName(file.getFileName());
+							fileLog.setFilePath(file.getFilePath());
+							fileLog.setBusinessId(file.getBusinessId());
+							fileLog.setCreateId(file.getCreateId());
+							fileLog.setCreateDate(file.getCreateDate());
+							fileLog.setSequence(file.getSequence());
+							fileLog.setCreateName(file.getCreateName());
+							fileLog.setCopyUserName(user.getUserName());
+							fileLog.setCopyUserId(user.getUserId());
+							fileLog.setCopyDate(new Date());
+							fileLog.setOid(file.getId());
+							fileLog.setType(file.getType());
+							fileLog.setInfo(file.getFlag());
+							iFileLogDao.insertFileLog(fileLog);
+						}
+
+					} else {
+						oafile.setId(com.huazhou.common.utils.StringUtils.uuid());
+						oafile.setCreateDate(new Date());
+						oafile.setCreateId(user.getUserId());
+						oafile.setCreateName(user.getUserName());
+						oafile.setBusinessId(assetForm.getId());
+						oafile.setSequence(i++);
+						fileDao.insertFILE(oafile);
+						//新增记录日志
+						FileLog fileLog=new FileLog();
+						fileLog.setId(com.huazhou.common.utils.StringUtils.uuid());
+						fileLog.setFileName(oafile.getFileName());
+						fileLog.setFilePath(oafile.getFilePath());
+						fileLog.setBusinessId(oafile.getBusinessId());
+						fileLog.setCreateId(oafile.getCreateId());
+						fileLog.setCreateDate(oafile.getCreateDate());
+						fileLog.setSequence(oafile.getSequence());
+						fileLog.setCreateName(oafile.getCreateName());
+						fileLog.setCopyUserName(user.getUserName());
+						fileLog.setCopyUserId(user.getUserId());
+						fileLog.setCopyDate(new Date());
+						fileLog.setOid(oafile.getId());
+						fileLog.setType(oafile.getType());
+						fileLog.setInfo("0");
+						iFileLogDao.insertFileLog(fileLog);
+					}
+
+				}
+			}
+			Map<String, Object> vars = new HashMap<String, Object>();
+			actTaskService.complete(assetForm.getAct().getTaskId(), assetForm.getAct().getProcInsId(), " ", vars);
+		}
+
+		return rows;
+	}
+
+	/**
+	 * 保存资产审批流程
+	 *
+	 * @param assetForm 资产审批流程信息
+	 * @return 结果
+	 */
+	@Override
+	@Transactional
+	public int saveNdAssetFlow(NdAssetForm assetForm, User user) {
+		//新增多个代理机构逻辑开始
+		if(assetForm!=null){
+
+			String agencyIds=assetForm.getAgencyIds();
+			String agencyNames=assetForm.getAgencyNames();
+			String accounts=assetForm.getAccounts();
+			if(com.huazhou.common.utils.StringUtils.isNotEmpty(agencyIds)&& com.huazhou.common.utils.StringUtils.isNotEmpty(agencyNames)&& com.huazhou.common.utils.StringUtils.isNotEmpty(accounts)){
+				assetForm.setAgency(agencyIds);
+				agencyFromExpDao.delNdAgencyFromExp(assetForm.getId());
+				projectBidDao.deleteNdProjectBidById(assetForm.getId());
+				String [] agencyIdArr=agencyIds.split(",");
+				String [] agencyNameArr=agencyNames.split(",");
+				String [] accountArr=accounts.split(",");
+				for(int i=0;i<agencyIdArr.length;i++){
+					//代理机构和申请扩展表
+					NdAgencyFormExp exp=new NdAgencyFormExp();
+					exp.setAgencyId(agencyIdArr[i]);
+					exp.setAgencyName(agencyNameArr[i]);
+					exp.setAccount(accountArr[i]);
+					exp.setFormId(assetForm.getId());
+					exp.setZt(assetForm.getAct().getAgree()+"");
+					exp.setCreateDate(new Date());
+					agencyFromExpDao.insertNdAgencyFromExp(exp);
+					//邢增代理机构项目表去掉oracle中的触发器
+					NdAssetForm assetForm1=assetFormDao.selectNdAssetFormById(assetForm.getId());
+					NdProjectBid projectBid=new NdProjectBid();
+					projectBid.setId(assetForm1.getId());
+					projectBid.setProjectName(assetForm1.getProgramName());
+					projectBid.setStatus("3");
+					projectBid.setPackageType("0");
+					projectBid.setAgency(agencyIdArr[i]);
+					projectBid.setAccount(accountArr[i]);
+					projectBidDao.insertNdProjectBid(projectBid);
+
+				}
+			}
+		}
+		/*新增多个代理机构逻辑结束*/
+		String taskId = assetForm.getAct().getTaskId();
+		int rows = 0;
+		//国资处2审直接存入编号
+		rows = assetFormDao.updateNdAssetForm(assetForm);
+		//提交流程
+		submitTask(assetForm,user);
+
+		return rows;
+	}
+
+	//编号生成规则
+	private String numberRule(String purchaseMethod, String moneyScope) {
+		if ("1".equals(moneyScope)) {
+			String context = "HNND-";
+			if ("0".equals(purchaseMethod)) {
+				context = context + "磋商-";
+			} else if ("1".equals(purchaseMethod)) {
+				context = context + "询价-";
+			} else if ("2".equals(purchaseMethod)) {
+				context = context + "竞谈-";
+			}
+			return context;
+		}else if("2".equals(moneyScope)){
+			return "HNNDZB-";
+		}
+		return "";
+	}
+
+
+	private void submitTask(NdAssetForm assetForm, User user){
+		Map<String, Object> vars = new HashMap<String, Object>();
+		NdAuditRecord record = new NdAuditRecord();
+		record.setId(uuid());
+		record.setSphj(assetForm.getAct().getTaskDefKey());
+		String taskName = postService.selectPostByCode(assetForm.getAct().getTaskDefKey());
+		record.setSphjmc(taskName);
+		record.setSprzh(user.getLoginName());
+		record.setSprmc(user.getUserName());
+		record.setSpyj(assetForm.getAct().getComment());
+		record.setSpsj(assetForm.getAuditDate());
+		record.setXmID(assetForm.getId());
+		record.setSpjg(assetForm.getAct().getAgree());
+		recordService.insertNdAudit(record);
+		//actTaskService.claim(assetForm.getAct().getTaskId(), user.getLoginName());
+
+
+
+//		vars.put("asset_leader", assetForm.getAssetLeader() != null && assetForm.getAssetLeader() == 1 ? 1 : 0);
+//		User user1 = getUser();
+//		String comments = (assetForm.getAct().getAgree() == 1 ? "【同意】" : "【不同意】")
+//				+ assetForm.getAct().getComment();
+//
+//
+//		actTaskService.complete(assetForm.getAct().getTaskId(), assetForm.getAct().getProcInsId(), comments,
+//				vars);
+
+
+
+	}
+
+	/**
+	 * 删除资产审批流程信息
+	 *
+	 * @param taskId 资产审批流程ID
+	 * @return 结果
+	 */
+	@Override
+	public int deleteNdAssetFlowById(String taskId) {
+		return assetFlowDao.deleteNdAssetFlowById(taskId);
+	}
+
+	/**
+	 * 批量删除资产审批流程对象
+	 *
+	 * @param taskIds 需要删除的数据ID
+	 * @return 结果
+	 */
+	@Override
+	public int batchDeleteNdAssetFlow(String[] taskIds) {
+		return assetFlowDao.batchDeleteNdAssetFlow(taskIds);
+	}
+
+	@Override
+	public List<NdAssetForm> selectNdAssetFlowListNum(NdAssetForm assetForm) {
+		assetForm.setLoginName(getUser().getLoginName());
+		return assetFlowDao.selectNdAssetFlowList(assetForm);
+	}
+
+	/* *//**
+	 * 流程处理
+	 *
+	 * @param
+	 *//*
+	 * @Transactional(readOnly = false) public void submitProcess(AssetForm
+	 * assetForm,Map<String, Object> vars ,Map<String, Object> localVariables) {
+	 *
+	 *
+	 *
+	 *
+	 * // 设置意见
+	 * govOrder.getAct().setComment(("yes".equals(govOrder.getAct().getFlag())
+	 * ?"[同意] ":"[驳回] ")+govOrder.getAct().getComment());
+	 *
+	 *
+	 *
+	 * // 对不同环节的业务逻辑进行操作 String taskDefKey = govOrder.getAct().getTaskDefKey();
+	 *
+	 * // 审核环节
+	 *
+	 * // 订单发票开具 if ("out_bill".equals(taskDefKey)){
+	 *
+	 * //发票开具时间 execFpkjsjByOrder(govOrder); } // 合作伙伴订单确认 else if
+	 * ("supplier_order".equals(taskDefKey)){
+	 *
+	 * } // 合作伙伴登记物流信息 else if ("order_shipping".equals(taskDefKey)){
+	 *
+	 * //物流以及签收时间 saveOrderShipping(govOrder);
+	 *
+	 *
+	 *
+	 *
+	 * for(GovOrderitem govOrderitem : govOrder.getGovOrderitemList()){
+	 *
+	 *
+	 * if(NumberUtils.isNumber(govOrderitem.getGovOrderitemHand().getInvoicePrice())
+	 * ){
+	 *
+	 * BigDecimal invoicePrice= new
+	 * BigDecimal(govOrderitem.getGovOrderitemHand().getInvoicePrice()); BigDecimal
+	 * price_round = invoicePrice.divide(new
+	 * BigDecimal(1.17),9,BigDecimal.ROUND_HALF_UP); BigDecimal price =
+	 * price_round.setScale(2, BigDecimal.ROUND_HALF_UP);
+	 *
+	 * //计算金额 govOrderitem.getGovOrderitemHand().setPrice(price.toString()); //计算税额
+	 * govOrderitem.getGovOrderitemHand().setInvoice(invoicePrice.subtract(price).
+	 * toString()); //计算税价合计 BigDecimal unit_price = price_round.divide(new
+	 * BigDecimal(govOrderitem.getSl()),9,BigDecimal.ROUND_HALF_UP);
+	 * govOrderitem.getGovOrderitemHand().setUnitPrice(unit_price.setScale(9,
+	 * BigDecimal.ROUND_HALF_UP).toString());;
+	 *
+	 * this.govOrderitemHandDao.update(govOrderitem.getGovOrderitemHand()); } } } //
+	 * 合作伙伴登记收货信息 else if ("order_sign".equals(taskDefKey)){
+	 *
+	 *
+	 *
+	 *
+	 *
+	 * for(GovOrderitem govOrderitem : govOrder.getGovOrderitemList()){
+	 *
+	 *
+	 * if(NumberUtils.isNumber(govOrderitem.getGovOrderitemHand().getInvoicePrice())
+	 * ){
+	 *
+	 *
+	 * this.govOrderitemHandDao.update(govOrderitem.getGovOrderitemHand()); } }
+	 *
+	 *
+	 *
+	 *
+	 * } // 发起付款申请 else if ("supplier_pay_apply".equals(taskDefKey)){
+	 *
+	 * for(GovOrderitem govOrderitem : govOrder.getGovOrderitemList()){
+	 *
+	 * this.govOrderitemHandDao.update(govOrderitem.getGovOrderitemHand()); } }
+	 *
+	 *
+	 * // 财务付款 else if ("recevice_payment".equals(taskDefKey)){
+	 *
+	 * //发送收款情况 saveOrderSkqk(govOrder);
+	 *
+	 *
+	 * }
+	 *
+	 * govOrder.getGovOrderHand().preUpdate();
+	 * govOrderHandDao.update(govOrder.getGovOrderHand());
+	 *
+	 * if(StringUtils.isNotBlank(govOrder.getGovOrderHand().getOrderDeliveredId())){
+	 * OrderDelivered delivered=
+	 * orderDeliveredDao.get(govOrder.getGovOrderHand().getOrderDeliveredId());
+	 * if(delivered !=null)delivered.setType("9");
+	 * orderDeliveredDao.update(delivered); }
+	 * if(StringUtils.isNotBlank(govOrder.getGovOrderHand().getRecordId())){
+	 *
+	 * OrderRecords
+	 * orderRecords=orderRecordsDao.get(govOrder.getGovOrderHand().getRecordId());
+	 *
+	 * if(orderRecords != null)orderRecords.setType("6");
+	 * orderRecordsDao.update(orderRecords); }
+	 *
+	 * Task take=actTaskService.getTask(govOrder.getAct().getTaskId());
+	 *
+	 * String owner=take.getOwner();
+	 *
+	 * if(StringUtils.isNotBlank(owner)){
+	 *
+	 * actTaskService.resolveTask(govOrder.getAct().getTaskId());
+	 *
+	 * vars.put("follow_user", UserUtils.getUser().getLoginName()); } // 提交流程任务
+	 * vars.put("pass", "yes".equals(govOrder.getAct().getFlag())? "1" : "0");
+	 * actTaskService .complete(govOrder.getAct().getTaskId(),
+	 * govOrder.getAct().getProcInsId(), govOrder.getAct().getComment(), vars);
+	 *
+	 *
+	 *
+	 * }
+	 */
+	public static String uuid() {
+		return UUID.randomUUID().toString().replaceAll("-", "");
+	}
+
+
+	@Override
+	public List<NdAssetForm> getNdAssetForms(NdAssetForm assetForm) {
+
+		User user = getUser();
+		Dept organ = organService.getOrgan();
+		Finder f = new Finder();
+//		f.setPageNo(0);
+//		f.setPageSize(100000);
+		List<String> l = new ArrayList<>();
+		//Page<WfTask> taskPage3 = wfTaskService.findWait(organ.getDeptId(), user.getUserId(), f);
+
+		List<WfTask> taskPage = wfTaskService.findWaitList("hnyz_sporadic_procurement",user.getUserId());
+		List<WfTask> taskPage2 = wfTaskService.findWaitList("hnyz_bidding_procurement",user.getUserId());
+		taskPage.addAll(taskPage2);
+		Map<String,WfTask> map = new HashMap<>();
+		for (WfTask w:taskPage) {
+			l.add(w.getInstanceId());
+			map.put(w.getInstanceId(),w);
+		}
+		//String[] ids = l.toArray(new String[l.size()]);
+		List<NdAssetForm> list = new ArrayList<>();
+		if(!CheckUtil.isEmpty(l)){
+			assetForm.setIds(l);
+			list = assetFormService.selectNdAssetFlowList2(assetForm);
+			for (NdAssetForm nf:list) {
+				if(map.containsKey(nf.getId())){
+					Act act = new Act();
+					//这里传任务id
+					act.setTaskId(map.get(nf.getId()).getTaskId());
+					act.setTaskName(map.get(nf.getId()).getTaskName());
+					act.setTaskDefKey(map.get(nf.getId()).getTaskDefKey());
+					nf.setAct(act);
+				}
+			}
+		}
+//
+//
+//
+//
+//		String loginName = organService.getUser().getLoginName();
+//		Dept organ = organService.getOrgan();
+//
+//		List<NdAssetForm> list = assetFlowDao.selectNdAssetFlowList(assetForm);
+//
+//		//G_只显示当前单位的
+//		list = list.stream()
+//				.filter(a ->organ.getDeptId().equals(a.getOrganId()) || "admin".equals(loginName))
+//				.collect(Collectors.toList());
+//
+//
+//		//G_适配农大采购
+//		Finder f = new Finder();
+//		f.setPageNo(assetForm.getPageNum());
+//		f.setPageSize(assetForm.getPageSize());
+//		findWait(f, list);
+
+		return list;
+	}
+
+
+//	@Override
+//	public List<NdAssetForm> getNdAssetForms(NdAssetForm assetForm) {
+//		String loginName = organService.getUser().getLoginName();
+//		Dept organ = organService.getOrgan();
+//
+//		List<NdAssetForm> list = assetFlowDao.selectNdAssetFlowList(assetForm);
+//
+//		//G_只显示当前单位的
+//		list = list.stream()
+//				.filter(a ->organ.getDeptId().equals(a.getOrganId()) || "admin".equals(loginName))
+//				.collect(Collectors.toList());
+//
+//
+//		//G_适配农大采购
+//		Finder f = new Finder();
+//		f.setPageNo(assetForm.getPageNum());
+//		f.setPageSize(assetForm.getPageSize());
+//		findWait(f, list);
+//		return list;
+//	}
+
+	/*
+	void findWait(TaskFinder f, List<NdAssetForm> list) {
+		Dept organ = organService.getOrgan();
+		if (null == organ) {
+			return;
+		}
+
+		Page<WfTask> taskPage = wfTaskService.findWait(organ.getDeptId(), getUser().getUserId(), f);
+		taskPage.getItems()
+				.stream()
+				.forEach(t -> {
+					NdAssetForm assetForm = assetFormDao.selectNdAssetFormById(t.getInstanceId());
+					if (null != assetForm) {
+						Act act = new Act();
+						//这里传任务id
+						act.setTaskId(t.getTaskId());
+						act.setTaskName(t.getTaskName());
+						act.setTaskDefKey(t.getTaskDefKey());
+
+						assetForm.setAct(act);
+
+						list.add(assetForm);
+					}
+				});
+	}
+	*/
+}

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+</head>
+<body class="white-bg">
+<form id="search_form">
+    <!--查询表头-->
+    <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6 text-s" style="color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right text-s" style="padding-right: 25px;">更多搜索条件</div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;margin: auto;">
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">单位名称：</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" id="organName" name="organName" required lay-verify="required" placeholder="请输入单位名称"
+                               autocomplete="off" class="form-control"
+                               style="border-radius: 4px;border: 1px #888888 solid;">
+                    </div>
+                </div>
+                </div>
+                <!---->
+
+                <!---->
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">流程名称：</label>
+                    <div class="layui-input-block ml_100">
+                        <input type="text" id="definitionName" name="definitionName" required lay-verify="required" placeholder="请输入流程名称"
+                               autocomplete="off" class="form-control"
+                               style="border-radius: 4px;border: 1px #888888 solid;">
+                    </div>
+                </div>
+                </div>
+                <!---->
+                <div class="layui-col-xs3">
+                    <div class="layui-form-item">
+                    <label class="layui-form-label w_100">状&nbsp;&nbsp;&nbsp;&nbsp;态：</label>
+                    <div class="layui-input-block ml_100">
+                        <select name="status-select" id="status-select" class="form-control  select2-hidden-accessible">
+                        </select>
+                    </div>
+                </div>
+                </div>
+                <div class="layui-col-md2" style="float: right;text-align: right">
+                    <div class="layui-form-item ml_50" style="width:100%;margin: auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>搜索
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"
+                                                          style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+                <!---->
+            </div>
+        </div>
+    </div>
+</form>
+<!--供应商列表-->
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6 text-s" style="color: #333;font-weight: bold;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i> 流程列表
+        </div>
+        <div class="layui-col-xs6 text-right">
+            <button onclick="add()"
+                    class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+                    type="button" style="width: 90px;box-shadow: none;height: 34px;border-radius: 8px;margin: 0px;">
+                新增
+            </button>
+        </div>
+    </div>
+    <!--table-->
+    <div class="layui-card-body">
+        <table id="table" class="bootstrap-table table-striped">
+        </table>
+    </div>
+</div>
+<script>
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+
+    var status_data = [
+        {id: '100', name: '全部'},
+        {id: '1', name: '有效'},
+        {id: '0', name: '停用'}];
+
+
+    //启动加载数据
+    $(function () {
+        showPage();
+
+        for (var s in status_data) {
+            $("#status-select").append('<option value="' + status_data[s].id + '">' + status_data[s].name + '</option>');
+        }
+        $("#status-select").select2({data: status_data});
+
+
+        $('#search').click(function () {
+            reload();
+        });
+
+    });
+
+    //加载分页
+    function showPage() {
+        $('#table').bootstrapTable({
+            method: 'GET',
+            url: '/task/deploy/find',
+            cache: false,
+            contentType: "application/json",
+            pagination: true, //是否显示分页（*）
+            sidePagination: "server", //分页方式：client客户端分页，server服务端分页（*）
+            detailView: false, //是否显示父子表
+            dataField: "data",
+            sortable: true, //是否启用排序
+            sortOrder: "desc", //排序方式
+            queryParamsType: '',
+            queryParams: function (params) {
+                return {
+                    organName: $('#organName').val(),
+                    definitionName: $('#definitionName').val(),
+                    status: $('#status-select option:checked').val() == '100' ? '' : $('#status-select option:checked').val(),
+                    page: params.pageNumber,
+                    limit: params.pageSize   //每页多少条数据
+                }
+            },
+            columns: [
+                {
+                    title: '序号',
+                    width: 60,
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        return index + 1;
+                    }
+                }, {
+                    field: 'organName',
+                    title: '单位',
+                    align: 'center',
+
+                }, {
+                    field: 'definitionName',
+                    title: '流程',
+                    align: 'center',
+
+                }, {
+                    field: 'updateTime',
+                    title: '配置时间',
+                    align: 'center',
+
+                }, {
+                    field: 'statusTips',
+                    title: '状态',
+                    align: 'center',
+
+                }, {
+                    field: 'cz',
+                    title: '操作',
+                    align: 'center',
+                    formatter: function (value, row, index) {
+                        var actions = [];
+                        actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="edit(\''+row.organId+'\',\''+row.definitionKey+'\')"><i class="fa fa-edit"></i>编辑</button>');
+                        actions.push('<button class="btn btn-primary btn-sm btnbj" href="javascript:;" onclick="remove(\''+row.id+'\')"><i class="fa fa-edit"></i>刪除</button>');
+                        return actions.join('');
+                    }
+                }]
+        })
+    }
+
+    function reset_form() {
+
+        $("#organName").val('');
+        $("#definitionName").val('');
+
+        //重置状态
+        $('#status-select').select2({data: status_data}).val('100').trigger('change');
+        //重置页码
+        $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+
+    }
+
+
+    //刷新数据
+    function reload() {
+        $('#table').bootstrapTable('refresh');
+    }
+
+    function edit(organId,definitionKey) {
+        var para={organId:organId,definitionKey:definitionKey};
+       // showLayerTopWin("编辑", "/html/lcsxpz/taskPage.html?"+$.param(para), 1100, 900, true,true)
+        layer_showAuto("编辑","/html/lcsxpz/taskPage.html?"+$.param(para), 1100, 900, true);
+    }
+
+    function  add(){
+        var url='/html/lcsxpz/lcsxpzAdd.html';
+        layer_showAuto("添加",url, 1100, 900, true);
+
+    }
+
+
+    function remove(ids) {
+        doConfirm("确定要删除选中文件吗？", function () {
+            postData("/task/deploy/delete?ids="+ids,function () {
+                reload();
+            });
+        });
+    }
+</script>
+</body>
+</html>

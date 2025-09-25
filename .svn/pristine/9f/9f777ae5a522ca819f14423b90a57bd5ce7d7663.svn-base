@@ -1,0 +1,396 @@
+package com.huazhou.bid.supplier.service.impl;
+
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.dao.RegistrationDao;
+import com.huazhou.bid.supplier.dao.RegistrationReviewDao;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.entity.RegistrationReview;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.FileServiceImpl;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
+
+
+@Service
+public class RegistrationServiceImpl  extends BaseServiceImpl<Registration,String> implements IRegistrationService {
+
+    @Autowired
+    RegistrationDao registrationDao;
+
+    @Autowired
+    RegistrationReviewDao registrationReviewDao;
+
+    @Autowired
+    IFileService  fileService;
+
+    @Autowired
+    IRoundsService  roundsService;
+
+    @Autowired
+    IRegistrationPackageService  registrationPackageService;
+
+
+
+    @Transactional
+    @Override
+    public void save(Registration registration) {
+        //填充参数
+        registration.setPackageArray(JSONArray.toJSONString(registration.getPackageList()));
+        setPackageNumbers(registration);
+        createRegistration(registration);
+        //保存文件
+        createFile(registration.getFileList(),registration.getId());
+
+        registrationDao.save(registration);
+
+        //添加审核记录
+        if(registration.getStatus().intValue() == Registration.StatusEnum.ONE.status){
+            saveAuditLog(registration.getId(),"报名",Registration.StatusEnum.ONE.status,"",new Date());
+           //添加分包信息
+            registrationPackageService.save(registration);
+        }
+    }
+
+
+    private  void  createRegistration(Registration registration){
+
+        if(registration.getStatus().intValue() == Registration.StatusEnum.ONE.status){
+            registration.setSubmitTime(new Date());
+        }
+        registration.setCreateTime(new Date());
+        registration.setCreateBy(ShiroUtils.getUserId());
+        registration.setIsBid(0);
+        registration.setIsWinningTheBid(0);
+        registration.setCreateName(ShiroUtils.getUser().getUserName());
+    }
+
+
+   /***添加审核记录*/
+    private void saveAuditLog(String id,String link,Integer status,String remark,Date auditTime) {
+        RegistrationReview  review = new RegistrationReview();
+        review.setRegistrationId(id);
+        review.setLink(link);
+        review.setCreateBy(ShiroUtils.getUserId());
+        review.setAuditName(ShiroUtils.getUser().getUserName());
+        review.setAuditTime(auditTime);
+        review.setStatus(status);
+        review.setRemark(remark);
+        review.setId(StringUtils.uuid());
+        registrationReviewDao.save(review);
+    }
+
+
+    @Override
+    public Registration findById(String id) {
+        return registrationDao.findOne(id);
+    }
+
+    /**
+     * @Description : 审核
+     * @DateTime : 2022/5/30
+    */
+    @Transactional
+    @Override
+    public void audit(RegistrationReview review) {
+        String link = review.getStatus().intValue() == Registration.StatusEnum.SECOND.status.intValue() ? "通过" : "不通过";
+        Date  auditTime = new Date();
+        //修改报名表中状态
+        registrationDao.updateStatus(review.getStatus(),auditTime,review.getRegistrationId());
+        registrationPackageService.updateStatus(review.getStatus(),auditTime,review.getRegistrationId());
+        //添加审核记录
+        saveAuditLog(review.getRegistrationId(),"报名审核",review.getStatus(),review.getRemark(),auditTime);
+    }
+
+    @Override
+    public Registration findByRoundsIdAndSupplierId(String roundId,String supplierId) {
+        return registrationDao.findByRoundsIdAndSupplierId(roundId,supplierId);
+    }
+
+    @Override
+    public List<Registration> findBySupplierIdAndRoundsIdIn(String supplierId, List<String> roundIds) {
+        return registrationDao.findBySupplierIdAndRoundsIdIn(supplierId,roundIds);
+    }
+
+    @Transactional
+    @Override
+    public void checkIn(Registration registration) {
+        Rounds rounds = getByRoundsId(registration.getRoundsId());
+        Registration registrationOld = registrationDao.findByRoundsIdAndSupplierId(registration.getRoundsId(), registration.getSupplierId());
+        if(CheckUtil.isNotEmpty(registrationOld)){
+                 registration.setId(registrationOld.getId());
+            }else{
+                 registration.setId(StringUtils.uuid());
+        }
+        //补充基础数据
+        createRegistration(registration);
+        registration.setProjectId(rounds.getBiddingProjectId());
+        registration.setProjectName(rounds.getRoundsName());
+        registration.setRoundsNumber(rounds.getRoundsNumber());
+        registration.setSubmitTime(new Date());
+        registration.setEnrollmentType(Integer.valueOf(rounds.getBidOpeningMode()));
+        registration.setTaxNo("--");
+        registration.setCompanyName("--");
+        registration.setEnterpriseArea("--");
+        registration.setEnterpriseType("--");
+        setPackageNumbers(registration);
+        registration.setPackageArray(JSONArray.toJSONString(registration.getPackageList()));
+        //保存登记数据
+        registrationDao.save(registration);
+    }
+
+//    public void checkIn(Registration registration) {
+//        List<Registration>  supplierList = registration.getSupplierList()
+//                                                .stream().
+//                                                 collect(Collectors.collectingAndThen(Collectors.toCollection(()-> new TreeSet<>(Comparator.comparing(Registration::getSupplierId))),ArrayList::new));
+//        Rounds rounds = getByRoundsId(registration.getRoundsId());
+//        Map<String, Registration> registrationMap = capRegistration(registration.getRoundsId());
+//        List<Registration>  registrationList = new ArrayList<>(supplierList.size());
+//        for (Registration  item :supplierList) {
+//          if(registrationMap.containsKey(item.getSupplierId())){
+//              item = registrationMap.get(item.getSupplierId());
+//              item.setPackageList(registration.getPackageList());
+//              createPackage(registration);
+//          }else{
+//              //补充基础数据
+//              item.setRoundsId(registration.getRoundsId());
+//              item.setStatus(registration.getStatus());
+//              item.setPackageList(registration.getPackageList());
+//
+//              createPackage(item);
+//              createRegistration(item);
+//              item.setId(StringUtils.uuid());
+//              item.setProjectId(rounds.getBiddingProjectId());
+//              item.setProjectName(rounds.getRoundsName());
+//              item.setRoundsNumber(rounds.getRoundsNumber());
+//              item.setTaxNo("--");
+//              item.setCompanyName("--");
+//              item.setEnterpriseArea("--");
+//              item.setEnterpriseType("--");
+//              item.setRegisteredAddress(item.getRegisteredAddress() == null ? "--":item.getRegisteredAddress());
+//              item.setBankAccount(item.getBankAccount() == null ? "--":item.getBankAccount());
+//              item.setBank(item.getBank() == null ? "--":item.getBank());
+//              item.setLetterOfCreditCode(item.getLetterOfCreditCode() == null ? "--":item.getLetterOfCreditCode());
+//              item.setEmail(item.getEmail()== null ? "--":item.getEmail());
+//          }
+//            registrationList.add(item);
+//        }
+//        //保存登记数据
+//        registrationDao.save(registrationList);
+//    }
+
+
+  /**
+   *
+   * @Params :[roundsId] 轮次id
+   * @Description : 封装历史报名数据
+   * @return  : java.util.Map<java.lang.String,com.huazhou.bid.supplier.entity.Registration>
+  */
+    private Map<String,Registration>  capRegistration(String roundsId){
+        List<Registration> historyRegistrationList = registrationDao.findByRoundsId(roundsId);
+        Map<String,Registration>  registrationMap = new HashFMap<>();
+        if(!CheckUtil.isEmpty(historyRegistrationList)){
+            historyRegistrationList.forEach(item ->{
+                registrationMap.put(item.getSupplierId(),item);
+            });
+         }
+        return  registrationMap;
+    }
+
+    @Override
+    public void remove(String id) {
+        registrationDao.delete(id);
+    }
+
+    @Override
+    public void submit(String id) {
+        Date date = DateUtil.now();
+        registrationDao.updateCheckInStatus(Registration.StatusEnum.SECOND.status, date,id);
+        //修改项目提交状态
+        Rounds rounds = roundsService.selectRoundsById(id);
+        rounds.setCheckInSubmitTime(date);
+        rounds.setCheckInStatus(Registration.StatusEnum.SECOND.status);
+        roundsService.updateCheckIn(rounds);
+        List<Registration> registrationList = registrationDao.findByRoundsId(id);
+       //添加分包明细
+        registrationPackageService.checkInSave(registrationList);
+        //添加记录
+        //saveAuditLog(id,"审核通过",Registration.StatusEnum.SECOND.status,"",date);
+    }
+
+
+    @Override
+    public  List<Registration>   findByRoundIdAndPackageNumbers(String roundsId, String packageNumbers) {
+       return  registrationDao.findByRoundsIdAndPackageNumbers(roundsId,packageNumbers);
+    }
+
+    @Override
+    public Page<Registration> list(Registration registration) {
+        return registrationDao.findAll(searchValue(registration),new PageRequest(registration.getPageNum(), registration.getPageSize()));
+
+    }
+
+
+
+    @Override
+    public List<Registration> findByRoundsId(String id) {
+        return registrationDao.findByRoundsId(id);
+    }
+
+    @Override
+    public void checkEdit(Registration registration) {
+        setPackageNumbers(registration);
+        registrationDao.updatePackage(registration.getPackageArray(),registration.getPackageNumbers(),registration.getId());
+    }
+
+    @Override
+    public List<Registration> findByRoundsIdAndEnrollmentType(String id, int type) {
+        return registrationDao.findByRoundsIdAndEnrollmentType(id,type);
+    }
+
+    private void  setPackageNumbers(Registration registration){
+        List<PackageInformation> packageLis = registration.getPackageList();
+        StringBuilder  builder = new StringBuilder();
+        packageLis.forEach(item ->{
+            builder.append(item.getPackageNumber()+",");
+        });
+        builder.deleteCharAt(builder.length()-1);
+        registration.setPackageNumbers(builder.toString());
+    }
+
+
+
+    private void createPackageArray(Registration registration, List<PackageInformation> packageList) {
+        Map<String, String> packageMap = getPackageMap(registration.getPackageNumbers(), packageList.size());
+        JSONArray  array = new JSONArray(packageList.size());
+        if(!CheckUtil.isEmpty(packageList)){
+            packageList.forEach(item ->{
+                if(packageMap.containsKey(item.getPackageNumber())){
+                    JSONObject  obj = new JSONObject();
+                    obj.put("packageNumber",item.getPackageNumber());
+                    obj.put("packageName",item.getPackageName());
+                    obj.put("amount",item.getAmount());
+                    obj.put("category",item.getCategory());
+                    obj.put("description",item.getDescription());
+                    obj.put("id",item.getDescription());
+                    //TODO  评标办法
+                    obj.put("description",item.getDescription());
+                    array.add(obj);
+                }
+            });
+        }
+        registration.setPackageArray(array.toJSONString());
+    }
+
+    private  Map<String,String>  getPackageMap(String roundNumbers,int initSize){
+        Map<String,String> packageMap = new HashMap<>(initSize);
+        if(!CheckUtil.isEmpty(roundNumbers)){
+            if(roundNumbers.contains(",")){
+                String[] splits = roundNumbers.split(",");
+                for (String sp:splits){
+                    packageMap.put(sp,sp);
+                }
+            }
+            packageMap.put(roundNumbers,roundNumbers);
+        }
+        return  packageMap;
+
+    }
+    private Specification searchValue(Registration registration){
+        Specification query = (Specification<Registration>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            //按状态查询
+            if (CheckUtil.isNotEmpty(registration.getStatus())) {
+                if(registration.getStatus().intValue() == 0){
+                    predicates.add(criteriaBuilder.notEqual(root.get("status"),Registration.StatusEnum.ZONE.status));
+                }else{
+                    predicates.add(criteriaBuilder.equal(root.get("status"),registration.getStatus()));
+                }
+            }else{
+                predicates.add(criteriaBuilder.equal(root.get("status"),Registration.StatusEnum.ONE.status));
+            }
+            //按轮次编号搜索
+            if (CheckUtil.isNotEmpty(registration.getRoundsNumber())) {
+                predicates.add(criteriaBuilder.like(root.get("roundsNumber"), "%" +registration.getRoundsNumber() + "%"));
+            }
+
+            //按项目名称搜索
+            if (CheckUtil.isNotEmpty(registration.getProjectName())) {
+                predicates.add(criteriaBuilder.like(root.get("projectName"), "%" + registration.getProjectName() + "%"));
+            }
+
+            //按包编号
+            if (CheckUtil.isNotEmpty(registration.getPackageNumbers())) {
+                predicates.add(criteriaBuilder.like(root.get("packageNumbers"), "%" + registration.getPackageNumbers() + "%"));
+            }
+
+            //按供应商名称
+            if (CheckUtil.isNotEmpty(registration.getSupplierName())) {
+                predicates.add(criteriaBuilder.like(root.get("supplierName"), "%" + registration.getSupplierName() + "%"));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                      .orderBy(criteriaBuilder.desc(root.get("submitTime")))
+                    .getRestriction();
+        };
+        return query;
+    }
+
+
+    public void createFile(List<File> fileList,String businessId){
+        List<File> files = fileService.selectFILEByBusId(businessId);
+        if(!CollectionUtils.isEmpty(files)){
+            fileService.deleteFILEBybussid(businessId);
+        }
+        if(!CollectionUtils.isEmpty(fileList)){
+            for (File file: fileList) {
+                file.setId(StringUtils.uuid());
+                file.setFlag("0");
+                file.setBusinessId(businessId);
+                file.setCreateId(ShiroUtils.getUserId());
+                file.setCreateDate(new Date());
+                fileService.insertFILE(file);
+            }
+        }
+    }
+    
+     /*
+      * @Params : 轮次id
+      * @Description : 获取轮次信息
+      * @return  : Rounds
+     */
+    public Rounds  getByRoundsId(String id){
+        return roundsService.selectRoundsById(id);
+    }
+
+}

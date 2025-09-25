@@ -1,0 +1,565 @@
+package com.huazhou.evaluate.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.FileUploadUtils;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.evaluate.common.CommonUtils;
+import com.huazhou.evaluate.dto.FindSearch;
+import com.huazhou.evaluate.entity.PjIndexDetails;
+import com.huazhou.evaluate.entity.PjScoreRecord;
+import com.huazhou.evaluate.entity.PjSystem;
+import com.huazhou.evaluate.service.IPjIndexDetailsService;
+import com.huazhou.evaluate.service.IPjScoreRecordService;
+import com.huazhou.evaluate.service.IPjSystemService;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.asset.agency.domain.Agency;
+import com.huazhou.project.asset.agency.service.IAgencyService;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.zj.domain.ScCqhd;
+import com.huazhou.project.zj.service.IScCqhdService;
+import com.huazhou.project.zj.util.PdfReport;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.itextpdf.text.Document;
+import com.itextpdf.text.PageSize;
+import com.itextpdf.text.pdf.PdfWriter;
+import org.apache.commons.text.StringEscapeUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.ui.ModelMap;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpServletRequest;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 评价管理 控制层处理
+ */
+@Controller
+@RequestMapping("/evaluate/manager")
+public class PjManagerController extends BaseController
+{
+    private String prefix = "evaluate";
+	
+	@Autowired
+	private IPjScoreRecordService scoreRecordService;
+
+	@Autowired
+	private IAssetFormService assetFormService;
+
+	@Autowired
+	private IPjSystemService systemService;
+	@Autowired
+	private IAgencyService  agencyService;
+
+	@Autowired
+	private IPjIndexDetailsService indexDetailsService;
+
+	@Autowired
+	private IAssetItemsService iAssetItemsService;
+
+    @Autowired
+    private IScCqhdService scCqhdService;
+	@Autowired
+    SupplierServ  supplierServ;
+
+	/**代理机构*/
+	@GetMapping("/agency")
+	@RequiresPermissions("evaluate:manager:view")
+	String managerAgency()
+	{
+	    return prefix + "/agency/manager/pjgl";
+	}
+    /**代理商*/
+	@GetMapping("/agent")
+	@RequiresPermissions("evaluate:manager:view")
+	String managerAgent()
+	{
+		return prefix + "/agent/manager/pjgl";
+	}
+    /**专家*/
+	@GetMapping("/expert")
+	@RequiresPermissions("evaluate:manager:view")
+	String managerExpert()
+	{
+		return prefix + "/expert/manager/pjgl";
+	}
+
+	/**
+	 * 代理机构
+	 */
+	@GetMapping("/list")
+	@ResponseBody
+	public TableDataInfo listAll(AssetForm assetForm, Model model) {
+
+
+		//G_选择计划审批通过的项目
+		assetForm.setZt(PurchaseStatus.PASSED.status);
+		assetForm.setTissue("0");
+		assetForm.setAgenctIsNotNull("IS NOT NULL");
+		//G_添加当前用户的单位信息
+
+		Dept organ = getOrgan();
+		if (CheckUtil.isNotEmpty(organ)) {
+			assetForm.setOrganId(organ.getDeptId());
+		}
+
+		setPageInfo(assetForm);
+		List<AssetForm> list = assetFormService.selectAssetFormList(assetForm);
+
+		list.forEach(assetForm1 -> {
+			assetForm1.setPurchaseMethodTips(assetFormService.getPurchaseMethodTips(assetForm1.getPurchaseMethod()));
+
+			assetForm1.setItems(iAssetItemsService.selectAssetItemsZb(assetForm1.getId()));
+		});
+
+		return getDataTable(list);
+	}
+
+
+   /**
+	* 供应商
+	* */
+	@GetMapping("/list_agent")
+	@ResponseBody
+	public TableDataInfo listAgent(FindSearch findSearch) {
+		startPage();
+		List<Map<String,Object>>  list = scoreRecordService.selectAgentList(findSearch);
+		return getDataTable(list);
+	}
+
+
+    /**
+     * 專家
+     * */
+    @GetMapping("/list_expert")
+    @ResponseBody
+    public TableDataInfo listExpert(ScCqhd scCqhd) {
+		startPage();
+        List<Map<String,Object>> list = scCqhdService.selectScZjPjList(scCqhd);
+        return getDataTable(list);
+    }
+
+
+
+
+	/**
+	 * 代理机构评价
+	 */
+	@GetMapping("/pj/{id}/{type}")
+	@RequiresPermissions("evaluate:manager:pj")
+	public String pj(@PathVariable("id") String id, @PathVariable("type") String type, Model model)
+	{
+		String userName = ShiroUtils.getUser().getUserName();
+		PjSystem system = new PjSystem();
+		system.setEvaluatedObject(type);
+		system.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		//TODO    需要添加一个类型（项目评价/信用评价）条件
+
+		List<PjSystem> pjSystems = systemService.selectSystemList(system);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			model.addAttribute("pjSystem",pjSystems.get(0));
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjSystems.get(0).getId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			model.addAttribute("indexDetails", CommonUtils.getChildList(pjIndexDetails));
+		}
+		model.addAttribute("createBy",userName);
+		model.addAttribute("id",id);
+			AssetForm assetForm = assetFormService.selectAssetFormById(id);
+			if(assetForm != null){
+				Agency agency = agencyService.selectAgencyById(assetForm.getAgency(), null, null);
+				model.addAttribute("agency",agency);
+			}
+			return prefix + "/agency/manager/pjglCon";
+	}
+
+	@PostMapping("/pjEvaluate/{id}/{type}")
+	@ResponseBody
+	public FMap pjEvaluate(@PathVariable("id") String id, @PathVariable("type") String type)
+	{
+		String userName = ShiroUtils.getUser().getUserName();
+		PjSystem system = new PjSystem();
+		system.setEvaluatedObject(type);
+		system.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		//TODO    需要添加一个类型（项目评价/信用评价）条件
+		JSONObject result = new JSONObject(4);
+		List<PjSystem> pjSystems = systemService.selectSystemList(system);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			result.put("pjSystem",pjSystems.get(0));
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjSystems.get(0).getId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			result.put("indexDetails", CommonUtils.getChildList(pjIndexDetails));
+		}
+		result.put("createBy",userName);
+		AssetForm assetForm = assetFormService.selectAssetFormById(id);
+		if(assetForm != null){
+			Agency agency = agencyService.selectAgencyById(assetForm.getAgency(), null, null);
+			result.put("agency",agency);
+		}
+		return ResultUtil.success(result);
+	}
+
+
+
+	/**
+	 * 专家评价
+	 */
+	@GetMapping("/expert_pj/{id}/{zjid}")
+	@RequiresPermissions("evaluate:manager:pj")
+	public String pjExpert(@PathVariable("id") String id, @PathVariable("zjid") String zjid, Model model)
+	{
+		String userName = ShiroUtils.getUser().getUserName();
+		PjSystem  system = new PjSystem();
+		system.setEvaluatedObject("2");
+		system.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		//TODO    需要添加一个类型（项目评价/信用评价）条件
+
+		List<PjSystem> pjSystems = systemService.selectSystemList(system);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			model.addAttribute("pjSystem",pjSystems.get(0));
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjSystems.get(0).getId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			model.addAttribute("indexDetails",CommonUtils.getChildList(pjIndexDetails));
+		}
+		model.addAttribute("createBy",userName);
+    	Map<String,Object>	expert = scCqhdService.selectByScZjId(id,zjid);
+		model.addAttribute("expert",expert);
+		model.addAttribute("id",id);
+		return prefix + "/expert/manager/pjglCon";
+	}
+
+
+	@PostMapping("/expertEvaluate/{id}/{zjid}")
+	@ResponseBody
+	public FMap expertEvaluate(@PathVariable("id") String id, @PathVariable("zjid") String zjid)
+	{
+		String userName = ShiroUtils.getUser().getUserName();
+		PjSystem  system = new PjSystem();
+		system.setEvaluatedObject("2");
+		system.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		//TODO    需要添加一个类型（项目评价/信用评价）条件
+		JSONObject result = new JSONObject(4);
+		List<PjSystem> pjSystems = systemService.selectSystemList(system);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			result.put("pjSystem",pjSystems.get(0));
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjSystems.get(0).getId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			result.put("indexDetails",CommonUtils.getChildList(pjIndexDetails));
+		}
+		result.put("createBy",userName);
+		Map<String,Object>	expert = scCqhdService.selectByScZjId(id,zjid);
+		result.put("expert",expert);
+		return ResultUtil.success(result);
+	}
+
+
+	/**
+	 * 供应商评价
+	 */
+	@GetMapping("/agent_pj/{id}/{supplierId}")
+	@RequiresPermissions("evaluate:manager:pj")
+	public String pjAgent(@PathVariable("id") String id, @PathVariable("supplierId") String supplierId, Model model)
+	{
+		String userName = ShiroUtils.getUser().getUserName();
+		PjSystem  system = new PjSystem();
+		system.setEvaluatedObject("3");
+		system.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		//TODO    需要添加一个类型（项目评价/信用评价）条件
+
+		List<PjSystem> pjSystems = systemService.selectSystemList(system);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			model.addAttribute("pjSystem",pjSystems.get(0));
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjSystems.get(0).getId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			model.addAttribute("indexDetails",CommonUtils.getChildList(pjIndexDetails));
+		}
+		model.addAttribute("createBy",userName);
+		Supplier supplier = supplierServ.getById(supplierId);
+		model.addAttribute("supplier",supplier);
+		model.addAttribute("id",id);
+		return prefix + "/agent/manager/pjglCon";
+	}
+
+
+	@PostMapping("/agentEvaluate/{id}/{supplierId}")
+	@ResponseBody
+	public FMap agentEvaluate(@PathVariable("id") String id, @PathVariable("supplierId") String supplierId)
+	{
+		String userName = ShiroUtils.getUser().getUserName();
+		PjSystem  system = new PjSystem();
+		system.setEvaluatedObject("3");
+		system.setSystemState(PjSystem.State.COMPLETE_RELEASE.getState());
+		//TODO    需要添加一个类型（项目评价/信用评价）条件
+
+		List<PjSystem> pjSystems = systemService.selectSystemList(system);
+		JSONObject result = new JSONObject(4);
+		if(!CollectionUtils.isEmpty(pjSystems)){
+			result.put("pjSystem",pjSystems.get(0));
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjSystems.get(0).getId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			result.put("indexDetails",CommonUtils.getChildList(pjIndexDetails));
+		}
+		result.put("createBy",userName);
+		//Supplier supplier = supplierServ.getById(supplierId);
+		//result.put("supplier",supplier);
+		return ResultUtil.success(result);
+	}
+
+	/**
+	 * 查看
+	 */
+	@GetMapping("/view/{id}/{type}/{systemType}")
+	@RequiresPermissions("evaluate:manager:view")
+	public String view(@PathVariable("id") String id, @PathVariable("type") String type,@PathVariable("systemType") String systemType,Model model)
+	{
+		PjScoreRecord record = new PjScoreRecord();
+		record.setProjectId(id);
+		record.setEvaluateType(type);
+		if(!systemType.equals("0")){
+			record.setSystemType(systemType);
+		}
+		List<PjScoreRecord> pjScoreRecords = scoreRecordService.selectScoreRecordList(record);
+
+		if(!CollectionUtils.isEmpty(pjScoreRecords)){
+			PjScoreRecord pjScoreRecord = pjScoreRecords.get(0);
+
+			PjSystem pjSystem = systemService.selectSystemById(pjScoreRecord.getSystemId());
+
+			model.addAttribute("pjSystem", pjSystem);
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjScoreRecord.getSystemId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			model.addAttribute("indexDetails",CommonUtils.getChildList(pjIndexDetails));
+			model.addAttribute("pjSystem", pjSystem);
+
+			model.addAttribute("pjScoreRecord", pjScoreRecord);
+		   String 	scoreDetail = StringEscapeUtils.unescapeHtml4(pjScoreRecord.getScoreDetail());
+			JSONArray jsonArray = JSON.parseArray(scoreDetail);
+			model.addAttribute("array",jsonArray);
+		}
+
+		model.addAttribute("systemType",systemType);
+		model.addAttribute("id",id);
+		model.addAttribute("type",type);
+
+		if(type.equals("1")){
+			return prefix + "/agency/manager/pjglView";
+		}else if(type.equals("2")){
+			return prefix + "/expert/manager/pjglView";
+		}else if(type.equals("3")){
+			return prefix + "/agent/manager/pjglView";
+		}
+		return prefix + "/agency/manager/pjglView";
+	}
+
+
+	/**
+	 * 查看
+	 */
+	@PostMapping("/getView/{id}/{type}/{systemType}")
+	@ResponseBody
+	public FMap getView(@PathVariable("id") String id, @PathVariable("type") String type, @PathVariable("systemType") String systemType)
+	{
+		PjScoreRecord record = new PjScoreRecord();
+		record.setProjectId(id);
+		record.setEvaluateType(type);
+		if(!systemType.equals("0")){
+			record.setSystemType(systemType);
+		}
+		List<PjScoreRecord> pjScoreRecords = scoreRecordService.selectScoreRecordList(record);
+         JSONObject result = new JSONObject(4);
+		if(!CollectionUtils.isEmpty(pjScoreRecords)){
+			PjScoreRecord pjScoreRecord = pjScoreRecords.get(0);
+
+			PjSystem pjSystem = systemService.selectSystemById(pjScoreRecord.getSystemId());
+
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjScoreRecord.getSystemId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+
+			String 	scoreDetail = StringEscapeUtils.unescapeHtml4(pjScoreRecord.getScoreDetail());
+			JSONArray jsonArray = JSON.parseArray(scoreDetail);
+			Map<String,String>  scoreMap = new HashMap<>(jsonArray.size());
+			if(CheckUtil.isNotEmpty(pjIndexDetails) && CheckUtil.isNotEmpty(jsonArray)){
+				jsonArray.stream().forEach(item ->{
+					JSONObject  obj = (JSONObject) item;
+					scoreMap.put(obj.getString("id"),obj.getString("value"));
+				});
+
+				pjIndexDetails =	pjIndexDetails.stream().map(item -> {
+					if(scoreMap.containsKey(item.getId())){
+						item.setEvaluateScore(scoreMap.get(item.getId()));
+					}
+					return item;
+				}).collect(Collectors.toList());
+			}
+			result.put("indexDetails",CommonUtils.getChildList(pjIndexDetails));
+			result.put("pjSystem", pjSystem);
+			result.put("pjScoreRecord", pjScoreRecord);
+			result.put("array",jsonArray);
+		}
+         return ResultUtil.success(result);
+
+	}
+
+
+
+
+
+
+
+	/**
+	 * 修改评价记录
+	 */
+	@GetMapping("/edit/{id}")
+	@RequiresPermissions("evaluate:scoreRecord:edit")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+		PjScoreRecord scoreRecord = scoreRecordService.selectScoreRecordById(id);
+		model.addAttribute("scoreRecord", scoreRecord);
+	    return prefix + "/ScoreRecordEdit";
+	}
+
+	/**
+	 * 保存评价记录
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("evaluate:scoreRecord:add")
+	public Message save(PjScoreRecord scoreRecord)
+	{
+		if (scoreRecordService.saveScoreRecord(scoreRecord) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除评价记录
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("evaluate:scoreRecord:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (scoreRecordService.deleteScoreRecordById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除评价记录
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("evaluate:scoreRecord:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = scoreRecordService.batchDeleteScoreRecord(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+
+
+	//生成pdf
+	@RequestMapping("/print/{id}/{type}/{systemType}")
+	@ResponseBody
+	public AjaxResult makePdf(@PathVariable("id") String id,@PathVariable("type") String type, @PathVariable("systemType") String systemType,  ModelMap mmap, HttpServletRequest request) {
+
+		PjScoreRecord record = new PjScoreRecord();
+		record.setProjectId(id);
+		record.setEvaluateType(type);
+		if(!systemType.equals("0")){
+			record.setSystemType(systemType);
+		}
+		List<PjScoreRecord> pjScoreRecords = scoreRecordService.selectScoreRecordList(record);
+
+		if(!CollectionUtils.isEmpty(pjScoreRecords)){
+			PjScoreRecord pjScoreRecord = pjScoreRecords.get(0);
+			PjSystem pjSystem = systemService.selectSystemById(pjScoreRecord.getSystemId());
+			PjIndexDetails details = new PjIndexDetails();
+			details.setSystemId(pjScoreRecord.getSystemId());
+			List<PjIndexDetails> pjIndexDetails = indexDetailsService.selectIndexDetailsList(details);
+			Map<String,String>  valueMap = new HashFMap<>();
+			if(StringUtils.isNotEmpty(pjScoreRecord.getScoreDetail())){
+				String 	scoreDetail = StringEscapeUtils.unescapeHtml4(pjScoreRecord.getScoreDetail());
+				JSONArray jsonArray = JSON.parseArray(scoreDetail);
+				for (Object arr: jsonArray){
+					JSONObject obj = (JSONObject) arr;
+					valueMap.put(obj.getString("id"),obj.getString("value"));
+				}
+			}
+			String  path = "uploadPdf";
+			String fileName = ".pdf";
+			try {
+				Document document = new Document(PageSize.A4);// 建立一个Document对象
+
+
+				Date date = new Date();
+				String s = date.toLocaleString();
+				String[] split = s.split("-");
+				String year = split[0].trim();
+				String month = split[1].trim();
+				String day = split[2].substring(0, 2).trim();
+				String url = year + "/" + month + "/" + day;
+				path = path +"/"+ url;
+				fileName = pjScoreRecord.getId()+".pdf";
+				File file = FileUploadUtils.getAbsoluteFile(path, fileName);
+				if (!file.exists()) {
+					file.mkdirs();
+				}
+				PdfWriter writer = PdfWriter.getInstance(document, new FileOutputStream(file));
+				// 3.打开文档
+				document.open();
+				// 4.向文档中添加内容
+				new PdfReport().generatePDF(document,pjSystem,pjIndexDetails,pjScoreRecord,valueMap);
+				// 5.关闭文档
+				document.close();
+				writer.close();
+			} catch (Exception e) {
+				e.printStackTrace();
+			}
+			path = path+"/"+fileName;
+			return success(HuazhouConfig.getStaticAccess()+"/"+path) ;
+
+		}
+
+  return  error();
+    }
+}

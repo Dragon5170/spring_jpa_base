@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="../zbwjhq/favicon.ico">
+    <link href="../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../css/animate.css" rel="stylesheet"/>
+    <link href="../../css/style.css" rel="stylesheet"/>
+    <link href="../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link href="../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <!--<link href="../datapicker/datepicker3.css" rel="stylesheet"/>-->
+    <link href="../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../js/echarts/echarts.min.js"></script>
+    <link href="../../css/styleAdd.css" rel="stylesheet">
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../js/bootstrap.min.js"></script>
+    <script src="../../ajax/libs/layer/laydate/laydate.js"></script>
+    <script src="../../ajax/libs/select/select2.js"></script>
+    <!-- bootstrap-table 表格插件 -->
+    <script src="../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+    <!-- jquery-validate 表单验证插件 -->
+    <script src="../../ajax/libs/validate/jquery.validate.min.js"></script>
+    <script src="../../ajax/libs/validate/messages_zh.min.js"></script>
+    <script src="../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../ajax/libs/layui/layui.js"></script>
+    <script src="../../js/base-func.js?v=7"></script>
+    <script src="../../js/load-data.js?v=1.0.5"></script>
+    <script src="../../huazhou/bid/showBidDoc.js?v=1.0"></script>
+    <script>
+
+        var roundsId = getUrlPara('roundsId')
+        var packageNumber = getUrlPara('packageNumber')
+        var bidPackageId = getUrlPara('bidPackageId')
+
+        function showPackage(roundsId, packageNumber) {
+            var param = {}
+            param.roundsId = roundsId
+            param.packageNumber = packageNumber
+
+            loadData('/scoreDetails/itemized?' + $.param(param), function (item) {
+                console.log(item.packageSteps)
+                console.log('bidPackages',item.bidPackages)
+                console.log(item.data)
+
+                $('#supplierInfo').html(item.packageSteps.roundsSteps.projectName)
+                $('#project_info').html(item.packageSteps.roundsSteps.projectName + '【' + item.packageSteps.roundsSteps.projectNumber + '】')
+                $('#package_info').html(item.packageSteps.packageName + '【' + item.packageSteps.packageNumber + '】')
+
+                showTableHead(item.bidPackages)
+                showTable(item.data,item.bidPackages)
+            })
+        }
+
+        function showTableHead(bidPackages) {
+            var html = '<tr>\n' +
+                '<th scope="col" style="text-align: center;width: 60px;">序号</th>\n' +
+                '<th scope="col" style="text-align: center;width: 160px">评分项</th>\n' +
+                '<th scope="col" style="text-align: center;width: 160px">评审因素</th>\n' +
+                '<th scope="col" style="text-align: center;width: 260px">评分标准</th>\n'
+
+            bidPackages.forEach(function (bid) {
+                html += '<th scope="col" style="text-align: center;width: 160px">' + bid.registration.supplierName + '</th>\n'
+            })
+
+            html += '</tr>'
+
+            $('#table0 > thead').html(html)
+            $('#table > thead').html(html)
+
+        }
+
+        function showTable(scores,bidPackages) {
+            var html = ''
+            var index = 0
+            scores.forEach(function (score, idx1) {
+                if (score.type == 1) {
+                    var item = score.scoreItems[0]
+                    html += '<tr>\n' +
+                        '<td >' + (++index) + '</td>\n' +
+                        '<td >' + score.mainItem + '</td>\n' +
+                        '<td >' + item.subItem + '</td>\n' +
+                        '<td >' + item.terms + '</td>\n'
+                    bidPackages.forEach(function (bidPackage) {
+                        bidPackage.scores.forEach(function (sc) {
+                            if (sc.sn == score.sn && sc.type == score.type) {
+                                html += '<td >' + sc.score + '</td>\n'
+                            }
+                        })
+                    })
+                    html += '</tr>'
+
+                } else if (score.type == 2) {
+                    html += '<tr>\n' +
+                        '<td >' + (++index) + '</td>\n' +
+                        '<td >' + score.mainItem + '</td>\n' +
+                        '<td ></td>\n' +
+                        '<td ></td>\n'
+
+                    bidPackages.forEach(function (bidPackage) {
+                        bidPackage.scores.forEach(function (sc) {
+                            if (sc.sn == score.sn && sc.type == score.type) {
+                                html += '<td >' + sc.score + '</td>\n'
+                            }
+                        })
+                    })
+                    html += '</tr>'
+
+
+                    score.scoreItems.forEach(function (item, idx2) {
+
+                        html += '<tr>\n' +
+                            '<td >' + (++index) + '</td>\n' +
+                            '<td ></td>\n' +
+                            '<td >' + item.subItem + '</td>\n' +
+                            '<td ></td>\n'
+
+                        bidPackages.forEach(function (bidPackage) {
+                            bidPackage.scores.forEach(function (sc) {
+                                if (sc.sn == score.sn && sc.type == score.type) {
+                                    sc.scoreItems.forEach(function (si) {
+                                        if (item.sn == si.sn) {
+                                            html += '<td >' + si.score + '</td>\n'
+                                        }
+                                    })
+                                }
+                            })
+                        })
+                        html += '</tr>'
+
+
+
+                        item.termsList.forEach(function (terms, idx3) {
+                            html += '<tr>\n' +
+                                '<td >' + (++index) + '</td>\n' +
+                                '<td ></td>\n' +
+                                '<td ></td>\n' +
+                                '<td >' + terms.terms + '</td>\n'
+
+                            bidPackages.forEach(function (bidPackage) {
+                                bidPackage.scores.forEach(function (sc) {
+                                    if (sc.sn == score.sn && sc.type == score.type) {
+                                        sc.scoreItems.forEach(function (si) {
+                                            if (item.sn == si.sn) {
+                                                si.termsList.forEach(function (st) {
+                                                    if(st.sn == terms.sn){
+                                                        html += '<td >' + st.score + '</td>\n'
+                                                    }
+                                                })
+                                            }
+                                        })
+                                    }
+                                })
+                            })
+                            html += '</tr>'
+                        })
+                    })
+                }
+            })
+
+            html += '<tr>\n' +
+                '<td >' + (++index) + '</td>\n' +
+                '<td > 总分 </td>\n' +
+                '<td ></td>\n' +
+                '<td ></td>\n'
+            bidPackages.forEach(function (bidPackage) {
+                html += '<td >' + bidPackage.finalScore + '</td>\n'
+            })
+            html += '</tr>'
+
+            html += '<tr>\n' +
+                '<td >' + (++index) + '</td>\n' +
+                '<td > 名次 </td>\n' +
+                '<td ></td>\n' +
+                '<td ></td>\n'
+            bidPackages.forEach(function (bidPackage) {
+                html += '<td >' + bidPackage.ranking + '</td>\n'
+            })
+            html += '</tr>'
+
+            $('#table > tbody').html(html)
+
+        }
+
+
+        $(function () {
+            showPackage(roundsId, packageNumber, bidPackageId)
+        })
+
+    </script>
+</head>
+<body>
+<form style="height: 60px">
+    <div class="layui-collapse layui-border-title layui-card top-dt">
+        <div class="layui-colla-item">
+            <div class="layui-col-xs6" style="padding: 17px 15px;"><strong> <i class="fa fa-server c_ea3c14"
+                                                                               style="color: #ed5565;"></i> </strong>
+                <span id="supplierInfo"></span>
+            </div>
+            <div class="layui-col-md6" style="padding: 11px 15px;text-align: right;">
+                <button type="button" onclick="showBidDoc()" class="layui-btn layui-btn-warm">招标书</button>
+                <button type="button" onclick="closeWin()" class="layui-btn layui-btn-danger">关闭</button>
+            </div>
+            <br class="clear">
+        </div>
+    </div>
+</form>
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="layui-elem-quote">
+        <p>项目名称：<span style="color:#ed5565;margin-right: 8px;" id="project_info"> </span></p>
+        <p>包名称：<span style="color:#ed5565;margin-right: 8px;" id="package_info"> </span></p>
+    </div>
+    <div class="form_div content-dt">
+        <div class="table-form-width">
+            <div class="table-form-title">
+                <div class="layui-col-xs6 text-left"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;评标结果
+                </div>
+                <div id="option_button" class="layui-btn-container" style="float: right">
+                </div>
+                <br class="clear">
+            </div>
+            <table id="table" class="table table-bordered" style="margin: 0px;">
+                <thead>
+                </thead>
+                <tbody style="text-align: center;">
+                </tbody>
+            </table>
+        </div>
+    </div>
+</form>
+
+</body>
+</html>

@@ -1,0 +1,235 @@
+package com.huazhou.project.asset.projectBid.projectBidfbController;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.huazhou.project.asset.assetForm.domain.NdAssetForm;
+import com.huazhou.project.asset.assetItems.service.INdAssetItemsService;
+import com.huazhou.project.asset.projectBid.domain.NdProjectBid;
+import com.huazhou.project.asset.projectBid.service.INdProjectBidService;
+import com.huazhou.project.asset.projectBidItem.domain.NdProjectBidItem;
+import com.huazhou.project.asset.projectBidItem.service.INdProjectBidItemService;
+import com.huazhou.project.asset.successfulBidder.domain.NdSuccessfulBidder;
+import com.huazhou.project.asset.successfulBidder.service.INdSuccessfulBidderService;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.projectBid.service.IProjectBidService;
+import com.huazhou.project.asset.projectBidItem.domain.ProjectBidItem;
+import com.huazhou.project.asset.projectBidItem.service.IProjectBidItemService;
+import com.huazhou.project.asset.successfulBidder.dao.ISuccessfulBidderDao;
+import com.huazhou.project.asset.successfulBidder.domain.SuccessfulBidder;
+import com.huazhou.project.asset.successfulBidder.service.ISuccessfulBidderService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.framework.web.domain.Message;
+
+/**
+ * 采购项目中标 控制层处理
+ * 
+ * @author huazhou
+ * @date 2018-11-07
+ */
+@Controller
+@RequestMapping("/ndasset/projectBidfb")
+public class NdProjectBidfbController extends BaseController
+{
+    private String prefix = "ndasset/projectBidfb";
+	
+	@Autowired
+	private INdProjectBidService projectBidService;
+	@Autowired
+	private INdAssetItemsService iAssetItemsService;
+	@Autowired
+	private INdProjectBidItemService iProjectBidItemService;
+	@Autowired
+	private INdSuccessfulBidderService iSuccessfulBidderService;
+	@Autowired
+	private IFileService ifileService;
+	@GetMapping()
+	@RequiresPermissions("asset:projectBid:view")
+	String projectBid()
+	{
+	    return prefix + "/projectBidfb";
+	}
+
+	/**
+	 * 查询采购项目中标列表
+	 */
+	@GetMapping("/list")
+	@RequiresPermissions("asset:projectBid:list")
+	@ResponseBody
+	public TableDataInfo list(ProjectBid projectBid)
+	{
+		setPageInfo(projectBid);
+       /* List<ProjectBid> list = projectBidService.selectProjectBidList(projectBid);*/
+        List<NdAssetForm> list = projectBidService.selectNdZbList();
+		return getDataTable(list);
+	}
+
+	
+	/**
+	 * 新增采购项目中标
+	 */
+	@GetMapping("/add")
+	@RequiresPermissions("asset:projectBid:add")
+	public String add()
+	{
+	    return prefix + "/projectBidfbAdd";
+	}
+
+	/**
+	 * 修改采购项目中标
+	 */
+	@GetMapping("/edit/{id}")
+	@RequiresPermissions("asset:projectBid:edit")
+	public String edit(@PathVariable("id") String id, Model model)
+	{
+
+		NdAssetForm assetForm = projectBidService.selectNdProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+		model.addAttribute("assetForm", assetForm);
+		
+		
+		//放置ProjectBid对象以及子表对象items
+		NdProjectBid projectBids=projectBidService.selectNdProjectBidByIdThis(assetForm.getId());
+		
+		List<NdProjectBidItem> items=iProjectBidItemService.selectNdProjectBidItemByIds(assetForm.getId());
+		List<NdProjectBidItem> items1=new ArrayList<>();
+		//获取分包项目下的中标单位 组装数据
+		for (NdProjectBidItem list: items) {
+			List<NdSuccessfulBidder> itemsZb=iSuccessfulBidderService.selectNdSuccessfulBidderById(list.getId());
+			list.setItemsZb(itemsZb);
+			items1.add(list);
+		}
+		
+		projectBids.setItems(items1);
+		model.addAttribute("projectBids",projectBids);
+	
+	    return prefix + "/projectBidfbEdit";
+	}
+	
+	
+	
+	/**
+	 * 查看采购项目中标
+	 */
+	@GetMapping("/view/{id}")
+	@RequiresPermissions("asset:projectBid:view")
+	public String view(@PathVariable("id") String id, Model model)
+	{
+		NdAssetForm assetForm = projectBidService.selectNdProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+		
+		model.addAttribute("assetForm", assetForm);
+		
+		//放置ProjectBid对象以及子表对象items
+		NdProjectBid  projectBids=projectBidService.selectNdProjectBidByIdThis(assetForm.getId());
+				/*projectBids.setItems(iProjectBidItemService.selectProjectBidItemByIds(assetForm.getId()));*/
+				List<NdProjectBidItem> items=iProjectBidItemService.selectNdProjectBidItemByIds(assetForm.getId());
+				List<NdProjectBidItem> items1=new ArrayList<>();
+				//获取分包项目下的中标单位 组装数据
+				for (NdProjectBidItem list: items) {
+					List<NdSuccessfulBidder> itemsZb=iSuccessfulBidderService.selectNdSuccessfulBidderById(list.getId());
+					list.setItemsZb(itemsZb);
+					items1.add(list);
+				}
+				
+				projectBids.setItems(items1);
+				model.addAttribute("projectBids",projectBids);
+	    return prefix + "/projectBidfbView";
+	}
+	
+	/**
+	 * 查看采购项目中标
+	 */
+	@GetMapping("/guoZview/{id}")
+	@RequiresPermissions("asset:projectBid:view")
+	public String guoZview(@PathVariable("id") String id, Model model)
+	{
+		NdAssetForm assetForm = projectBidService.selectNdProjectBidById(id);
+		assetForm.setItems(iAssetItemsService.selectNdAssetItemsZb(assetForm.getId()));
+		assetForm.setFileList(ifileService.selectFILEByBusId(assetForm.getId()));
+		
+		model.addAttribute("assetForm", assetForm);
+		
+		//放置ProjectBid对象以及子表对象items
+		NdProjectBid  projectBids=projectBidService.selectNdProjectBidByIdThis(assetForm.getId());
+				//projectBids.setItems(iProjectBidItemService.selectProjectBidItemByIds(assetForm.getId()));
+				List<NdProjectBidItem> items=iProjectBidItemService.selectNdProjectBidItemByIds(assetForm.getId());
+				List<NdProjectBidItem> items1=new ArrayList<>();
+				//获取分包项目下的中标单位 组装数据
+				for (NdProjectBidItem list: items) {
+					List<NdSuccessfulBidder> itemsZb=iSuccessfulBidderService.selectNdSuccessfulBidderById(list.getId());
+					list.setItemsZb(itemsZb);
+					items1.add(list);
+				}
+				
+				projectBids.setItems(items1);
+				
+				model.addAttribute("projectBids",projectBids);
+	    return prefix + "/guoZprojectBidfbView";
+	}
+	
+	/**
+	 * 保存采购项目中标
+	 */
+	@ResponseBody
+	@PostMapping("/save")
+	@RequiresPermissions("asset:projectBid:add")
+	public Message save(NdProjectBid projectBid)
+	{
+		if (projectBidService.saveNdProjectBidfb(projectBid) > 0)
+		{
+			return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 删除采购项目中标
+	 */
+	@PostMapping( "/remove/{iD}")
+	@ResponseBody
+	@RequiresPermissions("asset:projectBid:remove")
+	public Message remove(@PathVariable("iD") String iD)
+	{
+		if (projectBidService.deleteNdProjectBidById(iD) > 0)
+		{
+		    return Message.ok();
+		}
+		return Message.error();
+	}
+	
+	/**
+	 * 批量删除采购项目中标
+	 */
+	@PostMapping( "/batchRemove")
+	@ResponseBody
+	@RequiresPermissions("asset:projectBid:batchRemove")
+	public Message remove(@RequestParam("ids[]") String[] iDs)
+	{
+		int rows = projectBidService.batchDeleteNdProjectBid(iDs);
+		if (rows > 0)
+        {
+            return Message.ok();
+        }
+        return Message.error();
+	}
+	
+}

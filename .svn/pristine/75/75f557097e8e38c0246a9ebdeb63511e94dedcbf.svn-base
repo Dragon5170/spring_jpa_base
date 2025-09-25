@@ -1,0 +1,673 @@
+package com.huazhou.bid.judge.api;
+
+import java.util.*;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.*;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.entity.ScoreDetails;
+import com.huazhou.bid.judge.service.*;
+import com.huazhou.bid.judge.util.PreviewResultPdf;
+import com.huazhou.bid.judge.util.SupplierScoreDetailsPdf;
+import com.huazhou.bid.project.domain.BidEvaluationReport;
+import com.huazhou.bid.project.service.IBidEvaluationReportService;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.math.BigDecimal;
+import java.util.stream.Collectors;
+
+
+
+@RestController
+public class ScoreDetailsApi extends BaseController {
+    @Autowired
+    ScoreDetailsServ scoreDetailsServ;
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    RoundsJudgeServ roundsJudgeServ;
+
+    @Autowired
+    ScoreJudgesServ scoreJudgesServ;
+
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+
+    @Autowired
+    BidPackageServ bidPackageServ;
+
+    @Autowired
+    IBidEvaluationReportService bidEvaluationReportService;
+
+    @Autowired
+    JudgeScoreStepsServ judgeScoreStepsServ;
+
+    /**
+     * 保存评委打分信息
+     *
+     * @param scoreDetails
+     * @return
+     */
+    @RequestMapping("/scoreDetails/save")
+    public Map saveDetails(@RequestBody ScoreDetails scoreDetails) {
+        //获取当前评委id
+        User user = getUser();
+        //查询数据库中的启用的评委信息
+        RoundsJudge judge = roundsJudgeServ.findByRounds(scoreDetails.getRoundsId(), user.getUserId());
+        if (CheckUtil.isEmpty(judge)) {
+            return ResultUtil.error("没有找到评委信息");
+        }
+
+        if (!RoundsJudge.StatusEnum.已签到.status.equals(judge.getStatus())) {
+            return ResultUtil.error("评委没有签到");
+        }
+
+        if (RoundsJudge.UserType.OTHER.type.equals(judge.getUserType())) {
+            return ResultUtil.error("监督员不能评分");
+        }
+
+        //校验评委对scoreDetails中的评审因素是否有评分权限
+        if (!scoreJudgesServ.hasRight(scoreDetails.getRoundsId(), scoreDetails.getPackageNumber(), scoreDetails.getScoreItemId(), user.getUserId())) {
+            return ResultUtil.error("评委没有当前评审因素的评分权限");
+        }
+
+        //校验评审数据
+        ScoreDetailsCheck check = new ScoreDetailsCheck(scoreDetails);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+
+        //绑定当前评委
+        scoreDetails.setJudge(judge);
+
+        int r = scoreDetailsServ.save(scoreDetails);
+
+        if (r == 0) {
+            return ResultUtil.success();
+        }
+
+        return ResultUtil.error();
+
+    }
+
+    /**
+     * 初审汇总
+     * 1.评分完成
+     * 2.评委均提交确认
+     *
+     * @return
+     */
+    @RequestMapping("/scoreDetails/firstReview/finish")
+    public Map finishFirstReview(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+
+        //查看评委是否为组长
+        RoundsJudge leader = roundsJudgeServ.getLeader(finder.getRoundsId());
+        if (CheckUtil.isEmpty(leader)) {
+            return ResultUtil.error("评委组长未设置！");
+        }
+
+        //获取当前评委id
+        User user = getUser();
+        if (!leader.getUserId().equals(user.getUserId())) {
+            return ResultUtil.error("当前用户不是评审组长！");
+        }
+
+        //1.查询审查项是否完成100%
+        finder.setType(Score.TypeEnum.审查项.type);
+        Map map = scoreDetailsServ.findScoringProgress(finder);
+        BigDecimal progress = new BigDecimal(map.get("progress").toString());
+        if (progress.compareTo(BigDecimal.ONE) < 0) {
+            return ResultUtil.error("评审未完成");
+        }
+
+        //2.校验所有评委初审是否已全部确认
+        if (judgeScoreStepsServ.check(finder.getRoundsId(), finder.getPackageNumber(), Arrays.asList(0))) {
+            return ResultUtil.error("确认未完成！");
+        }
+
+        //提交初审汇总完成
+        packageStepsServ.previewSummary(finder.getRoundsId(), finder.getPackageNumber());
+
+        return ResultUtil.success();
+
+    }
+
+    /**
+     * 初审退回重审
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/scoreDetails/firstReview/return")
+    public Map returnFirstReview(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        //查看评委是否为组长
+        RoundsJudge leader = roundsJudgeServ.getLeader(finder.getRoundsId());
+        if (CheckUtil.isEmpty(leader)) {
+            return ResultUtil.error("评委组长未设置！");
+        }
+
+        //获取当前评委id
+        User user = getUser();
+        if (!leader.getUserId().equals(user.getUserId())) {
+            return ResultUtil.error("当前用户不是评审组长！");
+        }
+
+        //查询审查项
+        finder.setType(Score.TypeEnum.审查项.type);
+        Map map = scoreDetailsServ.findScoringProgress(finder);
+        BigDecimal progress = new BigDecimal(map.get("progress").toString());
+        if (progress.compareTo(BigDecimal.ONE) < 0) {
+            return ResultUtil.error("评审未完成");
+        }
+
+        int r = packageStepsServ.previewReturn(finder.getRoundsId(), finder.getPackageNumber());
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+
+    }
+
+
+    /**
+     * 评审汇总
+     * 1.评分完成100%
+     * 2.评委均提交确认
+     */
+    @RequestMapping("/scoreDetails/review/finish")
+    public Map finishReview(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+
+        //查看评委是否为组长
+        RoundsJudge leader = roundsJudgeServ.getLeader(finder.getRoundsId());
+        if (CheckUtil.isEmpty(leader)) {
+            return ResultUtil.error("评委组长未设置！");
+        }
+
+        //获取当前评委id
+        User user = getUser();
+        if (!leader.getUserId().equals(user.getUserId())) {
+            return ResultUtil.error("当前用户不是评审组长！");
+        }
+
+        //1.校验评审进度是否已达100%
+        Map map = scoreDetailsServ.findScoringProgress(finder);
+        BigDecimal progress = new BigDecimal(map.get("progress").toString());
+        System.out.println("评分进度=>" + progress);
+        if (progress.compareTo(BigDecimal.ONE) < 0) {
+            return ResultUtil.error("评审未完成");
+        }
+
+
+        //2.校验所有评委是否已确认
+        if (judgeScoreStepsServ.check(finder.getRoundsId(), finder.getPackageNumber(), Arrays.asList(0, 1, 2))) {
+            return ResultUtil.error("确认未完成！");
+        }
+
+
+        //3.分包进度更新
+        PackageSteps packageSteps = packageStepsServ.reviewSummary(finder.getRoundsId(), finder.getPackageNumber());
+        if (null == packageSteps) {
+            return ResultUtil.error("没有找到对应的分包进度信息");
+        }
+
+        return ResultUtil.success();
+
+    }
+
+    /**
+     * 初审汇总确认
+     */
+    @RequestMapping("/scoreDetails/firstReview/confirm")
+    public Map confirmFirstReview(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId())
+                || CheckUtil.isEmpty(finder.getPackageNumber())
+                || CheckUtil.isEmpty(finder.getType())) {
+            return ResultUtil.error();
+        }
+
+
+        //查看评委是否为组长
+        RoundsJudge leader = roundsJudgeServ.getLeader(finder.getRoundsId());
+        if (CheckUtil.isEmpty(leader)) {
+            return ResultUtil.error("评委组长未设置！");
+        }
+
+        //获取当前评委id
+        User user = getUser();
+        if (!leader.getUserId().equals(user.getUserId())) {
+            return ResultUtil.error("当前用户不是评审组长！");
+        }
+
+        //根据给定的type类型判断评审进度是否完成
+        Map map = scoreDetailsServ.findScoringProgress(finder);
+        BigDecimal progress = new BigDecimal(map.get("progress").toString());
+        if (progress.compareTo(BigDecimal.ONE) < 0) {
+            return ResultUtil.error("评审未完成！");
+        }
+
+        //分包进度更新
+        PackageSteps packageSteps = packageStepsServ.confirmPreview(finder.getRoundsId(), finder.getPackageNumber());
+
+
+        if (null == packageSteps) {
+            return ResultUtil.error("没有找到对应的分包进度信息！");
+        }
+
+        //如果采购方式是竞争性谈判 || 评审办法是最低价评标法=>结束评审
+        if (PurchaseWayEnum.竞争性谈判.name().equals(packageSteps.getRoundsSteps().getPurchaseWay())
+             || ReviewMethodEnum.最低评标价法.type.equals(packageSteps.getRoundsSteps().getReviewMethod())){
+            updateBidEvaluationReport(packageSteps, leader);
+        }
+
+        return ResultUtil.success();
+
+    }
+
+    /**
+     * 评审汇总结果确认
+     */
+    @RequestMapping("/scoreDetails/review/confirm")
+    public Map confirmResult(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId())
+                || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+
+        //查看评委是否为组长
+        RoundsJudge leader = roundsJudgeServ.getLeader(finder.getRoundsId());
+        if (CheckUtil.isEmpty(leader)) {
+            return ResultUtil.error("评委组长未设置！");
+        }
+
+        //获取当前评委id
+        User user = getUser();
+        if (!leader.getUserId().equals(user.getUserId())) {
+            return ResultUtil.error("当前用户不是评审组长！");
+        }
+
+        //根据给定的type类型判断评审进度是否完成
+        Map map = scoreDetailsServ.findScoringProgress(finder);
+        BigDecimal progress = new BigDecimal(map.get("progress").toString());
+        if (progress.compareTo(BigDecimal.ONE) < 0) {
+            return ResultUtil.error("评审未完成！");
+        }
+
+        //分包进度更新
+        PackageSteps packageSteps = packageStepsServ.confirmReview(finder.getRoundsId(), finder.getPackageNumber());
+
+        if (null == packageSteps) {
+            return ResultUtil.error("没有找到对应的分包进度信息！");
+        }
+
+        //更新上级分包集到
+        updateBidEvaluationReport(packageSteps, leader);
+
+
+        return ResultUtil.success();
+
+    }
+
+
+    //更新上级分包集到
+    private void updateBidEvaluationReport(PackageSteps p, RoundsJudge leader) {
+        BidEvaluationReport r = new BidEvaluationReport();
+        r.setRoundsId(p.getRoundsSteps().getRoundsId());
+        r.setRoundsNumber(p.getRoundsSteps().getRoundsNumber());
+        r.setEntryName(p.getRoundsSteps().getProjectName());
+        r.setPurchaseWayName(p.getRoundsSteps().getPurchaseWay());
+        r.setBuyingUnit(p.getRoundsSteps().getOrganName());
+
+        r.setPackageInformationId(p.getPackageId());
+        r.setPackageNumber(p.getPackageNumber());
+        r.setPackageName(p.getPackageName());
+        r.setAmount(p.getBudgetAmount());
+        r.setState("1");
+        r.setCreateDate(new Date());
+        r.setCreator(leader.getUserId());
+        r.setCreatorName(leader.getUserName());
+
+        bidEvaluationReportService.insertBidEvaluationReport(r);
+    }
+
+
+    /**
+     * 评审汇总-退回重审
+     */
+    @RequestMapping("/scoreDetails/review/return")
+    public Map returnReview(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        //查看评委是否为组长
+        RoundsJudge leader = roundsJudgeServ.getLeader(finder.getRoundsId());
+        if (CheckUtil.isEmpty(leader)) {
+            return ResultUtil.error("评委组长未设置！");
+        }
+
+        //获取当前评委id
+        User user = getUser();
+        if (!leader.getUserId().equals(user.getUserId())) {
+            return ResultUtil.error("当前用户不是评审组长！");
+        }
+
+        Map map = scoreDetailsServ.findScoringProgress(finder);
+        BigDecimal progress = new BigDecimal(map.get("progress").toString());
+        if (progress.compareTo(BigDecimal.ONE) < 0) {
+            return ResultUtil.error("评审未完成");
+        }
+
+        int r = packageStepsServ.reviewReturn(finder.getRoundsId(), finder.getPackageNumber());
+        if (r == 1) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+
+    }
+
+
+    /**
+     * 轮次分包个人评分结果
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/scoreDetails/currentUser/find")
+    public Map findByUser(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId())
+                || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        //当前用户的评分结果
+        List<ScoreDetails> scoreDetails = scoreDetailsServ.findScoreDetails(finder.getRoundsId(), finder.getPackageNumber(), getUser().getUserId());
+
+        //可指定评审因素id
+        return ResultUtil.success(scoreDetails.stream().filter(s -> finder.getScoreItemId() == null ? true : s.getScoreItemId().equals(finder.getScoreItemId())).collect(Collectors.toList()));
+    }
+
+
+    /**
+     * 轮次分包评分结果
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/scoreDetails/find")
+    public Map find(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId())
+                || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+        //返回所有用户的评分结果
+        List<ScoreDetails> scoreDetails = scoreDetailsServ.findScoreDetails(finder.getRoundsId(), finder.getPackageNumber());
+
+        //如果查询指定类型
+        if (!CheckUtil.isEmpty(finder.getType())) {
+            scoreDetails = scoreDetails.stream().filter(s -> finder.getType().equals(s.getType())).collect(Collectors.toList());
+        }
+
+
+        //可指定具体的评审因素
+        if (!CheckUtil.isEmpty(finder.getScoreItemId())) {
+            scoreDetails = scoreDetails.stream().filter(s -> finder.getScoreItemId().equals(s.getScoreItemId())).collect(Collectors.toList());
+        }
+
+        return ResultUtil.success(scoreDetails);
+    }
+
+    /**
+     * 轮次分包评分进度
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/scoreDetails/progress/find")
+    public Map findScoringProgress(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(scoreDetailsServ.findScoringProgress(finder));
+    }
+
+    @RequestMapping("/scoreDetails/summary/supplier/find")
+    public Map findSummaryBySupplier(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        List<BidPackage> summaryBySupplier = scoreDetailsServ.findSummaryBySupplier(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(summaryBySupplier)) {
+            return ResultUtil.success(new ArrayList<>());
+        }
+
+        return ResultUtil.success(summaryBySupplier);
+    }
+
+    /**
+     * 供应商的分项得分表
+     *
+     * @param finder
+     * @param bid
+     * @return
+     */
+    @RequestMapping("/scoreDetails/supplier/itemized")
+    public Map findSupplierScoreItemized(ScoreFinder finder, String bid) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        PackageSteps packageSteps = packageStepsServ.get(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        List<BidPackage> bidPackages = scoreDetailsServ.findSummaryBySupplier(finder.getRoundsId(), finder.getPackageNumber());
+        //获取通过初审的投标信息
+        BidPackage bidPackage =bidPackages.stream().filter(Objects::nonNull).filter(b -> b.getStatus() > BidPackage.StatusEnum.SCORING.status).filter(b -> b.getId().equals(bid)).findFirst().orElse(null);
+
+//        List<BidPackage> bidPackages = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+//        BidPackage bidPackage = bidPackages.stream().filter(b -> b.getId().equals(bid)).findFirst().orElse(null);
+
+        if (CheckUtil.isEmpty(bidPackage)) {
+            return ResultUtil.error("没有找到通过初审的供应商投标信息");
+        }
+
+        //返回评分项及评委配置
+        List<Score> scores = scoreRulesServ.findScoreWithJudge(finder);
+        if (CheckUtil.isEmpty(scores)) {
+            return ResultUtil.error("没有找到评分项");
+        }
+
+        //遍历评分项，给评委添加评分结果
+        scores.forEach(score -> {
+            score.getScoreItems().forEach(scoreItem -> {
+                scoreDetailsServ.getFinalScore(finder.getRoundsId(), finder.getPackageNumber(), scoreItem, bidPackage.getId(), scoreItem.getJudgeSelects());
+
+                //可以评分的评委数量
+                long count = scoreItem.getJudgeSelects()
+                        .stream()
+                        .filter(judgeSelect -> judgeSelect.isChecked())
+                        .count();
+
+                //评审因素汇总
+                Optional<BigDecimal> scoreItemTotal = scoreItem
+                        .getJudgeSelects()
+                        .stream()
+                        .filter(js -> null != js.getMap())
+                        .flatMap(js -> js.getMap().entrySet().stream().map(entry -> (BigDecimal) entry.getValue()))
+                        .reduce((a, b) -> a.add(b));
+                if (scoreItemTotal.isPresent()) {
+                    //评审因素的总分=评审因素汇总/评委人数
+                    scoreItem.setScore(scoreItemTotal.get().divide(new BigDecimal(count), 2, BigDecimal.ROUND_HALF_UP));
+                }
+
+            });
+
+
+            //评分项的总分
+            Optional<BigDecimal> reduce = score.getScoreItems().stream().map(ScoreItem::getScore).reduce((a, b) -> a.add(b));
+            if (reduce.isPresent()) {
+                score.setScore(reduce.get());
+            }
+
+
+            //如果是报价项,评审因素应该只有一个,获取评分文件是已做判断
+            if (Score.TypeEnum.报价项.type.equals(score.getType())) {
+                score.setScore(score.getScoreItems().get(0).getScore());
+            }
+
+        });
+
+        return ResultUtil.success(scores).p("bidPackage", bidPackage).p("packageSteps", packageSteps);
+
+    }
+
+    /**
+     * 分包分项得分表
+     * 返回每个供应商的分项得分
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/scoreDetails/itemized")
+    public Map findScoreItemized(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        //分包信息
+        PackageSteps packageSteps = packageStepsServ.get(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        //每个供应商的投标信息
+        List<BidPackage> bidPackages = scoreDetailsServ.findSummaryBySupplier(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return ResultUtil.error("没有找到通过初审的供应商投标信息");
+        }
+
+        //返回评分项
+        List<Score> scores = scoreRulesServ.findRoundsScores(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(scores)) {
+            return ResultUtil.error("没有找到评分项");
+        }
+
+        return ResultUtil.success(scores).p("bidPackages", bidPackages).p("packageSteps", packageSteps);
+
+    }
+
+
+    @RequestMapping("/scoreDetails/supplier/print/pdf")
+    public Map printScoreDetailsPdf(ScoreFinder finder, String supplierId) {
+        if (CheckUtil.isEmpty(finder.getRoundsId()) || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        PackageSteps packageSteps = packageStepsServ.get(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        List<BidPackage> bidPackages = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+        BidPackage bidPackage = bidPackages.stream().filter(b -> b.getRegistration().getSupplierId().equals(supplierId)).findFirst().orElse(null);
+        if (CheckUtil.isEmpty(bidPackage)) {
+            return ResultUtil.error();
+        }
+
+        Map<String, Object> map = scoreRulesServ.calcScoreXJudge(finder);
+        if (CheckUtil.isEmpty(map.get("scores"))) {
+            return ResultUtil.error();
+        }
+
+        List<Score> scores = (List<Score>) map.get("scores");
+
+
+        String path = "uploadPdf";
+        String fileName = "ssd_" + finder.getRoundsId() + "_" + finder.getPackageNumber().hashCode() + ".pdf";
+
+        PdfUtil pdfUtil = new SupplierScoreDetailsPdf(packageSteps, bidPackage, scores);
+        File pdf = pdfUtil.print(path, fileName);
+        if (null == pdf) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success().p("data", HuazhouConfig.getStaticAccess() + "/" + path + "/" + fileName);
+    }
+
+    //初审汇总表，初审结果汇总表pdf
+    @RequestMapping("/scoreDetails/preview_result/print/pdf")
+    public Map printPreviewPdf(ScoreFinder finder) {
+        if (CheckUtil.isEmpty(finder.getRoundsId())
+                || CheckUtil.isEmpty(finder.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+
+        PackageSteps packageSteps = packageStepsServ.get(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        List<BidPackage> bidPackages = scoreDetailsServ.summaryPreviewItem(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return ResultUtil.error();
+        }
+
+        List<ScoreXJudge> scoreXJudges = scoreJudgesServ.findByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+        if(CheckUtil.isEmpty(scoreXJudges)){
+            return ResultUtil.error();
+        }
+
+        //获取评委集合
+        String judgeNames = scoreXJudges
+                .stream()
+                .flatMap(scoreXJudge -> scoreXJudge.getJudgeSelects().stream().filter(js -> js.isChecked()))
+                .map(JudgeSelect::getUserName)
+                .distinct()
+                .collect(Collectors.joining("、"));
+
+
+        String path = "uploadPdf";
+        String fileName = "ssd_" + finder.getRoundsId() + "_" + finder.getPackageNumber().hashCode() + ".pdf";
+
+        PdfUtil pdfUtil = new PreviewResultPdf(packageSteps, bidPackages,judgeNames);
+        File pdf = pdfUtil.print(path, fileName);
+        if (null == pdf) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success().p("data", HuazhouConfig.getStaticAccess() + "/" + path + "/" + fileName);
+//        download(pdf);
+    }
+
+}

@@ -1,0 +1,187 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.asset.dto.AssetCategory;
+import com.huazhou.asset.dto.AssetDept;
+import com.huazhou.asset.dto.AssetStatus;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * 资产盘点发布
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_INVENTORY_ANNOUNCE")
+public class InventoryAnnounce extends BaseEntity {
+
+    String num;
+
+    //计划名称
+    String name;
+
+    //发起人:
+    String initiator;
+
+    //联系电话:
+    String phone;
+
+    //发布时间:
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date startTime;
+
+    //截止日期:
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date endTime;
+
+    //发起单位:
+    String deptName;
+
+    //任务说明
+    String remarks;
+
+    @Lob
+    String attach;
+
+    public List<UploadFile> getAttach() {
+        return JSON.parseArray(attach, UploadFile.class);
+    }
+
+    public void setAttach(List<UploadFile> list) {
+        this.attach = JSON.toJSONString(list);
+    }
+
+    Integer status = StatusEnum.待发布.status;
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+    public enum StatusEnum {
+        待发布(0), 已发布(1), 已确认(2);
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        //返回已发布的
+        public static List<Integer> getConfirmStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status != 待发布.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+    }
+
+
+
+
+
+    /**
+     * 盘点范围条件
+     * 1.需要盘点的单位集合
+     * 2.需要盘点的资产分类集合
+     * 3.盘点资产的入库时段
+     * 4.盘点资产的状态集合
+     * 5.盘点排除范围条件内的资产id
+     */
+
+    /**
+     * 盘点范围条件一
+     * 存放所有需要盘点的单位的id集合
+     * 盘点一旦发布，则根据此集合，生成InventoryResult，每个单位一个
+     */
+    @Lob
+    String deptList;
+
+    public List<AssetDept> getDeptList() {
+        return JSON.parseArray(deptList, AssetDept.class);
+    }
+
+    public void setDeptList(List<AssetDept> deptList) {
+        this.deptList = JSON.toJSONString(deptList);
+    }
+
+
+    /**
+     *  盘点范围条件二
+     * 资产分类集合
+     */
+    @Lob
+    String categoryList;
+    public List<AssetCategory> getCategoryList() {
+        return JSON.parseArray(categoryList,AssetCategory.class);
+    }
+    public void setCategoryList(List<AssetCategory> categoryList) {
+        this.categoryList = JSON.toJSONString(categoryList);
+    }
+
+
+    /**
+     *  盘点范围条件三
+     * 入库时段
+     */
+    //起始入库时间
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date inboundStartTime;
+
+    //结束入库时间
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date inboundEndTime;
+
+
+    /**
+     * 盘点范围条件四
+     * 盘点资产的状态集合
+     */
+    @Lob
+    String statusList;
+
+    public List<AssetStatus> getStatusList() {
+        return JSON.parseArray(statusList, AssetStatus.class);
+    }
+    public void setStatusList(List<AssetStatus> statusList) {
+        this.statusList = JSON.toJSONString(statusList);
+    }
+
+    /**
+     *  盘点范围条件五
+     * 盘点排除资产id集合
+     */
+    @Lob
+    String exAssetCardIdList;
+    public List<String> getExAssetCardIdList() {
+        return JSON.parseArray(exAssetCardIdList,String.class);
+    }
+
+    public void setExAssetCardIdList(List<String> exAssetCardIdList) {
+        this.exAssetCardIdList = JSON.toJSONString(exAssetCardIdList);
+    }
+
+
+}
+
+

@@ -1,0 +1,183 @@
+package com.huazhou.supplier.aop;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.supplier.service.SupplierServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.aspectj.lang.ProceedingJoinPoint;
+import org.aspectj.lang.annotation.Around;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * 供应商信息变更后同步供应商信息到低值易耗商城
+ */
+
+@Component
+@Aspect
+public class SupplierTrans {
+    @Autowired
+    SupplierServ supplierServ;
+    @Autowired
+    IUserService userService;
+
+    //低值易耗采购商城地址
+    @Value("${huazhou.zcsc-host}")
+    String uri;
+
+    //启动启用监听
+    @Around("execution(* com.huazhou.supplier.service.SupplierServ.start(..))")
+    public Object start(ProceedingJoinPoint joinPoint) throws Throwable {
+
+        String id = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            id = (String) args[0];
+        }
+
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //成功后执行
+        if (r == 0 && !CheckUtil.isEmpty(id)) {
+            String finalId = id;
+            new Thread(() -> transSupplier(finalId)).start();
+        }
+        return result;
+    }
+
+    @Around("execution(* com.huazhou.supplier.service.SupplierServ.pass(..))")
+    public Object pass(ProceedingJoinPoint joinPoint) throws Throwable {
+
+        String ids = null;
+        Object[] args = joinPoint.getArgs();
+        if (args.length > 0) {
+            ids = (String) args[0];
+        }
+
+
+        //获取结果
+        Object result = joinPoint.proceed(args);
+        int r = (int) result;
+        //成功后执行
+        if (r == 0 && !CheckUtil.isEmpty(ids)) {
+            List<String> list = Arrays.asList(ids.split(","));
+            list.forEach(id -> {
+                new Thread(() -> transSupplier(id)).start();
+            });
+        }
+        return result;
+    }
+
+
+    void transSupplier(String id) {
+        System.out.println("uri=>" + uri);
+
+        Supplier supplier = supplierServ.getById(id);
+
+        //获取供应商关联的用户
+        List<User> users = userService.selectByDeptId(id);
+        if (CheckUtil.isEmpty(users)) {
+            return;
+        }
+
+        //同步供应商登录账号
+        supplier.setLoginName(users.get(0).getLoginName());
+
+        ScGysxx trans = trans(supplier);
+        JSONObject post = post(uri + "/admin/gysxx/scGysxx/saveSupplier", trans);
+        System.out.println("result=>" + post);
+    }
+
+    ScGysxx trans(Supplier supplier) {
+        ScGysxx scGysxx = new ScGysxx();
+        scGysxx.setProvidername(supplier.getName());
+        scGysxx.setLxr(supplier.getContacts());
+        scGysxx.setLxdh(supplier.getTelephone());
+        scGysxx.setAddress(supplier.getAddress());
+        scGysxx.setZcsj(DateUtil.date2Str(supplier.getCreateTime()));
+        scGysxx.setZcrq(supplier.getCreateTime());
+
+        scGysxx.setLoginName(supplier.getLoginName());
+        scGysxx.setPassword(supplier.getPassword());
+
+        scGysxx.setFddbr(supplier.getLegal());
+        scGysxx.setZczj(CheckUtil.isEmpty(supplier.getRegisteredCapital()) ? null : Double.parseDouble(supplier.getRegisteredCapital()));
+        scGysxx.setEnabled(2);
+
+        scGysxx.setKhh(supplier.getAccountBank());
+
+        scGysxx.setZzdm("");
+        scGysxx.setYyzzbh("");
+        scGysxx.setYyfw("");
+        scGysxx.setFrsfz("");
+        scGysxx.setYzbm("");
+        scGysxx.setContent("");
+        scGysxx.setQyxz("");
+        scGysxx.setSwzh("");
+        scGysxx.setDszh("");
+
+        scGysxx.setZh("");
+        scGysxx.setGyswz("");
+        scGysxx.setQylb("");
+
+        scGysxx.setDljgbh("");
+
+        scGysxx.setZxdy("");
+
+        scGysxx.setCz("");
+        scGysxx.setSffz(0);
+        scGysxx.setFrzjlb("");
+        scGysxx.setSnyye(0.0D);
+        scGysxx.setZycp("");
+        scGysxx.setJycp("");
+        scGysxx.setLxrzw("");
+        scGysxx.setZjbz(0);
+        scGysxx.setSwdjzh("");
+        scGysxx.setSfdj(0);
+        scGysxx.setDjkssj("");
+        scGysxx.setDjqx(0);
+        scGysxx.setDjly("");
+        scGysxx.setHy("");
+        scGysxx.setNsrsbh("");
+        scGysxx.setLxrgddh("");
+        scGysxx.setBz("");
+        scGysxx.setAccoutname("");
+        scGysxx.setKhhzhmc("");
+        scGysxx.setPhoto("");
+        scGysxx.setIcpnumber("");
+        scGysxx.setZyscwz("");
+        scGysxx.setJynumber("");
+        scGysxx.setDsbs(0);
+        scGysxx.setZyscname("");
+        scGysxx.setSql("");
+
+        return scGysxx;
+
+    }
+
+    /**
+     * 发送 get请求
+     */
+    final JSONObject post(String url, Object data) {
+        try {
+            RestTemplate restTemplate = new RestTemplate();
+            JSONObject result = restTemplate.postForObject(url, data, JSONObject.class);
+            return result;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+}

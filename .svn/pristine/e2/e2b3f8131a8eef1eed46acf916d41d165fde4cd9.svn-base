@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.bidding.dao.JjStatisticsDao">
+
+
+    <!--采购单位统计：采购单位，竞价次数，竞价总金额-->
+<select id="purchaseList" resultType="java.util.Map">
+    select CGDWMC ,count(CGDWMC) as TOTAL_COUNT ,sum(ZJE) as TOTAL_AMOUNT from jj_cgxm
+    <where>
+        SYBZ = 4 AND IS_ABNORMAL = 1
+        <if test="beginTime != null ">
+            <![CDATA[ AND tbsj >= #{beginTime}   ]]>
+        </if>
+        <if test="endTime != null ">
+            <![CDATA[ AND tbsj <= #{endTime} ]]>
+        </if>
+        <if test="searchName != null and searchName != ''  ">
+            and	 CGDWMC like   CONCAT(CONCAT('%',#{searchName}),'%')
+        </if>
+    </where>
+    GROUP BY CGDWMC
+</select>
+
+    <!--采购单位统计：采购产品总数量,产品种类总数 -->
+    <select id="purchaseList_1" resultType="java.util.Map">
+        select xm.CGDWMC ,count(sp.ID) as TOTAL_PRO_TYPE ,sum(sp.CGSL) as TOTAL_PRO_NUM
+        from jj_cgsp  sp LEFT JOIN  JJ_CGXM xm ON   xm.id = sp.XMBH
+        <where>
+            xm.SYBZ = 4 AND xm.IS_ABNORMAL = 1
+            <if test="beginTime != null ">
+                <![CDATA[ AND xm.tbsj >= #{beginTime}   ]]>
+            </if>
+            <if test="endTime != null ">
+                <![CDATA[ AND xm.tbsj <= #{endTime} ]]>
+            </if>
+            <if test="searchName != null and searchName != ''  ">
+                and	 xm.CGDWMC like   CONCAT(CONCAT('%',#{searchName}),'%')
+            </if>
+        </where>
+        GROUP BY xm.CGDWMC
+    </select>
+
+    <!--采购单位统计：成交总金额-->
+    <select id="purchaseList_2" resultType="java.util.Map">
+        select xm.CGDWMC ,sum(jp.CJZJE) as DEAL_AMOUNT
+        from jj_cjjg  jp LEFT JOIN  JJ_CGXM xm ON   xm.id = jp.XMXH
+        <where>
+            xm.SYBZ = 4  AND xm.IS_ABNORMAL = 1
+            <if test="beginTime != null ">
+                <![CDATA[ AND xm.tbsj >= #{beginTime}   ]]>
+            </if>
+            <if test="endTime != null ">
+                <![CDATA[ AND xm.tbsj <= #{endTime} ]]>
+            </if>
+            <if test="searchName != null and searchName != ''  ">
+                and	 xm.CGDWMC like   CONCAT(CONCAT('%',#{searchName}),'%')
+            </if>
+        </where>
+            GROUP BY xm.CGDWMC
+    </select>
+
+
+   <!--供应商统计： 供应商名称  成交次数 成交总金额 -->
+    <select id="selectDealSupplier" resultType="java.util.Map">
+      select  jg.CJGYSBH, count(jg.CJGYSBH)  as  TOTAL_DEAL_COUNT , sum(jg.CJZJE) as TOTAL_DEAL_AMOUNT
+      from jj_cjjg jg left  join JJ_CGXM xm  on  xm.id = jg.xmxh
+        <where>
+            xm.SYBZ = 4 AND xm.IS_ABNORMAL = 1
+            <if test="beginTime != null ">
+                <![CDATA[ AND xm.tbsj >= #{beginTime}   ]]>
+            </if>
+            <if test="endTime != null ">
+                <![CDATA[ AND xm.tbsj <= #{endTime} ]]>
+            </if>
+            <if test="searchName != null and searchName != ''  ">
+                and	 jg.CJGYSBH like   CONCAT(CONCAT('%',#{searchName}),'%')
+            </if>
+        </where>
+      GROUP BY jg.CJGYSBH
+    </select>
+
+    <!--供应商统计： 供应商参与次数   -->
+    <select id="selectCySupplier" resultType="java.util.Map">
+        select bm.XMBH ,bm.bbh, bm.GYSBH , bm.GYSMC   from JJ_GYSBM bm left join JJ_CGXM xm  on  xm.id = bm.XMBH
+        <where>
+            xm.SYBZ = 4 AND xm.IS_ABNORMAL = 1
+            <if test="beginTime != null ">
+                <![CDATA[ AND xm.tbsj >= #{beginTime}   ]]>
+            </if>
+            <if test="endTime != null ">
+                <![CDATA[ AND xm.tbsj <= #{endTime} ]]>
+            </if>
+            <if test="searchName != null and searchName != ''  ">
+                and	 bm.GYSMC like   CONCAT(CONCAT('%',#{searchName}),'%')
+            </if>
+        </where>
+        GROUP BY   bm.GYSBH,bm.GYSMC ,bm.XMBH ,bm.bbh
+    </select>
+
+
+
+    <!--品目 成交总金额, 品目名称,品目数量-->
+    <select id="itemList" resultType="java.util.Map">
+        select sum(bj.zj) as TOTAL_AMOUNT  ,bj.GOODS_NAME , sum(bj.GOODS_NUMBER) as DEAL_NUMBER
+        from  JJ_CJJG jg
+        left join  jj_spbj bj  on jg.bbh = bj.bbh
+        left join  JJ_CGXM xm  on xm.id =  bj.xmxh
+        <where>
+            xm.SYBZ = 4 and  bj.gysbh = jg.cjgysbh and  jg.xmxh = bj.xmxh  AND xm.IS_ABNORMAL = 1
+            <if test="beginTime != null ">
+                <![CDATA[ AND xm.tbsj >= #{beginTime}   ]]>
+            </if>
+            <if test="endTime != null ">
+                <![CDATA[ AND xm.tbsj <= #{endTime} ]]>
+            </if>
+            <if test="searchName != null and searchName != ''  ">
+                and	 bj.GOODS_NAME like   CONCAT(CONCAT('%',#{searchName}),'%')
+            </if>
+        </where>
+        GROUP BY bj.GOODS_NAME
+         ORDER BY TOTAL_AMOUNT DESC
+    </select>
+
+
+  <!--供应商排名-->
+    <select id="itemSupplierOrderByList" resultType="java.util.Map">
+        select  bj.SUPPLIER_NAME , sum(bj.zj) as TOTAL_PM_AMOUNT , sum(bj.GOODS_NUMBER) as DEAL_NUMBER ,bj.GOODS_NAME
+        from  JJ_CJJG jg
+        left join  jj_spbj bj  on jg.bbh = bj.bbh
+        left join  jj_cgxm xm on xm.id = jg.xmxh
+        <where>
+            xm.SYBZ = 4 and  bj.gysbh = jg.cjgysbh and  jg.xmxh = bj.xmxh  AND xm.IS_ABNORMAL = 1
+            <if test="beginTime != null ">
+                <![CDATA[ AND xm.tbsj >= #{beginTime}   ]]>
+            </if>
+            <if test="endTime != null ">
+                <![CDATA[ AND xm.tbsj <= #{endTime} ]]>
+            </if>
+            <if test="searchName != null and searchName != ''  ">
+                and	 bj.GOODS_NAME like   CONCAT(CONCAT('%',#{searchName}),'%')
+            </if>
+        </where>
+        GROUP BY bj.GOODS_NAME ,bj.SUPPLIER_NAME
+        ORDER BY TOTAL_PM_AMOUNT DESC
+    </select>
+
+</mapper> 

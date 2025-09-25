@@ -1,0 +1,94 @@
+package com.huazhou.bid.opening.controller;
+
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.opening.dto.Quotation;
+import com.huazhou.bid.opening.entity.AuxiliaryQuotation;
+import com.huazhou.bid.opening.service.IAuxiliaryQuotationService;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.service.IPackageInformationService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+
+/**
+ * @Description 开标
+ **/
+@RestController
+@RequestMapping("/auxilia")
+public class AuxiliaryQuotationController extends BaseController {
+
+    @Autowired
+    IAuxiliaryQuotationService   auxiliaryQuotationService;
+    @Autowired
+    IPackageInformationService packageInformationService;
+
+    @Autowired
+    IRoundsService roundsService;
+
+    /**
+     * @Params : auxiliaryQuotation
+     * @Description : 报价
+    */
+    @PostMapping("/save")
+    public FMap supplierSummary(@RequestBody AuxiliaryQuotation auxiliaryQuotation){
+        if(CheckUtil.isEmpty(auxiliaryQuotation.getPackageId())){
+            return ResultUtil.error("包id不能为空");
+        }
+        if(CheckUtil.isEmpty(auxiliaryQuotation.getRoundsId())){
+            return ResultUtil.error("轮次id不能为空");
+        }
+        if(CheckUtil.isEmpty(auxiliaryQuotation.getQuotationList())){
+            return ResultUtil.error("报价信息不能为空");
+        }
+        List<Quotation> quotationList = auxiliaryQuotation.getQuotationList();
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(auxiliaryQuotation.getPackageId());
+
+        boolean isAmount = quotationList.stream().anyMatch(item -> CheckUtil.isEmpty(item.getAmount()));
+         if(isAmount){
+             return ResultUtil.error("报价金额不能为空");
+         }
+
+      List<Quotation> newQ = quotationList.stream().filter(item -> item.getFileStatus() == 1 &&
+                      (item.getAmount().compareTo(packageInformation.getAmount()) == 1
+                       || item.getAmount().compareTo(BigDecimal.ZERO) == 0))
+              .collect(Collectors.toList());
+
+      if(CheckUtil.isNotEmpty(newQ)){
+            StringBuilder bf = new StringBuilder();
+            newQ.stream().forEach(item -> bf.append(item.getSupplierName()+""));
+          return ResultUtil.error(bf.toString()+"  报价金额不能为0或大于包限额!");
+      }
+        newQ = quotationList.stream().filter(item -> item.getFileStatus() == -1 && CheckUtil.isEmpty(item.getRemarks())).collect(Collectors.toList());
+        if(CheckUtil.isNotEmpty(newQ)){
+            StringBuilder bf = new StringBuilder();
+            newQ.stream().forEach(item -> bf.append(item.getSupplierName()+""));
+            return ResultUtil.error(bf.toString()+"  情况说明不能为空!");
+        }
+      return auxiliaryQuotationService.save(auxiliaryQuotation,packageInformation);
+    }
+
+
+    @PostMapping("/getView/{id}")
+    public FMap getView(@PathVariable("id") String id){
+         return auxiliaryQuotationService.getView(id);
+    }
+
+    @PostMapping("/getPackage/{id}")
+    public FMap getPackage(@PathVariable("id") String id){
+        return ResultUtil.success(packageInformationService.selectPackageInformationById(id));
+    }
+
+    @PostMapping("/getRoundsId/{id}")
+    public FMap getRoundsId(@PathVariable("id") String id){
+        return ResultUtil.success(roundsService.selectRoundsById(id));
+    }
+}

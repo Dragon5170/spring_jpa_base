@@ -1,0 +1,164 @@
+package com.huazhou.project.asset.category.service;
+
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.huazhou.project.asset.category.dao.INdCategoryDao;
+import com.huazhou.project.asset.category.domain.NdCategory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.category.dao.ICategoryDao;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.asset.category.service.ICategoryService;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+
+/**
+ * 采购目录 服务层实现
+ * 
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Service
+public class NdCategoryServiceImpl implements INdCategoryService {
+	@Autowired
+	private INdCategoryDao cATEGORYDao;
+	
+	
+	/**
+	 * 查询采购目录信息
+	 * 
+	 * @param iD
+	 *            采购目录ID
+	 * @return 采购目录信息
+	 */
+	@Override
+	public NdCategory selectNdCATEGORYById(String iD) {
+		return cATEGORYDao.selectNdCATEGORYById(iD);
+	}
+
+	/**
+	 * 查询采购目录列表
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 采购目录集合
+	 */
+	@Override
+	public List<NdCategory> selectNdCATEGORYList(NdCategory cATEGORY) {
+		return cATEGORYDao.selectNdCATEGORYList(cATEGORY);
+	}
+
+	/**
+	 * 新增采购目录
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 结果
+	 */
+	@Override
+	public int insertNdCATEGORY(NdCategory cATEGORY) {
+		return cATEGORYDao.insertNdCATEGORY(cATEGORY);
+	}
+
+	/**
+	 * 修改采购目录
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 结果
+	 */
+	@Override
+	public int updateNdCATEGORY(NdCategory cATEGORY) {
+		return cATEGORYDao.updateNdCATEGORY(cATEGORY);
+	}
+
+	/**
+	 * 保存采购目录
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 结果
+	 */
+	@Override
+	public int saveNdCATEGORY(NdCategory cATEGORY) {
+		String iD = cATEGORY.getId();
+		int rows = 0;
+		if (StringUtils.isNotNull(iD)) {
+			//查询项目原名称
+			NdCategory  category = cATEGORYDao.selectNdCATEGORYById(iD);//项目原信息
+			/*String  oldContent = category.getDmmc();//项目原名称
+			//原名称和新名称不一致，存入变更记录表
+			if(!(oldContent.equals(cATEGORY.getDmmc()))) {
+				ProjectnameChangeRecord  pNameChangeRecord = new ProjectnameChangeRecord();
+				pNameChangeRecord.setOldContent(oldContent);//原名称
+				pNameChangeRecord.setNewContent(cATEGORY.getDmmc());//新名称
+				pNameChangeRecord.setUserId(cATEGORY.getCzy());//变更人id
+				pNameChangeRecord.setUserName(cATEGORY.getCzymc());//变更人名称
+				pNameChangeRecord.setUpdateTime(new Date());//变更时间
+				//新增变更记录表
+				pNameChangeRecordService.insertProjectnameChangeRecord(pNameChangeRecord);
+			}*/
+			rows = cATEGORYDao.updateNdCATEGORY(cATEGORY);
+		} else {
+			User user = ShiroUtils.getUser();
+			cATEGORY.setCzy(user.getUserId());
+			cATEGORY.setCzymc(user.getUserName());
+			cATEGORY.setCreateDate(new Date());
+			rows = cATEGORYDao.insertNdCATEGORY(cATEGORY);
+		}
+		return rows;
+	}
+
+	/**
+	 * 删除采购目录信息
+	 * 
+	 * @param iD
+	 *            采购目录ID
+	 * @return 结果
+	 */
+	@Override
+	public int deleteNdCATEGORYById(String iD) {
+		return cATEGORYDao.deleteNdCATEGORYById(iD);
+	}
+
+	/**
+	 * 批量删除采购目录对象
+	 * 
+	 * @param iDs
+	 *            需要删除的数据ID
+	 * @return 结果
+	 */
+	@Override
+	public int batchDeleteNdCATEGORY(String[] iDs) {
+		return cATEGORYDao.batchDeleteNdCATEGORY(iDs);
+	}
+/**
+ * 采购目录树
+ */
+	@Override
+	public NdCategory selectNdCategoryTree(String iD) {
+		// TODO Auto-generated method stub
+		return cATEGORYDao.selectNdCategoryTree(iD);
+	}
+	@Override
+	public List<Map<String, Object>> selectNdCategoryTreeData(){
+		List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+        List<NdCategory> deptList = cATEGORYDao.selectNdCategoryTreeData();
+
+        for (NdCategory dept : deptList)
+        {
+            Map<String, Object> deptMap = new HashMap<String, Object>();
+            deptMap.put("id", dept.getId());
+            deptMap.put("pId", dept.getFid());
+            deptMap.put("name", dept.getDmmc());
+            trees.add(deptMap);
+        }
+        return trees;
+	}
+}

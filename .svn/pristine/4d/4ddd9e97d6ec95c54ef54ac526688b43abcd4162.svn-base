@@ -1,0 +1,142 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.asset.dto.DisposalIdentInfo;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.UploadFile;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
+
+
+/**
+ * 资产处置
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_DISPOSAL")
+public class AssetDisposal extends BaseEntity {
+
+    //调拨编号
+    String num;
+
+    String unitName;
+    //处置单位:
+    String source;
+
+    String  sourceDeptId;
+    //目标地:
+    String target;
+
+    //处置负责人:
+    String applicant;
+
+    //联系电话:
+    String phone;
+
+    //处置类型:  资产转让  直接追偿  资产处置 资产托管
+    String type;
+
+    //处置金额(元):
+    BigDecimal amount;
+
+    String location;
+
+    //处置说明:
+    String remarks;
+
+
+
+    @Transient
+    String  taskId;
+
+    //是否注销  0:未注销  1:已注销
+    Integer isWriteOff = 0;
+
+    //处置附件:
+    @Lob
+    String attach;
+    public List<UploadFile> getAttach() {
+        return JSON.parseArray(attach, UploadFile.class);
+    }
+
+    public void setAttach(List<UploadFile> list) {
+        this.attach = JSON.toJSONString(list);
+    }
+
+    //处置资产
+    @Lob
+    String cardsAttach;
+    public List<AssetCard> getCardsAttach() {
+        return JSON.parseArray(cardsAttach, AssetCard.class);
+    }
+
+    public void setCardsAttach(List<AssetCard> list) {
+        this.cardsAttach = JSON.toJSONString(list);
+    }
+
+    //处置状态
+    Integer status = StatusEnum.待提交.status;
+
+    public String getStatusTips(){
+        return StatusEnum.getTips(status);
+    }
+
+    public enum StatusEnum{
+        审核不通过(-1),待提交(0),待审核(1),审核通过(2);
+
+        public Integer status;
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+        public static List<Integer> getReviewStatus() {
+            return Arrays.stream(values())
+                    .filter(v->v.status!=待提交.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+    }
+
+    public enum TypeEnum{
+//        资产转让,直接追偿,资产处置,资产托管
+        报废,报失
+    }
+
+
+
+    //归口管理部
+    String  director;
+    String  directorName;
+    //复杂度
+    String complexity;
+
+
+    //鉴定材料
+    @Lob
+    String identAttaches;
+    public List<DisposalIdentInfo> getIdentAttaches() {
+        return JSON.parseArray(identAttaches, DisposalIdentInfo.class);
+    }
+
+    public void setIdentAttaches(List<DisposalIdentInfo> list) {
+        this.identAttaches = JSON.toJSONString(list);
+    }
+
+
+}

@@ -1,0 +1,165 @@
+package com.huazhou.equipment.controller;
+
+import com.huazhou.equipment.entity.EquipmentAttach;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.equipment.entity.EquipmentReg;
+import com.huazhou.equipment.service.EquipmentAttachService;
+import com.huazhou.equipment.service.EquipmentCardService;
+import com.huazhou.equipment.service.EquipmentRegService;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@Controller
+public class EquipmentRegController {
+
+    @Autowired
+    EquipmentRegService equipmentRegService;
+      // 注入设备附件 当新增设备是新增附件信息
+    @Autowired
+    EquipmentAttachService  equipmentAttachService;
+
+      @Autowired
+     EquipmentCardService equipmentCardService;
+
+    //设备登记新增
+    @GetMapping("/system/zcgl/add")
+    public String addReg(){
+
+        return "/system/zcgl/sbAdd";
+    }
+    // 设备修改 先进行查询 调用保存方法对修改后的进行对数据的存储
+    @GetMapping("/system/zcgl/edit/{id}")
+    public String editReg(Model model,@PathVariable("id") String id){
+        //根据id查询设备信息
+        EquipmentReg equipmentReg = equipmentRegService.findById(id);
+        if(CheckUtil.isEmpty(equipmentReg)){
+            return "error";
+        }
+        model.addAttribute("equipmentReg",equipmentReg);
+           // 查询出附件信息
+        List<EquipmentAttach> attachList = equipmentAttachService.findByCardId(id);
+        if( attachList.size()> 0){
+
+            model.addAttribute("attList",attachList);
+        }
+
+        // 返回值
+        return "/system/zcgl/sbedit";
+    }
+
+    //设备登记详情
+    @GetMapping("/detail")
+    public String findReg(){
+        return "/system/zcgl/sbck";
+    }
+
+    //设备登记列表
+    @GetMapping("/system/zcgl/sbdj")
+    public String find(){
+        return "/system/zcgl/sbdj";
+    }
+
+    //附件详情
+    @GetMapping("/system/zcgl/fjck")
+    public String findAttach(){
+        return "/system/zcgl/fjck";
+    }
+    //附件新增
+    @GetMapping("/system/zcgl/fjadd/{id}")
+    public String addAttach(Model model,@PathVariable("id") String id){
+        model.addAttribute("id",id);
+        return "/system/zcgl/fjadd";
+    }
+
+    //附件新增
+    @GetMapping("/system/zcgl/fjadd1")
+    public String addAttach1(Model model,String id){
+
+        return "/system/zcgl/fjadd?id="+id;
+    }
+    //附件列表
+    @GetMapping("/system/zcgl/fjdj")
+    public String djAttach(){
+        return "/system/zcgl/fjdj";
+    }
+
+
+
+
+    //变动申请列表
+    @GetMapping("/system/zcgl/bdsq")
+    public String equipmentReg(){
+        return "/system/zcgl/bdsq";
+    }
+    //变动申请增加
+    @GetMapping("/bdsq_add")
+    public String equipmentChange(){
+        return "/system/zcgl/bdsqAdd";
+    }
+
+
+     @ResponseBody
+     @RequestMapping("/system/zcgl/save")
+    public Message save(EquipmentReg equipmentReg){
+  //  System.out.println(equipmentReg.getAttachList().size());
+
+        equipmentRegService.save(equipmentReg);
+
+        return Message.ok();
+    }
+
+
+    // 根据id查询出设备的详细信息 并将数据在页面进行展示
+    @RequestMapping("/system/zcgl/sbck/{id}")
+    public String  findById( @PathVariable("id") String id, Model model){
+            // 获取设备的id值
+           System.out.println(id);
+           //根据id查询设备信息
+         EquipmentCard card = equipmentCardService.findCardById(id);
+         model.addAttribute("card",card);
+         // 设备的登记信息  需要根据外键来进行查询
+          if(card !=null){
+               EquipmentReg equipmentReg=  card.getEquipmentReg();
+          model.addAttribute("equipmentReg",equipmentReg);
+          }
+         // 根据获取到设备的id查询附件信息  其返回值是list集合
+         List<EquipmentAttach> attachList = equipmentAttachService.findByCardId(id);
+          if( attachList.size()> 0){
+
+              model.addAttribute("attList",attachList);
+          }
+
+        return  "/system/zcgl/fjckSb";
+
+
+    }
+
+    /** 将附件的信息单独进行查询并在前端页面进行展示
+    @ResponseBody
+    @RequestMapping("/sbck")
+    public List  findList(String id){
+
+        List<EquipmentAttach> attachList = equipmentAttachService.findListById(id);
+//          if(attachList.size()>0){
+//              model.addAttribute("attList",attachList);
+//          }
+//
+        return  attachList;
+    }   */
+
+
+    // 根据id将设备的详细信息查询出来
+     @RequestMapping("/sbedit/{id}")
+    public  Message  sbedit( @PathVariable("id") String id){
+
+      return Message.ok("修改保存成功");
+  }
+
+
+}

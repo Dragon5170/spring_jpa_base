@@ -1,0 +1,1349 @@
+package com.huazhou.asset.service;
+
+import com.huazhou.asset.dao.AssetCardDao;
+import com.huazhou.asset.dao.AssetRegDao;
+import com.huazhou.asset.dto.*;
+import com.huazhou.asset.entity.*;
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.base.UploadFile;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FuncUtil;
+import org.apache.commons.text.StringEscapeUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+@Service
+public class AssetCardSrvImpl extends BaseSrvImpl implements AssetCardSrv {
+    @Autowired
+    AssetCardDao assetCardDao;
+    @Autowired
+    AssetCardLogSrv assetCardLogSrv;
+    @Autowired
+    AssetRegDao assetRegDao;
+
+    /**
+     * 生成设备编号
+     * 2024-04-01
+     * 一、新入库资产编号生成规则调整：
+     * 1、按资产类别取一个字母，房屋F，设备S，文物及陈列品C，图书T，家具J，特种动植物D，物资Z，无形资产W；
+     * 2、生成规则：类别+年月+4位数字（按顺序往后排），例如家具2024年3月入库编号就是：J202403XXXX（J2024030008）。
+     */
+    String getDeviceNum(String head, Integer init, Integer offset) {
+        String tail = (init + offset) + 10001 + "";
+        return head + DateUtil.yyyymm() + tail.substring(1);
+    }
+
+    //按资产类别取一个字母，房屋F，设备S，文物及陈列品C，图书T，家具J，特种动植物D，物资Z，无形资产W；
+    String getHead(String top) {
+        return top.indexOf("房") == 0 ? "F" :
+                top.indexOf("设") == 0 ? "S" :
+                        top.indexOf("文") == 0 ? "C" :
+                                top.indexOf("图") == 0 ? "T" :
+                                        top.indexOf("家") == 0 ? "J" :
+                                                top.indexOf("特") == 0 ? "D" :
+                                                        top.indexOf("物资") == 0 ? "Z" : "W";
+    }
+
+    //根据资产编号获取数据库中已存在的编号信息
+    Integer findByCardNum(String cardNum) {
+        //根据编号头部信息查询已入库编号集合
+        List<String> list = assetCardDao.findNumsByNum(cardNum);
+        List<Integer> collect = list.stream().map(n -> Integer.parseInt(n.substring(7))).collect(Collectors.toList());
+        //取出第七位后的最大数值,没有则为零
+        return collect.stream().mapToInt(Integer::intValue).max().orElse(0);
+    }
+
+    //根据资产登记生成资产编号
+    @Transactional
+    @Override
+    public void setDeviceNum(AssetReg assetReg) {
+        //获取资产编号头部字母
+        String head = getHead(assetReg.getAssetCategoryTop());
+        //获取已入库
+        Integer init = findByCardNum(head + DateUtil.yyyymm());
+
+        List<AssetCard> list = assetCardDao.findByAssetRegId(assetReg.getId());
+        list.forEach(assetCard -> {
+            int i = list.indexOf(assetCard);
+            String num = getDeviceNum(head, init, i);
+            assetCard.setNum(num);
+            assetCardDao.save(assetCard);
+        });
+    }
+
+
+    //TODO: 生成条码方法
+    String getBarCode() {
+        return FuncUtil.getRandCode(16);
+    }
+
+    /**
+     * 根据资产登记信息生成资产明细信息
+     * <p>
+     * todo: 2024年根据原有的资产管理系统规则，图书类的资产不需要根据登记数量生成明细
+     */
+    @Override
+    @Transactional
+    public void createByAsset(AssetReg assetReg) {
+        //先根据登记id查找旧的
+        List<AssetCard> list = assetCardDao.findByAssetRegId(assetReg.getId());
+
+        //todo: 如果已经生成则删除重建
+        if (!CheckUtil.isEmpty(list)) {
+            assetCardDao.deleteByAssetRegId(assetReg.getId());
+        }
+
+        //todo: 如果资产分类属于图书，只生成一条明细记录
+        if ("图书和档案".equals(assetReg.getAssetCategoryTop())) {
+            //资产登记时图书的数量直接赋值给资产明细信息
+            create(assetReg, 0, assetReg.getQuantity(), null);
+        } else {
+            //根据登记数量生成资产明细
+            IntStream.range(0, assetReg.getQuantity()).forEach((i) -> {
+                create(assetReg, i, 1, null);
+            });
+        }
+    }
+
+    private void create(AssetReg assetReg, Integer i, Integer quantity, BigDecimal volume) {
+        AssetCard assetCard = new AssetCard();
+        setBaseInfo(assetCard, null);
+
+        assetCard.setAssetReg(assetReg);
+        //设置设备编号
+        assetCard.setNum(null);
+
+        //设置条码
+        assetCard.setBarCode(getBarCode());
+
+        assetCard.setName(assetReg.getName());
+        assetCard.setCategory(assetReg.getCategory());
+
+        assetCard.setLocation(assetReg.getLocation());
+
+        //todo: 资产领用人信息由资产登记处统一设置
+        if (assetReg.getInType() == 0) {
+//            assetCard.setReceiverId(assetReg.getReceiverId());
+            assetCard.setReceiver(assetReg.getReceiver());
+            assetCard.setReceiveTime(assetReg.getReceiveTime());
+            assetCard.setStatus(AssetCard.StatusEnum.在用.status);
+        } else {
+            assetCard.setStatus(AssetCard.StatusEnum.闲置.status);
+        }
+
+/*
+        //如果有领用人信息
+        if (!CheckUtil.isEmpty(assetReg.getReceiverId())) {
+            //根据领用人id获取领用人部门信息
+            User receiver = getUserByUserId(assetReg.getReceiverId());
+            //如领用人账号不为空，且部门信息不为空
+            if (!CheckUtil.isEmpty(receiver) && !CheckUtil.isEmpty(receiver.getDeptId())) {
+                //设置使用单位信息
+                assetCard.setDeptId(receiver.getDeptId());
+                assetCard.setDeptName(receiver.getDeptName());
+            }
+        }
+*/
+
+        //如果有领用人信息
+        if (!CheckUtil.isEmpty(assetReg.getReceiver())) {
+            assetCard.setReceiver(assetReg.getReceiver());
+            assetCard.setReceiveTime(assetReg.getReceiveTime());
+            assetCard.setStatus(AssetCard.StatusEnum.在用.status);
+        } else {
+            assetCard.setStatus(AssetCard.StatusEnum.闲置.status);
+        }
+
+        //面积等
+        assetCard.setVolume(volume);
+        //数量
+        assetCard.setQuantity(quantity);
+        //设置资产原值(两种资产 一种是图书类的此处的数量大于1，其他类的数量均为1)
+        assetCard.setValue(assetReg.getPrice());
+
+        //设置入库时间
+        assetCard.setInventoryTIme(DateUtil.now());
+
+        assetCardDao.save(assetCard);
+
+        assetCardLogSrv.saveByAssetReg(assetCard);
+
+    }
+
+    @Override
+    @Transactional
+    public int receive(AssetCard assetCard) {
+        if (CheckUtil.isEmpty(assetCard.getId())) {
+            return 1;
+        }
+        AssetCard old = assetCardDao.findOne(assetCard.getId());
+
+        setBaseInfo(assetCard, old);
+
+        assetCard.setAssetReg(old.getAssetReg());
+        assetCard.setNum(old.getNum());
+        assetCard.setName(old.getName());
+        assetCard.setBarCode(old.getBarCode());
+        assetCard.setCategory(old.getCategory());
+        assetCard.setStatus(old.getStatus());
+
+        assetCard.setChangeReceiverTime(old.getChangeReceiverTime() + 1);
+
+        assetCard.setStatus(AssetCard.StatusEnum.在用.status);
+
+        assetCardDao.save(assetCard);
+        return 0;
+    }
+
+    @Override
+    public List<AssetCard> list(String assetRegId) {
+        return assetCardDao.findByAssetRegId(assetRegId);
+    }
+
+    @Override
+    public Page<AssetCard> find(AssetFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //只显示审核通过的
+            predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("assetReg").get("status"), AssetReg.StatusEnum.标签待上传.status));
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            } else if (!CheckUtil.isEmpty(finder.getDeptId())) {
+                predicates.add(criteriaBuilder.equal(root.get("assetReg").get("deptId"), finder.getDeptId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                status.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> status.value(s));
+            } else {
+                AssetCard.StatusEnum.getAllStatus().forEach(s -> status.value(s));
+            }
+
+            predicates.add(status);
+
+            if (!CheckUtil.isEmpty(finder.getParentId())) {
+                predicates.add(criteriaBuilder.equal(root.get("assetReg").get("id"), finder.getParentId()));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getIds())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("id"));
+                finder.getIds().forEach(id -> {
+                    ids.value(id);
+                });
+                predicates.add(ids);
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getAssetCategoryNo())) {
+                predicates.add(criteriaBuilder.equal(root.get("assetReg").get("assetCategoryNo"), finder.getAssetCategoryNo()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("deptName"), "%" + finder.getDeptName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getUsageDirection())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("usageDirection"), "%" + finder.getUsageDirection() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getAcceptanceNo())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("acceptanceNo"), "%" + finder.getAcceptanceNo() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("name"), "%" + finder.getName() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getSn())) {
+                predicates.add(criteriaBuilder.like(root.get("assetReg").get("sn"), "%" + finder.getSn() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getNum())) {
+                predicates.add(criteriaBuilder.like(root.get("num"), "%" + finder.getNum() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getReceiver())) {
+                predicates.add(criteriaBuilder.equal(root.get("receiver"), finder.getReceiver()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getCategory())) {
+                predicates.add(criteriaBuilder.equal(root.get("category"), finder.getCategory()));
+            }
+            if (!CheckUtil.isEmpty(finder.getLocation())) {
+                predicates.add(criteriaBuilder.equal(root.get("location"), finder.getLocation()));
+            }
+            if (!CheckUtil.isEmpty(finder.getSourceType())) {
+                predicates.add(criteriaBuilder.equal(root.get("assetReg").get("sourceType"), finder.getSourceType()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+
+            if (!CheckUtil.isEmpty(finder.getArrivalDate())) {
+                predicates.add(criteriaBuilder.equal(root.get("assetReg").get("arrivalDate"), finder.getArrivalDate()));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getReceiveTime())) {
+                predicates.add(criteriaBuilder.equal(root.get("receiveTime"), finder.getReceiveTime()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return assetCardDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public void deleteByAssetRegId(String assetRegId) {
+        assetCardDao.deleteByAssetRegId(assetRegId);
+    }
+
+    @Override
+    public AssetCard getById(String id) {
+        return assetCardDao.findOne(id);
+    }
+
+    @Override
+    @Transactional
+    public void setStatusByAllot(AssetAllot allot) {
+        allot.getCardsAttach().forEach(c -> {
+            AssetCard one = assetCardDao.findOne(c.getId());
+            if (null != one) {
+
+                if (AssetCard.StatusEnum.销账.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.报失.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.报废.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.闲置.status.equals(c.getStatus())) {
+                    clearReceiver(one);
+                }
+
+                one.setStatus(c.getStatus());
+
+                //资产变更次数加1
+                if (!AssetCard.StatusEnum.在途.status.equals(c.getStatus())) {
+                    //资产变更次数加1
+                    one.setChangeReceiverTime(one.getChangeReceiverTime() + 1);
+                }
+
+                setUpdateInfo(c);
+                assetCardDao.save(one);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void setStatusByDisposal(AssetDisposal disposal) {
+        disposal.getCardsAttach().forEach(c -> {
+            AssetCard one = assetCardDao.findOne(c.getId());
+            if (null != one) {
+
+                if (AssetCard.StatusEnum.销账.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.报失.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.报废.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.闲置.status.equals(c.getStatus())) {
+                    clearReceiver(one);
+                }
+
+                if (AssetCard.StatusEnum.销账.status.equals(c.getStatus())) {
+                    one.setWriteOffBy(ShiroUtils.getUserId());
+                    one.setWriteOffByName(ShiroUtils.getUser().getUserName());
+                    one.setWriteOffTime(new Date());
+                }
+
+                one.setStatus(c.getStatus());
+
+                setUpdateInfo(c);
+                assetCardDao.save(one);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void setStatusByChange(AssetChange change) {
+        change.getCardsAttach().forEach(c -> {
+            AssetCard one = assetCardDao.findOne(c.getId());
+
+            if (null != one) {
+                //销账(-3), 出库(-31), 丢失(-2), 报废(-1), 闲置(0)
+                if (AssetCard.StatusEnum.销账.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.出库.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.报失.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.报废.status.equals(c.getStatus())
+                        || AssetCard.StatusEnum.闲置.status.equals(c.getStatus())) {
+                    clearReceiver(one);
+                } else {
+                    one.setDeptId(c.getDeptId());
+                    one.setDeptName(c.getDeptName());
+                    one.setUnitName(c.getUnitName());
+
+//                    one.setReceiverId(c.getReceiverId());
+                    one.setReceiver(c.getReceiver());
+                    one.setReceiveTime(c.getReceiveTime());
+                }
+
+                //存放地
+                one.setLocation(c.getLocation());
+
+                //状态更新
+                one.setStatus(c.getStatus());
+
+                //资产变更次数加1
+                if (!AssetCard.StatusEnum.在途.status.equals(c.getStatus())) {
+                    //资产变更次数加1
+                    one.setChangeReceiverTime(one.getChangeReceiverTime() + 1);
+                }
+
+                setUpdateInfo(one);
+
+                assetCardDao.save(one);
+            }
+
+        });
+    }
+
+    /**
+     * 清除领用人信息
+     *
+     * @param assetCard
+     */
+    private void clearReceiver(AssetCard assetCard) {
+        assetCard.setDeptId(null);
+        assetCard.setDeptName(null);
+
+        assetCard.setReceiver(null);
+//        assetCard.setReceiverId(null);
+
+        assetCard.setReceiveTime(null);
+    }
+
+    /**
+     * 设置资产在途，等待进一步处理
+     */
+    @Override
+    @Transactional
+    public void setCardWait(List<String> assetCardIds) {
+        List<AssetCard> cards = assetCardDao.findByIds(assetCardIds);
+        cards.forEach(c -> {
+            c.setStatus(AssetCard.StatusEnum.在途.status);
+            setUpdateInfo(c);
+            assetCardDao.save(c);
+        });
+    }
+
+    @Override
+    public void recover(List<AssetCardLog> logs) {
+        List<AssetCard> cards = assetCardDao.findByIds(logs.stream().map(l -> l.getAssetCardId()).collect(Collectors.toList()));
+        logs.forEach(l -> {
+            AssetCard assetCard = cards.stream().filter(c -> l.getAssetCardId().equals(c.getId())).findFirst().orElse(null);
+            //如果资产不为空 && 资产状态与日志中记载的状态不一致
+            if (!CheckUtil.isEmpty(assetCard) && !assetCard.getStatus().equals(l.getBeforeStatus())) {
+                //恢复到日志记录的状态
+                assetCard.setStatus(l.getBeforeStatus());
+                setUpdateInfo(assetCard);
+                assetCardDao.save(assetCard);
+            }
+        });
+    }
+
+    @Override
+    public List<AssetCard> findByIds(List<String> cardIds) {
+        return assetCardDao.findByIds(cardIds);
+    }
+
+    @Override
+    public List<AssetCard> findAll() {
+        return assetCardDao.findAll();
+    }
+
+    @Override
+    public List<AssetCard> findLeaveUnused(AssetFinder finder) {
+        return assetCardDao.findLeaveUnused(finder.getStatus());
+    }
+
+    @Override
+    public void setLabel(AssetCard assetCard) {
+        AssetCard one = assetCardDao.findOne(assetCard.getId());
+        List<UploadFile> uploadFiles = new ArrayList<>();
+        if (CheckUtil.isNotEmpty(one) && CheckUtil.isNotEmpty(one.getLabelImages())) {
+            one.getLabelImages().stream().forEach(item -> uploadFiles.add(item));
+        }
+        assetCard.getLabelImages().stream().forEach(item -> uploadFiles.add(item));
+        one.setLabelImages(uploadFiles);
+        assetCardDao.save(one);
+    }
+
+
+    @Override
+    public void deleteLabel(Integer type, String id) {
+        AssetCard one = assetCardDao.findOne(id);
+        if (CheckUtil.isNotEmpty(one)) {
+            List<UploadFile> labelImages = one.getLabelImages();
+            Iterator<UploadFile> iterator = labelImages.iterator();
+            while (iterator.hasNext()) {
+                UploadFile uploadFile = iterator.next();
+                if (uploadFile.getType() == type) {
+                    iterator.remove();
+                }
+            }
+            one.setLabelImages(labelImages);
+        }
+        assetCardDao.save(one);
+    }
+
+    @Override
+    public List<AssetCard> findByAssetRegId(String id) {
+        return assetCardDao.findByAssetRegId(id);
+    }
+
+    @Override
+    public void setName(String newName, String id) {
+        assetCardDao.setName(newName, id);
+    }
+
+    @Override
+    public void setInventoryTIme(Date date, String id) {
+        assetCardDao.setInventoryTIme(date, id);
+    }
+
+
+    @Override
+    public Page<AssetCard> find(AssetCompoundFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.isNotNull(root.get("assetReg").get("deptId")));
+            predicates.add(criteriaBuilder.isNotNull(root.get("assetReg").get("manager")));
+            predicates.add(criteriaBuilder.isNotNull(root.get("assetReg").get("assetCategoryNo")));
+
+            //todo: 只查询资产状态正常的?
+//            predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("status"), AssetCard.StatusEnum.闲置.status));
+
+            //入库时段
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("assetReg").get("arrivalDate"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            //状态集合
+            if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In status = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> status.value(s));
+                predicates.add(status);
+            }
+
+            //资产编号集合
+            if (!CheckUtil.isEmpty(finder.getCategoryNos())) {
+                Predicate[] ps = new Predicate[finder.getCategoryNos().size()];
+                for (int i = 0; i < finder.getCategoryNos().size(); i++) {
+                    ps[i] = criteriaBuilder.like(root.get("assetReg").get("assetCategoryNo"), finder.getCategoryNos().get(i) + "%");
+                }
+
+                predicates.add(criteriaBuilder.or(ps));
+            }
+
+            //领用单位集合
+            if (!CheckUtil.isEmpty(finder.getDeptIds())) {
+                CriteriaBuilder.In deptIds = criteriaBuilder.in(root.get("assetReg").get("deptId"));
+                finder.getDeptIds().forEach(s -> deptIds.value(s));
+                predicates.add(deptIds);
+            }
+
+            //排除资产id集合
+            if (!CheckUtil.isEmpty(finder.getExAssetCardIds())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("id"));
+                finder.getExAssetCardIds().forEach(s -> ids.value(s));
+                predicates.add(criteriaBuilder.not(ids));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return assetCardDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    @Transactional
+    public int importAssetCard(AssetCard assetCard, User user) {
+        assetCard.setCreateBy(user.getUserId());
+        assetCard.setCreateName(user.getUserName());
+        assetCard.setCreateTime(DateUtil.now());
+
+        assetCard.setUpdateBy(user.getUserId());
+        assetCard.setUpdateName(user.getUserName());
+        assetCard.setUpdateTime(DateUtil.now());
+
+        //todo: 条码如果为空是否自动创建
+        if (CheckUtil.isEmpty(assetCard.getBarCode())) {
+//            assetCard.setBarCode(getBarCode());
+        }
+
+        assetCardDao.save(assetCard);
+
+//        assetCardLogSrv.saveByImport(assetCard);
+
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public void updateDeptIdByDeptName(String deptId, String deptName) {
+        assetCardDao.updateDeptIdByName(deptId, deptName);
+    }
+
+    @Override
+    @Transactional
+    public void updateDeptIdByDeptName(String deptId, String newName, String oldName) {
+        assetCardDao.updateDeptIdByName(deptId, newName, oldName);
+    }
+
+/*
+    @Override
+    @Transactional
+    public void updateReceiverIdByName(String userId, String name) {
+        assetCardDao.updateReceiverIdByName(userId, name);
+    }
+*/
+
+    @Override
+    public List<StaticDeptCategory> findStatistic(AssetCompoundFinder finder) {
+        String sql = "select r.DEPT_NAME,r.MANAGER,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '房屋和构筑物' THEN 1 ELSE NULL END ) AS 房屋和构筑物,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '设备' THEN 1 ELSE NULL END ) AS 设备,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '文物和陈列品' THEN 1 ELSE NULL END ) AS 文物和陈列品,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '图书和档案' THEN 1 ELSE NULL END ) AS 图书和档案,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '家具和用具' THEN 1 ELSE NULL END ) AS 家具和用具,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '特种动植物' THEN 1 ELSE NULL END ) AS 特种动植物,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '物资' THEN 1 ELSE NULL END ) AS 物资,\n" +
+                "       count(CASE WHEN r.ASSET_CATEGORY_TOP = '无形资产' THEN 1 ELSE NULL END ) AS 无形资产\n" +
+                "   from oa_asset_card t,OA_ASSET_REG r " +
+                "   where t.ASSET_REG_ID = r.ID  " +
+                "  AND r.DEPT_ID IS NOT NULL    " +
+                "  AND r.MANAGER IS NOT NULL    ";
+
+        //入库时段
+        if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+            sql += " and r.CREATE_TIME > to_date('" + finder.getStartTime() + "','yyyy-mm-dd') and r.CREATE_TIME < to_date('" + finder.getEndTime() + "','yyyy-mm-dd hh24:mi:ss')";
+        }
+
+        //状态集合
+        if (!CheckUtil.isEmpty(finder.getStatusList())) {
+            sql += " and t.STATUS in (" + finder.getStatusList().stream().map(t -> String.valueOf(t)).collect(Collectors.joining(",")) + ")";
+        }
+
+        //资产编号集合(模糊匹配)
+        if (!CheckUtil.isEmpty(finder.getCategoryNos())) {
+            sql += " and (";
+            for (int i = 0; i < finder.getCategoryNos().size(); i++) {
+                if (i > 0) {
+                    sql += " or ";
+                }
+                sql += " r.ASSET_CATEGORY_NO like '%" + finder.getCategoryNos().get(i) + "%' ";
+            }
+            sql += ")";
+        }
+
+        //领用单位集合
+        if (!CheckUtil.isEmpty(finder.getDeptIds())) {
+            sql += " and r.DEPT_ID in (" + finder.getDeptIds().stream().map(t -> String.valueOf(t)).collect(Collectors.joining("','", "'", "'")) + ")";
+        }
+
+        sql += " GROUP BY r.DEPT_ID,r.DEPT_NAME,r.MANAGER";
+
+        List<Object[]> list = em.createNativeQuery(sql).getResultList();
+
+        if (CheckUtil.isEmpty(list)) {
+            return Arrays.asList();
+        }
+
+        Map<String, List<Object[]>> collect = list.stream().collect(Collectors.groupingBy(o -> o[0].toString()));
+
+        return transDeptCategory(collect);
+    }
+
+    List<StaticDeptCategory> transDeptCategory(Map<String, List<Object[]>> collect) {
+        //统计
+        List<StaticDeptCategory> result = collect
+                .values()
+                .stream()
+                .map(ob -> {
+                    Object[] o = ob.get(0);
+                    StaticDeptCategory staticDeptCategory = new StaticDeptCategory();
+                    staticDeptCategory.setDeptName(o[0].toString());
+                    staticDeptCategory.setUserName(ob.stream().map(o1 -> o1[1].toString()).limit(5).collect(Collectors.joining(",")));
+
+                    staticDeptCategory.setA01(ob.stream().map(o1 -> Long.valueOf(o1[2].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA02(ob.stream().map(o1 -> Long.valueOf(o1[3].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA03(ob.stream().map(o1 -> Long.valueOf(o1[4].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA04(ob.stream().map(o1 -> Long.valueOf(o1[5].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA05(ob.stream().map(o1 -> Long.valueOf(o1[6].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA06(ob.stream().map(o1 -> Long.valueOf(o1[7].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA07(ob.stream().map(o1 -> Long.valueOf(o1[8].toString())).reduce((a, b) -> a + b).orElse(0l));
+                    staticDeptCategory.setA08(ob.stream().map(o1 -> Long.valueOf(o1[9].toString())).reduce((a, b) -> a + b).orElse(0l));
+
+                    return staticDeptCategory;
+                })
+                .collect(Collectors.toList());
+
+
+        StaticDeptCategory staticDeptCategory = new StaticDeptCategory();
+        staticDeptCategory.setDeptName("合计");
+        staticDeptCategory.setA01(result.stream().map(StaticDeptCategory::getA01).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA02(result.stream().map(StaticDeptCategory::getA02).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA03(result.stream().map(StaticDeptCategory::getA03).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA04(result.stream().map(StaticDeptCategory::getA04).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA05(result.stream().map(StaticDeptCategory::getA05).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA06(result.stream().map(StaticDeptCategory::getA06).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA07(result.stream().map(StaticDeptCategory::getA07).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setA08(result.stream().map(StaticDeptCategory::getA08).reduce((a, b) -> a + b).orElse(0l));
+        staticDeptCategory.setTotal(result.stream().map(StaticDeptCategory::getTotal).reduce((a, b) -> a + b).orElse(0l));
+
+        result.add(staticDeptCategory);
+
+        return result;
+
+    }
+
+
+    @Override
+    @Transactional
+    public void setClaimByShipmentConfirm(AssetClaim assetClaim) {
+        assetClaim.getCardsAttach().forEach(c -> {
+            AssetCard one = assetCardDao.findOne(c.getId());
+            if (null != one) {
+
+                //设置出库资产的领用单位申请部门的信息
+                one.setDeptId(assetClaim.getDeptId());
+                one.setDeptName(assetClaim.getDeptName());
+                //设置领用人
+                one.setReceiver(assetClaim.getReceiver());
+                //领用时间
+                one.setReceiveTime(DateUtil.now());
+                //存放地
+                one.setLocation(assetClaim.getLocation());
+
+                //更新资产状态为出库
+                one.setStatus(AssetCard.StatusEnum.出库.status);
+
+                //设置操作人员信息
+                setUpdateInfo(one);
+
+                //保存资产信息
+                assetCardDao.save(one);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void setClaimByReceiptConfirm(AssetClaim assetClaim) {
+        //按照资产所属的资产登记分组
+        Map<AssetReg, List<AssetCard>> collect = assetClaim.getCardsAttach().stream().collect(Collectors.groupingBy(AssetCard::getAssetReg));
+
+        collect.entrySet().forEach(entry -> {
+            AssetReg assetReg = entry.getKey();
+            assetReg.setDeptId(assetClaim.getDeptId());
+            assetReg.setDeptName(assetClaim.getDeptName());
+            assetReg.setQuantity(entry.getValue().size());
+            assetReg.setAssetCategoryFull(StringEscapeUtils.unescapeHtml4(assetReg.getAssetCategoryFull().replaceAll("amp;", "")));
+
+            //如果领用不为空
+            if (!CheckUtil.isEmpty(assetClaim.getReceiver())) {
+                assetReg.setReceiver(assetClaim.getReceiver());
+                assetReg.setReceiveTime(DateUtil.now());
+            }
+            //如果设置了存放地
+            assetReg.setLocation(assetClaim.getLocation());
+
+            //入库改为单个入库
+            assetReg.setInType(AssetReg.InTypeEnum.单个.type);
+
+            setBaseInfo(assetReg, null);
+
+            //生成新的资产登记信息
+            assetRegDao.saveAndFlush(assetReg);
+
+            //取出资产明细集合
+            entry.getValue().forEach(one -> {
+                //新的资产登记信息
+                one.setAssetReg(assetReg);
+
+//                one.setDeptId(assetClaim.getDeptId());
+//                one.setDeptName(assetClaim.getDeptName());
+
+                //如果资产领用人为空
+                if (CheckUtil.isEmpty(assetClaim.getReceiver())) {
+                    one.setStatus(AssetCard.StatusEnum.闲置.status);
+                } else {
+                    one.setReceiver(assetClaim.getReceiver());
+                    one.setStatus(AssetCard.StatusEnum.在用.status);
+                }
+
+                one.setLocation(assetClaim.getLocation());
+
+                //设置操作人员信息
+                setBaseInfo(one, null);
+
+                //保存资产信息
+                assetCardDao.save(one);
+
+                //资产登记入库记录
+                assetCardLogSrv.saveByAssetReg(one);
+            });
+
+        });
+    }
+
+    @Override
+    @Transactional
+    public void setByShipmentConfirm(List<AssetCard> assetCards) {
+        assetCards.forEach(c -> {
+            AssetCard one = assetCardDao.findOne(c.getId());
+            if (null != one) {
+
+                //更新资产状态为出库
+                one.setStatus(AssetCard.StatusEnum.出库.status);
+
+                //设置操作人员信息
+                setUpdateInfo(one);
+
+                //保存资产信息
+                assetCardDao.save(one);
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    public void setByReceiptConfirm(String sourceType, Dept dept, List<AssetCard> assetCards, String location) {
+        //按照资产所属的资产登记分组
+        Map<AssetReg, List<AssetCard>> collect = assetCards.stream().collect(Collectors.groupingBy(AssetCard::getAssetReg));
+
+        collect.entrySet().forEach(entry -> {
+            //根据传递的单位信息及资产信息生成新的资产登记单
+            AssetReg assetReg = entry.getKey();
+            //入库原因
+            assetReg.setSourceType(sourceType);
+            assetReg.setDeptId(dept.getDeptId());
+            assetReg.setDeptName(dept.getDeptName());
+            assetReg.setQuantity(entry.getValue().size());
+            assetReg.setAssetCategoryFull(StringEscapeUtils.unescapeHtml4(assetReg.getAssetCategoryFull().replaceAll("amp;", "")));
+
+            //入库改为单个入库
+            assetReg.setInType(AssetReg.InTypeEnum.单个.type);
+
+            //部门资产管理员(包含三级级资产管理员，二级资产管理员，一级资产管理)
+            List<User> users = getUserByPostCodeAndDeptId("assetDeptManager", dept.getDeptId());
+
+            //部门资产管理员不为空
+            if (!CheckUtil.isEmpty(users)) {
+                assetReg.setManager(users.get(0).getUserName());
+            }
+
+            setBaseInfo(assetReg, null);
+
+            //生成新的资产登记信息
+            assetRegDao.saveAndFlush(assetReg);
+
+            //取出资产明细集合
+            entry.getValue().forEach(one -> {
+                //新的资产登记信息
+                one.setAssetReg(assetReg);
+                one.setLocation(location);
+
+                //todo: 调拨入库的默认状态
+                one.setStatus(AssetCard.StatusEnum.闲置.status);
+
+                //设置操作人员信息
+                setBaseInfo(one, null);
+                //保存资产信息
+                assetCardDao.save(one);
+            });
+
+        });
+    }
+
+    @Override
+    public long findTotalNumber(Integer status) {
+        return assetCardDao.findTotalNumber(status);
+    }
+
+    @Override
+    public long findTypeTotalNumber(String id, int status) {
+        return assetCardDao.findTypeTotalNumber(id, status);
+    }
+
+    @Override
+    public long findByAssetCount() {
+        return assetCardDao.findByAssetCount();
+    }
+
+
+    @Override
+    @Transactional
+    public void updateAssetCard(AssetReg assetReg) {
+        //根据资产登记获取资产明细记录
+        List<AssetCard> cardList = assetCardDao.findByAssetRegId(assetReg.getId());
+        if (CheckUtil.isEmpty(cardList)) {
+            return;
+        }
+
+        cardList.forEach(assetCard -> {
+            //修复资产名称
+            assetCard.setName(assetReg.getName());
+
+            //如果有领用人信息
+            //如领用人账号不为空，且部门信息不为空
+            if (!CheckUtil.isEmpty(assetReg.getReceiver())) {
+                assetCard.setReceiver(assetReg.getReceiver());
+                assetCard.setReceiveTime(assetReg.getReceiveTime());
+            }
+
+            //修改存放地
+            if (!CheckUtil.isEmpty(assetReg.getLocation())) {
+                assetCard.setLocation(assetReg.getLocation());
+            }
+
+            //修改资产状态
+            assetCard.setStatus(assetReg.getCardStatus());
+
+            setUpdateInfo(assetCard);
+
+            assetCardDao.save(assetCard);
+
+            assetCardLogSrv.saveByAssetReg1(assetCard);
+        });
+    }
+
+
+    @Override
+    @Transactional
+    public int save(AssetCard assetCard) {
+        AssetCard one = assetCardDao.findOne(assetCard.getId());
+        if (CheckUtil.isEmpty(one)) {
+            return 1;
+        }
+
+        if (!CheckUtil.isEmpty(assetCard.getStatus())) {
+            one.setStatus(assetCard.getStatus());
+        }
+        if (!CheckUtil.isEmpty(assetCard.getReceiver())) {
+            one.setReceiver(assetCard.getReceiver());
+        }
+        if (!CheckUtil.isEmpty(assetCard.getReceiveTime())) {
+            one.setChangeReceiverTime(assetCard.getChangeReceiverTime());
+        }
+        if (!CheckUtil.isEmpty(assetCard.getLocation())) {
+            one.setLocation(assetCard.getLocation());
+        }
+
+        setUpdateInfo(one);
+        assetCardDao.save(one);
+        assetCardLogSrv.saveByAssetReg1(one);
+
+        return 0;
+    }
+
+
+    @Override
+    public List<AssetCard> findDepreciatingByAssetCategoryNos(List<String> assetCategoryNos) {
+        return assetCardDao.findDepreciatingByAssetCategoryNos(assetCategoryNos);
+    }
+
+    @Override
+    public List<AssetCard> findByAcceptanceNo(String acceptanceNo) {
+        return assetCardDao.findByAcceptanceNo(acceptanceNo);
+    }
+
+    @Override
+    public List<AssetCard> findPassedByAcceptanceNo(String acceptanceNo) {
+        return assetCardDao.findPassedByAcceptanceNo(acceptanceNo);
+    }
+
+    @Override
+    public AssetCard findByNum(String num) {
+        List<AssetCard> list = assetCardDao.findByNum(num);
+        //根据更新时间倒序的最新的资产信息
+        return list.stream().sorted(Comparator.comparing(AssetCard::getUpdateTime).reversed()).findFirst().orElse(null);
+    }
+
+    /*
+    @Override
+    @Transactional
+    public void updateByDepreciationRecord(List<DepreciationRecord> collect){
+   *//*     //1.根据折旧记录，重置资产折旧信息
+        List<AssetCard> collect1 = assetCards
+                .parallelStream()
+                .map(ac -> {
+                    DepreciationRecord record = collect.stream().filter(dr -> ac.getNum().equals(dr.getNum())).findFirst().get();
+                    ac.setDepreciatedMonths(record.getDepreciatedMonths().toString());
+                    ac.setDepreciatedSum(record.getDepreciatedSum().toString());
+                    return ac;
+                })
+                .collect(Collectors.toList());
+*//*
+        collect.forEach(record->{
+            assetCardDao.updateDepreciation(record.getDepreciatedMonths().toString(),record.getDepreciatedMonths().toString(),record.getNum());
+        });
+    }
+*/
+
+    @Override
+    public Long findTotalAssetCardExcel(AssetFinder finder) {
+        String hql = findByHql(finder);
+        return findTotalByHql(hql);
+    }
+
+    @Override
+    public com.huazhou.base.Page findAssetCardExcel(AssetFinder finder) {
+        String hql = findByHql(finder);
+        com.huazhou.base.Page page = findPageByHql(hql, finder.getPageSize(), finder.getStartIndex());
+        return page;
+    }
+
+    String findByHql(AssetFinder finder) {
+        /*
+        String sql = "select r.NAME as name,t.QUANTITY as quantity,r.UNIT as unit,r.ACCEPTANCE_NO as acceptanceNo,r.PROJECT_NUMBER as projectNum,\n" +
+                "       r.PRICE as price,t.NUM num,r.DEPT_NAME as deptName,r.MANAGER as manager,t.RECEIVER as receiver,t.WRITE_OFF_TIME as writeOffTime,t.write_Off_By_Name as writeOffByName,\n" +
+                "       t.RECEIVE_TIME as receiveTime,t.LOCATION as location,t.inventoryTIme as inventoryTIme,t.STATUS as status,r.CONTRACT_NO as contractNo,r.ast_Param_Attach as astParamAttach\n" +
+                "from OA_ASSET_CARD t join OA_ASSET_REG r on t.ASSET_REG_ID = r.ID";
+        */
+
+        //2024-07-05九其 添加: assetCategoryNo |  sourceType | voucherNo
+
+        String hql = "select new com.huazhou.asset.entity.AssetCardExcel(t.assetReg.name,t.assetReg.sourceType,t.assetReg.voucherNo,t.quantity,t.assetReg.unit,t.assetReg.acceptanceNo,t.assetReg.projectName,t.assetReg.projectNumber" +
+                ",t.assetReg.assetCategoryNo,t.assetReg.assetCategoryFull,t.assetReg.price,t.num,t.assetReg.deptName,t.assetReg.manager,t.receiver,t.writeOffTime" +
+                ",t.writeOffByName,t.receiveTime,t.assetReg.arrivalDate,t.assetReg.sn,t.location,t.inventoryTIme,t.status,t.assetReg.usageDirection" +
+                ",t.assetReg.contractNo,t.assetReg.astParamAttach,t.depreciatedMonths,t.depreciatedSum,t.volume,t.value) " +
+                " from AssetCard t where t.status > -31 and t.assetReg.status > 1 ";
+
+        if (!CheckUtil.isEmpty(finder.getSn())) {
+            hql += " and (t.assetReg.sn like '%" + finder.getSn() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getNum())) {
+            hql += " and (t.num like '%" + finder.getNum() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getAssetCategoryNo())) {
+            hql += " and (t.assetReg.assetCategoryNo = '" + finder.getAssetCategoryNo() + "')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getDeptId())) {
+            hql += " and (t.assetReg.deptId = '" + finder.getDeptId() + "')";
+        }
+        if (!CheckUtil.isEmpty(finder.getDeptName())) {
+            hql += " and (t.assetReg.deptName like '%" + finder.getDeptName() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getName())) {
+            hql += " and (t.assetReg.name like '%" + finder.getName() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getLocation())) {
+            hql += " and (t.location like '%" + finder.getLocation() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+            hql += " and (t.inventoryTIme between to_date('" + finder.getStartTime() + "','yyyy-mm-dd') and to_date('" + finder.getEndTime() + "','yyyy-mm-dd hh24:mi:ss')) ";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getStatus())) {
+            hql += " and (t.status = " + finder.getStatus() + ")";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getReceiveTime())) {
+            hql += " and (t.receiveTime = to_date('" + DateUtil.date2Str(finder.getReceiveTime()) + "','yyyy-mm-dd'))";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getReceiver())) {
+            hql += " and (t.receiver = '" + finder.getReceiver() + "')";
+        }
+        
+        if (!CheckUtil.isEmpty(finder.getAcceptanceNo())) {
+            hql += " and (t.assetReg.acceptanceNo = '" + finder.getAcceptanceNo() + "')";
+        }
+        
+        if (!CheckUtil.isEmpty(finder.getUsageDirection())) {
+            hql += " and (t.assetReg.usageDirection = '" + finder.getUsageDirection() + "')";
+        }
+
+        if(!CheckUtil.isEmpty(finder.getCategoryNos())){
+            hql += " and (";
+            for (String no : finder.getCategoryNos()) {
+                int i = finder.getCategoryNos().indexOf(no);
+                if(i>0){
+                    hql += " or ";
+                }
+                hql += " t.assetReg.assetCategoryNo like '"+no+"%' ";
+            }
+            hql += " ) ";
+        }
+
+        if(!CheckUtil.isEmpty(finder.getExCategoryNos())){
+            hql += " and (";
+            for (String no : finder.getExCategoryNos()) {
+                int i = finder.getCategoryNos().indexOf(no);
+                if(i>0){
+                    hql += " and ";
+                }
+                hql += " t.assetReg.assetCategoryNo not like '"+no+"%' ";
+            }
+            hql += " ) ";
+        }
+
+        return hql;
+    }
+
+    @Override
+    public List<StaticResult> findStaticResultByAssetCard(AssetFinder finder) {
+      /*
+      StaticResult(String deptId, String unitName, String deptName,
+                String location, String receiver, Long used, Long unused,
+                Long scraped, Long lost, Long off, Long total, Long avail,
+                long changeReceiverTime)
+
+                销账(-3), 出库(-31), 丢失(-2), 报废(-1), 闲置(0), 在用(1), 在途(2), 租赁(3);
+      */
+        String hql = "select new com.huazhou.asset.dto.StaticResult(" +
+                "t.assetReg.assetCategoryTop,t.assetReg.assetCategoryNo,t.assetReg.assetCategory," +
+                "t.assetReg.deptId,t.assetReg.unitName,t.assetReg.deptName,t.location,t.receiver," +
+                "CASE WHEN t.status = 1 THEN sum(t.quantity) else 0l END as used," +
+                "CASE WHEN t.status = 0 THEN sum(t.quantity) else 0l END as unused," +
+                "CASE WHEN t.status = -1 THEN sum(t.quantity) else 0l END as scraped," +
+                "CASE WHEN t.status = -2 THEN sum(t.quantity) else 0l END as lost," +
+                "CASE WHEN t.status = -3 THEN sum(t.quantity) else 0l END as off," +
+                "sum(t.quantity) as total," +
+                "CASE WHEN t.status > -1 THEN sum(t.quantity) else 0l END as avail," +
+                "sum(t.changeReceiverTime) as changeReceiverTime) " +
+                "from AssetCard t " +
+                "where t.status <> -31 ";
+
+        if (!CheckUtil.isEmpty(finder.getDeptName())) {
+            hql += " and (t.assetReg.deptName like '%" + finder.getDeptName() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+            hql += " and (t.assetReg.createTime between to_date('" + finder.getStartTime() + "','yyyy-mm-dd') and to_date('" + finder.getEndTime() + "','yyyy-mm-dd hh24:mi:ss')) ";
+        }
+
+        hql += " group by t.assetReg.assetCategoryTop,t.assetReg.assetCategoryNo,t.assetReg.assetCategory,t.assetReg.deptId,t.assetReg.unitName,t.assetReg.deptName,t.location,t.receiver,t.status";
+        return em.createQuery(hql).getResultList();
+    }
+
+    @Override
+    public List<StaticResult> findStaticResultByDept(AssetFinder finder) {
+      /*
+      StaticResult(String deptId, String deptName,
+                Long used, Long unused,
+                Long scraped, Long lost, Long off, Long total, Long avail,
+                Long changeReceiverTime)
+
+                销账(-3), 出库(-31), 丢失(-2), 报废(-1), 闲置(0), 在用(1), 在途(2), 租赁(3);
+      */
+        String hql = "select new com.huazhou.asset.dto.StaticResult(" +
+                "t.assetReg.deptId,t.assetReg.deptName," +
+                "CASE WHEN t.status = 1 THEN sum(t.quantity) else 0l END as used," +
+                "CASE WHEN t.status = 0 THEN sum(t.quantity) else 0l END as unused," +
+                "CASE WHEN t.status = -1 THEN sum(t.quantity) else 0l END as scraped," +
+                "CASE WHEN t.status = -2 THEN sum(t.quantity) else 0l END as lost," +
+                "CASE WHEN t.status = -3 THEN sum(t.quantity) else 0l END as off," +
+                "sum(t.quantity) as total," +
+                "CASE WHEN t.status > -1 THEN sum(t.quantity) else 0l END as avail," +
+                "sum(t.changeReceiverTime) as changeReceiverTime) " +
+                "from AssetCard t " +
+                "where t.status <> -31 ";
+
+        if (!CheckUtil.isEmpty(finder.getDeptName())) {
+            hql += " and (t.assetReg.deptName like '%" + finder.getDeptName() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+            hql += " and (t.assetReg.createTime between to_date('" + finder.getStartTime() + "','yyyy-mm-dd') and to_date('" + finder.getEndTime() + "','yyyy-mm-dd hh24:mi:ss')) ";
+        }
+
+        hql += " group by t.assetReg.deptId,t.assetReg.deptName,t.status";
+        return em.createQuery(hql).getResultList();
+    }
+
+    @Override
+    public List<StaticResult> findStaticResultByAssetCategory(AssetFinder finder) {
+      /*
+      StaticResult(t.assetReg.assetCategoryTop,t.assetReg.assetCategoryNo,t.assetReg.assetCategory,
+                Long used, Long unused,
+                Long scraped, Long lost, Long off, Long total, Long avail,
+                Long changeReceiverTime)
+
+                销账(-3), 出库(-31), 丢失(-2), 报废(-1), 闲置(0), 在用(1), 在途(2), 租赁(3);
+      */
+        String hql = "select new com.huazhou.asset.dto.StaticResult(" +
+                "t.assetReg.assetCategoryTop,t.assetReg.assetCategoryNo,t.assetReg.assetCategory," +
+                "CASE WHEN t.status = 1 THEN sum(t.quantity) else 0l END as used," +
+                "CASE WHEN t.status = 0 THEN sum(t.quantity) else 0l END as unused," +
+                "CASE WHEN t.status = -1 THEN sum(t.quantity) else 0l END as scraped," +
+                "CASE WHEN t.status = -2 THEN sum(t.quantity) else 0l END as lost," +
+                "CASE WHEN t.status = -3 THEN sum(t.quantity) else 0l END as off," +
+                "sum(t.quantity) as total," +
+                "CASE WHEN t.status > -1 THEN sum(t.quantity) else 0l END as avail," +
+                "sum(t.changeReceiverTime) as changeReceiverTime) " +
+                "from AssetCard t " +
+                "where t.status <> -31 ";
+
+        if (!CheckUtil.isEmpty(finder.getDeptName())) {
+            hql += " and (t.assetReg.deptName like '%" + finder.getDeptName() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+            hql += " and (t.assetReg.createTime between to_date('" + finder.getStartTime() + "','yyyy-mm-dd') and to_date('" + finder.getEndTime() + "','yyyy-mm-dd hh24:mi:ss')) ";
+        }
+
+        hql += " group by t.assetReg.assetCategoryTop,t.assetReg.assetCategoryNo,t.assetReg.assetCategory,t.status";
+        return em.createQuery(hql).getResultList();
+    }
+
+    @Override
+    public List<StaticResult> findStaticResultByReceiver(AssetFinder finder) {
+      /*
+      StaticResult(tring deptId, String deptName,String receiver,
+                        Long used, Long unused,
+                        Long scraped, Long lost, Long off, Long total, Long avail,
+                        Long changeReceiverTime,Long r)
+
+                销账(-3), 出库(-31), 丢失(-2), 报废(-1), 闲置(0), 在用(1), 在途(2), 租赁(3);
+      */
+        String hql = "select new com.huazhou.asset.dto.StaticResult(" +
+                "t.assetReg.deptId,t.assetReg.deptName,t.receiver," +
+                "CASE WHEN t.status = 1 THEN sum(t.quantity) else 0l END as used," +
+                "CASE WHEN t.status = 0 THEN sum(t.quantity) else 0l END as unused," +
+                "CASE WHEN t.status = -1 THEN sum(t.quantity) else 0l END as scraped," +
+                "CASE WHEN t.status = -2 THEN sum(t.quantity) else 0l END as lost," +
+                "CASE WHEN t.status = -3 THEN sum(t.quantity) else 0l END as off," +
+                "sum(t.quantity) as total," +
+                "CASE WHEN t.status > -1 THEN sum(t.quantity) else 0l END as avail," +
+                "sum(t.changeReceiverTime) as changeReceiverTime," +
+                "count(1) )" +
+                "from AssetCard t " +
+                "where t.status <> -31 ";
+
+        if (!CheckUtil.isEmpty(finder.getDeptName())) {
+            hql += " and (t.assetReg.deptName like '%" + finder.getDeptName() + "%')";
+        }
+
+        if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+            hql += " and (t.assetReg.createTime between to_date('" + finder.getStartTime() + "','yyyy-mm-dd') and to_date('" + finder.getEndTime() + "','yyyy-mm-dd hh24:mi:ss')) ";
+        }
+
+        hql += " group by t.assetReg.deptId,t.assetReg.deptName,t.receiver,t.status";
+        return em.createQuery(hql).getResultList();
+    }
+
+    @Override
+    public List<AssetCardDto> findByLab() {
+
+        /**
+         * AssetCardDto(String num, String assetCategoryNo, String assetCategory,
+         *                         String name, String astParamAttach, String sourceType,
+         *                         BigDecimal price, Date arrivalDate, int status,
+         *                         String usageDirection, String deptId, String deptName)
+         */
+
+        String hql = "select new com.huazhou.asset.dto.AssetCardDto(" +
+                "t.num,t.assetReg.assetCategoryNo,t.assetReg.assetCategoryFull," +
+                "t.assetReg.name,t.assetReg.astParamAttach,t.assetReg.sourceType," +
+                "t.assetReg.price,t.assetReg.arrivalDate,t.status," +
+                "t.assetReg.usageDirection,t.assetReg.deptId,t.assetReg.deptName" +
+                ") " +
+                "from AssetCard t " +
+                "where t.assetReg.usageDirection in ('教学','科研') " +
+                "and t.assetReg.price >= 800 " +
+                "and t.assetReg.assetCategoryFull not like '%房屋和构筑物%' " +
+                "and t.assetReg.assetCategoryFull not like '%特种动植物%' " +
+                "and t.assetReg.assetCategoryFull not like '%图书和档案%' " +
+                "and t.assetReg.assetCategoryFull not like '%家具%' " +
+                "and t.assetReg.deptId <> 'cfa3eeb8f83440b083a3291cb7acaef2' " +
+                "and t.createTime <= to_date('2024-03-08','yyyy-mm-dd')";
+
+        List list = em.createQuery(hql).getResultList();
+        //如果为空
+        if (CheckUtil.isEmpty(list)){
+            return list;
+        }
+
+        hql = "select new com.huazhou.asset.dto.AssetCardDto(" +
+                "t.num,t.assetReg.assetCategoryNo,t.assetReg.assetCategoryFull," +
+                "t.assetReg.name,t.assetReg.astParamAttach,t.assetReg.sourceType," +
+                "t.assetReg.price,t.assetReg.arrivalDate,t.status," +
+                "t.assetReg.usageDirection,t.assetReg.deptId,t.assetReg.deptName" +
+                ") " +
+                "from AssetCard t " +
+                "where t.assetReg.usageDirection is null " +
+                "and t.assetReg.price >= 800 " +
+                "and t.assetReg.deptId <> 'cfa3eeb8f83440b083a3291cb7acaef2' " +
+                "and t.assetReg.assetCategoryFull not like '%房屋和构筑物%' " +
+                "and t.assetReg.assetCategoryFull not like '%特种动植物%' " +
+                "and t.assetReg.assetCategoryFull not like '%图书和档案%' " +
+                "and t.assetReg.assetCategoryFull not like '%家具%' " +
+                "and t.createTime > to_date('2024-03-08','yyyy-mm-dd')";
+
+        List list1 = em.createQuery(hql).getResultList();
+        //如果不为空，合并
+        if (!CheckUtil.isEmpty(list1)){
+            list.addAll(list1);
+        }
+
+        return list;
+    }
+
+
+
+    @Override
+    public Map repairAssetCardName(Finder f) {
+        String hql = "select new com.huazhou.asset.dto.AssetRegDto(t.id,t.assetReg.name) " +
+                "from AssetCard t " +
+                "where t.createTime < to_date('2024-03-08','yyyy-mm-dd') " +
+                "and t.name <> t.assetReg.name";
+        List<AssetRegDto> list = em.createQuery(hql).setFirstResult(0).setMaxResults(f.getPageSize()).getResultList();
+
+        list.forEach(c -> {
+            assetCardDao.updateNameById(c.getName(),c.getId());
+        });
+
+        return ResultUtil.success(list.size());
+    }
+
+
+
+}

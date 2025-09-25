@@ -1,0 +1,125 @@
+package com.huazhou.room.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.room.dao.ConferenceRoomDao;
+import com.huazhou.room.entity.ConferenceRoom;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import javax.transaction.Transactional;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+
+@Service
+public class ConferenceRoomServImpl extends BaseServiceImpl<ConferenceRoom, String> implements ConferenceRoomServ {
+    @Autowired
+    ConferenceRoomDao conferenceRoomDao;
+
+    @Override
+    @Transactional
+    public int save(ConferenceRoom conferenceRoom) {
+        if (CheckUtil.isEmpty(conferenceRoom.getId())) {
+            conferenceRoom.setId(getAutoId());
+            conferenceRoom.setCreateTime(new Date());
+            conferenceRoom.setCreateBy(getUser().getUserId());
+            if (CheckUtil.isNotEmpty(getOrgan()))
+                conferenceRoom.setOrganId(getOrgan().getDeptId());
+        } else {
+            ConferenceRoom old = conferenceRoomDao.findOne(conferenceRoom.getId());
+            conferenceRoom.setCreateBy(old.getCreateBy());
+            conferenceRoom.setCreateTime(old.getCreateTime());
+            conferenceRoom.setOrganId(old.getOrganId());
+        }
+
+
+        conferenceRoom.setUpdateTime(new Date());
+        conferenceRoom.setUpdateBy(getUser().getUserId());
+
+        conferenceRoom.setStatus(ConferenceRoom.StatusEnum.ENABLE.status);
+        conferenceRoomDao.save(conferenceRoom);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public void delete(String ids) {
+        if(ids.contains(",")){
+            conferenceRoomDao.deleteByIds(Arrays.asList(ids.split(",")));
+        }else{
+            List<String> idsList = new ArrayList<>(1);
+            idsList.add(ids);
+            conferenceRoomDao.deleteByIds(idsList);
+        }
+    }
+
+    @Override
+    @Transactional
+    public int enable(String ids) {
+        List<ConferenceRoom> list = conferenceRoomDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(conferenceRoom -> {
+            conferenceRoom.setStatus(ConferenceRoom.StatusEnum.ENABLE.status);
+        });
+        conferenceRoomDao.save(list);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int disable(String ids) {
+        List<ConferenceRoom> list = conferenceRoomDao.findByIds(Arrays.asList(ids.split(",")));
+        list.forEach(conferenceRoom -> {
+            conferenceRoom.setStatus(ConferenceRoom.StatusEnum.DISABLE.status);
+        });
+        conferenceRoomDao.save(list);
+        return 0;
+    }
+
+
+    @Override
+    public ConferenceRoom get(String id) {
+        return conferenceRoomDao.findOne(id);
+    }
+
+    @Override
+    public Page<ConferenceRoom> find(Finder finder) {
+        Specification query = (Specification<ConferenceRoom>) (root, criteriaQuery, criteriaBuilder) -> {
+
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"), Bulletin.StatusEnum.DELETE.status));
+            }
+
+            //关键词搜索
+            if (CheckUtil.isNotEmpty(finder.getKeyword())) {
+                predicates.add(criteriaBuilder.like(root.get("name"), "%" + finder.getKeyword() + "%"));
+            }
+
+            //获取当前单位的公告
+            Dept organ = getOrgan();
+            if (CheckUtil.isNotEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.get("organId"), organ.getDeptId()));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return conferenceRoomDao.findAll(query, new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+}

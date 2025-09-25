@@ -1,0 +1,370 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.dto.JudgeCreateCheck;
+import com.huazhou.bid.judge.dto.JudgeRoundsCheck;
+import com.huazhou.bid.judge.entity.RoundsJudge;
+import com.huazhou.bid.judge.entity.RoundsSteps;
+import com.huazhou.bid.judge.service.RoundsJudgeServ;
+import com.huazhou.bid.judge.service.RoundsStepsServ;
+import com.huazhou.bid.judge.util.JudgeSignPdf;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.project.zj.domain.ScPszj;
+import com.huazhou.project.zj.service.IScPszjService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.File;
+import java.io.InputStream;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@RestController
+public class RoundsJudgeApi extends BaseController {
+    @Autowired
+    RoundsJudgeServ roundsJudgeServ;
+    @Autowired
+    RoundsStepsServ roundsStepsServ;
+
+    @Autowired
+    IScPszjService pszjService;
+    @Autowired
+    IUserService userService;
+
+    /**
+     * 评委入围
+     * <p>
+     * 一、评委类型是专家
+     * 二、评委类型是采购人代表
+     * 三、评委类型是监督员
+     *
+     * @param judge
+     * @return
+     */
+    @RequestMapping("/judge/rounds/save")
+    public Map saveJudge(@RequestBody RoundsJudge judge) {
+        JudgeRoundsCheck check = new JudgeRoundsCheck(judge);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        if (RoundsJudge.UserType.EXPERT1.type.equals(judge.getUserType())
+                || RoundsJudge.UserType.EXPERT2.type.equals(judge.getUserType())
+                || RoundsJudge.UserType.EXPERT3.type.equals(judge.getUserType())) {
+
+            judge = getByExpert(judge);
+            if (CheckUtil.isEmpty(judge)) {
+                return ResultUtil.error("未找到专家，请检查专家姓名及电话");
+            }
+        }
+
+        if (RoundsJudge.UserType.PURCHASER.type.equals(judge.getUserType())) {
+            judge = getByPurchaser(judge);
+            if (CheckUtil.isEmpty(judge)) {
+                return ResultUtil.error("未找到采购人代表信息，请检查姓名及电话，或重新生成账号");
+            }
+        }
+
+
+        int r = roundsJudgeServ.save(judge);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    /**
+     * 一、评委类型是专家
+     * 1.只能从现有专家库中抽取
+     * 2.根据专家手机号或者身份证号提取专家信息，如果没有则提示错误
+     * 3.如果找到对应专家，提取账号信息，保存到入围信息中
+     *
+     * @param judge
+     * @return
+     */
+    RoundsJudge getByExpert(RoundsJudge judge) {
+        ScPszj scPszj = new ScPszj();
+        scPszj.setExpertname(judge.getUserName());
+        scPszj.setMobile(judge.getPhone());
+        List<ScPszj> scPszjs = pszjService.selectScPszjList(scPszj);
+        if (CheckUtil.isEmpty(scPszjs)) {
+            return null;
+        }
+        Optional<ScPszj> any = scPszjs.stream().filter(zj -> CheckUtil.isNotEmpty(zj.getLoginName())).findAny();
+        if (!any.isPresent()) {
+            return null;
+        }
+
+        ScPszj pszj = any.get();
+
+        User user = new User();
+        user.setLoginName(pszj.getLoginName());
+        List<User> users = userService.selectExpertUserList(user);
+        if (CheckUtil.isEmpty(users)) {
+            return null;
+        }
+
+        judge.setUserId(users.get(0).getUserId());
+        judge.setLoginName(pszj.getLoginName());
+        judge.setCompany(pszj.getJob());
+        judge.setIdNumber(pszj.getIdcard());
+
+
+        return judge;
+    }
+
+    /**
+     * 评委类型是采购人代表
+     * 1.根据手机号查找user表如果不存在返回错误
+     * 2.如果找到user信息
+     *
+     * @param judge
+     * @return
+     */
+    RoundsJudge getByPurchaser(RoundsJudge judge) {
+        User user = new User();
+        user.setUserName(judge.getUserName());
+        List<User> users = userService.selectUserList(user);
+        Optional<User> any = users.stream().filter(u -> judge.getPhone().equals(u.getPhonenumber())).findAny();
+        if (!any.isPresent()) {
+            return null;
+        }
+
+        user = any.get();
+
+        judge.setUserId(user.getUserId());
+        judge.setLoginName(user.getLoginName());
+
+        Dept organ = getOrgan(user.getDeptId());
+        if(null != organ) {
+            judge.setCompany(organ.getDeptName());
+        }
+
+        return judge;
+    }
+
+
+    /**
+     * 采购人代表
+     *
+     * @param judge
+     * @return
+     */
+    @RequestMapping("/judge/create/user")
+    public Map createUser(@RequestBody RoundsJudge judge) {
+        JudgeCreateCheck check = new JudgeCreateCheck(judge);
+        if (check.hasErrors()) {
+            return ResultUtil.error(check.getMsg());
+        }
+
+        RoundsJudge user = roundsJudgeServ.createUser(judge);
+        return ResultUtil.success(user);
+    }
+
+    /**
+     * 根据轮次id获取评委信息
+     *
+     * @return
+     */
+    @RequestMapping("/judge/rounds/findByRoundsId")
+    public Map findByRoundsId(String roundsId, String userId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+        if (CheckUtil.isEmpty(userId)) {
+            userId = getUser().getUserId();
+        }
+
+
+        String finalUserId = userId;
+        List<Map> collect = roundsJudgeServ.findByRoundsId(roundsId)
+                .stream()
+                .filter(judge -> !RoundsJudge.StatusEnum.删除.status.equals(judge.getStatus()))
+                .sorted(Comparator.comparing(RoundsJudge::getSignTime, Comparator.nullsLast(Date::compareTo)).reversed())
+                .map(rj -> {
+                    Map map = rj.toMap();
+                    map.put("self", false);
+                    if (finalUserId.equals(rj.getUserId())) {
+                        map.put("self", true);
+                    }
+                    return map;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect);
+    }
+
+    @RequestMapping("/judge/find")
+    public Map findJudge(String name) {
+        if (CheckUtil.isEmpty(name)) {
+            return ResultUtil.error();
+        }
+
+        ScPszj scPszj = new ScPszj();
+        scPszj.setExpertname(name);
+
+        List<ScPszj> list = pszjService.selectScPszjList(scPszj);
+
+        return ResultUtil.success(list.stream().filter(zj->"1".equals(zj.getEnabled()) && (null == zj.getIsStop()?true:1==zj.getIsStop())).collect(Collectors.toList()));
+    }
+
+
+
+    @RequestMapping("/judge/rounds/leader/findByRoundsId")
+    public Map findLeaderByRoundsId(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+        //判断当前用户是评委组长
+        Optional<RoundsJudge> any = roundsJudgeServ.findByRoundsId(roundsId)
+                .stream()
+                .filter(judge -> !RoundsJudge.StatusEnum.删除.status.equals(judge.getStatus()))
+                .filter(judge -> RoundsJudge.JudgeType.组长.type.equals(judge.getJudgeType()))
+                .filter(judge -> getUser().getUserId().equals(judge.getUserId()))
+                .findAny();
+
+        if (any.isPresent())
+            return ResultUtil.success(1);
+        else
+            return ResultUtil.success(0);
+    }
+
+
+    @RequestMapping("/judge/rounds/plan/find")
+    public Map findByRoundsPlan(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+        List<Map> collect = roundsJudgeServ.findByRoundsId(roundsId)
+                .stream()
+                .filter(judge -> !RoundsJudge.StatusEnum.删除.status.equals(judge.getStatus()))
+                .filter(judge -> !RoundsJudge.UserType.OTHER.type.equals(judge.getUserType()))
+                .sorted(Comparator.comparing(RoundsJudge::getSignTime, Comparator.nullsLast(Date::compareTo)).reversed())
+                .map(RoundsJudge::toPlanMap)
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect);
+    }
+
+    @RequestMapping("/judge/rounds/find")
+    public Map find(BidFinder finder) {
+        return ResultUtil.success(roundsJudgeServ.find(finder));
+    }
+
+
+    //评委签到
+    @RequestMapping("/judge/signIn")
+    public Map signIn(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = roundsJudgeServ.signIn(id);
+
+        if (r == 1)
+            return ResultUtil.error();
+
+        return ResultUtil.success();
+    }
+
+    //评委删除
+    @RequestMapping("/judge/remove")
+    public Map remove(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = roundsJudgeServ.delete(id);
+
+        if (r == 1)
+            return ResultUtil.error();
+
+        return ResultUtil.success();
+    }
+
+
+    //设为组长
+    @RequestMapping("/judge/setLeader")
+    public Map setLeader(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        int r = roundsJudgeServ.setLeader(id);
+        if (r == 1)
+            return ResultUtil.error();
+
+        if (r == 2)
+            return ResultUtil.error("监督员不能设为组长");
+
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/judge/sign/pdf")
+    public Map judgeSignPdf(String roundsId) {
+        if (CheckUtil.isEmpty(roundsId)) {
+            return ResultUtil.error();
+        }
+
+        //根据轮次id获取轮次信息
+        RoundsSteps roundsSteps = roundsStepsServ.getByRoundsId(roundsId);
+        if (CheckUtil.isEmpty(roundsSteps)) {
+            return ResultUtil.error();
+        }
+
+
+        //根据轮次id获取轮次评委信息
+        List<RoundsJudge> judges =
+                roundsJudgeServ.findByRoundsId(roundsId)
+                        .stream()
+                        .filter(judge -> !RoundsJudge.StatusEnum.删除.status.equals(judge.getStatus()))
+                        .sorted(Comparator.comparing(RoundsJudge::getSignTime, Comparator.nullsLast(Date::compareTo)).reversed())
+                        .collect(Collectors.toList());
+
+
+        if (CheckUtil.isEmpty(judges)) {
+            return ResultUtil.error();
+        }
+
+
+        try {
+
+            String path = "uploadPdf";
+            String fileName = "rjs_" + roundsSteps.getId() + ".pdf";
+
+            PdfUtil pdfUtil = new JudgeSignPdf(roundsSteps, judges);
+
+            File pdf = pdfUtil.print(path, fileName);
+            if (null == pdf) {
+                return ResultUtil.error("合成pdf异常");
+            }
+
+            //加载水印
+            InputStream inputStream = getClass().getResourceAsStream("/static/img/hkd-jj-bg.png");
+            //合成水印
+            String imgPdfPath = pdfUtil.imageWaterMark(pdf.getAbsolutePath(), inputStream);
+
+            //返回pdf图片链接
+            return ResultUtil.success().p("data", HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(imgPdfPath));
+
+        } catch (Exception e) {
+            return ResultUtil.error();
+        }
+
+    }
+
+}

@@ -1,0 +1,120 @@
+var ChatLink = function (toName, callback) {
+    var protocol = 'ws://'
+    if(window.location.protocol == 'https:'){
+        protocol = 'wss://'
+    }
+
+    var url = protocol + window.location.host + '/endPointServer?token=' + toName;
+    this.websocket = new WebSocket(url);
+    this.opened = false;
+    this.websocket.onopen = function (e) {
+        this.opened = true;
+        sendHeart(toName, this)
+    };
+    this.websocket.onmessage = function (e) {
+        if (e.isTrusted && e.data) {
+            mpp('data=' + e.data)
+            callback(JSON.parse(e.data));
+        }
+    };
+    this.websocket.onerror = function (e) {
+       mpp('消息服务器连接失败,请联系管理员！', e);
+    };
+
+    this.websocket.onclose = function (e) {
+       mpp('消息服务器连接失败，连接已关闭', e);
+        this.opened = false;
+        clearHeatIndex()
+    }
+}
+
+/**
+ * websocket收发消息
+ */
+ChatLink.prototype = {
+    constructor: ChatLink,
+    send: function (message) {
+        this.websocket.send(JSON.stringify(message));
+    },
+    close: function () {
+        this.websocket.close();
+    }
+}
+
+/**
+ * 一个消息体,返回json
+ * @param from 消息发送人
+ * @param to 消息接收人
+ * @param content 消息内容
+ * @param type 消息类型
+ */
+var Message = function (from, to, content, type) {
+    this.from = from;
+    this.to = to;
+    this.time = new Date().format('yyyy-MM-dd hh:mm:ss');
+    this.type = (type ? type : 1);
+    this.content = content;
+    //返回json对象
+    return JSON.stringify(this);
+}
+
+Message.prototype = {
+    constructor: Message,
+    setContent: function (content, type) {
+        this.time = new Date().format('yyyy-MM-dd hh:mm:ss');
+        this.content = content;
+        this.type = (type == undefined ? 1 : type);
+    }
+}
+
+/**
+ * 处理消息
+ * @param jo
+ */
+function onmessage(jo) {
+    try {
+        var r = JSON.parse(jo.content);
+       mpp('message data:', r)
+        //11、邀请竞价通知 12、竞价预警报价  13、竞价结果通知 14、异常竞价终止
+
+        if (r.category == 11 && r.url) {
+            showLayerTopWin("竞价邀请", r.url, 750, 900, false)
+        }
+
+        if (r.category == 13 && r.url) {
+            showLayerTopWin("竞价结果通知", r.url, 750, 900, false)
+        }
+
+        if (r.category == 13 && r.url && r.title) {
+            showAlert(r.title)
+        }
+
+        if (r.category == 12 && r.content) {
+            showAlert(r.content)
+        }
+
+        if (r.category == 14 && r.title) {
+            showAlert(r.title)
+        }
+    } catch (e) {
+       mpp('catch jo', jo)
+    }
+}
+
+var heartIndex;
+
+// 20s固定发送心跳
+function sendHeart(from, websocket) {
+    heartIndex = setInterval(function () {
+        websocket.send(JSON.stringify(new Message(from, from, "HEART", 1)))
+    }, 10000);
+}
+
+function clearHeatIndex() {
+    if (heartIndex > -1)
+        clearTimeout(heartIndex)
+}
+
+function mpp(a,b){
+    // console.log(a,b)
+}

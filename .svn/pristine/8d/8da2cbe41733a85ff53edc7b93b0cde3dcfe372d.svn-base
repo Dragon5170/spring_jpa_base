@@ -1,0 +1,215 @@
+package com.huazhou.consumption.service.impl;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.consumption.dao.CollectingDao;
+import com.huazhou.consumption.dto.ApproveDto;
+import com.huazhou.consumption.dto.ConsumptionFinder;
+import com.huazhou.consumption.dto.DistributionDto;
+import com.huazhou.consumption.entity.*;
+import com.huazhou.consumption.service.CollectingDetailService;
+import com.huazhou.consumption.service.CollectingDistributionService;
+import com.huazhou.consumption.service.CollectingService;
+import com.huazhou.consumption.service.ConsumptionGoodsService;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * @Description
+ **/
+@Service
+public class CollectingServiceImpl  extends BaseSrvImpl  implements CollectingService {
+
+    @Autowired
+    CollectingDao collectingDao;
+    @Autowired
+    CollectingDetailService collectingDetailService;
+    @Autowired
+    CollectingDistributionService collectingDistributionService;
+    @Autowired
+    ConsumptionGoodsService consumptionGoodsService;
+
+    @Autowired
+    IFileService fileService;
+
+    @Override
+    public Page<Collecting> list(ConsumptionFinder finder) {
+        return collectingDao.findAll(searchQuery(finder), new PageRequest(finder.getPageNo(), finder.getPageSize()));
+    }
+
+    @Override
+    public Collecting view(String id) {
+        Collecting collecting = findById(id);
+        collecting.setFileList(fileService.selectFILEByBusId(id));
+        collecting.setDetailList(collectingDetailService.findByCollectionId(id));
+        return collecting;
+    }
+
+    @Override
+    public Collecting findById(String id) {
+        return collectingDao.findOne(id);
+    }
+
+    @Override
+    public void delete(Collecting collecting) {
+        collecting.setStatus(Collecting.StatusEnum.已删除.status);
+        collectingDao.save(collecting);
+    }
+
+    @Override
+    public void submit(Collecting collecting) {
+        collecting.setStatus(Collecting.StatusEnum.待审核.status);
+        collecting.setSubmitTime(new Date());
+        collectingDao.save(collecting);
+    }
+
+    @Override
+    public void passedReview(Collecting collecting) {
+        collecting.setStatus(Collecting.StatusEnum.审核通过.status);
+        collecting.setAuditTime(new Date());
+        collectingDao.save(collecting);
+    }
+
+    @Override
+    public void failedReview(Collecting collecting) {
+        collecting.setStatus(Collecting.StatusEnum.审核不通过.status);
+        collecting.setAuditTime(new Date());
+        collectingDao.save(collecting);
+    }
+
+
+
+    Specification searchQuery(ConsumptionFinder finder){
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //不传状态选全部
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            }else{
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"), Collecting.StatusEnum.已删除.status));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getIds())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("id"));
+                finder.getIds().forEach(s -> ids.value(s));
+                predicates.add(ids);
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+                finder.getStatusList().forEach(s -> ids.value(s));
+                predicates.add(ids);
+            }
+            if (!CheckUtil.isEmpty(finder.getGoodsNames())) {
+                predicates.add(criteriaBuilder.like(root.get("goodsNames"), "%" + finder.getGoodsNames() + "%"));
+            }
+
+            if (!CheckUtil.isEmpty(finder.getDeptName())) {
+                predicates.add(criteriaBuilder.like(root.get("deptName"), "%" + finder.getDeptName() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getNumberNo())) {
+                predicates.add(criteriaBuilder.like(root.get("numberNo"), "%" + finder.getNumberNo() + "%"));
+            }
+            if (!CheckUtil.isEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("submitTime"),  finder.getStartTime()));
+            }
+            if (!CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("submitTime"),  finder.getEndTime()));
+            }
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+        return  query;
+    }
+
+    @Transactional
+    @Override
+    public void save(Collecting collecting) {
+        Collecting old = null;
+        if(CheckUtil.isNotEmpty(collecting.getId())){
+            old = findById(collecting.getId());
+            collecting.setNumberNo(old.getNumberNo());
+        }else{
+            collecting.setNumberNo(getNumberNo());
+        }
+        setBaseInfo(collecting,old);
+        collecting.setStatus(Collecting.StatusEnum.待提交.status);
+        collectingDao.save(collecting);
+        //添加附件
+        saveFile(collecting);
+        //添加申领明细
+        saveDetail(collecting);
+    }
+
+    public String getNumberNo(){
+        Random random = new Random();
+        int randomNumber = random.nextInt(9000) + 1000;
+        return  "DHLY"+ DateUtil.yyyymmdd()+randomNumber;
+    }
+
+
+    private void saveFile(Collecting collecting) {
+        fileService.deleteFILEBybussid(collecting.getId());
+        for(File file : collecting.getFileList()){
+            file.setBusinessId(collecting.getId());
+            fileService.saveFILE(file);
+        }
+    }
+
+
+    private void saveDetail(Collecting collecting) {
+        collectingDetailService.deleteByCollecting(collecting.getId());
+        for(CollectingDetail item : collecting.getDetailList()){
+           item.setCollectingId(collecting.getId());
+            item.setId(StringUtils.uuid());
+           collectingDetailService.save(item);
+       }
+    }
+
+
+
+     /**
+      *
+      * @Description : 领用分配
+     */
+    @Override
+    public void doDistribution(ApproveDto approveDto,List<CollectingDetail> collectingDetails ,List<ConsumptionGoods> consumptionGoods) {
+        Map<String, CollectingDetail> collectDetailMap = collectingDetails.stream().collect(Collectors.toMap(CollectingDetail::getId, p -> p));
+        Map<String, ConsumptionGoods> consumptionGoodsMap = consumptionGoods.stream().collect(Collectors.toMap(ConsumptionGoods::getId, p -> p));
+        List<DistributionDto> distributionList = approveDto.getDistributionList();
+        String instanceId = approveDto.getInstanceId();
+        Collecting collecting = findById(instanceId);
+        for (DistributionDto d:distributionList) {
+            //减库存
+            ConsumptionGoods consumptionGoods1 = consumptionGoodsMap.get(d.getConsumptionGoodsId());
+            consumptionGoods1.setRemainingQuantity(consumptionGoods1.getRemainingQuantity().subtract(d.getQuantity()));
+            consumptionGoodsService.updateQuantity(consumptionGoods1,collecting,d.getQuantity());
+            //添加分配记录
+            CollectingDistribution dis = new CollectingDistribution();
+            dis.setId(StringUtils.uuid());
+            dis.setCollectingId(collecting.getId());
+            dis.setCollectingDetailId(collectDetailMap.get(d.getCollectingDetailId()).getId());
+            dis.setConsumptionGoodsId(consumptionGoodsMap.get(d.getConsumptionGoodsId()).getId());
+            dis.setQuantity(d.getQuantity());
+            collectingDistributionService.save(dis);
+        }
+    }
+}

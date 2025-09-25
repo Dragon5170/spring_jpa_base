@@ -1,0 +1,431 @@
+package com.huazhou.bidding.controller;
+
+import com.alibaba.fastjson.JSON;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bidding.common.HKDBiddingPdf;
+import com.huazhou.bidding.common.JjStatuEnum;
+import com.huazhou.bidding.entity.*;
+import com.huazhou.bidding.service.*;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.project.zj.util.StringUtils;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.FileUtil;
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.File;
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+
+/**
+ * 商品报价Controller
+ *
+ * @author 小蒜苗
+ * @date 2020-08-19
+ */
+@Controller
+@RequestMapping("/spbj/spbj")
+public class Jj_spbjController extends BaseController {
+    private String prefix = "bidding/spbj";
+
+    @Autowired
+    private IJj_spbjService jj_spbjService;
+
+    @Autowired
+    private IJj_spbjlsService jj_spbjlsService;
+
+    @Autowired
+    IJj_cgxmService cgxmService;
+    @Autowired
+    IJj_fpgzService fpgzService;
+    @Autowired
+    IJjGysbmService gysbmService;
+
+    @Autowired
+    IJjCjjgService cjjgService;
+
+    @Autowired
+    IJj_xmfbService xmfbService;
+
+
+    @RequiresPermissions("spbj:spbj:view")
+    @GetMapping()
+    public String spbj() {
+        return prefix + "/spbj";
+    }
+
+    /**
+     * 查询商品报价列表
+     */
+    @RequiresPermissions("spbj:spbj:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(Jj_spbj jj_spbj) {
+        startPage();
+        List<Jj_spbj> list = jj_spbjService.selectJj_spbjList(jj_spbj);
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出商品报价列表
+     */
+    @RequiresPermissions("spbj:spbj:export")
+    @Log(title = "商品报价", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(Jj_spbj jj_spbj) {
+        List<Jj_spbj> list = jj_spbjService.selectJj_spbjList(jj_spbj);
+        ExcelUtil<Jj_spbj> util = new ExcelUtil<Jj_spbj>(Jj_spbj.class);
+        return util.exportExcel(list, "spbj");
+    }
+
+    /**
+     * 新增商品报价
+     */
+    @GetMapping("/add")
+    public String add() {
+        return prefix + "/add";
+    }
+
+    /**
+     * 新增保存商品报价
+     */
+    @RequiresPermissions("spbj:spbj:add")
+    @Log(title = "商品报价", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(Jj_spbj jj_spbj) {
+        return toAjax(jj_spbjService.insertJj_spbj(jj_spbj));
+    }
+
+    /**
+     * 修改商品报价
+     */
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, ModelMap mmap) {
+        Jj_spbj jj_spbj = jj_spbjService.selectJj_spbjById(id);
+        mmap.put("jj_spbj", jj_spbj);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 修改保存商品报价
+     */
+    @RequiresPermissions("spbj:spbj:edit")
+    @Log(title = "商品报价", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(Jj_spbj jj_spbj) {
+        return toAjax(jj_spbjService.updateJj_spbj(jj_spbj));
+    }
+
+    /**
+     * 删除商品报价
+     */
+    @RequiresPermissions("spbj:spbj:remove")
+    @Log(title = "商品报价", businessType = BusinessType.DELETE)
+    @PostMapping("/remove")
+    @ResponseBody
+    public AjaxResult remove(String ids) {
+        return toAjax(jj_spbjService.deleteJj_spbjByIds(ids));
+    }
+
+
+    /**
+     * 保存商品报价
+     */
+    //  @RequiresPermissions("spbj:spbj:add")
+    @Log(title = "商品报价", businessType = BusinessType.INSERT)
+    @PostMapping("/saveBj")
+    @ResponseBody
+    public int saveBj(Jj_spbj jj_spbj) {
+        return jj_spbjService.insertJj_spbj(jj_spbj);
+    }
+
+
+    @PostMapping("/bj")
+    @ResponseBody
+    public AjaxResult bj(@RequestBody Jj_spbj jj_spbj) {
+        return jj_spbjService.bj(jj_spbj);
+    }
+
+
+
+    @PostMapping("/supplierInfo/{bbh}/{xmxh}")
+    @ResponseBody
+    public AjaxResult supplierInfo(@PathVariable("bbh") String bbh, @PathVariable("xmxh") String xmxh) {
+        return jj_spbjService.supplierInfo(bbh,xmxh);
+    }
+
+
+    @GetMapping("/bjls/{bbh}/{xmxh}/{gysbh}")
+    @ResponseBody
+    public AjaxResult bjls(@PathVariable("bbh") String bbh, @PathVariable("xmxh") String xmxh, @PathVariable("gysbh") String gysbh) {
+        return jj_spbjService.bjls(bbh, xmxh, gysbh);
+    }
+
+
+    @GetMapping("/supplierInfoView/{bbh}/{xmxh}")
+    @ResponseBody
+    public AjaxResult supplierInfoView(@PathVariable("bbh") String bbh, @PathVariable("xmxh") String xmxh) {
+        Jj_spbj spbj = new Jj_spbj();
+        spbj.setBbh(bbh);
+        spbj.setXmxh(xmxh);
+        if(SecurityUtils.getSubject().hasRole("gys")){
+            spbj.setGysbh(ShiroUtils.getUserId());
+        }
+        List<Jj_spbj> spbjList = jj_spbjService.selectJj_spbjList(spbj);
+        return   AjaxResult.success(spbjList);
+    }
+
+
+    @GetMapping("/spbjInfo/{bbh}/{xmxh}/{gysbh}")
+    @ResponseBody
+    public AjaxResult spbjInfo(@PathVariable("bbh") String bbh, @PathVariable("xmxh") String xmxh, @PathVariable("gysbh") String gysbh, ModelMap modelMap) {
+        List<Jj_spbj> spbjList = jj_spbjService.spbjInfo(bbh, xmxh, gysbh);
+        return   AjaxResult.success(spbjList);
+    }
+
+
+    @GetMapping("/spbjHistoryInfo/{bbh}/{xmxh}/{gysbh}")
+    public String  spbjHistoryInfo(@PathVariable("bbh") String bbh, @PathVariable("xmxh") String xmxh, @PathVariable("gysbh") String gysbh,ModelMap modelMap) {
+        List<Jj_spbjls> spbjList = jj_spbjService.spbjHistoryInfo(bbh, xmxh, gysbh);
+        Jj_xmfb xmfb = xmfbService.selectJj_xmfbById(bbh);
+        Jj_cgxm cgxm = cgxmService.selectJj_cgxmById(xmxh);
+        modelMap.put("spbjList",spbjList);
+        modelMap.put("bbh",bbh);
+        modelMap.put("xmxh",xmxh);
+        modelMap.put("bmc",xmfb.getBmc());
+        modelMap.put("gysbh",gysbh);
+        modelMap.put("cgxm",cgxm);
+        return   "bidding/cjjg/bj_history_detail";
+    }
+
+
+    @GetMapping("/supplierCount/{bbh}/{xmxh}")
+    @ResponseBody
+    public AjaxResult supplierCount(@PathVariable("bbh") String bbh, @PathVariable("xmxh") String xmxh) {
+        String userId = ShiroUtils.getUserId();
+        return jj_spbjService.bjls(bbh, xmxh, userId);
+    }
+
+
+    /**
+     * 报价次数查询
+     */
+    @RequestMapping("/countSp")
+    @ResponseBody
+    public int countSp(String spid) {
+        return jj_spbjService.findCountBjcs(spid);
+    }
+
+
+    /**
+     * 查询商品报价列表
+     */
+    @PostMapping("/findListBj")
+    @ResponseBody
+    public List<Jj_spbjls> findListBj(Jj_spbjls jj_spbjls) {
+        //报价历史记录查看
+        List<Jj_spbjls> list = jj_spbjlsService.selectJj_spbjlsList(jj_spbjls);
+        for (Jj_spbjls ls : list) {
+            Date date = new Date(ls.getBjsj());
+            SimpleDateFormat sdf3 = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+            ls.setBjtime(sdf3.format(date));
+        }
+        return list;
+    }
+
+
+    /**
+     * 竞价大厅查询报价
+     *
+     * @param xmbh
+     * @return
+     */
+    @RequestMapping("/bj_list/{xmbh}")
+    @ResponseBody
+    public Map getbjList(@PathVariable String xmbh) {
+        return jj_spbjService.getBjList(xmbh);
+    }
+
+    @RequestMapping("/detail/{bbh}/{gysbh}")
+    @ResponseBody
+    public Map getbjDetail(@PathVariable String bbh, @PathVariable String gysbh) {
+        return jj_spbjService.getbjDetail(bbh, gysbh);
+    }
+
+
+    /**
+     * 打印pdf
+     */
+    @RequestMapping("/print/pdf/{xmxh}")
+    @ResponseBody
+    public Map print(@PathVariable(value = "xmxh") String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+
+        try {
+            //获取
+            Map<String, Object> list = jj_spbjService.getBjList(id);
+
+            Map map = (Map) list.get("data");
+            if(CheckUtil.isEmpty(map)){
+                return ResultUtil.error();
+            }
+
+
+            //竞价项目信息
+            Jj_cgxm cgxm = (Jj_cgxm) map.get("cgxm");
+            //如果为空或者异常终止了
+            if(CheckUtil.isEmpty(cgxm)
+                    || cgxm.getIsAbnormal()== JjStatuEnum.AbnormalEnum.ABNORMAL.status){
+                return ResultUtil.error("项目信息为空");
+            }
+
+
+
+
+
+            //竞价规则
+            Jj_fpgz fpgz = (Jj_fpgz) map.get("rule");
+            if(CheckUtil.isEmpty(fpgz)){
+                return ResultUtil.error("竞价规则为空");
+            }
+
+
+            //竞价项目分包信息
+            List<Jj_xmfb> xmfbs = xmfbService.selectJj_xmfbListByXmid(id);
+            //todo: 排除异常的分包信息
+            xmfbs = xmfbs.stream().filter(fb->fb.getIsAbnormal()== JjStatuEnum.AbnormalEnum.NORMAL.status).collect(Collectors.toList());
+            if(CheckUtil.isEmpty(xmfbs)){
+                return ResultUtil.error("竞价项目分包信息为空");
+            }
+
+
+            //供应商报名信息
+            JjGysbm gysbm = new JjGysbm();
+            gysbm.setXmbh(id);
+            List<JjGysbm> gysbmList = gysbmService.selectGysbjSelect(gysbm);
+            if(CheckUtil.isEmpty(gysbmList)){
+                return ResultUtil.error("供应商报名信息为空");
+            }
+
+
+            //供应商报价明细,按包名称分组
+            Map<String, List<Jj_spbj>> spbjMap = (Map<String, List<Jj_spbj>>) map.get("list");
+            if(CheckUtil.isEmpty(spbjMap)){
+                return ResultUtil.error("报价信息为空");
+            }
+
+
+
+            //成交结果
+            JjCjjg cjjg = new JjCjjg();
+            cjjg.setXmxh(id);
+            List<JjCjjg> cjjgs = cjjgService.selectJjCjjgList(cjjg);
+            if(CheckUtil.isEmpty(cjjgs)){
+                return ResultUtil.error("成交结果为空");
+            }
+
+
+            //成交结果按bbh分组
+            Map<String, List<JjCjjg>> collect = cjjgs
+                    .stream()
+                    .collect(Collectors.groupingBy(JjCjjg::getBbh));
+            if(CheckUtil.isEmpty(collect) || collect.size()<1){
+                return ResultUtil.error("成交结果为空");
+            }
+
+
+
+            //成交结果按包编号分组
+            Map<String, JjCjjg> cjjgMap = new HashFMap<>();
+            collect.keySet().forEach(k -> {
+                cjjgMap.put(k,collect.get(k).get(0));
+            });
+
+
+
+            //todo: G_20220427如果成交结果集不等于商品报价结果集(现在只有项目异常)
+            if(cgxm.getIsConfirm()!=1                                   //未最终确认
+                    && cjjgMap.size()!=spbjMap.size()){                 //报价数量与成交数量不一致
+                return ResultUtil.error("尚未完成结果确认");
+            }
+
+
+
+            //添加计划明细商品信息
+            for (Jj_xmfb  fb :xmfbs){
+                String goodsList = fb.getGoodsList();
+                fb.setGoodsArray(JSON.parseArray(goodsList));
+                fb.setJjsp(getCgspList(id,fb.getId()));
+            }
+
+
+
+            String path = "uploadPdf";
+            String fileName = "rst_" + cgxm.getId() + ".pdf";
+            PdfUtil pdfUtil = new HKDBiddingPdf(cgxm, xmfbs,fpgz, spbjMap, gysbmList, cjjgMap);
+            File pdf = pdfUtil.print(path, fileName);
+            if (null == pdf) {
+                return ResultUtil.error("合成pdf异常");
+            }
+
+
+
+            //加载水印
+            InputStream inputStream = getClass().getResourceAsStream("/static/img/hkd-jj-bg.png");
+            //合成水印
+            String imgPdfPath = pdfUtil.imageWaterMark(pdf.getAbsolutePath(), inputStream);
+
+
+
+            //返回pdf图片链接
+            return ResultUtil.success().p("data", HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(imgPdfPath));
+
+        } catch (Exception e) {
+            return ResultUtil.error();
+        }
+
+    }
+
+    @Autowired
+    private IJj_cgspService jj_cgspService;
+    private List<Jj_cgsp>  getCgspList(String xmbh,String bbh){
+        Jj_cgsp  sp = new Jj_cgsp();
+        sp.setXmbh(xmbh);
+        sp.setBbh(bbh);
+        List<Jj_cgsp> jj_cgsps = jj_cgspService.selectJj_cgspList(sp);
+        if(!CollectionUtils.isEmpty(jj_cgsps)){
+            jj_cgsps.forEach(item ->{
+                if(!CheckUtil.isEmpty(item.getGoodsDetails()) && !item.getGoodsDetails().equals("-1")){
+                    item.setGoodsDetailsArray(JSON.parseArray(item.getGoodsDetails()));
+                }
+            });
+        }
+        return  jj_cgsps;
+    }
+
+
+}

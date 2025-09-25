@@ -1,0 +1,474 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.bidding.dao.JjBmshjlMapper">
+    
+    <resultMap type="com.huazhou.bidding.entity.JjBmshjl" id="JjBmshjlResult">
+        <result property="id"    column="ID"    />
+        <result property="cgxmid"    column="CGXMID"    />
+        <result property="xmbh"    column="XMBH"    />
+        <result property="gysmc"    column="GYSMC"    />
+        <result property="shzt"    column="SHZT"    />
+        <result property="xmmc"    column="XMMC"    />
+        <result property="fpkssj"    column="FPKSSJ"    />
+        <result property="fpjssj"    column="FPJSSJ"    />
+        <result property="cgxmid"    column="CGXMID"    />
+        <result property="gysbmbh"    column="GYSBMBH"    />
+        <result property="shrzh"    column="SHRZH"    />
+        <result property="shrmc"    column="SHRMC"    />
+        <result property="shjg"    column="SHJG"    />
+        <result property="sjyj"    column="SJYJ"    />
+        <result property="shsj"    column="SHSJ"    />
+        <result property="userid"    column="USERID"    />
+        <result property="bmsj"    column="BMSJ"    />
+        <result property="gyslxr"    column="GYSLXR"    />
+        <result property="gyslxdh"    column="GYSLXDH"    />
+        <result property="bbh"    column="BBH"    />
+        <result property="bmc"    column="BMC"    />
+        <result property="bms"    column="BMS"    />
+        <result property="cjgysbh"    column="CJGYSBH"    />
+        <result property="cjzt"    column="CJZT"    />
+        <result property="gysbh"    column="GYSBH"    />
+        <result property="xmxh"    column="XMXH"    />
+        <result property="isExist"    column="is_exist"    />
+
+    </resultMap>
+
+    <select id="selectJjBmshjlList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        select jg.id as gysbmbh, <!-- jx.bmc, --> jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.GYSBH,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+         jg.SHZT
+        from jj_gysbm jg
+        left join jj_cgxm jc
+        on jg.xmbh = jc.ID
+        left join jj_fpgz jf
+        on jc.ID = jf.XMXH
+        left join jj_xmfb jx
+        on jx.id = jg.bbh
+        <where>
+            jg.shzt = 1
+            and jc.TBRZH = #{userid}
+            <if test="xmmc != null  and xmmc != ''">
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+            <if test="gysmc != null  and gysmc != ''">
+                AND jg.GYSMC like concat(concat('%',#{gysmc}),'%')
+            </if>
+            <!-- <if test="shjg != null "> and jg.SHZT = #{shzt}</if> -->
+        </where>
+        GROUP BY cgxmid,gysbh
+    </select>
+    
+    <!-- 管理员供应商报名审核查询 -->
+    <select id="selectJjBmshjlAdminList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        select   jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.GYSBH  ,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+        CASE jg.SHZT
+        WHEN 1 THEN
+        '待审核'
+        WHEN 2 THEN
+        '审核通过'
+        WHEN 3 THEN
+        '审核不通过'
+        END as SHZT
+        from jj_gysbm jg
+        left join jj_cgxm jc
+        on jg.xmbh = jc.ID
+        left join jj_fpgz jf
+        on jc.ID = jf.XMXH
+        <where>
+            1=1
+           <if test="xmmc != null and xmmc != '' ">
+              and  jc.XMMC like concat(concat('%',#{xmmc}),'%')
+           </if>
+            <if test="gysmc != null and gysmc != '' ">
+                and  jg.gysmc like concat(concat('%',#{gysmc}),'%')
+            </if>
+            <if test="shjg != null and shjg != ''">
+                and  jg.SHZT = #{shjg}
+            </if>
+        </where>
+        GROUP BY jc.id,jg.GYSBH,jc.XMBH,jc.XMMC,jg.gysmc,jf.FPKSSJ, jf.FPJSSJ, jg.SHZT
+        order by  jg.SHZT
+    </select>
+
+
+
+
+    <!-- 报名情况查询 -->
+    <select id="selectJjBmqkById" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        <!-- select jb.id, jb.sjyj, jb.shsj, jg.id as gysbmbh,jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+		CASE jb.SHJG 
+		WHEN '1' THEN '待审核' 
+		WHEN '2' THEN '审核通过' 
+		WHEN '3' THEN '审核不通过' 
+		END 'SHJG' 
+		from jj_gysbm jg 
+		left join 
+		jj_bmshjl jb on
+		jb.GYSBMBH = jg.ID
+		LEFT JOIN jj_cgxm jc on 
+		jg.xmbh = jc.ID 
+		left join jj_fpgz jf on 
+		jc.ID = jf.XMXH  -->
+		SELECT DISTINCT
+			<!-- jg.id AS gysbmbh, -->
+			jc.id AS cgxmid,
+			jc.XMBH,
+			jc.XMMC,
+			<!-- jg.gysmc, -->
+			jf.FPKSSJ,
+			jf.FPJSSJ
+		FROM
+			jj_gysbm jg
+			LEFT JOIN jj_cgxm jc ON jg.xmbh = jc.ID
+			LEFT JOIN jj_fpgz jf ON jc.ID = jf.XMXH 
+		WHERE
+			jg.XMBH =  #{cgxmid}
+    </select>
+    
+    
+    <!-- 管理员报名情况列表查询 -->
+    <select id="selectJjBmqkAdminList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        <!-- select jb.id, jb.sjyj, jb.shsj, jg.id as gysbmbh, jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+		CASE jb.SHJG
+		WHEN '1' THEN '待审核'
+		WHEN '2' THEN '审核通过'
+		WHEN '3' THEN '审核不通过'
+		END 'SHJG'
+		from jj_bmshjl jb
+		left join jj_gysbm jg on
+		jb.GYSBMBH = jg.ID
+		LEFT JOIN jj_cgxm jc on
+		jg.xmbh = jc.ID
+		left join jj_fpgz jf on
+		jc.ID = jf.XMXH  -->
+		select DISTINCT <!-- jg.id as gysbmbh, -->jg.shzt,jg.bmsj as bmsj,jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ
+		from jj_gysbm jg
+		left join jj_cgxm jc on
+		jg.xmbh = jc.ID 
+		left join jj_fpgz jf on 
+		jc.ID = jf.XMXH
+        <where> 
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+            <if test="gysmc != null  and gysmc != ''"> 
+                AND jg.GYSMC like concat(concat('%',#{gysmc}),'%')
+            </if>
+            <if test="shjg != null and shjg != ''"> and jg.SHZT = #{shjg}</if>
+        </where>
+        order by jg.bmsj desc
+    </select>
+    
+    <!-- 供应商报名情况列表查询 -->
+    <select id="selectJjBmqkGysList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        <!-- select jb.id, jb.sjyj, jb.shsj, jg.id as gysbmbh, jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+		CASE jb.SHJG
+		WHEN '1' THEN '待审核'
+		WHEN '2' THEN '审核通过'
+		WHEN '3' THEN '审核不通过'
+		END 'SHJG'
+		from jj_bmshjl jb
+		left join jj_gysbm jg on
+		jb.GYSBMBH = jg.ID
+		LEFT JOIN jj_cgxm jc on
+		jg.xmbh = jc.ID
+		left join jj_fpgz jf on
+		jc.ID = jf.XMXH -->
+
+		select DISTINCT <!-- jg.id as gysbmbh, -->jg.shzt,jg.bmsj as bmsj,jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ
+		from jj_gysbm jg
+		left join jj_cgxm jc on
+		jg.xmbh = jc.ID 
+		left join jj_fpgz jf on 
+		jc.ID = jf.XMXH 
+        <where>
+        	jg.gysbh = #{userid}  
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+            <if test="gysmc != null  and gysmc != ''"> 
+                AND jg.GYSMC like concat(concat('%',#{gysmc}),'%')
+            </if>
+            <if test="shjg != null and shjg != ''"> and jg.SHZT = #{shjg}</if>
+            <!-- <if test="shjg != null "> and jg.SHZT = #{shzt}</if> -->
+            order by jg.bmsj desc
+        </where>
+    </select>
+    
+    <!-- 组织者报名情况列表查询 -->
+    <select id="selectJjBmqkZzzList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+		select DISTINCT <!-- jg.id as gysbmbh, -->jg.shzt,jg.bmsj as bmsj,jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ 
+		from jj_gysbm jg
+		left join jj_cgxm jc on
+		jg.xmbh = jc.ID 
+		left join jj_fpgz jf on 
+		jc.ID = jf.XMXH 
+        <where>
+        	jc.TBRZH = #{userid}  
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC like concat(concat('%',#{xmmc}),'%')
+            </if>
+            <if test="gysmc != null  and gysmc != ''"> 
+                AND jg.GYSMC like concat(concat('%',#{gysmc}),'%')
+            </if>
+            <if test="shjg != null and shjg != ''"> and jg.SHZT = #{shjg}</if>
+            <!-- <if test="shjg != null "> and jg.SHZT = #{shzt}</if> -->
+            order by jg.bmsj desc
+        </where>
+    </select>
+    
+    <!-- 报名情况列表查询 -->
+   <select id="selectJjBmqkList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        select jb.id, jb.sjyj, jb.shsj, jg.id as gysbmbh, jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+		CASE jb.SHJG
+		WHEN '1' THEN '待审核' 
+		WHEN '2' THEN '审核通过' 
+		WHEN '3' THEN '审核不通过' 
+		END AS SHJG
+		from jj_bmshjl jb 
+		left join jj_gysbm jg on
+		jb.GYSBMBH = jg.ID
+		LEFT JOIN jj_cgxm jc on 
+		jg.xmbh = jc.ID 
+		left join jj_fpgz jf on 
+		jc.ID = jf.XMXH 
+        <where> 
+        	jc.TBRZH = #{userid} 
+            <if test="xmmc != null  and xmmc != ''"> 
+                AND jc.XMMC  like concat(concat('%',#{xmmc}),'%')
+            </if>
+            <if test="gysmc != null  and gysmc != ''"> 
+                AND jg.GYSMC like concat(concat('%',#{gysmc}),'%')
+            </if>
+            <if test="shjg != null "> and jg.SHZT = #{shzt}</if>
+            order by jg.bmsj desc
+        </where>
+    </select>
+
+
+
+    <sql id="selectJjBmshjlVo">
+        select ID, GYSBMBH, SHRZH, SHRMC, SHJG, SJYJ, SHSJ from jj_bmshjl
+    </sql>
+
+    <!-- <select id="selectJjBmshjlList" parameterType="JjBmshjl" resultMap="JjBmshjlResult">
+        <include refid="selectJjBmshjlVo"/>
+        <where>  
+            <if test="shrzh != null  and shrzh != ''"> and SHRZH = #{shrzh}</if>
+            <if test="shrmc != null  and shrmc != ''"> and SHRMC = #{shrmc}</if>
+            <if test="shjg != null "> and SHJG = #{shjg}</if>
+        </where>
+    </select> -->
+    
+    <select id="selectJjBmshjlById" parameterType="String" resultMap="JjBmshjlResult">
+        select jg.id as gysbmbh, jg.gysbh,jg.gyslxr, jg.gyslxdh, jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+        jg.bbh,jx.bmc,jx.bms ,jl.sjyj
+        from jj_gysbm jg 
+        left join jj_cgxm jc
+        on jg.xmbh = jc.ID
+        left join jj_fpgz jf 
+        on jc.ID = jf.XMXH
+        LEFT JOIN jj_xmfb jx 
+        ON jg.bbh = jx.id
+        LEFT JOIN jj_bmshjl jl
+        ON  jl.gysbmbh = jg.id
+        where jg.ID = #{id}
+    </select>
+    
+    <select id="selectJjBmshjlById2" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        SELECT
+			jg.id AS gysbmbh,
+			jc.id AS cgxmid,
+			jx.BMC,
+			jg.BBH,
+			jc.XMBH,
+			jc.XMMC,
+			jg.gysmc
+		FROM
+			jj_gysbm jg
+			LEFT JOIN jj_cgxm jc ON jg.xmbh = jc.ID
+			LEFT JOIN jj_xmfb jx on jg.BBH = jx.id	
+		WHERE
+			jg.XMBH = #{cgxmid}
+			and jg.gysbh = #{gysbh}
+			GROUP BY bbh ,jg.id,jc.id,jx.BMC,jc.XMBH,jc.XMMC,jg.gysmc
+			order by jx.bmc
+    </select>
+    
+    <!-- <select id="selectJjBmshjlById" parameterType="String" resultMap="JjBmshjlResult">
+        <include refid="selectJjBmshjlVo"/>
+        where ID = #{id}
+    </select> -->
+        
+        <!-- 审核历史记录 -->
+    <select id="selectJjBmqkShjlList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        select jb.SHRZH,jb.SHRMC,jx.bmc,jb.SHSJ
+        ,jg.GYSMC,CASE jb.SHJG
+		WHEN '1' THEN '待审核' 
+		WHEN '2' THEN '审核通过' 
+		WHEN '3' THEN '审核不通过' 
+		END  as SHJG,jb.SJYJ
+		from jj_bmshjl jb
+		left join jj_xmfb jx on
+		jb.BBH = jx.id
+		left join jj_gysbm jg on
+		jb.GYSBMBH = jg.id
+        <where> 
+        	jg.XMBH = #{cgxmid}
+        	order by jb.SHSJ desc
+        </where>
+    </select>
+
+
+    
+        <!-- 供应商查询审核历史记录 -->
+    <select id="selectJjBmqkShjlGysList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        select jb.SHRZH,jb.SHRMC,jx.bmc,jb.SHSJ
+        ,jg.GYSMC,CASE jb.SHJG
+		WHEN '1' THEN '待审核' 
+		WHEN '2' THEN '审核通过' 
+		WHEN '3' THEN '审核不通过' 
+		END as SHJG, jb.SJYJ
+		from jj_bmshjl jb
+		left join jj_xmfb jx on
+		jb.BBH = jx.id
+		left join jj_gysbm jg on
+		jb.GYSBMBH = jg.id
+        <where> 
+        	jg.XMBH = #{cgxmid}
+        	and jg.gysbh = #{gysbh}
+        	order by jb.SHSJ desc
+        </where>
+    </select>
+
+    <select id="selectJjBmqkShjlZzzList" parameterType="com.huazhou.bidding.entity.JjBmshjl" resultMap="JjBmshjlResult">
+        select jb.SHRZH,jb.SHRMC,jx.bmc,jb.SHSJ
+        ,jg.GYSMC, CASE jb.SHJG WHEN '1' THEN '待审核'
+        WHEN '2' THEN '审核通过'
+        WHEN '3' THEN '审核不通过' END AS SHJG , jb.SJYJ
+        from jj_bmshjl jb
+        left join jj_xmfb jx on
+        jb.BBH = jx.id
+        left join jj_gysbm jg on
+        jb.GYSBMBH = jg.id
+        left join jj_cgxm jc on
+        jg.xmbh = jc.id
+        <where>
+            jg.XMBH = #{cgxmid}  and jx.is_abnormal = 1
+            and jc.TBRZH = #{userid}
+            order by jb.SHSJ desc
+        </where>
+    </select>
+
+    <insert id="insertJjBmshjl" parameterType="com.huazhou.bidding.entity.JjBmshjl">
+        insert into jj_bmshjl
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">ID,</if>
+            <if test="gysbmbh != null  and gysbmbh != ''">GYSBMBH,</if>
+            <if test="shrzh != null  and shrzh != ''">SHRZH,</if>
+            <if test="shrmc != null  and shrmc != ''">SHRMC,</if>
+            <if test="shjg != null ">SHJG,</if>
+            <if test="sjyj != null  and sjyj != ''">SJYJ,</if>
+            <if test="shsj != null ">SHSJ,</if>
+            <if test="bbh != null  and bbh != ''">BBH,</if>
+            <if test="bmc != null  and bmc != ''">BMC,</if>
+            <if test="isExist != null">is_exist,</if>
+
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">#{id},</if>
+            <if test="gysbmbh != null  and gysbmbh != ''">#{gysbmbh},</if>
+            <if test="shrzh != null  and shrzh != ''">#{shrzh},</if>
+            <if test="shrmc != null  and shrmc != ''">#{shrmc},</if>
+            <if test="shjg != null ">#{shjg},</if>
+            <if test="sjyj != null  and sjyj != ''">#{sjyj},</if>
+            <if test="shsj != null ">#{shsj},</if>
+            <if test="bbh != null  and bbh != ''">#{bbh},</if>
+            <if test="bmc != null  and bmc != ''">#{bmc},</if>
+            <if test="isExist != null">#{isExist},</if>
+         </trim>
+    </insert>
+	
+	<insert id="insertJjCjjg" parameterType="com.huazhou.bidding.entity.JjBmshjl">
+        insert into jj_cjjg
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">ID,</if>
+            <if test="xmxh != null  and xmxh != ''">XMXH,</if>
+            <if test="cjgysbh != null  and cjgysbh != ''">CJGYSBH,</if>
+            <if test="bbh != null  and bbh != ''">BBH,</if>
+            <if test="cjzt != null  and cjzt != ''">CJZT,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null  and id != ''">#{id},</if>
+            <if test="xmxh != null  and xmxh != ''">#{xmxh},</if>
+            <if test="cjgysbh != null  and cjgysbh != ''">#{cjgysbh},</if>
+            <if test="bbh != null  and bbh != ''">#{bbh},</if>
+            <if test="cjzt != null  and cjzt != ''">#{cjzt},</if>
+         </trim>
+    </insert>
+	
+	 <update id="updateBmzt" parameterType="com.huazhou.bidding.entity.JjBmshjl">
+        update jj_gysbm
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="shjg != null ">SHZT = #{shjg},</if>
+            <if test="shsj != null ">SHSJ = #{shsj},</if>
+        </trim>
+        where bbh = #{bbh}
+        and gysbh = #{gysbh}
+    </update>
+	
+    <update id="updateJjBmshjl" parameterType="com.huazhou.bidding.entity.JjBmshjl">
+        update jj_bmshjl
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="gysbmbh != null  and gysbmbh != ''">GYSBMBH = #{gysbmbh},</if>
+            <if test="shrzh != null  and shrzh != ''">SHRZH = #{shrzh},</if>
+            <if test="shrmc != null  and shrmc != ''">SHRMC = #{shrmc},</if>
+            <if test="shjg != null ">SHJG = #{shjg},</if>
+            <if test="sjyj != null  and sjyj != ''">SJYJ = #{sjyj},</if>
+            <if test="shsj != null ">SHSJ = #{shsj},</if>
+            <if test="isExist != null ">is_exist = #{isExist},</if>
+        </trim>
+        where ID = #{id}
+    </update>
+
+    <delete id="deleteJjBmshjlById" parameterType="String">
+        delete from jj_bmshjl where ID = #{id}
+    </delete>
+
+    <delete id="deleteJjBmshjlByIds" parameterType="String">
+        delete from jj_bmshjl where ID in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+
+
+
+    <select id="selectBmshCgxmIdAndSupplierId" resultMap="JjBmshjlResult">
+        select jg.id as gysbmbh, jg.gysbh,jg.gyslxr, jg.gyslxdh, jc.id as cgxmid, jc.XMBH, jc.XMMC,jg.gysmc, jf.FPKSSJ, jf.FPJSSJ,
+               jg.bbh,jx.bmc,jx.bms,jl.sjyj
+        from jj_gysbm jg
+                 left join jj_cgxm jc
+                           on jg.xmbh = jc.ID
+                 left join jj_fpgz jf
+                           on jc.ID = jf.XMXH
+                 LEFT JOIN jj_xmfb jx
+                           ON jg.bbh = jx.id
+                 LEFT JOIN jj_bmshjl  jl
+                           on jl.gysbmbh = jg.id
+        where jc.ID = #{cgxmId}  and jg.gysbh = #{supplierId}  and ../.. = 1
+    </select>
+
+
+
+
+    <select id="selectByxmbh" resultMap="JjBmshjlResult">
+        select * from jj_bmshjl  where XMBH = #{xmbh}
+    </select>
+
+   <delete id="deleteByBid" parameterType="string">
+       delete from jj_bmshjl where BBH = #{bbh}
+   </delete>
+</mapper>

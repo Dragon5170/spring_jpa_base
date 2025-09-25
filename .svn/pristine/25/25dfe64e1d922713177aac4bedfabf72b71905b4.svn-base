@@ -1,0 +1,515 @@
+package com.huazhou.project.asset.fbxxb.service;
+
+import java.math.BigDecimal;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.fbxxb.domain.FBXXBlist;
+import com.huazhou.project.asset.fbxxb.domain.ZBXX;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.asset.projectBid.domain.ProjectBid;
+import com.huazhou.project.asset.tBDWB.dao.ITBDWBDao;
+import com.huazhou.project.asset.tBDWB.domain.TBDWB;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import org.apache.ibatis.annotations.Param;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.project.asset.fbxxb.dao.IFBXXBDao;
+import com.huazhou.project.asset.fbxxb.domain.FBXXB;
+
+import static com.huazhou.common.utils.security.ShiroUtils.getUser;
+
+/**
+ * 分包 服务层实现
+ * 
+ * @author huazhou
+ * @date 2019-04-09
+ */
+@Service
+public class FBXXBServiceImpl implements IFBXXBService 
+{
+	@Autowired
+	private IFBXXBDao fBXXBDao;
+
+	@Autowired
+	private IFileLogDao iFileLogDao;
+
+	@Autowired
+	private IFileDao fileDao;
+
+	@Autowired
+	private ITBDWBDao tbdwbDao;
+	
+
+	/**
+     * 查询分包信息
+     * 
+     * @param iD 分包ID
+     * @return 分包信息
+     */
+	 @Override
+	public List<FBXXB> selectFBXXBById(String iD)
+	{
+	    return fBXXBDao.selectFBXXBById(iD);
+	}
+	/**
+	 * 查询分包信息
+	 *
+	 * @param xmid 分包ID
+	 * @param dljgid 代理机构ID
+	 * @return 分包信息
+	 */
+
+	@Override
+	public List<FBXXB> selectFBXXBBydlId(String xmid, String dljgid) {
+		return fBXXBDao.selectFBXXBBydlId( xmid,dljgid);
+	}
+
+	/**
+     * 查询分包列表
+     * 
+     * @param fBXXB 分包信息
+     * @return 分包集合
+     */
+	 @Override
+	public List<FBXXB> selectFBXXBList(FBXXB fBXXB)
+	{
+	    return fBXXBDao.selectFBXXBList(fBXXB);
+	}
+	
+    /**
+     * 新增分包
+     * 
+     * @param fBXXB 分包信息
+     * @return 结果
+     */
+	 @Override
+	public int insertFBXXB(FBXXB fBXXB)
+	{
+	    return fBXXBDao.insertFBXXB(fBXXB);
+	}
+	
+	/**
+     * 修改分包
+     * 
+     * @param fBXXB 分包信息
+     * @return 结果
+     */
+	 @Override
+	public int updateFBXXB(FBXXB fBXXB)
+	{
+	    return fBXXBDao.updateFBXXB(fBXXB);
+	}
+	
+	/**
+     * 保存分包
+     * 
+     * @param fBXXB 分包信息
+     * @return 结果
+     */
+	 @Override
+	public int saveFBXXB(FBXXB fBXXB)
+	{
+	    String iD = fBXXB.getId();
+		int rows = 0;
+		if (StringUtils.isNotNull(iD))
+        {
+		    rows = fBXXBDao.updateFBXXB(fBXXB);
+		}
+		else
+        {
+			String uuid = UUID.randomUUID().toString();
+			uuid = uuid.replace("-", "");
+			fBXXB.setId(uuid);
+		    rows = fBXXBDao.insertFBXXB(fBXXB);
+		}
+		int i=0;
+		User user = getUser();
+		for (File oafile : fBXXB.getFileList()) {
+
+			if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+				if (StringUtils.isNotEmpty(oafile.getId())) {
+					if ("1".equals(oafile.getFlag())) {
+						fileDao.updateFILE(oafile);
+						File file = fileDao.selectFILEById(oafile.getId());
+						// 删除记录日志
+						FileLog fileLog = new FileLog();
+						fileLog.setId(StringUtils.uuid());
+						fileLog.setFileName(file.getFileName());
+						fileLog.setFilePath(file.getFilePath());
+						fileLog.setBusinessId(file.getBusinessId());
+						String userid = ShiroUtils.getUserId();
+						fileLog.setCreateId(userid);
+						fileLog.setCreateDate(file.getCreateDate());
+						fileLog.setSequence(file.getSequence());
+						fileLog.setCreateName(file.getCreateName());
+						fileLog.setCopyUserName(user.getUserName());
+						fileLog.setCopyUserId(user.getUserId());
+						fileLog.setCopyDate(new Date());
+						fileLog.setOid(file.getId());
+						fileLog.setType(file.getType());
+						fileLog.setInfo(file.getFlag());
+						iFileLogDao.insertFileLog(fileLog);
+					}
+				} else {
+					oafile.setId(StringUtils.uuid());
+					oafile.setCreateDate(new Date());
+					oafile.setCreateId(user.getUserId());
+					oafile.setCreateName(user.getUserName());
+					oafile.setBusinessId(fBXXB.getId());
+					oafile.setSequence(i++);
+					fileDao.insertFILE(oafile);
+					// 新增记录日志
+					FileLog fileLog = new FileLog();
+					fileLog.setId(StringUtils.uuid());
+					fileLog.setFileName(oafile.getFileName());
+					fileLog.setFilePath(oafile.getFilePath());
+					fileLog.setBusinessId(oafile.getBusinessId());
+					fileLog.setCreateId(oafile.getCreateId());
+					fileLog.setCreateDate(oafile.getCreateDate());
+					fileLog.setSequence(oafile.getSequence());
+					fileLog.setCreateName(oafile.getCreateName());
+					fileLog.setCopyUserName(user.getUserName());
+					fileLog.setCopyUserId(user.getUserId());
+					fileLog.setCopyDate(new Date());
+					fileLog.setOid(oafile.getId());
+					fileLog.setType(oafile.getType());
+					fileLog.setInfo("0");
+					iFileLogDao.insertFileLog(fileLog);
+
+				}
+
+			}
+		}
+		
+		return rows;
+	}
+	
+	/**
+     * 删除分包信息
+     * 
+     * @param iD 分包ID
+     * @return 结果
+     */
+	 @Override
+	public int deleteFBXXBById(String iD)
+	{
+	    return fBXXBDao.deleteFBXXBById(iD);
+	}
+	
+	/**
+     * 批量删除分包对象
+     * 
+     * @param iDs 需要删除的数据ID
+     * @return 结果
+     */
+	 @Override
+	public int batchDeleteFBXXB(String[] iDs)
+	{
+		return fBXXBDao.batchDeleteFBXXB(iDs);
+	}
+
+	/**
+	 * 当前用户所在代理机构的查询中标信息查询
+	 *
+	 * @return
+	 */
+	public List<AssetForm> selectList(String xmmc,String fbmc) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		List<AssetForm> listZb = fBXXBDao.selectList(agency,xmmc,fbmc);
+		return listZb;
+	}
+
+	@Override
+	public List<AssetForm> selectListById(String xmmc,String fbmc) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		if("100".equals(agency)){
+			agency ="";
+		}
+		List<AssetForm> assetForms = fBXXBDao.selectListById(agency,xmmc,fbmc);
+		return assetForms;
+	}
+
+	@Override
+	public ProjectBid selectProjectBidById(String id,String agency) {
+		if(agency == null || "".equals(agency) ||  "null".equals(agency)){
+			agency="";
+		}
+		return fBXXBDao.selectProjectBidById(id,agency);
+	}
+	
+	@Override
+	public AssetForm selectYsProjectBidById(String id) {
+		return fBXXBDao.selectYsProjectBidById(id);
+	}
+
+	@Override
+	public List<ZBXX> selectZBXXById(String id) {
+		return fBXXBDao.selectZBXXById(id);
+	}
+
+	@Override
+	public boolean savefile(FBXXBlist fbxxb) {
+		User user = getUser();
+		int i = 0;
+		boolean flag = false;
+		List<FBXXB> fbxxbs = fbxxb.getFbxxb();
+
+		for(FBXXB fb : fbxxbs){
+			for (File fbfile : fb.getFileList()) {
+				if (StringUtils.isNotEmpty(fbfile.getFileName())) {
+					if (StringUtils.isNotEmpty(fbfile.getId())) {
+						if ("1".equals(fbfile.getFlag())) {
+							flag = true;
+							fileDao.updateFILE(fbfile);
+							File file = fileDao.selectFILEById(fbfile.getId());
+							// 删除记录日志
+							FileLog fileLog = new FileLog();
+							fileLog.setId(StringUtils.uuid());
+							fileLog.setFileName(file.getFileName());
+							fileLog.setFilePath(file.getFilePath());
+							fileLog.setBusinessId(file.getBusinessId());
+							fileLog.setCreateId(file.getCreateId());
+							fileLog.setCreateDate(file.getCreateDate());
+							fileLog.setSequence(file.getSequence());
+							fileLog.setCreateName(file.getCreateName());
+							fileLog.setCopyUserName(user.getUserName());
+							fileLog.setCopyUserId(user.getUserId());
+							fileLog.setCopyDate(new Date());
+							fileLog.setOid(file.getId());
+							fileLog.setType(file.getType());
+							fileLog.setInfo(file.getFlag());
+							iFileLogDao.insertFileLog(fileLog);
+						}
+					} else {
+						flag = true;
+						fbfile.setId(StringUtils.uuid());
+						fbfile.setCreateDate(new Date());
+						fbfile.setCreateId(user.getUserId());
+						fbfile.setCreateName(user.getUserName());
+						fbfile.setBusinessId(fb.getId());
+						fbfile.setSequence(i++);
+						fileDao.insertFILE(fbfile);
+						// 新增记录日志
+						FileLog fileLog = new FileLog();
+						fileLog.setId(StringUtils.uuid());
+						fileLog.setFileName(fbfile.getFileName());
+						fileLog.setFilePath(fbfile.getFilePath());
+						fileLog.setBusinessId(fbfile.getBusinessId());
+						fileLog.setCreateId(fbfile.getCreateId());
+						fileLog.setCreateDate(fbfile.getCreateDate());
+						fileLog.setSequence(fbfile.getSequence());
+						fileLog.setCreateName(fbfile.getCreateName());
+						fileLog.setCopyUserName(user.getUserName());
+						fileLog.setCopyUserId(user.getUserId());
+						fileLog.setCopyDate(new Date());
+						fileLog.setOid(fbfile.getId());
+						fileLog.setType(fbfile.getType());
+						fileLog.setInfo("0");
+						iFileLogDao.insertFileLog(fileLog);
+					}
+
+				}
+			}
+		}
+		return flag;
+	}
+	/**
+	 * 国资处项目备案确认
+	 * @return
+	 */
+	public List<AssetForm> selectListQr(String deptId){
+		//查询代理机构名称
+		return fBXXBDao.selectListQr(deptId);
+	}
+
+	@Override
+	public List<AssetForm> selectListGzc(String xmmc,String fbmc,String dwId) {
+		return fBXXBDao.selectListGzc(xmmc,fbmc,dwId);
+	}
+	
+	@Override
+	public List<AssetForm> selectListGzcYs(String xmmc,String fbmc,String ySZT,String dwId) {
+		return fBXXBDao.selectListGzcYs(xmmc,fbmc,ySZT,dwId);
+	}
+
+	@Override
+	public List<ZBXX> selectFbxxList(String iD,String dljgid) {
+		return fBXXBDao.selectFbxxList(iD,dljgid);
+	}
+	
+	@Override
+	public List<ZBXX> selectFbxxYsList(String iD) {
+		return fBXXBDao.selectFbxxYsList(iD);
+	}
+
+	@Override
+	public List<TBDWB> selectTbdwList(String iD) {
+		return tbdwbDao.selectTbdwList(iD);
+	}
+
+	@Override
+	public List<ProjectBid> selectListXmcx(AssetForm assetForm) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		String zt = assetForm.getZt();
+		String cgdw = assetForm.getPurchaseCompany();
+		String programName = assetForm.getProgramName();
+		return fBXXBDao.selectListXmcx(agency,zt,cgdw,programName);
+	}
+
+	@Override
+	public List<AssetForm> selectListForChart(AssetForm assetForm) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		return fBXXBDao.selectListForChart(agency,assetForm.getStartDate(),assetForm.getEndDate());
+	}
+
+	@Override
+	public List<AssetForm> selectListForStatus(String string) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		return fBXXBDao.selectListForStatus(agency,string);
+	}
+
+	@Override
+	public List<AssetForm> selectListForHtzt(String string) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		return fBXXBDao.selectListForHtzt(agency,string);
+	}
+
+	@Override
+	public List<AssetForm> selectListByCgrId(String xmmc, String fbmc) {
+		User user = getUser();
+
+		List<AssetForm> assetForms = fBXXBDao.selectListByCgrId(user.getUserId(),xmmc,fbmc);
+		return assetForms;
+	}
+
+	@Override
+	public List<AssetForm> selectListByBdwId(String xmmc, String fbmc) {
+		Dept dept =  getUser().getDept();
+
+		List<AssetForm> assetForms = fBXXBDao.selectListByBdwId(dept.getParentId(),xmmc,fbmc);
+		return assetForms;
+	}
+
+	@Override
+	public List<ProjectBid> listhtcxdljg(String xmmc, String fbmc) {
+		User user = getUser();
+		String agency = user.getDeptId();
+		if("100".equals(agency)){
+			agency ="";
+		}
+		return fBXXBDao.listhtcxdljg(xmmc,fbmc,agency);
+	}
+
+	@Override
+	public List<ProjectBid> listhtcxcgr(String xmmc, String fbmc) {
+		User user = getUser();
+
+
+		return fBXXBDao.listhtcxcgr(user.getUserId(),xmmc,fbmc);
+	}
+
+	@Override
+	public List<ProjectBid> listhtcxbdw(String xmmc, String fbmc, String dwId) {
+
+		return  fBXXBDao.listhtcxbdw(xmmc,fbmc,dwId);
+	}
+
+	@Override
+	public List<ProjectBid> selectListcgr(String xmmc, String fbmc) {
+		User user = getUser();
+
+
+		return fBXXBDao.selectListcgr(user.getUserId(),xmmc,fbmc);
+	}
+
+
+	@Override
+	public List<ProjectBid> selectListcgr(String xmmc, String fbmc,String status) {
+		User user = getUser();
+
+
+		return fBXXBDao.selectListNewcgr(user.getUserId(),xmmc,fbmc,status);
+	}
+
+
+	@Override
+	public List<ProjectBid> selectListbdw(String xmmc, String fbmc) {
+		Dept dept =  getUser().getDept();
+
+		return fBXXBDao.selectListbdw(xmmc,fbmc,dept.getParentId());
+	}
+
+	@Override
+	public List<ProjectBid> Searchlistcgr(AssetForm assetForm) {
+		User user = getUser();
+
+		String zt = assetForm.getZt();
+		String cgdw = assetForm.getPurchaseCompany();
+		String programName = assetForm.getProgramName();
+		return fBXXBDao.Searchlistcgr(user.getUserId(),zt,cgdw,programName);
+	}
+
+	@Override
+	public List<ProjectBid> Searchlistbdw(AssetForm assetForm) {
+		Dept dept =  getUser().getDept();
+		String zt = assetForm.getZt();
+		String cgdw = assetForm.getPurchaseCompany();
+		String programName = assetForm.getProgramName();
+		return fBXXBDao.Searchlistbdw(dept.getParentId(),zt,cgdw,programName);
+	}
+
+	@Override
+	public List<ProjectBid> Searchlistqb(AssetForm assetForm) {
+		String zt = assetForm.getZt();
+		String cgdw = assetForm.getPurchaseCompany();
+		String programName = assetForm.getProgramName();
+		return fBXXBDao.Searchlistqb(zt,cgdw,programName);
+	}
+
+	@Override
+	public ProjectBid selectProjectBidBycgr(String iD, String userId) {
+		return fBXXBDao.selectProjectBidBycgr(iD,userId);
+	}
+
+	@Override
+	public ProjectBid selectProjectBidBybdw(String id, String deptId) {
+		return fBXXBDao.selectProjectBidBybdw(id,deptId);
+	}
+
+	@Override
+	public ProjectBid selectProjectBidByAgency(String id, String deptId) {
+		return fBXXBDao.selectProjectBidByAgency(id,deptId);
+	}
+
+	@Override
+	public ProjectBid selectProjectBidByCgdw(String id, String deptId) {
+		return fBXXBDao.selectProjectBidByCgdw(id,deptId);
+	}
+
+	@Override
+	public ProjectBid selectProjectBidByqb(String iD) {
+		return fBXXBDao.selectProjectBidByqb(iD);
+	}
+
+	@Override
+	public List<AssetForm> selectListYsQr(String xmmc, String fbmc, String dwId) {
+		return fBXXBDao.selectListYsQr(xmmc,fbmc,dwId);
+	}
+
+}

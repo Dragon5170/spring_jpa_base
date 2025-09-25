@@ -1,0 +1,857 @@
+package com.huazhou.bid.judge.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bid.judge.dao.ScoreDetailsDao;
+import com.huazhou.bid.judge.dto.*;
+import com.huazhou.bid.judge.entity.JudgeScoreSteps;
+import com.huazhou.bid.judge.entity.ScoreDetails;
+import com.huazhou.bid.judge.entity.BidPackage;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+
+@Service
+public class ScoreDetailsServImpl extends BaseServiceImpl implements ScoreDetailsServ {
+    @Autowired
+    ScoreDetailsDao scoreDetailsDao;
+
+
+    @Autowired
+    ScoreRulesServ scoreRulesServ;
+
+    @Autowired
+    ScoreJudgesServ scoreJudgesServ;
+
+    @Autowired
+    BidPackageServ bidPackageServ;
+
+    @Autowired
+    JudgeScoreStepsServ judgeScoreStepsServ;
+
+    @Override
+    @Transactional
+    public int save(ScoreDetails scoreDetails) {
+
+        User user = getUser();
+
+
+        List<ScoreDetails> olds = scoreDetailsDao.findByRoundsIdAndPackageNumber(scoreDetails.getRoundsId(), scoreDetails.getPackageNumber());
+        ScoreDetails old =
+                olds
+                        .stream()
+                        .filter(sd -> sd.getScoreItemId().equals(scoreDetails.getScoreItemId())
+                                && sd.getTermsSn().equals(scoreDetails.getTermsSn())
+                                && sd.getJudge().getUserId().equals(scoreDetails.getJudge().getUserId())
+                        )
+                        .findAny()
+                        .orElse(null);
+
+        if (!CheckUtil.isEmpty(old)) {
+            scoreDetails.setId(old.getId());
+            scoreDetails.setCreateBy(old.getCreateBy());
+            scoreDetails.setCreateTime(old.getCreateTime());
+        } else {
+            scoreDetails.setId(getAutoId());
+            scoreDetails.setCreateBy(user.getUserId());
+            scoreDetails.setCreateTime(DateUtil.now());
+        }
+
+        scoreDetails.setUpdateBy(user.getUserId());
+        scoreDetails.setUpdateTime(DateUtil.now());
+
+        scoreDetails.setScoringTime(DateUtil.now());
+        scoreDetails.setStatus(ScoreDetails.StatusEnum.已评审.status);
+        scoreDetailsDao.save(scoreDetails);
+        return 0;
+    }
+
+    /**
+     * 获取当前用户的评分结果集
+     *
+     * @param userId
+     * @return
+     */
+    @Override
+    public List<ScoreDetails> findScoreDetails(String roundsId, String packageNumber, String userId) {
+        List<ScoreDetails> olds = scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        return olds
+                .stream()
+                .filter(sd -> sd.getJudge().getUserId().equals(userId))
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<ScoreDetails> findScoreDetails(String roundsId, String packageNumber) {
+        return scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+    }
+
+    @Override
+    public List<ScoreXSupplier> findPreviewFailed(String roundsId, String packageNumber) {
+        List<ScoreDetails> details = scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        List<ScoreXSupplier> list = new ArrayList<>();
+        details.stream().forEach(d -> {
+            //评分不通过
+            Optional<ScoreXSupplier> any = d.getScoreXSuppliers().stream().filter(s -> new BigDecimal("-1").compareTo(s.getScore()) == 0).findAny();
+            if (any.isPresent()) {
+                list.add(any.get());
+            }
+        });
+        return list;
+    }
+
+    @Override
+    public List<String> findPreviewPassed(String roundsId, String packageNumber) {
+        List<ScoreDetails> details = scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        //按照审查项过滤，后按供应商分组
+        Map<String, List<ScoreXSupplier>> collect = details
+                .stream()
+                .filter(d -> Score.TypeEnum.审查项.type.equals(d.getType()))  //审查项
+                .flatMap(d -> d.getScoreXSuppliers().stream())
+                .collect(Collectors.groupingBy(s -> s.getSupplierId()));
+
+        return collect
+                .entrySet()
+                .stream()
+                .filter(entry -> entry.getValue().stream().noneMatch(s -> BigDecimal.ONE.compareTo(s.getScore()) > 0))  //评分结果没有一项评分不通过
+                .map(entry -> entry.getKey())
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 计算轮次分包的评审进度
+     * 1.绑定评审因素数量 X 投标供应商数量  = 分母
+     * 2.以评分的评分标准数量 = 分子
+     * 3.分子比分母按百分比返回
+     * 4.finder.getJudgeUserId 指定评委id
+     */
+    @Override
+    public Map findScoringProgress(ScoreFinder finder) {
+        //获取需要评委打分的评分标准数量(仅需要评委打分的项)
+        Long termsCount = scoreRulesServ.findTermsCountByRoundsAndPackageNumber(finder);
+
+        //获取全部轮次分包通过初审的投标信息
+        List<BidPackage> bidPackages = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+
+        //如果没有通过初审的
+        if(CheckUtil.isEmpty(bidPackages)){
+            //获取全部轮次分包解密成功的投标信息
+            bidPackages = bidPackageServ.findDecryptByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+        }
+
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return new HashFMap()
+                    .p("supplierCount", 0l)
+                    .p("termsCount", termsCount)
+                    .p("scoreCount", 0l)
+                    .p("denominator", BigDecimal.ZERO)
+                    .p("progress", BigDecimal.ZERO);
+        }
+
+
+        List<String> supplierIds = bidPackages
+                .stream()
+                .map(bidPackage -> bidPackage.getRegistration().getSupplierId())
+                .collect(Collectors.toList());
+
+        //通过初审的分包投标供应商数量
+        Integer supplierCount = supplierIds.size();
+
+        //需要打分的评审因素与分包投标供应商数乘积
+        BigDecimal denominator = new BigDecimal(supplierCount * termsCount);
+
+        //获取已完成打分的评分标准数量
+        List<ScoreDetails> scoreDetails = scoreDetailsDao.findByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+
+        //G_20230814 获取已确认的
+        List<JudgeScoreSteps> scoreStepsList = judgeScoreStepsServ.findByRoundsIdAndPackageNumber(finder.getRoundsId(), finder.getPackageNumber());
+
+        //获取已打分的（并且是已确认的）
+        Long scoreCount =
+                scoreDetails
+                        .stream()
+                        .filter(sd -> null == finder.getType() ? true : sd.getType().equals(finder.getType()))
+                        .filter(sd -> null == finder.getJudgeUserId() ? true: finder.getJudgeUserId().equals(sd.getJudge().getUserId()))
+                        //G_20230814 评分项的评委id相同+评分项的类型相同+评委已确认的
+                        .filter(sd -> scoreStepsList.stream().anyMatch(st->sd.getJudge().getUserId().equals(st.getUserId()) && sd.getType().equals(st.getType()) && JudgeScoreSteps.StatusEnum.已确认.status.equals(st.getStatus())))
+                        .map(sd ->
+                                sd.getScoreXSuppliers()
+                                        .stream()
+                                        .filter(scoreXSupplier -> supplierIds.contains(scoreXSupplier.getSupplierId())
+                                                && !CheckUtil.isEmpty(scoreXSupplier.getScore())
+                                        )
+                                        .count()
+                        )
+                        .reduce((a, b) -> a + b)
+                        .orElse(0l);
+
+
+        //如果分母为零
+        if (BigDecimal.ZERO.compareTo(denominator) == 0) {
+            return new HashFMap()
+                    .p("supplierCount", supplierCount)
+                    .p("termsCount", termsCount)
+                    .p("scoreCount", scoreCount)
+                    .p("denominator", denominator)
+                    .p("progress", BigDecimal.ZERO);
+        }
+
+        //分子
+        BigDecimal molecule = new BigDecimal(scoreCount);
+        return new HashFMap()
+                .p("supplierCount", supplierCount)
+                .p("termsCount", termsCount)
+                .p("scoreCount", scoreCount)
+                .p("denominator", denominator)
+                .p("progress", molecule.divide(denominator, 2, BigDecimal.ROUND_HALF_UP));
+    }
+
+    /**
+     * 执行评分汇总，汇总的结果保存到supplierScoreSummary
+     * 前置条件:
+     * 1.评分打分已结束
+     * 操作流程：
+     * 1.取出分包投标供应商集合
+     * 2.取出评分标准集合
+     * 3.取出轮次打分集合根据评审因素筛选当前供应商的得分进行汇总计算
+     *
+     * @param finder
+     * @return
+     */
+    @Override
+    public int summary(ScoreFinder finder) {
+        //1.检查评委打分是否完成
+        Map map = findScoringProgress(finder);
+        //未完成返回1
+        if (new BigDecimal("1.00").compareTo(new BigDecimal(map.get("progress").toString())) != 0) {
+            return 1;
+        }
+
+
+        //1.获取审查项的评审结果
+        List<BidPackage> bidPackages = summaryPreviewItem(finder.getRoundsId(), finder.getPackageNumber());
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return 2;
+        }
+
+
+        //2.汇总评分项
+        bidPackages.forEach(bidPackage -> summaryScoreItem(bidPackage));
+
+
+        //3.汇总报价项
+        bidPackages.forEach(bidPackage -> summaryQuoteItem(bidPackage));
+
+        return 0;
+    }
+
+    /**
+     * 根据评审结果统计审查项结果
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    public List<BidPackage> summaryPreviewItem(String roundsId, String packageNumber) {
+
+        //1.取出解密成功的分包投标集合
+        List<BidPackage> bidPackages = bidPackageServ.findDecryptByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return null;
+        }
+
+        //评分标准集合,评分标准中的每一项计算得分进行汇总
+        List<Score> scores = scoreRulesServ.findRoundsScores(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(scores)) {
+            return null;
+        }
+
+        //先汇总审查项
+        bidPackages.forEach(bidPackage -> calcPreReviewItem(bidPackage, scores));
+
+
+        return bidPackages;
+    }
+
+
+    /**
+     * 计算每一个投标人的审查项是否合格
+     * 审查项应该只有两级到评审因素，但是当前系统要求到评分标准，所以评审因素下面多一层评分标准(一个评审因素只对应一个评分标准)
+     * 1.有一项不合格则全部不合格
+     * 2.计算审查项完成后，分包投标BidPackage.scores 赋初始值
+     * 3.BidPackage.scores中的审查项包含审查结果
+     *
+     * @param bidPackage
+     * @param scores
+     */
+    void calcPreReviewItem(BidPackage bidPackage, List<Score> scores) {
+        scores
+                .stream()
+                .filter(score -> Score.TypeEnum.审查项.type.equals(score.getType()))           //只取审查项
+                .forEach(score -> {
+                    //获取审查项评审因素
+                    List<ScoreItem> scoreItems = score.getScoreItems();
+                    //获取评分项下的评审因素id集合
+                    List<String> scoreItemIds = scoreItems.stream().map(ScoreItem::getId).collect(Collectors.toList());
+
+                    //根据评审因素id集合或取评分集合(从数据库中提取当前的评审结果)
+                    List<ScoreDetails> scoreDetails = findByScoreItemIds(bidPackage.getRegistration().getRoundsId(), bidPackage.getPackageNumber(), scoreItemIds);
+
+                    BigDecimal totalSi = BigDecimal.ZERO;
+                    int countPassSi = 0;
+
+                    //遍历评审因素
+                    for (ScoreItem si : scoreItems) {
+                        BigDecimal totalSt = BigDecimal.ZERO;
+                        //统计合格数量
+                        int countPassSt = 0;
+                        String memo = "";
+                        for (ScoreTerms st : si.getTermsList()) {
+                            //计算评分标准st的分值
+                            summaryReviewTerms(bidPackage.getId(), scoreDetails, si, st);
+
+                            //如果发现一项不合格则不合格
+                            if (new BigDecimal("-1").compareTo(st.getScore()) == 0) {
+                                //当前评审因素不合格
+                                totalSt = st.getScore();
+                                //当前评分项不合格
+                                totalSi = st.getScore();
+
+                                //不合格原因
+                                memo = st.getMemo();
+
+                            } else if (BigDecimal.ONE.compareTo(st.getScore()) == 0) {
+                                //如果有一个合格加一
+                                countPassSt++;
+                            }
+                        }
+
+                        //如果全部合格
+                        if (si.getTermsList().size() == countPassSt) {
+                            si.setScore(BigDecimal.ONE);
+                            countPassSi++;
+                        } else {
+                            //等于零或负一
+                            si.setScore(totalSt);
+                            si.setMemo(memo);
+                        }
+                    }
+
+                    //如果全部合格
+                    if (scoreDetails.size() > 0 && scoreDetails.size() == countPassSi) {
+                        score.setScore(BigDecimal.ONE);
+                    } else {
+                        score.setScore(totalSi);
+                    }
+//                    bidPackage.addScores(score);
+                });
+
+        bidPackage.setScores(scores);
+    }
+
+    private List<ScoreDetails> findByScoreItemIds(String roundsId, String packageNumber, List<String> scoreItemIds) {
+        List<ScoreDetails> list = scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        return list.stream().filter(sd -> scoreItemIds.contains(sd.getScoreItemId())).collect(Collectors.toList());
+    }
+
+    //计算审查项评分
+    private void summaryReviewTerms(String bidPackageId, List<ScoreDetails> scoreDetails, ScoreItem si, ScoreTerms st) {
+        //默认都未评分
+        final BigDecimal[] totalSt = {BigDecimal.ZERO};
+        final String[] memo = {""};
+
+        //打分通过的数量
+        AtomicInteger count = new AtomicInteger();
+
+
+        scoreDetails
+                .stream()
+                .filter(sd -> si.getId().equals(sd.getScoreItemId()))
+                .filter(sd -> st.getSn().equals(sd.getTermsSn()))
+                .filter(sd -> ScoreDetails.StatusEnum.已评审.status.equals(sd.getStatus()))
+                .forEach(sd -> {
+                    //score=-1表示不合格,查找多个评委的评分结果中任何一个不合格
+                    Optional<ScoreXSupplier> any =
+                            sd.getScoreXSuppliers()
+                                    .stream()
+                                    .filter(sxs -> sxs.getBidPackageId().equals(bidPackageId))                          //
+                                    .filter(sxs -> new BigDecimal("-1").compareTo(sxs.getScore()) == 0)
+                                    .findAny();
+
+                    //如果发现一个评分score = -1 ,则当前项评分为-1
+                    if (any.isPresent()) {
+                        totalSt[0] = any.get().getScore();
+                        memo[0] = any.get().getMemo();
+                    }
+
+                    //如果找到合格的
+                    Optional<ScoreXSupplier> find =
+                            sd.getScoreXSuppliers()
+                                    .stream()
+                                    .filter(sxs -> sxs.getBidPackageId().equals(bidPackageId))                          //
+                                    .filter(sxs -> new BigDecimal("1").compareTo(sxs.getScore()) == 0)
+                                    .findAny();
+
+                    if (find.isPresent()) {
+                        count.incrementAndGet();
+                    }
+
+                });
+
+
+        long scoreDetailsCount = scoreDetails
+                .stream()
+                .filter(sd -> si.getId().equals(sd.getScoreItemId()))
+                .filter(sd -> st.getSn().equals(sd.getTermsSn()))
+                .filter(sd -> ScoreDetails.StatusEnum.已评审.status.equals(sd.getStatus()))
+                .count();
+
+        /**
+         * 有一个不合格,则不合格
+         */
+        if (totalSt[0].compareTo(new BigDecimal("-1")) == 0) {
+            st.setScore(totalSt[0]);
+            st.setMemo(memo[0]);
+        } else if (scoreDetailsCount > 0 && scoreDetailsCount == count.get()) {
+            st.setScore(BigDecimal.ONE);
+        } else {
+            st.setScore(totalSt[0]);
+        }
+
+    }
+
+
+    /**
+     * 计算每一个投标人的评分项得分
+     *
+     * @param bidPackage
+     */
+    void summaryScoreItem(BidPackage bidPackage) {
+        bidPackage.getScores()
+                .stream()
+                .filter(score -> Score.TypeEnum.评分项.type.equals(score.getType()))           //只取评分项
+                .forEach(score -> {
+                    //获取审查项评审因素
+                    List<ScoreItem> scoreItems = score.getScoreItems();
+                    //获取评分项下的评审因素id集合
+                    List<String> scoreItemIds = scoreItems.stream().map(ScoreItem::getId).collect(Collectors.toList());
+                    //根据评审因素id集合或取评分集合
+                    List<ScoreDetails> scoreDetails = findByScoreItemIds(bidPackage.getRegistration().getRoundsId(), bidPackage.getPackageNumber(), scoreItemIds);
+
+
+                    BigDecimal totalSi = BigDecimal.ZERO;
+                    //遍历评审因素
+                    for (ScoreItem si : scoreItems) {
+                        //遍历评分标准
+                        BigDecimal totalSt = BigDecimal.ZERO;
+                        for (ScoreTerms st : si.getTermsList()) {
+                            //计算评分标准st的分值
+                            summaryScoreItemTerms(bidPackage.getRegistration().getSupplierId(), scoreDetails, si, st);
+                            totalSt.add(st.getScore());
+                        }
+                        si.setScore(totalSt);
+                        totalSi.add(totalSt);
+                    }
+
+                    //设置当前审查评分项的评分结果{0:不合格,1:合格}
+                    score.setScore(totalSi);
+                });
+    }
+
+    /**
+     * 计算一个评审因素中一个评分标准的得分
+     *
+     * @param supplierId
+     * @param scoreDetails
+     * @param si
+     * @param st
+     */
+    private void summaryScoreItemTerms(String supplierId, List<ScoreDetails> scoreDetails, ScoreItem si, ScoreTerms st) {
+        //1.计算评委数量
+        int judgeCount = scoreDetails
+                .stream()
+                .filter(sd -> si.getId().equals(sd.getScoreItemId()))
+                .filter(sd -> st.getSn().equals(sd.getTermsSn()))
+                .collect(Collectors.groupingBy(sd -> sd.getJudge().getUserId()))
+                .size();
+
+        BigDecimal total = BigDecimal.ZERO;
+        scoreDetails
+                .stream()
+                .filter(sd -> si.getId().equals(sd.getScoreItemId()))
+                .filter(sd -> st.getSn().equals(sd.getTermsSn()))
+                .forEach(sd -> {
+
+                    //遍历所有评委给supplierId的打分结果汇总
+                    sd.getScoreXSuppliers()
+                            .stream()
+                            .filter(sxs -> sxs.getSupplierId().equals(supplierId))
+                            .forEach(sxs -> {
+                                total.add(sxs.getScore());
+                            });
+
+                });
+
+        //评分标准得分=total(总分)除以评委人数
+        st.setScore(total.divide(new BigDecimal(judgeCount), 2, BigDecimal.ROUND_HALF_UP));
+    }
+
+
+    /**
+     * 计算每一个投标人的报价项得分
+     *
+     * @param bidPackage
+     */
+    void summaryQuoteItem(BidPackage bidPackage) {
+        bidPackage.getScores()
+                .stream()
+                .filter(score -> Score.TypeEnum.报价项.type.equals(score.getType()))           //只取报价评分项
+                .forEach(score -> {
+                    //获取审查项评审因素
+                    List<ScoreItem> scoreItems = score.getScoreItems();
+                    //获取评分项下的评审因素id集合
+                    List<String> scoreItemIds = scoreItems.stream().map(ScoreItem::getId).collect(Collectors.toList());
+                    //根据评审因素id集合或取评分集合
+                    List<ScoreDetails> scoreDetails = findByScoreItemIds(bidPackage.getRegistration().getRoundsId(), bidPackage.getPackageNumber(), scoreItemIds);
+
+                    //评审因素汇总得分，默认为零
+                    BigDecimal totalSi = BigDecimal.ZERO;
+                    //遍历评审因素
+                    for (ScoreItem si : scoreItems) {
+                        //评分标准汇总得分，默认为零
+                        BigDecimal totalSt = BigDecimal.ZERO;
+                        for (ScoreTerms st : si.getTermsList()) {
+                            //计算评分标准st的分值
+                            summaryScoreItemTerms(bidPackage.getRegistration().getSupplierId(), scoreDetails, si, st);
+                            totalSt.add(st.getScore());
+                        }
+                        si.setScore(totalSt);
+                        totalSi.add(totalSt);
+                    }
+
+                    //设置评分项最终得分
+                    score.setScore(totalSi);
+                });
+    }
+
+
+    /**
+     * 返回供应商的评分汇总
+     * 1.供应商名称
+     * 2.报价
+     * 3.报价得分
+     * 4.商务得分(评委打分汇总/评委人数)
+     * 5.技术得分(评委打分汇总/评委人数)
+     * 6.总得分(报价得分+商务得分+技术得分)
+     * 7.名次(按总得分倒序)
+     * <p>
+     * 一、先获取报价评分项 及 评分项
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @return
+     */
+    @Override
+    public List<BidPackage> findSummaryBySupplier(String roundsId, String packageNumber) {
+
+        List<BidPackage> bidPackages = bidPackageServ.findPassedPreviewByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(bidPackages)) {
+            return null;
+        }
+
+        List<Score> scores = scoreRulesServ.findRoundsScores(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(scores)) {
+            return null;
+        }
+
+        List<ScoreDetails> scoreDetails = scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(scoreDetails)) {
+            return null;
+        }
+
+        //获取评委信息
+        List<ScoreXJudge> scoreXJudges = scoreJudgesServ.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+
+        bidPackages.forEach(bidPackage -> {
+            AtomicReference<BigDecimal> fScore = new AtomicReference<>(BigDecimal.ZERO);
+
+            scores.forEach(score -> {
+
+                //审查项默认为合格
+                AtomicReference<BigDecimal> CScore = new AtomicReference<>(BigDecimal.ONE);
+                //评分项汇总
+                AtomicReference<BigDecimal> TScore = new AtomicReference<>(BigDecimal.ZERO);
+
+                //遍历评审因素
+                score.getScoreItems().forEach(scoreItem -> {
+                    //获取当前评审因素的所有评分
+                    List<ScoreDetails> scoreDetailsList = scoreDetails
+                            .stream()
+                            .filter(sd -> sd.getScoreItemId().equals(scoreItem.getId()))
+                            .collect(Collectors.toList());
+
+                    if (Score.TypeEnum.审查项.type.equals(score.getType())) {
+                        //获取审查项评分
+                        BigDecimal RScore = getFinalReviewScore(bidPackage.getId(), scoreDetailsList);
+
+                        scoreItem.setScore(RScore);
+
+                        //如果有一项不合格
+                        if (RScore.compareTo(new BigDecimal("-1")) == 0) {
+                            CScore.getAndSet(RScore);
+                        }
+                    } else if (Score.TypeEnum.报价项.type.equals(score.getType())) {
+                        //获取报价项评分
+                        ScoreXSupplier ss = getFinalQuoteScore(bidPackage.getId(), scoreDetailsList);
+                        if (!CheckUtil.isEmpty(ss)) {
+                            //报价项得分
+                            scoreItem.setScore(ss.getScore());
+
+                            bidPackage.setFinalAmount(ss.getFinalAmount());
+                            bidPackage.setDeductRatio(ss.getDeductRatio());
+                            bidPackage.setWelfare(ss.isWelfare());
+                            bidPackage.setMicro(ss.isMicro());
+                            bidPackage.setJoint(ss.isJoint());
+                            bidPackage.setPrison(ss.isPrison());
+
+                            score.setScore(ss.getScore());
+
+                            //加入总分
+                            fScore.accumulateAndGet(score.getScore(), (x, y) -> (x.add(y)));
+                        }
+                    } else if (Score.TypeEnum.评分项.type.equals(score.getType())) {
+                        //获取评审因素得分
+                        BigDecimal SScore = getFinalScore(bidPackage.getId(), scoreDetailsList);
+
+                        //评审因素得分
+                        scoreItem.setScore(SScore);
+
+                        //评分项汇总
+                        TScore.accumulateAndGet(SScore, (a, b) -> a.add(b));
+
+
+                        //设置评分标准评分汇总
+                        getFinalScore(bidPackage.getId(), scoreDetailsList, scoreItem.getId(), scoreXJudges, scoreItem.getTermsList());
+
+                    }
+                });
+
+
+                if (Score.TypeEnum.审查项.type.equals(score.getType())) {
+                    score.setScore(CScore.get());
+                } else if (Score.TypeEnum.评分项.type.equals(score.getType())) {
+                    score.setScore(TScore.get());
+
+                    //加入总分
+                    fScore.accumulateAndGet(score.getScore(), (x, y) -> (x.add(y)));
+                }
+
+            });
+
+            //重新计算并赋值
+            bidPackage.setScores(scores);
+            //计算总分
+            bidPackage.setFinalScore(fScore.get());
+        });
+
+
+        List<BidPackage> collect = bidPackages
+                .stream()
+                .sorted(Comparator.comparing(BidPackage::getFinalScore).reversed())
+                .collect(Collectors.toList());
+
+
+        //按总分排序,得分高的排前面
+        collect.forEach(b -> {
+            b.setRanking(collect.indexOf(b) + 1);
+        });
+
+
+        return collect;
+    }
+
+    /**
+     * 获取审查项的评分结果
+     *
+     * @param bid
+     * @param scoreDetailsList
+     * @return
+     */
+    BigDecimal getFinalReviewScore(String bid, List<ScoreDetails> scoreDetailsList) {
+        AtomicReference<BigDecimal> fScore = new AtomicReference<>(BigDecimal.ONE);
+        scoreDetailsList.forEach(sd -> {
+            sd.getScoreXSuppliers()
+                    .stream()
+                    .filter(ss -> ss.getBidPackageId().equals(bid))                 //当前供应商的评分
+                    .forEach(ss -> {
+                        //所有评委的评分中,有一个不通过则不通过
+                        if (ss.getScore().compareTo(new BigDecimal(-1)) == 0) {
+                            fScore.set(new BigDecimal(-1));
+                        }
+                    });
+        });
+        return fScore.get();
+    }
+
+    /**
+     * 获取报价项的评分结果
+     *
+     * @param bid
+     * @param scoreDetailsList
+     * @return
+     */
+    BigDecimal getFinalScore(String bid, List<ScoreDetails> scoreDetailsList) {
+        AtomicReference<BigDecimal> fScore = new AtomicReference<>(BigDecimal.ZERO);
+        scoreDetailsList.forEach(sd -> {
+            sd.getScoreXSuppliers()
+                    .stream()
+                    .filter(ss -> ss.getBidPackageId().equals(bid))                 //当前供应商的评分
+                    .forEach(ss -> {
+                        //所有评委的评分求和
+                        fScore.accumulateAndGet(ss.getScore(), (x, y) -> (x.add(y)));
+                    });
+        });
+
+        //获取有权限当前评审因素评委的数量
+        List<String> judges = scoreDetailsList.stream().map(sd -> sd.getJudge().getLoginName()).distinct().collect(Collectors.toList());
+        //返回除以评委数量的
+        if (CheckUtil.isEmpty(judges)) {
+            return BigDecimal.ZERO;
+        }
+        return fScore.get().divide(new BigDecimal(judges.size()), 2, BigDecimal.ROUND_HALF_UP);
+    }
+
+    /**
+     * 评分标准每一项赋值
+     *
+     * @param bidPackageId
+     * @param scoreDetailsList
+     * @param scoreItemId
+     * @param scoreXJudges
+     * @param termsList
+     */
+    void getFinalScore(String bidPackageId, List<ScoreDetails> scoreDetailsList, String scoreItemId, List<ScoreXJudge> scoreXJudges, List<ScoreTerms> termsList) {
+        Optional<Long> op = scoreXJudges
+                .stream()
+                .filter(sj -> sj.getScoreItemId().equals(scoreItemId))
+                .map(sj -> sj.getJudgeSelects().stream().filter(sjs -> sjs.isChecked()).count())         //有打分权限的评委数量
+                .reduce((a, b) -> a + b);
+
+        Long count = 0l;
+        if (!op.isPresent()) {
+            return;
+        }
+
+        count = op.get();
+
+        for (ScoreTerms terms : termsList) {
+            //获取评委打分合计
+            Optional<BigDecimal> reduce = scoreDetailsList
+                    .stream()
+                    .filter(sd -> sd.getScoreItemId().equals(scoreItemId) && sd.getTermsSn().equals(terms.getSn()))
+                    .flatMap(sd -> sd.getScoreXSuppliers().stream().filter(ss -> ss.getBidPackageId().equals(bidPackageId)).map(ss -> ss.getScore()))
+                    .reduce((a, b) -> a.add(b));
+
+            if (reduce.isPresent()) {
+                terms.setScore(reduce.get().divide(new BigDecimal(count), 2, BigDecimal.ROUND_HALF_UP));
+            }
+        }
+    }
+
+
+    /**
+     * 获取报价项评分
+     *
+     * @param bid
+     * @param scoreDetailsList
+     * @return
+     */
+    ScoreXSupplier getFinalQuoteScore(String bid, List<ScoreDetails> scoreDetailsList) {
+        for (ScoreDetails sd : scoreDetailsList) {
+            for (ScoreXSupplier ss : sd.getScoreXSuppliers()) {
+                if (ss.getBidPackageId().equals(bid)) {
+                    return ss;
+                }
+            }
+        }
+        return null;
+    }
+
+
+    /**
+     * 获取轮次、分包、评审因素、评委评分结果
+     *
+     * @param roundsId
+     * @param packageNumber
+     * @param bidPackageId
+     * @param judgeSelects
+     */
+    @Override
+    public void getFinalScore(String roundsId, String packageNumber, ScoreItem scoreItem, String bidPackageId, List<JudgeSelect> judgeSelects) {
+        List<ScoreDetails> list = scoreDetailsDao.findByRoundsIdAndPackageNumber(roundsId, packageNumber);
+
+        //指定评审因素的评分集合
+        List<ScoreDetails> scoreDetails = list.stream().filter(si -> scoreItem.getId().equals(si.getScoreItemId())).collect(Collectors.toList());
+
+        judgeSelects
+                .stream()
+                .filter(judgeSelect -> judgeSelect.isChecked())
+                .forEach(judgeSelect -> {
+
+                    FMap map = new HashFMap();
+
+                    //获取评分标准的平均分
+                    scoreDetails
+                            .stream()
+                            .filter(sd -> sd.getJudge().getUserId().equals(judgeSelect.getUserId()))
+                            .forEach(sd -> {
+                                Optional<BigDecimal> first = sd.getScoreXSuppliers().stream().filter(ss -> ss.getBidPackageId().equals(bidPackageId)).map(ScoreXSupplier::getScore).findFirst();
+                                if (first.isPresent()) {
+                                    map.p(sd.getTermsSn(), first.get());
+                                }
+                            });
+
+                    //评分结果保存到map中
+                    judgeSelect.setMap(map);
+
+                });
+
+
+        //可以评分的评委数量
+        long count = scoreItem.getJudgeSelects()
+                .stream()
+                .filter(judgeSelect -> judgeSelect.isChecked())
+                .count();
+
+        scoreItem.getTermsList().forEach(terms -> {
+            Optional<BigDecimal> reduce = scoreDetails
+                    .stream()
+                    .filter(sd -> sd.getTermsSn().equals(terms.getSn()))                            //获取对应评分标准的评分
+                    .flatMap(sd -> sd.getScoreXSuppliers().stream().filter(ss -> ss.getBidPackageId().equals(bidPackageId)).map(ss -> ss.getScore()))
+                    .reduce((a, b) -> a.add(b));
+
+            if (reduce.isPresent()) {
+                terms.setScore(reduce.get().divide(new BigDecimal(count), 2, BigDecimal.ROUND_HALF_UP));
+            }
+
+        });
+
+
+    }
+
+
+}
+

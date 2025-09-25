@@ -1,0 +1,184 @@
+package com.huazhou.docTemplate.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.docTemplate.dao.DocTemplateDao;
+import com.huazhou.docTemplate.dto.DocFinder;
+import com.huazhou.docTemplate.entity.DocTemplate;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.Predicate;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+public class DocTemplateServImpl extends BaseServiceImpl<DocTemplate, String> implements DocTemplateServ {
+    @Autowired
+    DocTemplateDao docTemplateDao;
+
+    @Override
+    @Transactional
+    public int save(DocTemplate docTemplate) {
+        DocTemplate old = null;
+        if (!CheckUtil.isEmpty(docTemplate.getId())) {
+            old = docTemplateDao.getOne(docTemplate.getId());
+        }
+
+        User user = getUser();
+        if (CheckUtil.isEmpty(old)) {
+            docTemplate.setId(getAutoId());
+            docTemplate.setCreateBy(user.getUserId());
+            docTemplate.setCreatorName(user.getUserName());
+            docTemplate.setCreateTime(DateUtil.now());
+        } else {
+            docTemplate.setId(old.getId());
+            docTemplate.setCreateBy(old.getCreateBy());
+            docTemplate.setCreatorName(old.getCreatorName());
+            docTemplate.setCreateTime(old.getCreateTime());
+        }
+
+        docTemplate.setUpdateBy(user.getUserId());
+        docTemplate.setUpdateTime(DateUtil.now());
+
+        docTemplateDao.save(docTemplate);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public int deleteByIds(String ids) {
+        docTemplateDao.deleteByIds(Arrays.asList(ids.split(",")));
+        return 0;
+    }
+
+    @Override
+    public Page<DocTemplate> find(DocFinder f) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.equal(root.get("status"), CheckUtil.isEmpty(f.getStatus()) ? DocTemplate.Status.启用.status : f.getStatus()));
+
+
+            if (CheckUtil.isNotEmpty(f.getType())) {
+                predicates.add(criteriaBuilder.equal(root.get("type"), f.getType()));
+            }
+
+            if (!CheckUtil.isEmpty(f.getName())) {
+                predicates.add(criteriaBuilder.like(root.get("name"), "%" + f.getName() + "%"));
+
+            }
+            if (!CheckUtil.isEmpty(f.getCategory())) {
+                predicates.add(criteriaBuilder.equal(root.get("category"), f.getCategory()));
+            }
+            if (!CheckUtil.isEmpty(f.getNo())) {
+                predicates.add(criteriaBuilder.like(root.get("no"), "%" + f.getNo() + "%"));
+            }
+
+            return criteriaQuery.where(criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return docTemplateDao.findAll(query, new PageRequest(f.getPageNo(), f.getPageSize()));
+
+    }
+
+    @Override
+    public Map findParam() {
+        return new HashFMap<>()
+                .p("type", DocTemplate.Type.getList())
+                .p("category", DocTemplate.Category.getList())
+                .p("status", DocTemplate.Status.getList());
+    }
+
+    @Override
+    public DocTemplate getById(String id) {
+        return docTemplateDao.findOne(id);
+    }
+
+    @Override
+    public List<DocTemplate> getByType(String type) {
+        Integer t = DocTemplate.Type.getTypeByTips(type);
+        if (t == 100) {
+            return null;
+        }
+        List<DocTemplate> list = docTemplateDao.findByType(t);
+
+        if(CheckUtil.isEmpty(list)){
+            return null;
+        }
+
+        //过滤掉物理不存在的
+        list.forEach(docTemplate -> {
+            List<UploadFile> docList = docTemplate.getDocList();
+            List<UploadFile> collect = docList
+                    .stream()
+                    .filter(f -> {
+                        File file = FileUtil.getFileBySavePath(f.getLocalPath());
+                        return (null != file) ? true : false;
+                    })
+                    .collect(Collectors.toList());
+            docTemplate.setDocList(collect);
+        });
+
+        //返回模板文件不为空的
+        return list.stream().filter(docTemplate -> !CheckUtil.isEmpty(docTemplate.getDocList())).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<DocTemplate> getByNo(String no) {
+        List<DocTemplate> list = docTemplateDao.findByNo(no);
+
+        if(CheckUtil.isEmpty(list)){
+            return null;
+        }
+
+        //过滤掉物理不存在的
+        list.forEach(docTemplate -> {
+            List<UploadFile> docList = docTemplate.getDocList();
+            List<UploadFile> collect = docList
+                    .stream()
+                    .filter(f -> {
+                        File file = FileUtil.getFileBySavePath(f.getLocalPath());
+                        return (null != file) ? true : false;
+                    })
+                    .collect(Collectors.toList());
+            docTemplate.setDocList(collect);
+        });
+
+        //返回模板文件不为空的
+        return list.stream().filter(docTemplate -> !CheckUtil.isEmpty(docTemplate.getDocList())).collect(Collectors.toList());
+    }
+
+    @Override
+    public int start(String id) {
+        DocTemplate template = docTemplateDao.findOne(id);
+        template.setStatus(DocTemplate.Status.启用.status);
+        docTemplateDao.save(template);
+        return 0;
+    }
+
+    @Override
+    public int stop(String id) {
+        DocTemplate template = docTemplateDao.findOne(id);
+        template.setStatus(DocTemplate.Status.禁用.status);
+        docTemplateDao.save(template);
+        return 0;
+    }
+
+
+}

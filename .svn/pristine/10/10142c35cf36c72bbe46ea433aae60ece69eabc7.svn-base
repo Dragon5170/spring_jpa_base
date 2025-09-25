@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+        $(function () {
+            view(id)
+            loadApproves(id)
+        })
+
+        function view(id) {
+            loadData('/acceptance/view?id=' + id, function (item) {
+
+                ppp(item.data)
+
+                showContract(item.data.contract)
+                $('#form-add').toForm(item.data)
+                if(item.data.goodsList){
+                    item.data.goodsList.forEach((data)=>{
+                        addGoods(data)
+                    })
+                }
+                if (item.data.acceptTaskArray) {
+                    let html = ''
+                    item.data.acceptTaskArray.forEach((data, idx) => {
+                        html += '<tr>\n' +
+                            '<td>' + (++idx) + '</td>\n' +
+                            '<td>' + data.stepName + '</td>\n' +
+                            '<td>' + data.dateTime + '</td>\n' +
+                            '<td>' + (data.userName?data.userName:'') + '</td>\n' +
+                            '<td>' + data.group + '</td>\n' +
+                            '<td>' + data.comment + '</td>\n' +
+                            '<td>' + addAttaches(data.attachList) + '</td>\n' +
+                            '</tr>'
+                    })
+
+                    $('#task_table > tbody').html(html)
+                }
+
+                if(item.data.status==2){
+                    $('#showPdfButton').show()
+                }
+
+            })
+        }
+
+        function showContract(contract) {
+            if(!contract){
+                return
+            }
+
+            //附件
+            if (contract.officialArray) {
+                contract.officialArray.forEach(function (data) {
+                    let html = '<li>' +
+                        '<a href="' + data.filePath + '" target="_blank">' + data.fileName + '</a>' +
+                        '<button class="btn btn-sm" style="margin-left: 5px;" onclick="showUploadFile(\'' + data.filePath + '\',\'' + data.fileName + '\') ">查看</button>'+
+                        '</li>'
+                    $('#attach_file').append(html);
+                })
+            }
+        }
+
+        function addGoods(data) {
+            let index = $('#contract-table > tbody > tr').length;
+            let html = ''
+            html += '<tr>' +
+                '<td>' + (index + 1) + '</td>   ' +
+                '<td>' + data.name + '</td>   ' +
+                '<td>' + (data.brand ? data.brand : '') + '</td>   ' +
+                '<td>' + (data.model ? data.model : '') + '</td>   ' +
+                '<td>' + data.specification + '</td>   ' +
+                '<td>' + data.quantity + '</td>   ' +
+                '<td>' + (data.unit ? data.unit : '') + '</td>   ' +
+                '<td>' + data.price + '</td>' +
+                '<td>' + (Number(data.price) * Number(data.quantity)) + '</td>' +
+                '</tr>';
+            $('#contract-table > tbody').append(html);
+        }
+
+        function addAttaches(attachList) {
+            let html = ''
+            attachList.forEach((data) => {
+                html += '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                html += '<button class="btn btn-sm" style="margin-left: 5px;" onclick="showUploadFile(\'' + data.filePath + '\',\'' + data.fileName + '\') ">查看</button>'
+                //html += '<button class="btn btn-sm" style="margin-left: 5px;" onclick="downloadBigFile(\'' + data.filePath + '\',\'' + data.fileName + '\',1) ">查看</button>'
+            })
+            return html
+        }
+
+
+        function showPdf() {
+            loadData('/acceptance/pdf/view?id=' + id,function (item){
+                window.open(item.url, 'showPdf')
+            })
+        }
+
+    </script>
+</head>
+<body>
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <input type="hidden" name="contractId">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;项目基本信息
+                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal flowPath" type="button"
+                        style="float: right;height: 30px;width: 70px;font-size: 14px;margin-left: 5px;"><i
+                        class="layui-icon layui-icon"></i> 流程说明
+                </button>
+                <button id="showPdfButton" onclick="showPdf()" class="layui-btn layui-btn-sm layui-btn-radius"
+                        type="button" style="display:none;float: right;height: 30px;width: 70px;font-size: 14px;">验收单
+                </button>
+                <br class="clear">
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify">
+                         <span>
+                            项目名称:&nbsp;&nbsp;&nbsp;
+                         </span>
+                    </label>
+                    <div class="input-box">
+                        <input type="text" name="projectName" readonly required="" class="form-control noreadonly"
+                               value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="projectNumber" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购方式：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="purchaseWay" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>采购单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="deptName" readonly required="" class="form-control noreadonly"
+                               value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>负责人:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="managerLeader" readonly required="" class="form-control noreadonly"
+                               value=""
+                               placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同金额(元)：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="amount" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同名称：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="contractName" readonly required="" maxlength="11"
+                               class="form-control noreadonly"
+                               placeholder="" value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>合同编号：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="contractNo" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>交付日期：</span></label>
+                    <div class="input-box">
+                        <input type="text" readonly required="" class="form-control noreadonly"
+                               placeholder=" " name="deliveryTime">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>项目复杂度：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="complexity" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>验收级别：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="levelName" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>归口管理部门：</span></label>
+                    <div class="input-box">
+                        <input type="text" name="directorName" readonly required="" class="form-control noreadonly"
+                               placeholder=" " value="">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>验收明细
+            </div>
+            <table id="contract-table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;">序号</th>
+                    <th scope="col" style="text-align: center;">项目内容</th>
+                    <th scope="col" style="text-align: center;">品牌</th>
+                    <th scope="col" style="text-align: center;">型号</th>
+                    <th scope="col" style="text-align: center;">规格参数</th>
+                    <th scope="col" style="text-align: center;">数量</th>
+                    <th scope="col" style="text-align: center;">计量单位</th>
+                    <th scope="col" style="text-align: center;">单价（元）</th>
+                    <th scope="col" style="text-align: center;">总价（元）</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+
+            <div class="layui-col-xs12 isShowNotEq" style="display: none">
+                <label class="huazhou_text-justify"><span>设备清单：</span></label>
+                <div class="input-box2" style="width:92%;">
+                    <ul id="equipment_list"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12 isShowNotEq" style="display: none">
+                <label class="huazhou_text-justify"><span>设备参数：</span></label>
+                <div class="input-box2" style="width:92%;">
+                    <ul id="equipment_parameters"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12 isShowEq" style="display: none">
+                <label class="huazhou_text-justify"><span>零星采购报价单：</span></label>
+                <div class="input-box2" style="width:92%;">
+                    <ul id="quotation"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12 isShowEq" style="display: none">
+                <label class="huazhou_text-justify"><span>进口产品参数附件：</span></label>
+                <div class="input-box2" style="width:92%;">
+                    <ul id="imports_file"></ul>
+                </div>
+            </div>
+            <div class="layui-col-xs12">
+                <label class="huazhou_text-justify" style="width: 140px"><span>合同正文：</span></label>
+                <div class="input-box2" style="width:90%;">
+                    <ul id="attach_file"></ul>
+                </div>
+            </div>
+
+        </div>
+        <div class="table-form-width" style="display: none" id="agreement_supplier">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;协议供应商信息
+            </div>
+            <table id="agreement_supplier_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;">序号</th>
+                    <th scope="col" style="text-align: center;">供应商名称</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;验收记录
+            </div>
+            <table id="task_table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;">序号</th>
+                    <th scope="col" style="text-align: center;">验收环节</th>
+                    <th scope="col" style="text-align: center;">操作时间</th>
+                    <th scope="col" style="text-align: center;">操作人员</th>
+                    <th scope="col" style="text-align: center;">验收成员</th>
+                    <th scope="col" style="text-align: center;">验收意见</th>
+                    <th scope="col" style="text-align: center;">相关附件</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;"></tbody>
+            </table>
+        </div>
+
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审核记录</div>
+            <table id="approves_table" class="table table-bordered">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">环节</th>
+                    <th scope="col" style="text-align: center;">审核结果</th>
+                    <th scope="col" style="text-align: center;">审核意见</th>
+                    <th scope="col" style="text-align: center;">审核人员</th>
+                    <th scope="col" style="text-align: center;">审核时间</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="form-group">
+            <div class=" " style="text-align: center">
+                <button onclick="layer_close()"
+                        class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+</body>
+<script>
+    $(".flowPath").click(function (){
+    window.open("/img/acceptanceProcess.png");
+})
+</script>
+</html>

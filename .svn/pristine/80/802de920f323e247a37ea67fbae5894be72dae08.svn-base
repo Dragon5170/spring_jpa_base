@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let purchaseContent = {}
+        let items = []
+        let packageNo = getUrlPara('packageNo')
+        let projectType = getUrlPara('projectType')
+        let hire = getUrlPara('hire')
+
+        function getParentContent(packageNo) {
+            purchaseContent = parent.window[1].getContentByPackNo(packageNo)
+        }
+
+        function save() {
+            $.ajax({
+                url: '/ndasset/assetForm/checkDepartmentalAssets',
+                type: "post",
+                dataType: "json",
+                async: true,
+                data:$('#form-add').serialize(),
+                success: function (result) {
+                    if (result.code == 500) {
+                        layer.alert(result.msg+"是否继续保存？",{icon:0,shade: [0.1,'#fff']},function(){
+                            saveProject();
+                        });
+                        // $.modalConfirm(result.msg+"是否继续保存？", function() {
+                        //     saveProject();
+                        // });
+                        //showAlert(result.msg);
+                        //return false;
+                    }else {
+                        saveProject();
+                    }
+                }
+            });
+
+
+        }
+
+        function saveProject() {
+            purchaseContent = $('#form-add').toJson(1);
+
+            if (!purchaseContent.packageNo) {
+                showAlert('请填写包编号')
+                return
+            }
+            if (!purchaseContent.packageName) {
+                showAlert('请填写包名称')
+                return
+            }
+            if(projectType == 3 && hire == 1){
+            }else {
+                if (!purchaseContent.amount) {
+                    showAlert('包预算不能为空')
+                    return
+                }
+            }
+
+            if (purchaseContent.items.length < 1) {
+                showAlert('采购明细不能为空')
+                return
+            }
+
+
+            let msg
+            purchaseContent.items.forEach(function (i) {
+                if (!i.itemName) {
+                    msg = '名称不能为空'
+                }
+                if (!i.param) {
+                    msg = '规格/参数不能为空'
+                }
+                if (!i.purchaseNum) {
+                    msg = '数量填写不正确'
+                }
+                if (!i.measurement) {
+                    msg = '计量单位不能为空'
+                }
+                if(projectType == 3 && hire == 1){
+                }else {
+                    if (!i.price) {
+                        msg = '小计填写不正确'
+                    }
+                }
+
+            })
+
+            if (msg) {
+                showAlert(msg)
+                return;
+            }
+
+            parent.window[1].addPurchaseContent(purchaseContent)
+
+            closeWin()
+        }
+
+        function addRow(item) {
+            let index = $("#table > tbody > tr").length;
+            let html = '<tr>\n' +
+                // '<td style="text-align: center">' + (index + 1) + '</td>' +
+                '<td style="position: relative;"><input type="text" class="form-control" id="items[' + (index) + '].itemName" name="items[' + (index) + '].itemName" value="' + (item ? item.itemName : '') + '" >' +
+                '<input type="hidden" class="form-control" name="items[' + (index) + '].purchaseItem" value="' + (item ? item.purchaseItem : '') + '" >' +
+                '<i class="fa fa-search" onClick="selectCategoryTree(this)" style="position: absolute;right: 20px;top: 20px;color: #1e9fff;"></i>'+
+                '</td>\n' +
+                '<td><input type="text" class="form-control" maxlength="200" name="items[' + (index) + '].param" value="' + (item ? item.param : '') + '"></td>\n' +
+                '<td><input type="text" class="form-control" name="items[' + (index) + '].purchaseNum" onkeyup=\"this.value=this.value.replace(/[^0-9.]/g,\'\')\" min="0" value="' + (item ? item.purchaseNum : '') + '" onBlur="updateNum(this)"></td>\n' +
+                '<td><input type="text" class="form-control" name="items[' + (index) + '].measurement" value="' + (item ? item.measurement : '') + '"></td>\n' +
+                '<td><input type="text" class="form-control" name="items[' + (index) + '].price" min="0" onBlur="updatePrice(this)"  oninput=\"inputnum(this)\"  onkeyup=\"this.value=this.value.replace(/[^0-9.]/g,\'\')\" value="' + (item ? item.price : '') + '">' +
+                '<td><input type="number" class="form-control countprice" name="items[' + (index) + '].total" min="0" readonly value="' + (item ? item.total : '') + '">' +
+                '</td>\n' +
+                '<td>\n' +
+                '    <button class="btn btn-primary btn-sm btnsc" href="javascript:;" onclick="delRow(this)"\n' +
+                '            style="color:#ff0000;"><i class="fa fa-times" aria-hidden="true"></i>&nbsp;删除\n' +
+                '    </button>\n' +
+                '</td>\n' +
+                '</tr>'
+            $('#table > tbody').append(html)
+        }
+
+        function delRow(obj) {
+            $(obj).parent().parent().remove();
+            updateCount();
+        }
+
+        function changeListener() {
+            let data = $('#form-add').toJson(1);
+            if (!data || data.items.length < 1) {
+                return
+            }
+
+            let amount = 0
+            data.items.forEach(function (i) {
+                amount += Number(i.price)
+            })
+            $('#amount').val(amount)
+
+        }
+
+        //采购内容 数量更改 修改总价
+        function updateNum(obj){
+            var number = $(obj).val();
+            // if (!(/(^[1-9]\d*$)/.test(number))) {
+            // 　　　layer.msg("必须输入正整数",{icon:2,time: 1500,shade: [0.1,'#fff']},function(){
+            // 		$.parentReload();
+            // 	});
+            // 		$(obj).val("");
+            // 　　　　　　return false;
+            // 　}
+            var onePrice = $(obj).parent().next().next().children().val();
+            //var countPrice = number*onePrice;
+            var countPrice = Number(number) * Number(onePrice);
+            if(number == null || number=='NaN'){
+                countPrice = 0;
+            }
+
+            $(obj).parent().next().next().next().children().val(countPrice.toFixed(2));
+            updateCount();
+        }
+        //采购内容 单价更改 修改总价
+        function updatePrice(obj){
+            var number = $(obj).parent().prev().prev().children().val();
+            var onePrice = $(obj).val();
+            //var countPrice = number*onePrice;
+            var countPrice = Number(number) * Number(onePrice);
+            if(onePrice == null || number=='NaN'){
+                countPrice = 0;
+            }
+            $(obj).parent().next().children().val(countPrice.toFixed(2));
+            updateCount();
+        }
+        //采购内容 总价更改 修改项目预算
+        function updateCount(){
+            var countprice = 0;
+            $(".countprice").each(function(){
+                var price = $(this).val();
+                price = parseFloat(price);
+                countprice = countprice + price;
+            });
+            $("#amount").val(countprice);
+
+
+        }
+
+        let v_curent_obj
+
+        // function selectCategoryTree(obj) {
+        //     v_curent_obj = obj;
+        //     var url = "/asset/cATEGORY/selectCategoryTree/0004000100010001";
+        //     tree_layer_show_proB("选择采购目录", url, '500', '680');
+        // }
+        //
+        // function setCategoryValue(id, name) {
+        //     $(v_curent_obj).val(name);
+        //     $(v_curent_obj).next().val(id);
+        // }
+
+        /*采购目录树*/
+        function selectCategoryTree(obj) {
+            v_curent_obj = obj;
+            var id =   "A"   ;
+            var url = "/ndasset/cATEGORY/selectCategoryTree/" + id;
+            tree_layer_show("选择采购目录", url, '780', '480');
+        }
+
+        function setCategoryValue(id,name) {
+            // $(v_curent_obj).val(name);
+            // $(v_curent_obj).next().val(id);
+
+            $(v_curent_obj).prev().prev().val(name);
+            $(v_curent_obj).prev().val(id);
+        }
+
+
+        $(function () {
+
+            if (!packageNo) {
+                addRow()
+                return
+            }
+
+            getParentContent(packageNo)
+            if (purchaseContent) {
+                $('#packageNo').val(purchaseContent.packageNo)
+                $('#packageName').val(purchaseContent.packageName)
+                $('#amount').val(purchaseContent.amount)
+                purchaseContent.items.forEach(function (item) {
+                    addRow(item)
+                })
+            }
+        });
+    </script>
+</head>
+<body>
+<!--<form class="layui-card-box">
+    &lt;!&ndash;查询表头&ndash;&gt;
+    <div class="layui-collapse layui-border-title layui-card">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title">
+                <div class="layui-col-xs6 text-s" style="text-shadow: none;color: #333;font-weight: bold;">
+                    <strong> <i class="fa fa-server c_ea3c14" style="color: #ed5565;"></i> </strong>新增包
+                </div>
+                <i class="layui-icon layui-colla-icon"></i></div>
+        </div>
+    </div>
+</form>-->
+<form class="form-horizontal m" id="form-add" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;包信息</div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>包编号:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" id="packageNo" maxlength="100" name="packageNo" class="form-control"
+                               placeholder=""
+                               >
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>包名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" id="packageName" maxlength="100" name="packageName" class="form-control"
+                               placeholder=""
+                               >
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span><span style="color: #FF0004;width: 5px;">*</span>包预算(元):&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box4">
+                        <input type="text" id="amount" name="amount" readonly class="form-control" placeholder=""
+                               >
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;采购内容</div>
+            <table id="table" class="table table-bordered" style="margin-top: 10px;">
+                <thead>
+                <tr>
+<!--                    <th scope="col" style="text-align: center;width: 60px;">序号</th>-->
+                    <th scope="col" style="text-align: center;">项目内容</th>
+                    <th scope="col" style="text-align: center;">规格/参数</th>
+                    <th scope="col" style="text-align: center;">数量</th>
+                    <th scope="col" style="text-align: center;">计量单位</th>
+                    <th scope="col" style="text-align: center;">单价(元)</th>
+                    <th scope="col" style="text-align: center;">小计(元)</th>
+                    <th scope="col" style="text-align: center;">操作</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+
+                </tbody>
+                <tfoot>
+                <tr>
+                    <td colspan="8" style="text-align: center;">
+                        <button style="background: none;color: #19a4ff;" class="btn btn-primary btn-sm btnsc"
+                                href="javascript:;" title="添加" onclick="addRow()">
+                            <i class="layui-icon layui-icon-add-1"></i>&nbsp;添加
+                        </button>
+                    </td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="save()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    style="background:#16987e;" type="button">保存
+            </button>
+                <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                        style="margin-left: 20px" type="button">关闭
+                </button>
+            </div>
+    </div>
+</form>
+
+</body>
+</html>

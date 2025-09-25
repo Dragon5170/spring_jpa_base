@@ -1,0 +1,163 @@
+package com.huazhou.contract.service;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.contract.dao.ContractChangeAuditMapper;
+import com.huazhou.contract.dao.ContractChangeMapper;
+import com.huazhou.contract.dao.ContractDao;
+import com.huazhou.contract.entity.Contract;
+import com.huazhou.contract.entity.ContractChange;
+import com.huazhou.contract.entity.ContractChangeAudit;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+
+import java.util.Date;
+import java.util.List;
+
+@Service
+public class ContractChangeServImpl  implements ContractChangeServ {
+    @Autowired
+    ContractChangeMapper contractChangeDao;
+    @Autowired
+    ContractChangeAuditMapper contractChangeAiditDao;
+    @Autowired
+    ContractDao contractDao;
+
+
+    @Override
+    public AjaxResult save(ContractChange c) {
+      //  c = newSupplierInfo(c);
+        c.setId(StringUtils.uuid());
+        c.setStatus(ContractChange.Status.待提交.status);
+        c.setCreateTime(new Date());
+        c.setCreateBy(ShiroUtils.getLoginName());
+        if(!CollectionUtils.isEmpty(c.getFileList())){
+            c.setEnclosure(JSONArray.parseArray(JSON.toJSONString(c.getFileList())).toJSONString());
+        }
+        int result = contractChangeDao.insert(c);
+        if(result >0){
+            return AjaxResult.success();
+        }
+        return AjaxResult.error();
+    }
+
+
+/*
+    private ContractChange newSupplierInfo(ContractChange c){
+        Contract contract = contractDao.findOne(c.getContractId());
+        //如果选择供应商名称变更
+        if(c.getType().equals("1")){
+            c.setAfterSupplierAccountName(contract.getSupplierAccountName());
+            c.setAfterSupplierAccountNo(contract.getSupplierAccountNo());
+            c.setAfterSupplierBank(contract.getSupplierBank());
+        }
+        //如果选择供应商账户变更
+        if(c.getType().equals("2")){
+            c.setAfterSupplierName(contract.getSupplierName());
+        }
+        return  c;
+    }
+*/
+
+    @Override
+    public ContractChange getById(String id) {
+        return contractChangeDao.getById(id);
+    }
+
+
+    @Transactional
+    @Override
+    public int submit(String id) {
+        ContractChange  change = new ContractChange();
+        change.setStatus(ContractChange.Status.待审核.status);
+        change.setId(id);
+        change.setSubmitTime(new Date());
+        ContractChangeAudit changeAudit = new ContractChangeAudit();
+        changeAudit.setContractChangeId(id);
+        changeAudit.setStatus(ContractChange.Status.待审核.status);
+        createAudit(changeAudit,"合同变更申请");
+        return contractChangeDao.update(change);
+    }
+
+    @Override
+    public int deleteById(String id) {
+        ContractChange  change = new ContractChange();
+        change.setStatus(ContractChange.Status.已删除.status);
+        change.setId(id);
+        return contractChangeDao.update(change);
+    }
+
+    @Override
+    public List<ContractChange> list(ContractChange c) {
+        return contractChangeDao.list(c);
+    }
+
+    @Override
+    public int update(ContractChange contract) {
+        if(!CollectionUtils.isEmpty(contract.getFileList())){
+            contract.setEnclosure(JSONArray.parseArray(JSON.toJSONString(contract.getFileList())).toJSONString());
+        }
+        return contractChangeDao.update(contract);
+    }
+
+    @Override
+    public ContractChange view(String id) {
+        ContractChange contractChange = getById(id);
+        List<ContractChangeAudit> contractChangeAuditList = contractChangeAiditDao.getByContractChangeId(id);
+        contractChange.setAuditList(contractChangeAuditList);
+        return contractChange;
+    }
+
+    @Transactional
+    @Override
+    public int audit(ContractChangeAudit change) {
+        ContractChange contractChange  = contractChangeDao.getById(change.getContractChangeId());
+        contractChange.setAuditTime(new Date());
+        contractChange.setStatus(change.getStatus());
+        createAudit(change,"合同变更审核");
+       int result =  contractChangeDao.update(contractChange);
+        //如果审核通过修改原合同
+        if(change.getStatus().intValue() ==2){
+            editContract(contractChange);
+        }
+        return result;
+    }
+
+
+    private ContractChangeAudit  createAudit(ContractChangeAudit change,String link){
+        change.setId(StringUtils.uuid());
+        change.setCreateTime(new Date());
+        change.setLink(link);
+        change.setDeptName(ShiroUtils.getUser().getDeptName());
+        change.setCreateBy(ShiroUtils.getLoginName());
+          contractChangeAiditDao.insert(change);
+        return  change;
+    }
+
+
+    @Override
+    public List<ContractChange> auditList(ContractChange finder) {
+        return contractChangeDao.auditList(finder);
+    }
+
+    @Override
+    public List<ContractChange> findChangeLog(ContractChange finder) {
+        return contractChangeDao.findChangeLog(finder);
+    }
+
+
+    /***修改原合同*/
+    private void editContract(ContractChange contractChange) {
+        Contract contract = contractDao.findOne(contractChange.getContractId());
+        contract.setSupplierName(contractChange.getAfterSupplierName());
+        contract.setSupplierBank(contractChange.getAfterSupplierBank());
+        contract.setSupplierAccountName(contractChange.getAfterSupplierAccountName());
+        contract.setSupplierAccountNo(contractChange.getAfterSupplierAccountNo());
+        contractDao.save(contract);
+    }
+}

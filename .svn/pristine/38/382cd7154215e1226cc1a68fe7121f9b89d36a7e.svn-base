@@ -1,0 +1,143 @@
+package com.huazhou.bulletin.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.Finder;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bulletin.dto.BulletinCheck;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.bulletin.service.BulletinServ;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.system.dict.domain.DictData;
+import com.huazhou.project.system.dict.service.IDictDataService;
+import com.huazhou.util.CheckUtil;
+import org.apache.commons.lang.StringEscapeUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class BulletinApi extends BaseController {
+
+    @Autowired
+    BulletinServ bulletinServ;
+    @Autowired
+    IDictDataService dictDataService;
+
+    @RequestMapping("/bulletin/save")
+    public Map save(@RequestBody Bulletin bulletin) {
+        BulletinCheck bulletinCheck = new BulletinCheck(bulletin);
+        //校验参数
+        if(bulletinCheck.hasErrors()){
+            return ResultUtil.error(bulletinCheck.getMsg());
+        }
+        //保存公告
+        int r = bulletinServ.save(bulletin);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/delete")
+    public Map delete(String ids) {
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.error("ids 不能为空");
+        }
+
+        int r = bulletinServ.delete(ids);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/online")
+    public Map online(String ids) {
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.error("ids 不能为空");
+        }
+
+        int r = bulletinServ.online(ids);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/offline")
+    public Map offline(String ids) {
+        if(CheckUtil.isEmpty(ids)){
+            return ResultUtil.error("ids 不能为空");
+        }
+
+        int r = bulletinServ.offline(ids);
+        if (r == 0)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    @RequestMapping("/bulletin/get")
+    public Map get(String id) {
+        if(CheckUtil.isEmpty(id)){
+            return ResultUtil.error("id不能为空");
+        }
+        Bulletin bulletin = bulletinServ.getById(id);
+        if(CheckUtil.isEmpty(bulletin)){
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(bulletin.toMap());
+    }
+
+    @RequestMapping("/bulletin/find")
+    public Map find(Finder f) {
+        Page<Bulletin> bulletins = bulletinServ.find(f);
+
+        List<Map> collect = bulletins.getContent().stream().map(Bulletin::toMap).collect(Collectors.toList());
+
+        //添加采购项目信息{项目类别,采购方式}
+        collect.forEach(map -> {
+
+        });
+
+        return ResultUtil.success(bulletins.getTotalElements(),collect);
+    }
+
+    @RequestMapping("/bulletin/type/count")
+    public Map typeCount() {
+        return ResultUtil.success(bulletinServ.typeCount());
+    }
+
+    @RequestMapping("/bulletin/online/find")
+    public Map findOnlineByTime(Finder f) {
+        List<Bulletin> list = bulletinServ.findOnlineByTime(f);
+        return ResultUtil.success(list);
+    }
+
+     /**審核**/
+    @RequestMapping("/bulletin/audit")
+    public Map audit(@RequestBody Bulletin bulletin) {
+        int r = bulletinServ.audit(bulletin);
+        if (r == 1)
+            return ResultUtil.success();
+
+        return ResultUtil.error();
+    }
+
+    /**公告类别**/
+    @RequestMapping("/bulletin/getType")
+    public Map getType() {
+        DictData dictData = new DictData();
+        dictData.setDictType("notice_type");
+        List<DictData> dictDataList = dictDataService.selectDictDataList(dictData);
+        return ResultUtil.success(dictDataList);
+    }
+}

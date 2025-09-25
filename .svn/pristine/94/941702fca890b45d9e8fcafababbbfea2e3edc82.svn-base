@@ -1,0 +1,201 @@
+package com.huazhou.room.service;
+
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.bulletin.entity.Bulletin;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.room.dao.RoomBookingDao;
+import com.huazhou.room.entity.RoomBooking;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.LockUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import javax.transaction.Transactional;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+
+@Service
+public class RoomBookingServImpl extends BaseServiceImpl<RoomBooking, String> implements RoomBookingServ {
+    @Autowired
+    RoomBookingDao roomBookingDao;
+
+    @Override
+    @Transactional
+    public int save(RoomBooking roomBooking) {
+        if (!LockUtil.lock(roomBooking.getConferenceRoom().getId())) {
+            return 2;
+        }
+
+        try {
+            //如果是新增
+            if (CheckUtil.isEmpty(roomBooking.getId())) {
+                roomBooking.setId(getAutoId());
+            } else {
+                //如果是编辑
+                roomBookingDao.delete(roomBooking.getId());
+            }
+
+            //判断时间是否重叠
+            if (checkTimeFail(roomBooking)) {
+                return 1;
+            }
+
+            //如果没传类型
+            if (CheckUtil.isEmpty(roomBooking.getType())) {
+                roomBooking.setType(RoomBooking.TypeEnum.CONFERENCE.type);
+            }
+
+            User user = getUser();
+            roomBooking.setCreator(user.getUserName());
+            roomBooking.setCreateBy(user.getUserId());
+            roomBooking.setCreateTime(new Date());
+            roomBooking.setUpdateBy(user.getUserId());
+            roomBooking.setUpdateTime(new Date());
+
+
+            //设置预约成功
+            roomBooking.setStatus(RoomBooking.StatusEnum.ENABLE.status);
+            roomBookingDao.save(roomBooking);
+            return 0;
+        } catch (Exception e) {
+            throw e;
+        } finally {
+            LockUtil.unlock(roomBooking.getConferenceRoom().getId());
+        }
+
+    }
+
+    //判断会议室id相同时日期是否重叠,排除已取消的,排除修改时自己的id
+    boolean checkTimeFail(RoomBooking roomBooking) {
+        //判断必须是同一天 并且 结束时间必须大于开始时间 开始时间必须大于今天
+        if (DateUtil.daysBetween(roomBooking.getEndTime(), roomBooking.getStartTime()) != 0
+                || DateUtil.compareTimeNow(roomBooking.getStartTime()) > 0
+                || DateUtil.compareDate(roomBooking.getEndTime(), roomBooking.getStartTime()) < 1) {
+            return true;
+        }
+
+        //根据房间id,开始时间,结束时间查询已有预定
+        List<RoomBooking> list = roomBookingDao
+                .findByStartTimeAndEndTime(
+                        roomBooking.getConferenceRoom().getId(),
+                        roomBooking.getStartTime(),
+                        roomBooking.getEndTime()
+                );
+
+        //过滤掉相同id的
+        return list
+                .stream()
+                .filter(b -> null == roomBooking.getId() || !b.getId().equals(roomBooking.getId()))
+                .findAny()
+                .isPresent();
+    }
+
+    /**
+     * 取消即为删除
+     *
+     * @return
+     */
+    @Override
+    @Transactional
+    public int cancel(RoomBooking roomBooking) {
+//        List<RoomBooking> list = roomBookingDao.findByIds(Arrays.asList(ids.split(",")));
+//        list.forEach(b -> roomBookingDao.delete(b.getId()));
+
+        roomBookingDao.delete(roomBooking);
+        return 0;
+    }
+
+    @Override
+    public RoomBooking getById(String id) {
+        return roomBookingDao.findOne(id);
+    }
+
+    @Override
+    public Page<RoomBooking> find(Finder finder) {
+        Specification query = (Specification<RoomBooking>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            if (CheckUtil.isNotEmpty(finder.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"), finder.getStatus()));
+            } else {
+                predicates.add(criteriaBuilder.greaterThan(root.get("status"), RoomBooking.StatusEnum.CANCEL.status));
+            }
+
+            //关键词搜索
+            if (CheckUtil.isNotEmpty(finder.getKeyword())) {
+                predicates.add(criteriaBuilder.like(root.get("title"), "%" + finder.getKeyword() + "%"));
+            }
+
+            //获取当前单位的公告
+            Dept organ = getOrgan();
+            if (CheckUtil.isNotEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.join("conferenceRoom").get("organId"), organ.getDeptId()));
+            }
+
+            //查询开始时间
+            if (CheckUtil.isNotEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("startTime"), DateUtil.str2Date(finder.getStartTime())));
+            } else {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("startTime"), DateUtil.now()));
+            }
+
+
+            //时间升序
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.asc(root.get("startTime")))
+                    .getRestriction();
+
+        };
+
+        return roomBookingDao.findAll(query, new PageRequest(finder.getPageNo(), 10000));
+    }
+
+    @Override
+    public Page<RoomBooking> findWithRoomName(Finder finder) {
+        Specification query = (Specification<RoomBooking>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //判断状态
+            predicates.add(criteriaBuilder.greaterThan(root.get("status"), RoomBooking.StatusEnum.CANCEL.status));
+
+            //关键词搜索
+            if (CheckUtil.isNotEmpty(finder.getKeyword())) {
+                predicates.add(criteriaBuilder.like(root.join("conferenceRoom").get("name"), finder.getKeyword()));
+            }
+
+            //获取当前单位的公告
+            Dept organ = getOrgan();
+            if (CheckUtil.isNotEmpty(organ)) {
+                predicates.add(criteriaBuilder.equal(root.join("conferenceRoom").get("organId"), organ.getDeptId()));
+            }
+
+            //查询开始时间
+            if (CheckUtil.isNotEmpty(finder.getStartTime())) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("startTime"), DateUtil.str2Date(finder.getStartTime())));
+            } else {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("startTime"), DateUtil.now()));
+            }
+
+
+            //时间升序
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.asc(root.get("startTime")))
+                    .getRestriction();
+
+        };
+
+        return roomBookingDao.findAll(query, new PageRequest(finder.getPageNo(), 10000));
+    }
+}

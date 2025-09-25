@@ -1,0 +1,180 @@
+package com.huazhou.asset.api;
+
+import com.huazhou.asset.dto.AssetFinder;
+import com.huazhou.asset.entity.InventoryCards;
+import com.huazhou.asset.entity.InventoryResult;
+import com.huazhou.asset.entity.InventoryReturn;
+import com.huazhou.asset.service.InventoryCardsSrv;
+import com.huazhou.asset.service.InventoryResultSrv;
+import com.huazhou.asset.service.InventoryReturnSrv;
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@RestController
+public class InventoryResultApi extends BaseController {
+
+    @Autowired
+    InventoryResultSrv inventoryResultSrv;
+    @Autowired
+    InventoryCardsSrv inventoryCardsSrv;
+    @Autowired
+    InventoryReturnSrv inventoryReturnSrv;
+
+    /**
+     * 资产清查查询
+     * 只能查看自己部门的清查
+     *
+     * @param finder
+     * @return
+     */
+    @RequestMapping("/inventory/result/self/find")
+    public Map findByCreate(AssetFinder finder) {
+        finder.setDeptId(getUser().getDeptId());
+
+        Page<InventoryResult> page = inventoryResultSrv.find(finder);
+
+      /*
+       List<InventoryResult> collect = page.getContent()
+                .stream()
+                .map(inventoryResult -> {
+                    List<InventoryCards> list = inventoryCardsSrv.findByInventoryResultId(inventoryResult.getId());
+                    inventoryResult.setInventoryCards(list);
+                    return inventoryResult;
+                })
+                .collect(Collectors.toList());
+      */
+
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/inventory/result/find")
+    public Map find(AssetFinder finder) {
+        Page<InventoryResult> page = inventoryResultSrv.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/inventory/result/list")
+    public Map find(String parentId, String deptName, Integer status) {
+        List<InventoryResult> list = inventoryResultSrv.findByAnnounceId(parentId);
+        List<InventoryResult> collect = list
+                .stream()
+                .filter(ir -> CheckUtil.isEmpty(deptName) ? true : ir.getDeptName().contains(deptName))
+                .filter(ir -> CheckUtil.isEmpty(status) ? true : ir.getStatus().equals(status))
+                .map(inventoryResult -> {
+                    List<InventoryCards> cards = inventoryCardsSrv.findByResultId(inventoryResult.getId());
+                    inventoryResult.setInventoryCards(cards);
+                    return inventoryResult;
+                })
+                .collect(Collectors.toList());
+
+        return ResultUtil.success(collect.size(), collect);
+    }
+
+    @RequestMapping("/inventory/result/submit")
+    public Map submit(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        List<InventoryCards> list = inventoryCardsSrv.findByResultId(id);
+        if (list.stream().anyMatch(ic -> ic.getResult().equals(0))) {
+            return ResultUtil.error("盘点未完成！");
+        }
+
+        int r = inventoryResultSrv.submit(id);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/inventory/result/view")
+    public Map findByCreate(String id) {
+        if (CheckUtil.isEmpty(id)) {
+            return ResultUtil.error();
+        }
+        InventoryResult inventoryResult = inventoryResultSrv.getById(id);
+        return ResultUtil.success(inventoryResult);
+    }
+
+
+    /**
+     * 资产复查退回
+     */
+    @RequestMapping("/inventory/result/sendBack")
+    public Map sendBack(@RequestBody InventoryReturn inventoryReturn) {
+        if (CheckUtil.isEmpty(inventoryReturn.getInventoryResultId())) {
+            return ResultUtil.error();
+        }
+
+        if (CheckUtil.isEmpty(inventoryReturn.getReason()) && CheckUtil.isEmpty(inventoryReturn.getInventoryCardsList())) {
+            return ResultUtil.error("请填写退回原因");
+        }
+
+        int r = inventoryResultSrv.sendBack(inventoryReturn);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success();
+    }
+
+    /**
+     * 资产复查退回记录
+     */
+    @RequestMapping("/inventory/result/sendBack/list")
+    public Map sendBackList(String resultId) {
+        if(CheckUtil.isEmpty(resultId)){
+            return ResultUtil.error();
+        }
+        List<InventoryReturn> list = inventoryReturnSrv.findByInventoryResult(resultId);
+        return ResultUtil.success(list);
+    }
+
+    @RequestMapping("/inventory/result/save")
+    public Map save(@RequestBody InventoryResult inventoryResult) {
+        if (CheckUtil.isEmpty(inventoryResult.getId())) {
+            return ResultUtil.error();
+        }
+
+        //如果包含清查明细信息
+        if(!CheckUtil.isEmpty(inventoryResult.getReviewResultCards())){
+            if(inventoryResult
+                    .getReviewResultCards()
+                    .stream()
+                    .anyMatch(rc->CheckUtil.isEmpty(rc.getInventoryCardsId())|| CheckUtil.isEmpty(rc.getCheckResult()))
+            ){
+                return ResultUtil.error("请选择清查结果！");
+            }
+
+            if(inventoryResult
+                    .getReviewResultCards()
+                    .stream()
+                    .anyMatch(rc->rc.getCheckResult().equals(-1) && CheckUtil.isEmpty(rc.getCheckRemarks()))
+            ){
+                return ResultUtil.error("异常说明不能为空！");
+            }
+
+            inventoryResult
+                    .getReviewResultCards().forEach(rc->{
+                        inventoryCardsSrv.setResult(rc.getInventoryCardsId(),rc.getCheckResult(),rc.getCheckRemarks());
+                    });
+        }
+
+
+        int r = inventoryResultSrv.save(inventoryResult);
+        if (r > 0) {
+            return ResultUtil.error();
+        }
+        return ResultUtil.success(inventoryResult);
+    }
+
+}

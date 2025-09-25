@@ -1,0 +1,47 @@
+package com.huazhou.demand.aop;
+
+import com.huazhou.demand.entity.PurchasePlan;
+import com.huazhou.demand.pojo.ReviewTypeEnum;
+import com.huazhou.demand.service.DemandProjectSrv;
+import com.huazhou.demand.service.ReviewPlanSrv;
+import com.huazhou.util.CheckUtil;
+import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * 实施计划审核通过后创建审查计划
+ */
+
+@Component
+@Aspect
+public class GenReviewPlan {
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+    @Autowired
+    ReviewPlanSrv reviewPlanSrv;
+
+    @AfterReturning(pointcut = "execution(* com.huazhou.demand.service.PurchasePlanSrv.approve(..))",returning = "resultValue")
+    public void after(Object resultValue) {
+        PurchasePlan purchasePlan = (PurchasePlan) resultValue;
+
+        if (!CheckUtil.isEmpty(purchasePlan)
+                && PurchasePlan.StatusEnum.审核通过.status.equals(purchasePlan.getStatus())) {
+            genReviewPlan(purchasePlan);
+        }
+    }
+
+    void genReviewPlan(PurchasePlan plan){
+        //获取采购需求项目是否需要审查
+        boolean b = demandProjectSrv.checkNeedReview(plan.getDemandProjectId());
+        //如果需要审查
+        if(b){
+            //先创建一般审查
+            reviewPlanSrv.createByDemandProjectId(plan.getDemandProjectId(), ReviewTypeEnum.一般审查.type);;
+        }else{
+            //无需审查设置无需审查
+            demandProjectSrv.setDemandProjectReviewType(plan.getDemandProjectId(),ReviewTypeEnum.无需审查.type);
+        }
+    }
+}

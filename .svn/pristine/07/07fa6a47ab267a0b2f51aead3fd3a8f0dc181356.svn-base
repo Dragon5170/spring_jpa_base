@@ -1,0 +1,84 @@
+package com.huazhou.purchase.science.task;
+
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.asset.assetForm.service.IAssetFormService;
+import com.huazhou.project.asset.assetItems.service.IAssetItemsService;
+import com.huazhou.project.system.lsbh.service.ILSBHService;
+import com.huazhou.purchase.science.common.PurchaseStatus;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 项目审批流程结束后的监听器
+ * 审批通过：
+ * 1.更新项目的状态
+ * 2.项目提交备案服务自动备案
+ * 3.更新采购编号
+ * 4.更新审批任务结束状态
+ * 审批失败：
+ * 1.更新项目状态
+ * 2.更新任务状态
+ */
+@Service
+public class PurchaseFlowEnd implements ExecutionListener {
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    ILSBHService lsbhService;
+    @Autowired
+    IAssetFormService assetFormService;
+
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution){
+
+        System.out.println("agree="+delegateExecution.getVariable("agree"));
+        System.out.println("businessKey="+delegateExecution.getProcessBusinessKey());
+
+        AssetForm assetForm = assetFormService.selectAssetFormById(delegateExecution.getProcessBusinessKey());
+
+        //审核结果设置
+        if(delegateExecution.getVariable("agree").equals("1")){
+            //设置审批通过
+            assetForm.setZt(PurchaseStatus.PASSED.status);
+            assetForm.setZtmc(PurchaseStatus.PASSED.tips);
+
+            //设置项目备案
+            assetFormService.saveProjectBid(assetForm);
+
+
+            //获取采购单的编号
+            String number = assetForm.getNumberTmp();
+            //更新采购编号的方法
+            if(!CheckUtil.isEmpty(number)) {
+                //写入正确的字段
+                assetForm.setNumberRule(number);
+                lsbhService.updateLsbhByCgfs(assetForm.getOrganId(), assetForm.getPurchaseMethod(), number);
+            }
+
+        }else{
+            //设置审批失败
+            assetForm.setZt(PurchaseStatus.FAILED.status);
+            assetForm.setZtmc(PurchaseStatus.FAILED.tips);
+
+        }
+
+        assetForm.setShrmc("");
+        assetForm.setAuditDate(DateUtil.now());
+
+        //更新采购单状态
+        assetFormService.updateAssetForm(assetForm);
+
+        //完成任务修改状态
+        wfTaskService.endTask(delegateExecution.getProcessInstanceId());
+
+    }
+}

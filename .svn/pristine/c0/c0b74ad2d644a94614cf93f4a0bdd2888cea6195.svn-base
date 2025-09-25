@@ -1,0 +1,146 @@
+package com.huazhou.equipment.controller;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.equipment.dto.EqFinder;
+import com.huazhou.equipment.dto.EquipmentRegAndAttachs;
+import com.huazhou.equipment.entity.EquipmentCard;
+import com.huazhou.equipment.entity.EquipmentReg;
+import com.huazhou.equipment.service.EquipmentAttachService;
+import com.huazhou.equipment.service.EquipmentCardService;
+import com.huazhou.equipment.service.EquipmentRegService;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+public class EquipmentRegApi extends BaseController {
+    @Autowired
+    EquipmentCardService equipmentCardService;
+    @Autowired
+    EquipmentRegService equipmentRegService;
+    @Autowired
+    EquipmentAttachService equipmentAttachService;
+    @Autowired
+    private IFileService ifileService;
+    @RequestMapping("/system/equipment_reg/save")
+    public Map save(@RequestBody EquipmentReg equipmentReg) {
+        if (CheckUtil.isEmpty(equipmentReg.getManufacturer())
+                || CheckUtil.isEmpty(equipmentReg.getName())) {
+            return ResultUtil.error("名称、制造商、单据号不能为空");
+        }
+
+        String id = equipmentRegService.save(equipmentReg);
+        return ResultUtil.success(new HashFMap<>().p("id", id));
+    }
+
+    @RequestMapping("/system/equipment_reg/save_attach")
+    public Map save(@RequestBody EquipmentRegAndAttachs attaches) {
+        equipmentRegService.createAttachByEquipmentReg(attaches.getId(), attaches.getAttaches());
+        return ResultUtil.success();
+    }
+
+
+    @RequestMapping("/system/equipment_reg/find")
+    public Map save(EqFinder finder) {
+        Page page = equipmentRegService.find(finder);
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+    @RequestMapping("/system/equipment_reg/{id}")
+    public Map getReg(@PathVariable("id") String id) {
+        EquipmentReg equipmentReg = equipmentRegService.getById(id);
+        if (CheckUtil.isEmpty(equipmentReg)) {
+            return ResultUtil.error("id不能为空");
+        }
+
+        equipmentReg.setFileList(ifileService.selectFILEByBusId(equipmentReg.getId()));
+
+        return ResultUtil.success(equipmentReg.toMap());
+    }
+
+    @RequestMapping("/system/equipment_reg/get_attach/{id}")
+    public Map getRegAttach(@PathVariable("id") String id) {
+        EquipmentCard equipmentCard = equipmentCardService.findOneByRegId(id);
+        if (CheckUtil.isEmpty(equipmentCard)) {
+            return ResultUtil.error("id不能为空");
+        }
+
+        return ResultUtil.success(equipmentAttachService.findByCardId(equipmentCard.getId()));
+    }
+
+    @RequestMapping("/system/equipment_reg/delete")
+    public Map delete(String[] ids) {
+        if (CheckUtil.isEmpty(ids)) {
+            return ResultUtil.error("id不能为空");
+        }
+
+        try {
+            equipmentCardService.deleteByRegIds(ids);
+            equipmentRegService.delete(ids);
+        } catch (Exception e) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+
+    /**
+     * 提交申请
+     * @return
+     */
+    @RequestMapping("/system/equipment_reg/tjsq/{id}")
+    public Map tjsq(@PathVariable("id") String id){
+        try {
+            EquipmentReg er = equipmentRegService.findById(id);
+            int r = equipmentRegService.tjsq(er);
+            if(r==0){
+                return ResultUtil.success();
+            }else if(r==1){
+                return ResultUtil.error("请重试");
+            }else if(r==2) {
+                return ResultUtil.error("已在审核中");
+            }else if(r==3){
+                return ResultUtil.error("流程未定义");
+            }else{
+                return ResultUtil.error();
+            }
+        } catch (Exception e) {
+            return ResultUtil.error();
+        }
+    }
+
+
+    @RequestMapping("/system/equipment_reg/finds")
+    public Map saves(EqFinder finder) {
+        Page page = equipmentRegService.find(finder);
+        List<EquipmentReg> items = page.getContent();
+        List legend_data  =  new ArrayList<String>();
+        for (int i=1;i<=30;i++){
+            String s = String.valueOf(i);
+            String sb_nbfl = getByDict("sb_nbfl", s);
+            if ("".equals(sb_nbfl)){
+                break;
+            }else {
+                legend_data.add(sb_nbfl);
+            }
+        }
+        for (EquipmentReg a:items) {
+            a.setLegend_data(legend_data);
+            break;
+        }
+        return ResultUtil.success(page.getTotalElements(), page.getContent());
+    }
+
+}

@@ -1,0 +1,46 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.service.AssetDisposalSrv;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * 资产调拨审批流程结束后的监听器
+ * ${assetDisposeFlowEnd}
+ */
+@Service
+public class AssetDisposeFlowEnd implements ExecutionListener {
+
+    @Autowired
+    AssetDisposalSrv asseDisposalSrv;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        //获取资产入库登记信息
+        Approve approve = new Approve();
+        approve.setAgree(delegateExecution.getVariable("agree").toString());
+        approve.setTaskId(delegateExecution.getProcessBusinessKey());
+        if(!delegateExecution.getVariable("agree").toString().equals("1")){
+            approve.setComment(delegateExecution.getVariable("comment").toString());
+        }
+        asseDisposalSrv.approve(approve);
+
+        //完成任务修改状态
+        wfTaskService.endTask(delegateExecution.getProcessInstanceId());
+
+    }
+}

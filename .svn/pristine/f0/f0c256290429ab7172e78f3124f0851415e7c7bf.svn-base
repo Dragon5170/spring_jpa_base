@@ -1,0 +1,64 @@
+package com.huazhou.bid.judge.entity;
+import com.alibaba.fastjson.JSON;
+
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.bid.judge.dto.Score;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.List;
+import java.util.Map;
+
+/**
+ *项目轮次评分配置信息表
+ * 保存从招标文件中提取的评分规则
+ *
+ * 业务层可通过scoreItemId及评委userId 过滤绑定集合=> 获取某个评委的评审项
+ */
+@Data
+@Table(name = "TB_ROUNDS_SCORE_RULES")
+@Entity
+public class ScoreRules extends BaseEntity {
+
+    //轮次id
+    String roundsId;
+
+    //项目轮次分包编号PackageInformation.packageNumber
+    String packageNumber;
+    //项目轮次分包名称
+    String packageName;
+
+
+
+    //评分标准jsonArray格式保存
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    String scoreArray;
+
+    JSONArray getCoreArray(){
+        return JSONArray.parseArray(scoreArray);
+    }
+
+    public void setScores(List<Score> scores){
+        this.scoreArray = JSON.toJSONString(scores);
+    }
+
+    public List<Score> getScores(){
+        return JSON.parseArray(scoreArray, Score.class);
+    }
+
+    public Map toMap() {
+        return new HashFMap()
+                .append("id", id)
+                .append("createTime", DateUtil.dateTime2Str(createTime))
+                .append("updateTime", DateUtil.dateTime2Str(updateTime))
+                .append("roundsId", roundsId)
+                .append("packageNo", packageNumber)
+                .append("packageName", packageName)
+                .p("scores",getScores());
+    }
+
+}

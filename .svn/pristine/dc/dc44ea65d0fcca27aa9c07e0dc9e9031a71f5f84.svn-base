@@ -1,0 +1,69 @@
+package com.huazhou.purchase.science.task;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.project.asset.assetForm.domain.AssetForm;
+import com.huazhou.project.system.user.domain.User;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+/**
+ * 生物研究所流程控制
+ * 1.根据申请人的岗位判断是否为科研采购，如果是走科研
+ */
+@Service
+public class PurchaseSwyjFlowStart extends AbsPurchaseFlowStart implements ExecutionListener {
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+
+        //启动审核任务修改状态
+        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取采购主表信息
+        AssetForm assetForm = getAssetForm(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //根据申请人的岗位判断是否为科研采购
+        boolean isResearch = organService.getPostsByUserId(organService.getUser().getUserId())
+                .stream()
+                .filter(p -> {
+                    return p.contains("swyj_applicant_ky");
+                })
+                .findAny()
+                .isPresent();
+
+
+        //是科研采购
+        if(isResearch){
+            //获取主表生成的项目负责人
+            String responPerson = assetForm.getResponPerson();
+            //设置流程启动
+            setAsstFormStart(assetForm,responPerson);
+
+
+            map.p("research",1);
+            //先保存id
+            map.p("deptLeader", responPerson);
+
+        }else{
+
+            //从organService中获取当前用户部门领导
+            List<User> users = organService.getDeptLeader("deptLeader",assetForm.getSysDeptId());
+            //设置流程启动
+            setAsstFormStart(assetForm,users);
+
+            //从organService中获取当前用户部门领导
+            setVars("deptLeader",map, users);
+
+            map.p("research",0);
+        }
+
+        //设置流程常量
+        delegateExecution.setVariables(map);
+    }
+
+}

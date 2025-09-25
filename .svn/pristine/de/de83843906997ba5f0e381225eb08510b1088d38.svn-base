@@ -1,0 +1,807 @@
+package com.huazhou.project.system.user.controller;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.*;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.system.dept.domain.Dept;
+import com.huazhou.project.system.dept.service.DeptTransServ;
+import com.huazhou.project.system.dept.service.IDeptService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DtoCheckUtil;
+import com.huazhou.util.ExcelUtils;
+import com.huazhou.util.PasswordCheck;
+import org.apache.poi.hssf.record.DVALRecord;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.apache.shiro.crypto.hash.Md5Hash;
+import org.aspectj.weaver.ast.Var;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import com.huazhou.framework.aspectj.lang.annotation.Log;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.domain.Message;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.post.domain.Post;
+import com.huazhou.project.system.post.service.IPostService;
+import com.huazhou.project.system.role.domain.Role;
+import com.huazhou.project.system.role.service.IRoleService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import org.springframework.web.multipart.MultipartFile;
+
+/**
+ * 用户信息
+ *
+ * @author huazhou
+ */
+@Controller
+public class UserController extends BaseController {
+
+    private String prefix = "system/user";
+
+    @Autowired
+    private IUserService userService;
+
+    @Autowired
+    private IRoleService roleService;
+
+    @Autowired
+    private IPostService postService;
+
+    @Autowired
+    private IDeptService deptService;
+    @Autowired
+    DeptTransServ deptTransServ;
+
+    //获取当前用户的所属单位(包含附加单位)
+    @RequestMapping("/system/organ/user/organ/list")
+    @ResponseBody
+    public Message findOrgans(String deptId) {
+        List<Dept> organs = findOrgans();
+        Dept organ = getOrgan();
+        if (null != organ)
+            for (Dept dept : organs) {
+                if (dept.getDeptId().equals(organ.getDeptId())) {
+                    dept.setCurrent(true);
+                }
+            }
+
+        return Message.ok(new HashFMap<>().p("data", organs));
+    }
+
+    /**返回单位+部门*/
+    @RequestMapping("/system/organ/user/organ")
+    @ResponseBody
+    public Message findOrgan() {
+        Dept organ = getOrgan();
+        Dept dept = getUser().getDept();
+        JSONObject  result = new JSONObject(2);
+        result.put("organ",organ);
+        result.put("dept",dept);
+        return Message.ok(new HashFMap<>().p("data", result));
+    }
+
+
+    /**
+     * 获取当前用户可切换的部门
+     *
+     * @param deptId
+     * @return
+     */
+    @RequestMapping("/system/organ/user/organ/dept/list")
+    @ResponseBody
+    public Message findDeptsByOrganId(String deptId) {
+        //重新获取用户信息(重置部门id导致用户主部门丢失)
+        User user = userService.selectUserById(getUserId());
+
+        Set<HashFMap> collect = deptService.selectDeptAll()
+                .stream()
+                .filter(dept -> deptId.equals(dept.getParentId()))
+                .filter(dept -> user.getDeptId().equals(dept.getDeptId())
+                        || (!CheckUtil.isEmpty(user.getDeptIds()) && user.getDeptIds().contains(dept.getDeptId())))
+                .map(Dept::toMap)
+                .collect(Collectors.toSet());
+
+
+        return Message.ok(new HashFMap<>().p("data", collect));
+    }
+
+
+    @RequestMapping("/system/organ/user/current_organ/view")
+    @ResponseBody
+    public Message viewCurrentOrgan() {
+        return Message.ok(new HashFMap<>().p("user", getUser().toString()).p("organ", getOrgan().getDeptName()));
+    }
+
+    @RequestMapping("/system/organ/user/current_organ_dept/view")
+    @ResponseBody
+    public Message viewCurrentDept() {
+        if ("admin".equals(getUser().getLoginName())) {
+            return Message.ok(new HashFMap<>().p("organ", "默认单位").p("dept", ""));
+        }
+
+        return Message.ok(new HashFMap<>().p("organ", getOrgan().getDeptName()).p("dept", getCurrentDept()));
+    }
+
+    /**
+     * G_20230809获取当前用户信息
+     *
+     * @return
+     */
+    @RequestMapping("/system/organ/current_user/info")
+    @ResponseBody
+    public Map viewCurrentUserInfo() {
+        Dept organ = getOrgan();
+        Dept dept = getCurrentDept();
+        User user = getUser();
+
+        Set<String> roleList = getRoleList(user.getUserId());
+        FMap userInfo = new HashFMap<>()
+                //单位信息
+                .p("unitId", organ.getDeptId())
+                .p("unitName", organ.getDeptName())
+                //部门信息
+                .p("deptId", dept.getDeptId())
+                .p("deptName", dept.getDeptName())
+                //用户信息
+                .p("userId", user.getUserId())
+                .p("userName", user.getUserName())
+                .p("phone", user.getPhonenumber())
+
+                .p("loginName", user.getLoginName())
+                .p("password", user.getPassword())
+
+                .p("rolesList", roleList);
+
+        return ResultUtil.success(userInfo);
+    }
+
+
+
+    @Value("${huazhou.zcsc-host}")
+    String uri;
+    /**
+     * 获取低值易耗采购商城地址
+     * @return
+     */
+    @RequestMapping("/system/zcsc-host/get")
+    @ResponseBody
+    public Map getBaseUrl() {
+        return ResultUtil.success().p("uri",uri);
+    }
+
+    //设置当前单位id
+    @GetMapping("/system/organ/user/current_organ/save")
+    @ResponseBody
+    public Message saveCurrentOrgan(String deptId) {
+
+        User user = userService.selectUserById(getUserId());
+        //用户原单位
+        Dept oldOrgan = getOrgan(user.getDeptId());
+
+        //如果是切换到原单位
+        if (deptId.equals(oldOrgan.getDeptId())) {
+            Dept dept1 = deptService.selectDeptById(user.getDeptId());
+            setCurrentDept(dept1);
+
+            setCurrentOrgan(oldOrgan);
+            return Message.ok();
+        }
+
+        //如果附加部门为空直接返回错误
+        if (CheckUtil.isEmpty(user.getDeptIds())) {
+            return Message.error();
+        }
+
+        //获取附加部门集合，并比较附加部门的单位id
+        String newDeptId = Arrays.asList(user.getDeptIds().split(","))
+                .stream()
+                .filter(id -> deptId.equals(getOrgan(id).getDeptId()))
+                .findFirst()
+                .orElse(null);
+
+        //切换到附加单位的部门
+        if (null != newDeptId) {
+            Dept dept1 = deptService.selectDeptById(newDeptId);
+            setCurrentDept(dept1);
+
+            Dept organ = getOrgan(dept1.getDeptId());
+            setCurrentOrgan(organ);
+            return Message.ok();
+        }
+
+        return Message.error();
+    }
+
+    //设置当前单位id
+    @GetMapping("/system/organ/user/current_dept/save")
+    @ResponseBody
+    public Message saveCurrentDept(String deptId) {
+        System.out.println("current_dept/save=" + deptId);
+        //切换到附加单位的部门
+        if (CheckUtil.isEmpty(deptId)) {
+            return Message.error();
+        }
+
+        //获取deptid对应的部门
+        Dept dept = deptService.selectDeptById(deptId);
+        if (CheckUtil.isEmpty(dept)) {
+            return Message.error();
+        }
+
+        //设置部门要求部门的所属单位与当前单位一致
+        if (!getOrgan().getDeptId().equals(getOrgan(dept.getDeptId()).getDeptId())) {
+            return Message.error();
+        }
+
+
+        setCurrentDept(dept);
+
+        return Message.ok("当前部门为：" + dept.getDeptName());
+
+    }
+
+
+    @GetMapping("/system/organ/user")
+    public String organUser() {
+        return prefix + "/organUser";
+    }
+
+
+    @RequiresPermissions("system:user:view")
+    @GetMapping("/system/user")
+    public String user() {
+        return prefix + "/user";
+    }
+
+
+    /**
+     * 查询单位及下属单位用户
+     *
+     * @param user
+     * @return
+     */
+    @GetMapping("/system/user/organ/list")
+    @ResponseBody
+    public TableDataInfo organList(User user) {
+
+        if (!CheckUtil.isEmpty(user.getDeptId())) {
+            user.setParentId(user.getDeptId());
+            startPage();
+            return getDataTable(userService.selectUserList(user));
+        }
+
+
+        List<Dept> organs = deptService.selectOrganAndSubOrgan();
+        user.setDeptIdList(organs.stream().map(Dept::getDeptId).collect(Collectors.toList()));
+        return getDataTable(userService.selectUserListByIds(user));
+    }
+
+
+    /**
+     * 根据当前用户获取当前单位下的用户集合
+     *
+     * @return
+     */
+    @GetMapping("/system/organ/user/list")
+    @ResponseBody
+    public Map organUserList(User user) {
+        List<Dept> organs = deptService.selectOrganAndSubOrgan();
+        if (CheckUtil.isEmpty(organs)) {
+            user.setDeptIdList(Arrays.asList(getUser().getDeptId()));
+        } else {
+            user.setDeptIdList(organs.stream().map(Dept::getDeptId).collect(Collectors.toList()));
+        }
+
+        List<User> users = userService.selectUserListByIds(user);
+        List<HashFMap> collect = users
+                .stream()
+                .filter(u->null == user.getUserName() ? true : u.getUserName().contains(user.getUserName()))
+                .map(u -> new HashFMap()
+                        .p("userId", u.getUserId())
+                        .p("userName", u.getUserName())
+                        .p("loginName", u.getLoginName())
+                        .p("deptId",u.getDeptId())
+                        .p("deptName",CheckUtil.isEmpty(organs)? getUser().getDept().getDeptName() : organs.stream().filter(d->d.getDeptId().equals(u.getDeptId())).findFirst().get().getDeptName())
+                        .p("statusTips",u.getStatusTips())
+                )
+                .collect(Collectors.toList());
+        return ResultUtil.success(collect);
+    }
+
+
+    /**
+     * G_20210522修改单位用户
+     */
+    @Log(title = "系统管理", action = "用户管理-修改用户")
+    @GetMapping("/system/user/organ/edit/{userId}")
+    public String organEdit(@PathVariable("userId") String userId, Model model) {
+        User user = userService.selectUserById(userId);
+        List<Role> roles = roleService.selectOrganRolesByUserId(userId);
+        List<Post> posts = postService.selectOrganPostsByUser(user);
+
+        //添加附加单位名称
+        if (!CheckUtil.isEmpty(user.getDeptIds())) {
+            StringJoiner joiner = new StringJoiner(",");
+            deptService.selectDeptAll()
+                    .stream()
+                    .filter(dept -> user.getDeptIds().contains(dept.getDeptId()))
+                    .forEach(dept -> {
+                        Dept organ = getOrgan(dept.getDeptId());
+                        joiner.add(organ.getDeptName() + "-" + dept.getDeptName());
+                    });
+
+            user.setDeptNames(joiner.toString());
+        }
+
+
+        model.addAttribute("roles", roles);
+        model.addAttribute("posts", posts);
+        model.addAttribute("user", user);
+        return prefix + "/organEdit";
+    }
+
+    /**
+     * G_20210524添加单位用户
+     */
+    @Log(title = "系统管理", action = "用户管理-修改用户")
+    @GetMapping("/system/user/organ/add")
+    public String organAdd(String deptId, Model model) {
+
+        Dept dept = deptService.selectDeptById(deptId);
+
+        List<Role> roles = roleService.selectOrganRolesByUserId(getUser().getUserId());
+        List<Post> posts = postService.selectOrganPostsByUser(getUser());
+
+
+        model.addAttribute("roles", roles);
+        model.addAttribute("posts", posts);
+        model.addAttribute("dept", dept);
+
+        return prefix + "/organAdd";
+    }
+
+
+    /**
+     * G_附加部门添加
+     *
+     * @return
+     */
+    @GetMapping("/system/user/organ/deptTree/add")
+    public String organDeptTreeAdd(Model model) {
+        model.addAttribute("treeName", getOrgan().getDeptName());
+        return prefix + "/organManyTree";
+    }
+
+    /**
+     * G_附加部门编辑
+     *
+     * @return
+     */
+    @GetMapping("/system/user/organ/deptTree/edit")
+    public String organDeptTreeEdit(Model model) {
+        model.addAttribute("treeName", getOrgan().getDeptName());
+        return prefix + "/organManyTreeEdit";
+    }
+
+    @RequiresPermissions("system:user:list")
+    @GetMapping("/system/user/list")
+    @ResponseBody
+    public TableDataInfo list(User user) {
+        startPage();
+        String loginName = ShiroUtils.getLoginName();
+        List<User> list = new ArrayList<>();
+        if ("admin".equals(loginName) && "1".equals(user.getDelFlag())) {
+            list = userService.selectUserList1(user);
+        } else {
+            list = userService.selectUserList(user);
+        }
+
+        for (User user1 : list
+        ) {
+            user1.setHfflag(loginName);
+        }
+        return getDataTable(list);
+    }
+
+    /**
+     * 修改用户
+     */
+    @RequiresPermissions("system:user:edit")
+    @Log(title = "系统管理", action = "用户管理-修改用户")
+    @GetMapping("/system/user/edit/{userId}")
+    public String edit(@PathVariable("userId") String userId, Model model) {
+        User user = userService.selectUserById(userId);
+
+        List<Role> roles = roleService.selectRolesByUserId(userId);
+//        List<Post> posts = postService.selectPostsByUserId(userId);
+        List<Post> posts = postService.selectOrganPostsByUser(user);
+
+
+        //添加附加单位名称
+        if (!CheckUtil.isEmpty(user.getDeptIds())) {
+            String[] deptIds = user.getDeptIds().split(",");
+            String names = deptService.selectByIds(Arrays.asList(deptIds))
+                    .stream()
+                    .filter(dept -> user.getDeptIds().contains(dept.getDeptId()))
+                    .map(Dept::getDeptName)
+                    .collect(Collectors.joining(","));
+
+            user.setDeptNames(names);
+        }
+
+        model.addAttribute("roles", roles);
+        model.addAttribute("posts", posts);
+        model.addAttribute("user", user);
+        return prefix + "/edit";
+    }
+
+    /**
+     * 新增用户
+     */
+    @RequiresPermissions("system:user:add")
+    @Log(title = "系统管理", action = "用户管理-新增用户")
+    @GetMapping("/system/user/add")
+    public String add(String deptId, Model model) {
+
+        Dept dept = deptService.selectDeptById(deptId);
+
+        Dept organ = getOrgan(dept.getDeptId());
+
+        List<Role> roles = roleService.selectRoleAll();
+        List<Post> posts = postService.selectPostAll().stream().filter(post -> organ.getDeptId().equals(post.getOrganId())).collect(Collectors.toList());
+        model.addAttribute("roles", roles);
+        model.addAttribute("posts", posts);
+        model.addAttribute("dept", dept);
+
+        return prefix + "/add";
+    }
+
+    @RequiresPermissions("system:user:resetPwd")
+    @Log(title = "系统管理", action = "用户管理-重置密码")
+    @GetMapping("/system/user/resetPwd/{userId}")
+    public String resetPwd(@PathVariable("userId") String userId, Model model) {
+        User user = userService.selectUserById(userId);
+        model.addAttribute("user", user);
+        return prefix + "/resetPwd";
+    }
+
+    @RequiresPermissions("system:user:resetPwd")
+    @Log(title = "系统管理", action = "用户管理-重置密码")
+    @RequestMapping("/system/user/resetPwd")
+    @ResponseBody
+    public Message resetPwd(User user) {
+
+        //G_20220422 校验密码强度
+        DtoCheckUtil check = new PasswordCheck(user.getPassword());
+        if (check.hasErrors()) {
+            return Message.error(check.getMsg());
+        }
+
+
+        User usernew = userService.selectUserByName(user.getLoginName());
+        user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + usernew.getSalt()).toHex());
+        int rows = userService.updateUser(user);
+        if (rows > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    @RequiresPermissions("syst+em:user:remove")
+    @Log(title = "系统管理", action = "用户管理-删除用户")
+    @RequestMapping("/system/user/remove/{userId}")
+    @ResponseBody
+    public Message remove(@PathVariable("userId") String userId) {
+        User user = userService.selectUserById(userId);
+        if (user == null) {
+            return Message.error("用户不存在");
+        }
+        if (userService.deleteUserById(userId) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    @Log(title = "系统管理", action = "用户管理-启用")
+    @RequestMapping("/system/user/qyuser/{userId}")
+    @ResponseBody
+    public Message qyuser(@PathVariable("userId") String userId) {
+        if (!"".equals(userId) && userId != null) {
+            if (userService.updateUserById(userId) > 0) {
+                return Message.ok();
+            }
+        }
+
+        return Message.error();
+    }
+
+    @RequiresPermissions("system:user:batchRemove")
+    @Log(title = "系统管理", action = "用户管理-批量删除")
+    @PostMapping("/system/user/batchRemove")
+    @ResponseBody
+    public Message batchRemove(@RequestParam("ids[]") String[] ids) {
+        int rows = userService.batchDeleteUser(ids);
+        if (rows > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    /**
+     * 保存
+     */
+
+    @Log(title = "系统管理", action = "部门管理-保存部门")
+    @PostMapping("/system/user/save")
+    @ResponseBody
+    public Message save(User user) {
+        if (isOrgan(user.getDeptId())) {
+            return Message.error("请选择部门");
+        }
+
+        int r = userService.saveUser(user);
+        if (r > 0) {
+            deptTransServ.postUser(user);
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+    /**
+     * 校验用户名
+     */
+    @PostMapping("/system/user/checkUserNameUnique")
+    @ResponseBody
+    public String checkUserNameUnique(User user) {
+        String uniqueFlag = "0";
+        if (user != null) {
+            uniqueFlag = userService.checkUserNameUnique(user.getLoginName());
+        }
+        return uniqueFlag;
+    }
+
+    /* *//**
+     * 校验手机号码
+     *//*
+    @PostMapping("/checkPhoneUnique")
+    @ResponseBody
+    public String checkPhoneUnique(User user)
+    {
+        String uniqueFlag = "0";
+        if (user != null)
+        {
+            uniqueFlag = userService.checkPhoneUnique(user);
+        }
+        return uniqueFlag;
+    }
+
+    *//**
+     * 校验手机号码
+     *//*
+    @PostMapping("/checkEmailUnique")
+    @ResponseBody
+    public String checkEmailUnique(User user)
+    {
+        String uniqueFlag = "0";
+        if (user != null)
+        {
+            uniqueFlag = userService.checkEmailUnique(user);
+        }
+        return uniqueFlag;
+    }
+    */
+
+    /**
+     * 新增用户
+     */
+
+
+    @GetMapping("/system/user/profilegrxx")
+    public String profile(Model model) {
+        User user = getUser();
+
+        Dept dept = deptService.selectDeptById(user.getDeptId());
+        user.setDwName(getOrgan().getDeptName());
+        user.setDeptName(dept.getDeptName());
+        model.addAttribute("user", user);
+
+
+        return prefix + "/profile/profile";
+    }
+
+    /**
+     * 修改用户
+     */
+
+    @Log(title = "系统管理", action = "用户管理-修改用户")
+    @GetMapping("/system/user/profileedit/{userId}")
+    public String profileedit(@PathVariable("userId") String userId, Model model) {
+        User user = userService.selectUserById(userId);
+        Dept dept = deptService.selectDeptById(user.getDeptId());
+        user.setDwName(getOrgan().getDeptName());
+        user.setDeptName(dept.getDeptName());
+
+        model.addAttribute("user", user);
+        return prefix + "/profile/edit";
+    }
+
+    @Log(title = "系统管理", action = "部门管理-保存部门")
+    @PostMapping("/system/user/profilesave")
+    @ResponseBody
+    public Message profilesave(User user) {
+        if (isOrgan(user.getDeptId())) {
+            return Message.error("请选择部门");
+        }
+
+        if (userService.updateUser(user) > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+
+    @Log(title = "系统管理", action = "用户管理-重置密码")
+    @GetMapping("/system/user/profileresetPwd/{userId}")
+    public String profileresetPwd(@PathVariable("userId") String userId, Model model) {
+        User user = userService.selectUserById(userId);
+        model.addAttribute("user", user);
+        return prefix + "/profile/resetPwd";
+    }
+
+    @Log(title = "系统管理", action = "用户管理-重置密码")
+    @PostMapping("/system/user/profileresetPwd")
+    @ResponseBody
+    public Message profileresetPwd(User user) {
+        User usernew = userService.selectUserByName(user.getLoginName());
+        user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + usernew.getSalt()).toHex());
+        int rows = userService.updateUser(user);
+        if (rows > 0) {
+            return Message.ok();
+        }
+        return Message.error();
+    }
+
+
+
+    /***导入用户excel*/
+    @PostMapping("/system/user/importExcel")
+    @ResponseBody
+    public AjaxResult importUser(@RequestPart("file") MultipartFile file) throws Exception {
+        String originalFilename = file.getOriginalFilename();
+        if(originalFilename.contains(".xls") || originalFilename.contains(".xlsx")){
+            List<User> users = ExcelUtils.readMultipartFile(file, User.class);
+            for (User user : users) {
+                System.out.println(user.toString());
+                //String count = userService.checkUserNameUnique(user.getLoginName());
+                User u = userService.selectUserByLoginName(user.getLoginName());
+                Dept dept = deptService.selectDeptByName2(user.getDeptName(),"bfc4cbed78b4414da12140c95f1293dc");
+                if(u == null){
+                    if(dept == null){
+                        dept = new Dept();
+                        List<Dept> deptList = deptService.selectDwList("bfc4cbed78b4414da12140c95f1293dc");
+                        dept.setDeptId(StringUtils.uuid());
+                        dept.setParentId("bfc4cbed78b4414da12140c95f1293dc");
+                        dept.setDeptName(user.getDeptName());
+                        dept.setStatus(0);
+                        dept.setOrderNum(String.valueOf(deptList.size()+1));
+                        dept.setCreateBy(getLoginName());
+                        dept.setCategory("4");
+                        dept.setDwlx("0");
+                        dept.setDirector("0");
+                        deptService.saveDeptAuto(dept);
+                    }
+                    user.setUserId(StringUtils.uuid());
+                    user.setDeptId(dept.getDeptId());
+                    user.setPassword(user.getLoginName()+"@123");
+                    user.randomSalt();
+
+                    user.setPassword(new Md5Hash(user.getLoginName() + user.getPassword() + user.getSalt()).toHex());
+                    user.setCreateBy(ShiroUtils.getLoginName());
+                    // 新增用户信息
+                    user.setUserType("N");
+                    user.setEmail("1@qq.com");
+                    if(CheckUtil.isEmpty(user.getPhonenumber())){
+                        user.setPhonenumber("1");
+                    }
+                    user.setPhonenumber(user.getPhonenumber());
+
+                    //String[] role = {"aa1abf1eedf84ae4a78ef3c3a5fffd69"};
+                    //user.setRoleIds(role);
+                    user.setStatus(user.getStatus());
+                    user.setDelFlag("0");
+                    user.setCreateBy(getLoginName());
+                    userService.insertUser(user);
+
+                    // 新增用户与角色管理
+                    //userService.insertUserRole(user);
+                }else{
+                    User user1 = new User();
+                    user1.setUserId(u.getUserId());
+                    user1.setUserName(user.getUserName());
+                    user1.setStatus(user.getStatus());
+
+                    if(dept == null){
+                        dept = new Dept();
+                        List<Dept> deptList = deptService.selectDwList("bfc4cbed78b4414da12140c95f1293dc");
+                        dept.setDeptId(StringUtils.uuid());
+                        dept.setParentId("bfc4cbed78b4414da12140c95f1293dc");
+                        dept.setDeptName(user.getDeptName());
+                        dept.setStatus(0);
+                        dept.setOrderNum(String.valueOf(deptList.size()+1));
+                        dept.setCreateBy(getLoginName());
+                        dept.setCategory("4");
+                        dept.setDwlx("0");
+                        dept.setDirector("0");
+                        deptService.saveDeptAuto(dept);
+                    }
+                    user.setDeptId(dept.getDeptId());
+
+                    userService.updateUser(user1);
+                }
+
+            }
+            return AjaxResult.success();
+        }
+        return AjaxResult.error("请选择后缀为 xls 或 xlsx 的文件。");
+
+    }
+
+
+    /**
+     * 获取当前部门下的的用户信息
+     * @param user
+     * @return
+     */
+    @GetMapping("/system/dept/user/list")
+    @ResponseBody
+    public Map deptUserList(User user) {
+        user.setDeptIdList(Arrays.asList(getUser().getDeptId()));
+
+        List<User> users = userService.selectUserListByIds(user);
+        List<HashFMap> collect = users
+                .stream()
+                .filter(u->null == user.getUserName() ? true : u.getUserName().contains(user.getUserName()))
+                .map(u -> new HashFMap()
+                        .p("userId", u.getUserId())
+                        .p("userName", u.getUserName())
+                        .p("loginName", u.getLoginName())
+                        .p("deptId",u.getDeptId())
+                        .p("deptName",getUser().getDept().getDeptName())
+                        .p("statusTips",u.getStatusTips())
+                )
+                .collect(Collectors.toList());
+        return ResultUtil.success(collect);
+    }
+
+
+    @GetMapping("/system/user/selectMany")
+    public String userSelectMany() {
+        return prefix + "/userSelectMany";
+    }
+
+    @GetMapping("/system/user/list2")
+    @ResponseBody
+    public TableDataInfo userList2(User user) {
+        startPage();
+        List<User> list =  userService.selectUserList2(user);
+        return getDataTable(list);
+    }
+
+
+    /**
+     * G_附加部门编辑
+     */
+    @GetMapping("/system/user/deptTree/edit")
+    public String deptTreeEdit(Model model) {
+        model.addAttribute("treeName", getUser().getDeptName());
+        return prefix + "/manyTreeEdit";
+    }
+}

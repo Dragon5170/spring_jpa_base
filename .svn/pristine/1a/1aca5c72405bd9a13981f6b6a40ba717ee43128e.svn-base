@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>竞价邀请</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <link rel="shortcut icon" href="favicon.ico">
+    <link href="../../css/bootstrap.min.css" rel="stylesheet"/>
+    <link href="../../css/font-awesome.css" rel="stylesheet"/>
+    <!-- bootstrap-table 表格插件样式 -->
+    <link href="../../ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+    <link href="../../css/animate.css" rel="stylesheet"/>
+    <link href="../../css/checkbox.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+    <link id="styleCss" href="../../css/style.css" rel="stylesheet"/>
+    <link id="huanzhouCss" href="../../huazhou/css/huazhou.css" rel="stylesheet"/>
+    <link href="../../ajax/libs/select/select2.css" rel="stylesheet"/>
+    <script src="../../js/echarts/echarts.min.js"></script>
+
+    <style>
+
+        .ml_50 {
+            margin-left: .5rem
+        }
+
+        .c_333 {
+            color: #333
+        }
+
+        table th, table td {
+            text-align: center
+        }
+    </style>
+
+    <script src="../../js/jquery.min.js"></script>
+    <script src="../../js/bootstrap.min.js"></script>
+    <script src="../../ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+    <script src="../../ajax/libs/layer/laydate/laydate.js"></script>
+    <script src="../../ajax/libs/iCheck/icheck.min.js"></script>
+    <script src="../../ajax/libs/select/select2.js"></script>
+    <!-- bootstrap-table 表格插件 -->
+    <script src="../../ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+    <!-- jquery-validate 表单验证插件 -->
+    <script src="../../ajax/libs/validate/jquery.validate.min.js"></script>
+    <script src="../../ajax/libs/validate/messages_zh.min.js"></script>
+    <!-- jquery-validate 表单树插件 -->
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+    <script src="../../ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+    <!-- jquery-export 表格导出插件 -->
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+    <script src="../../ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+    <script src="../../ajax/libs/layer/layer.min.js"></script>
+    <script src="../../huazhou/js/common.js?v=1.1.1"></script>
+    <script src="../../huazhou/js/ry-ui.js?v=1.1.1"></script>
+    <script src="../../ajax/libs/layui/layui.js"></script>
+    <script src="../../js/base-func.js?v=1.0.4"></script>
+    <script src="../../js/load-data.js?v=1.0.2"></script>
+
+    <script>
+
+        var id = getUrlPara('id');
+        var supplierName = getUrlPara('supplierName');
+
+        $(function () {
+            $('#supplierName').text(supplierName+':');
+            showJjcgxm(id)
+        });
+
+        function showJjcgxm(id) {
+            loadData("/jj_cgxm/view?id=" + id, function (item) {
+                var cgxm = item.data.cgxm;
+                var fpgz = item.data.fpgz;
+                var xmfbs = item.data.xmfbs;
+
+                console.log('cgxm',cgxm);
+                console.log('fpgz',fpgz);
+                console.log('xmfbs',xmfbs);
+
+
+
+                $('#createTime').text(fpgz.fpkssj);
+                $('#organName').text('采购单位：'+cgxm.cgdwmc);
+                if (fpgz.remark != null){
+                    $('#businessService').html('商务/服务要求：' + fpgz.remark)
+                }
+                if (cgxm.beiz != null){
+                    $('#remarks').html('其他要求：' + cgxm.beiz)
+                }
+
+
+                $('#creatorName').text('联系人：' + cgxm.lxr);
+                $('#phone').text('电 话：' + cgxm.lxdh);
+                $('#title').html('&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'+cgxm.cgdwmc + ' 邀请您对以下采购内容进行报价，请在'+fpgz.fpkssj+'竞价开始后登录河南医学高等专科学校竞价系统参与竞价，本次竞价将于'+fpgz.fpjssj+'结束。');
+
+
+
+
+                var fb_idx = 0;
+                var amount = 0;
+                for (var bmc in xmfbs) {
+                    fb_idx++;
+
+                    xmfbs[bmc].forEach(function (fb) {
+                        var goodsList = fb.jjsp;
+                        var idx = 0;
+
+                        var rows = 0;
+                        //计算当前分包需要跨几行
+                        goodsList.forEach(function (item) {
+                            if(item.goodsDetailsArray){
+                                rows += Number(item.goodsDetailsArray.length)
+                            }else{
+                                rows +=1;
+                            }
+                        })
+
+
+                        goodsList.forEach(function (item) {
+                            console.log('item',item)
+
+                            var data = {
+                                'name': item.spmc,
+                                'bmc': bmc,
+                                'brand': item.pp,
+                                'model': item.xh,
+                                'specification': item.specParam,
+                                'quantity': item.cgsl,
+                                'amount': item.zj,
+                                'brand_model_spec': item.goodsDetailsArray
+                            };
+
+                            amount += Number(item.zj);
+
+                            addGoods(fb_idx, idx, rows, data);
+
+                            idx++
+                        })
+                    })
+                }
+
+                addAmounts(amount)
+            })
+        }
+
+        function addGoods(fb_idx, idx, rows, data) {
+            console.log('rows',rows)
+
+            var html = '<tr>';
+            if (idx == 0) {
+                html += '   <td style="text-align: center" rowspan="' + rows + '">' + fb_idx + '</td>';
+                html += '   <td rowspan="' + rows + '">' + data.bmc + '</td>';
+            }
+
+            var html1= getBrandModelSpec(data);
+
+            html += '   <td rowspan="'+(data.brand_model_spec?data.brand_model_spec.length:1)+'">' + data.name + '</td>' +
+                html1 +
+                '</tr>';
+            $('#table tbody').append(html);
+        }
+
+        function getBrandModelSpec(data) {
+            var html='';
+            if(data.brand_model_spec){
+                var rows = data.brand_model_spec.length
+                console.log('bms rows',rows)
+
+                data.brand_model_spec.forEach(function (item,index) {
+                    console.log('item1',item)
+                    if(index>0){
+                        html+='<tr>'
+                    }
+                    html+='<td>' + (item.goodsGrand == null ? '' : item.goodsGrand) + '</td>' +
+                        '   <td>' + (item.goodsModel == null ? '' : item.goodsModel) + '</td>' +
+                        '   <td style="word-break: break-all;">' + (item.goodsSpecParam == null ? '':item.goodsSpecParam) + '</td>'
+
+
+                    if(index == 0){
+                        html+='   <td rowspan="'+rows+'">' + Number(data.quantity).toFixed(2) + '</td>' +
+                            '   <td rowspan="'+rows+'">' + Number(data.amount).toFixed(2) + '</td>'
+                    }
+
+
+                    if(index>0){
+                        html+='</tr>'
+                    }
+                })
+            }else{
+                html+='<td>' + (data.brand == null ? '' : data.brand) + '</td>' +
+                    '   <td>' + (data.model == null ? '' : data.model) + '</td>' +
+                    '   <td style="word-break: break-all;">' + (data.specification == null ? '':data.specification) + '</td>'+
+                    '   <td>' + Number(data.quantity).toFixed(2) + '</td>' +
+                    '   <td>' + Number(data.amount).toFixed(2) + '</td>'
+            }
+
+            return html;
+        }
+
+        function addAmounts(amount) {
+            var html = '<tr>' +
+                '   <td colspan="6"> 预算总金额(元) </td>' +
+                '   <td colspan="3">' + Number(amount).toFixed(2) + '</td>' +
+                '</tr>';
+            $('#table tfoot').append(html);
+        }
+
+
+        /*rem适配*/
+        function rem(designWidth, maxWidth) {
+            var doc = document,
+                win = window,
+                docEl = doc.documentElement,
+                remStyle = document.createElement("style"),
+                tid;
+
+            function refreshRem() {
+                var width = docEl.getBoundingClientRect().width;
+                maxWidth = maxWidth || 540;
+                width > maxWidth && (width = maxWidth);
+                var rem = width * 100 / designWidth;
+                remStyle.innerHTML = 'html{font-size:' + rem + 'px;}';
+            }
+
+            if (docEl.firstElementChild) {
+                docEl.firstElementChild.appendChild(remStyle);
+            } else {
+                var wrap = doc.createElement("div");
+                wrap.appendChild(remStyle);
+                doc.write(wrap.innerHTML);
+                wrap = null;
+            }
+            refreshRem();
+            win.addEventListener("resize", function () {
+                clearTimeout(tid);
+                tid = setTimeout(refreshRem, 300);
+            }, false);
+            win.addEventListener("pageshow", function (e) {
+                if (e.persisted) {
+                    clearTimeout(tid);
+                    tid = setTimeout(refreshRem, 300);
+                }
+            }, false);
+            if (doc.readyState === "complete") {
+                doc.body.style.fontSize = "16px";
+            } else {
+                doc.addEventListener("DOMContentLoaded", function (e) {
+                    doc.body.style.fontSize = "16px";
+                }, false);
+            }
+            document.addEventListener('DOMContentLoaded', function () {
+                // FastClick.attach(document.body);
+            }, false);
+        }
+
+        rem(750, 1024);
+
+
+    </script>
+
+</head>
+
+
+<body class="" style="background: #0070c0;">
+<div style="width: 7.5rem;margin: 0 auto;text-align: left;font-size: .17rem;color: #666;padding: .1rem .2rem;box-sizing: border-box;background: linear-gradient(-135deg, transparent 52px, #ffffff 0) top right;background-size: 100% 100%;background-repeat: no-repeat;">
+    <h3 style="font-size: .3rem;color: #000;text-align: center;color: #0070c0;">邀请竞价通知</h3>
+    <div style="display: flex;justify-content: center;align-items: center;font-size: .22rem;color: #666;margin: .15rem 0">
+        <p class="ml_50" id="createTime">2022-01-05 09:02</p>
+    </div>
+    <p class="c_333" id="supplierName"></p>
+    <p class="c_333" id="title"></p>
+    <table id="table" border="1" style="margin: 0 auto .2rem;width: 7.1rem;margin-top: .2rem;font-size: 20px;line-height: 1.8;font-size: .15rem;">
+        <thead style="background: #19a4ff!important;color: #fff;">
+        <tr style="line-height: 2.5;">
+            <th style="width:5%;">序号</th>
+            <th style="width:10%;">包名称</th>
+            <th style="width:15%;">商品名称</th>
+            <th style="width:10%;">品牌</th>
+            <th style="width:10%;">型号</th>
+            <th style="width:15%;">规格/参数</th>
+            <th style="width:10%;">数量</th>
+            <th style="width:10%;">小计(元)</th>
+        </tr>
+        </thead>
+        <tbody>
+        </tbody>
+        <tfoot></tfoot>
+    </table>
+    <p id="businessService">商务/服务要求：无</p>
+    <p id="organName">采购单位</p>
+    <p id="creatorName">联系人：</p>
+    <p id="phone">电 话：</p>
+    <p>感谢您对河南医学高等专科学校采购工作的支持！</p>
+    <div style="text-align: left;color:#ed5565;margin-top: .2rem">
+        <p>报价须知：</p>
+        <p>1、请在竞价结束时间之前完成报价，过期将无法进行报价。</p>
+    </div>
+</div>
+</body>
+</html>

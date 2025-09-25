@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title></title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link id="styleAddCss" href="../../css/styleAdd.css" rel="stylesheet">
+    <script src="../../js/changSkinAdd.js"></script>
+    <script>
+
+        let id = getUrlPara('id')
+        $(function () {
+            getDirector()
+            loadClaim()
+            loadApproves(id)
+        })
+
+        function loadClaim() {
+            loadData('/asset/claim/view?id=' + id, (item) => {
+                $('#form').toForm(item.data,1)
+
+                if(item.data.attach){
+                    item.data.attach.forEach((data) => {
+                        addAttach(data)
+                    })
+                }
+
+                addCards(item.data.cardsAttach)
+
+                addDirectorOption(item.data.director)
+            })
+        }
+
+        function addAttach(data) {
+            let index = $("#attach_files > li").length;
+
+            let v_li = '<li>                                                                                   '
+                + '<input type="hidden" name="attach[' + index + '].fileName"  value="' + data.fileName + '" />'
+                + '<input type="hidden" name="attach[' + index + '].filePath"  value="' + data.filePath + '" />'
+                + '<a href="' + data.filePath + '" download="' + data.fileName + '">' + data.fileName + '</a>'
+                + '</li>                                                                                  ';
+            $("#attach_files").append(v_li);
+        }
+
+        /*
+        function addCards() {
+            if(assetCards.length<1){
+                $('#cards_table_div').hide()
+                return
+            }
+
+            let html=''
+            assetCards.forEach((c,i)=>{
+                html+='<tr>\n' +
+                    '                    <td>'+(++i)+'</td>\n' +
+                    '                    <td>'+c.num+'</td>\n' +
+                    '                    <td>'+c.name+'</td>\n' +
+                    '                    <td>'+c.assetReg.assetCategory+'</td>\n' +
+                    '                    <td>'+(!c.deptName?'':c.deptName)+'</td>\n' +
+                    '                    <td>'+(!c.receiver?'':c.receiver)+'</td>\n' +
+                    '                    <td>'+(!c.location?'':c.location)+'</td>\n' +
+                    '                    <td>'+c.receiveTime+'</td>\n' +
+                    '                    <td>'+c.statusTips+'</td>\n' +
+                    // '                    <td><button onClick="print(\''+c.id+'\')"  class="btn btn-primary btn-sm" style="color: #009688;">打印</button></td>\n' +
+                    '                </tr>'
+            })
+
+            $('#cards_table > tbody').html(html)
+        }
+        */
+
+        function addCards(assetCards) {
+            if(assetCards.length<1){
+                $('#cards_table_div').hide()
+                return
+            }
+
+            $('#cards_table').bootstrapTable({
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'num',
+                        align: 'center',
+                        title: '资产编号'
+                    }, {
+                        field: 'name',
+                        align: 'center',
+                        title: '资产名称'
+                    },{
+                        field: 'assetReg.assetCategory',
+                        align: 'center',
+                        title: '资产分类'
+                    }, {
+                        field: 'deptName',
+                        align: 'center',
+                        title: '领用单位'
+                    }, {
+                        field: 'receiver',
+                        align: 'center',
+                        title: '领用人'
+                    }, {
+                        field: 'location',
+                        align: 'center',
+                        title: '存放地'
+                    }/*, {
+                        field: 'receiverTime',
+                        align: 'center',
+                        title: '领用日期'
+                    }, {
+                        field: 'statusTips',
+                        align: 'center',
+                        title: '状态',
+                        formatter(value, row, index) {
+                            let actions = [];
+                            actions.push('<button class="btn btn-primary btn-sm" onclick="view(\'' + row.id + '\')" style="color: #009688;"><i class="fa fa-eye" aria-hidden="true"></i>查看</button>\n');
+
+                            return actions.join('')
+
+                        }
+                    }*/],
+                data: assetCards
+            })
+        }
+
+        let directorList=[]
+        function getDirector() {
+            loadData('/ndasset/assetForm/getDirector', function (item) {
+                directorList = item.data
+            })
+        }
+
+        function addDirectorOption(val) {
+            setTimeout(function (){
+                directorList.forEach((item) => {
+                    if(val==item.deptId){
+                        $('[name="directorName"]').val(item.deptName)
+                    }
+                })
+            },5)
+        }
+
+
+        function print(id) {
+            showLayerTopWin('打印样例', '/html/asset/box.html?id='+id+'&source=claim', 910, 450, false);
+        }
+
+    </script>
+</head>
+<body>
+<form id="form" class="form-horizontal m box-overflow" onsubmit="return false;">
+    <div class="form_div">
+        <div class="table-form-width">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;领用申请信息
+                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal flowPath" type="button"
+                        style="float: right;height: 30px;width: 70px;font-size: 14px;margin-left: 5px;"><i
+                        class="layui-icon layui-icon"></i> 流程说明
+                </button>
+                <br class="clear">
+            </div>
+            <div class=" layui-row toggle-content">
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>申请单位:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="hidden" name="deptId"/>
+                        <input type="hidden" name="unitName"/>
+                        <input type="text" name="deptName" class="form-control noreadonly" placeholder=""
+                               value="归口管理部门" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>申请人员:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="receiver" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>联系电话:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="phone" class="form-control" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>资产名称:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="name" class="form-control">
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>资产分类:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="assetCategory" class="form-control" readonly>
+                        <input type="hidden" name="assetCategoryNo" class="form-control" value="" readonly>
+                    </div>
+                </div>
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>归口管理部:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="directorName" class="form-control"/>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4">
+                    <label class="huazhou_text-justify"><span>领用数量:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="quantity" class="form-control noreadonly" placeholder="">
+                    </div>
+                </div>
+
+                <div class="layui-col-xs4" id="location_label">
+                    <label class="huazhou_text-justify"><span>存放地:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div class="input-box">
+                        <input type="text" name="location" class="form-control noreadonly" placeholder="">
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>规格要求:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="specification" class="form-control noreadonly"
+                                  placeholder=""></textarea>
+                    </div>
+                </div>
+
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify" style="line-height: 3.5;"><span>申请说明:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:91%;">
+                        <textarea type="text" name="remarks" class="form-control"></textarea>
+                    </div>
+                </div>
+                <div class="layui-col-xs12">
+                    <label class="huazhou_text-justify"><span>申请附件:&nbsp;&nbsp;&nbsp;</span></label>
+                    <div style="float: left;width:89%;">
+                        <ul class="access adjunct col-md-0" id="attach_files" style="float: left;line-height: 2.2;">
+                        </ul>
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+        <div class="table-form-width " id="cards_table_div">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;领用资产信息</div>
+            <table id="cards_table" class="bootstrap-table table-striped table table-hover">
+            </table>
+        </div>
+        <div class="table-form-width form-bottom">
+            <div class="table-form-title"><i class="fa fa-server c_ea3c14" aria-hidden="true"></i>&nbsp;审核记录</div>
+            <table id="approves_table" class="table table-bordered">
+                <thead>
+                <tr>
+                    <th scope="col" style="text-align: center;width: 60px;">序号</th>
+                    <th scope="col" style="text-align: center;">审核环节</th>
+                    <th scope="col" style="text-align: center;">审核结果</th>
+                    <th scope="col" style="text-align: center;">审核意见</th>
+                    <th scope="col" style="text-align: center;">审核人员</th>
+                    <th scope="col" style="text-align: center;">审核时间</th>
+                </tr>
+                </thead>
+                <tbody style="text-align: center;">
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="form-group">
+        <div class=" " style="text-align: center">
+            <button onclick="layer_close()" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                    type="button">关闭
+            </button>
+        </div>
+    </div>
+</form>
+</body>
+<script>
+    $(".flowPath").click(function (){
+    window.open("/img/assetRequisitionProcess.png");
+})
+</script>
+</html>

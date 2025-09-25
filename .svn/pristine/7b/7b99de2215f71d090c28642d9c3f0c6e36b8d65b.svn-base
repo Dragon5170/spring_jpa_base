@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh_CN" xmlns:th="http://www.thymeleaf.org"
+      xmlns:shiro="http://www.pollix.at/thymeleaf/shiro">
+<meta charset="utf-8">
+<head th:include="include :: header"></head>
+
+<link href="/ajax/libs/jquery-layout/jquery.layout-latest.css"
+      th:href="@{/ajax/libs/jquery-layout/jquery.layout-latest.css}" rel="stylesheet"/>
+<link href="/ajax/libs/jquery-ztree/3.5/css/metro/zTreeStyle.css"
+      th:href="@{/ajax/libs/jquery-ztree/3.5/css/metro/zTreeStyle.css}" rel="stylesheet"/>
+<body class="white-bg">
+
+<div class="ui-layout-west">
+    <div class="main-content">
+        <div class="box box-main">
+            <div class="box-header">
+                <div class="box-title">
+                    <i class="fa icon-grid"></i> 组织机构
+                </div>
+                <div class="box-tools pull-right">
+                    <!-- <a type="button" class="btn btn-box-tool menuItem" href="#" onclick="dept()" title="管理机构"><i class="fa fa-edit"></i></a> -->
+                    <button type="button" class="btn btn-box-tool" id="btnExpand" title="展开" style="display:none;"><i
+                            class="fa fa-chevron-up"></i></button>
+                    <button type="button" class="btn btn-box-tool" id="btnCollapse" title="折叠"><i
+                            class="fa fa-chevron-down"></i></button>
+                    <button type="button" class="btn btn-box-tool" id="btnRefresh" title="刷新机构"><i
+                            class="fa fa-refresh"></i></button>
+                </div>
+            </div>
+            <div class="ui-layout-content">
+                <div id="tree" class="ztree"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="  ui-layout-center">
+    <input id="id"  th:value="${ids}" type="hidden">
+
+    <form id="search_form">
+        <div class="layui-collapse layui-form layui-border-title layui-card" style="margin-bottom: 20px;">
+            <div class="layui-colla-item">
+                <div class="layui-colla-title layui-row">
+                    <div class="layui-col-xs6">
+                        <i class="layui-icon layui-icon-search"></i>
+                        查询条件
+                    </div>
+                    <div class="layui-col-xs6 text-right" style="padding-right: 25px;">展开更多搜索条件
+                    </div>
+                </div>
+                <div class="layui-colla-content layui-row">
+                    <div class="layui-col-xs3">
+                        <label for="loginName" class="huazhou_text-justify">
+                            <span class="">登录名称：</span>
+                        </label>
+                        <div style="margin:0px 10px 0px 100px">
+                            <input type="text" class="layui-input huazhou_input input-small" id="loginName"
+                                   name="loginName" value="" maxlength="30"/>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs3">
+                        <label for="userName" class="huazhou_text-justify">
+                            <span>用户名称：</span>
+                        </label>
+                        <div style="margin:0px 10px  0px 100px">
+                            <input type="text" class="layui-input huazhou_input input-small" id="userName"
+                                   name="userName" value="" maxlength="30"/>
+                        </div>
+                    </div>
+                    <div class="layui-col-xs6 layui-text-right">
+                        <button id="searchButton" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-3D" type="button"
+                                th:onclick="'javascript:form_search_refresh()'"><i
+                                class="layui-icon layui-icon-search"></i>
+                        </button>
+
+                        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger layui-btn-danger-3D" type="button"
+                                th:onclick="'javascript:reset_form()'"><i class="layui-icon layui-icon-refresh-3 "></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <div class="layui-card layui-border-title">
+        <div class="layui-card-header">
+            <div class="layui-col-xs6">
+                <i class="layui-icon layui-icon-list"></i>
+                数据列表
+            </div>
+            <div class="layui-col-xs6 text-right">
+                <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13 " type="button"
+                        th:onclick="'javascript:add()'" shiro:hasPermission="system:user:add"><i
+                        class="layui-icon layui-icon-add-1"></i>
+                </button>
+                <button type="button" class="layui-btn  layui-bg-red layui-btn-sm layui-btn-radius center-block"
+                        th:onclick="'javascript:batchRemove()'" shiro:hasPermission="bank:bidRecord:batchRemove">
+                    <i class="layui-icon">&#xe640;</i>批量删除
+                </button>
+            </div>
+        </div>
+        <div class="layui-card-body" style="padding-top: 0;">
+            <table class="bootstrap-table table-striped" data-mobile-responsive="true" data-sort-name="create_time" data-sort-order="desc"></table>
+        </div>
+    </div>
+
+</div>
+<div th:include="include :: footer"></div>
+<script src="/static/ajax/libs/layui/layui.js" th:src="@{/ajax/libs/layui/layui.js}"></script>
+<script src="/huazhou/asset/assetFlow/userGP.js" th:src="@{/huazhou/asset/assetFlow/userGP.js}"></script>
+<script src="/ajax/libs/jquery-layout/jquery.layout-latest.js"
+        th:src="@{/ajax/libs/jquery-layout/jquery.layout-latest.js}"></script>
+<script src="/ajax/libs/jquery-ztree/3.5/js/jquery.ztree.all-3.5.js"
+        th:src="@{/ajax/libs/jquery-ztree/3.5/js/jquery.ztree.all-3.5.js}"></script>
+<script th:inline="javascript">
+    var editFlag = [[${@permissionService.hasPermi('system:user:edit')}]];
+    var removeFlag = [[${@permissionService.hasPermi('system:user:remove')}]];
+    var resetPwdFlag = [[${@permissionService.hasPermi('system:user:resetPwd')}]];
+    layui.use('element', function () {
+        var element = layui.element;
+
+    });
+
+</script>
+</body>
+</html>

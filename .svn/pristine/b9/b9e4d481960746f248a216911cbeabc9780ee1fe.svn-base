@@ -1,0 +1,187 @@
+package com.huazhou.evaluate.service.impl;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.FMap;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.evaluate.dao.EvaluateAgentRecordDao;
+import com.huazhou.evaluate.dao.EvaluateAgentRecordMapper;
+import com.huazhou.evaluate.dto.FindSearch;
+import com.huazhou.evaluate.entity.EvaluateAgentRecord;
+import com.huazhou.evaluate.service.EvaluateAgentRecordService;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.apache.commons.text.StringEscapeUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * @Description
+ **/
+@Service
+public class EvaluateAgentRecordServiceImpl extends BaseServiceImpl<EvaluateAgentRecord,String> implements EvaluateAgentRecordService {
+
+    @Autowired
+    EvaluateAgentRecordDao  evaluateAgentRecordDao;
+
+    @Autowired
+    EvaluateAgentRecordMapper evaluateAgentRecordMapper;
+
+    @Override
+    public EvaluateAgentRecord findBySystemIdAndProjectId(String systemId, String projectId) {
+        return evaluateAgentRecordDao.findBySystemIdAndProjectId(systemId,projectId);
+    }
+
+    @Override
+    public EvaluateAgentRecord saveScoreRecord(EvaluateAgentRecord agencyRecord) {
+        if(CheckUtil.isEmpty(agencyRecord.getId())){
+            agencyRecord.setId(StringUtils.uuid());
+        }
+        if(CheckUtil.isEmpty(agencyRecord.getScoreTime())){
+            agencyRecord.setScoreTime(new Date());
+        }
+        agencyRecord.setEnclosure(null);
+        if(CheckUtil.isNotEmpty(agencyRecord.getFileList())){
+            agencyRecord.setEnclosure(JSON.toJSONString(agencyRecord.getFileList()));
+        }
+        if(CheckUtil.isEmpty(agencyRecord.getStatus())){
+            agencyRecord.setStatus(EvaluateAgentRecord.StatusEnum.未评价.status);
+        }
+  /*       //如果是项目评价
+        if("1".equals(agencyRecord.getSystemType())){
+            agencyRecord.setStatus(EvaluateAgentRecord.StatusEnum.已评价.status);
+        }*/
+
+        User user = ShiroUtils.getUser();
+        agencyRecord.setEvaluateUserName(user.getUserName());
+        agencyRecord.setCreateBy(user.getUserId());
+        agencyRecord.setCreateTime(new Date());
+        agencyRecord.setUpdateTime(new Date());
+        return evaluateAgentRecordDao.save(agencyRecord);
+    }
+
+    @Override
+    public Page<EvaluateAgentRecord> list(EvaluateAgentRecord agencyRecord) {
+        PageRequest pageRequest = new PageRequest(agencyRecord.getPageNum(), agencyRecord.getPageSize());
+        return evaluateAgentRecordDao.findAll(searchValue(agencyRecord), pageRequest);
+    }
+
+    @Override
+    public EvaluateAgentRecord findById(String id) {
+        EvaluateAgentRecord record = evaluateAgentRecordDao.findOne(id);
+        if(CheckUtil.isNotEmpty(record)){
+            if(CheckUtil.isNotEmpty(record.getEnclosure())){
+                record.setFileList(JSONArray.parseArray(record.getEnclosure(), File.class));
+            }
+            if(CheckUtil.isNotEmpty(record.getScoreDetail())){
+                record.setScoreDetail(StringEscapeUtils.unescapeHtml4(record.getScoreDetail()));
+            }
+
+        }
+        return record;
+    }
+
+    @Override
+    public FMap delete(String id) {
+        EvaluateAgentRecord record = evaluateAgentRecordDao.findOne(id);
+        if(CheckUtil.isEmpty(record)){
+            return ResultUtil.error();
+        }
+        record.setStatus(EvaluateAgentRecord.StatusEnum.已删除.status);
+        evaluateAgentRecordDao.save(record);
+        return ResultUtil.success();
+    }
+
+    @Override
+    public FMap submit(String id) {
+        EvaluateAgentRecord record = evaluateAgentRecordDao.findOne(id);
+        if(CheckUtil.isEmpty(record)){
+            return ResultUtil.error();
+        }
+        record.setStatus(EvaluateAgentRecord.StatusEnum.已评价.status);
+        evaluateAgentRecordDao.save(record);
+        return ResultUtil.success();
+    }
+
+    @Override
+    public EvaluateAgentRecord findByProjectId(String id) {
+        EvaluateAgentRecord   record =   evaluateAgentRecordDao.findByProjectId(id);
+
+        if(CheckUtil.isNotEmpty(record)){
+            if(CheckUtil.isNotEmpty(record.getEnclosure())){
+                record.setFileList(JSONArray.parseArray(record.getEnclosure(), File.class));
+            }
+            if(CheckUtil.isNotEmpty(record.getScoreDetail())){
+                record.setScoreDetail(StringEscapeUtils.unescapeHtml4(record.getScoreDetail()));
+            }
+
+        }
+        return record;
+    }
+
+
+    private Specification searchValue(EvaluateAgentRecord agencyRecord) {
+        Specification query = (Specification<EvaluateAgentRecord>) (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            predicates.add(criteriaBuilder.notEqual(root.get("status"), EvaluateAgentRecord.StatusEnum.已删除.status ));
+
+            if (CheckUtil.isNotEmpty(agencyRecord.getStatus())) {
+                predicates.add(criteriaBuilder.equal(root.get("status"),  agencyRecord.getStatus() ));
+            }
+
+            if (CheckUtil.isNotEmpty(agencyRecord.getEvaluateName())) {
+                predicates.add(criteriaBuilder.like(root.get("evaluateName"), "%" + agencyRecord.getEvaluateName() + "%"));
+            }
+
+
+            if (CheckUtil.isNotEmpty(agencyRecord.getEvaluateObjectContacts())) {
+                predicates.add(criteriaBuilder.like(root.get("evaluateObjectContacts"), "%" + agencyRecord.getEvaluateObjectContacts() + "%"));
+            }
+
+            if (CheckUtil.isNotEmpty(agencyRecord.getSystemType())) {
+                predicates.add(criteriaBuilder.equal(root.get("systemType"), agencyRecord.getSystemType()));
+            }
+            if (CheckUtil.isNotEmpty(agencyRecord.getEvaluateObjectYears())) {
+                predicates.add(criteriaBuilder.equal(root.get("evaluateObjectYears"), agencyRecord.getEvaluateObjectYears()));
+            }
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("scoreTime")))
+                    .getRestriction();
+        };
+        return query;
+    }
+
+
+
+    @Override
+    public List<Map<String,Object>> summary(FindSearch findSearch) {
+      return   evaluateAgentRecordMapper.selectSummaryList(findSearch);
+    }
+
+    @Override
+    public List<Map<String, Object>> summaryDetail(FindSearch findSearch) {
+        return evaluateAgentRecordMapper.selectByAssetFormList(findSearch);
+    }
+
+    @Override
+    public void projectSubmit(EvaluateAgentRecord record) {
+        record.setStatus(EvaluateAgentRecord.StatusEnum.已评价.status);
+        evaluateAgentRecordDao.save(record);
+    }
+
+}

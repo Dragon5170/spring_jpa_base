@@ -1,0 +1,61 @@
+package com.huazhou.framework.workflow.listener;
+
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.DelegateTask;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.activiti.engine.delegate.Expression;
+import org.activiti.engine.delegate.TaskListener;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.huazhou.project.system.workflow.domain.Act;
+import com.huazhou.project.system.workflow.service.ActTaskService;
+ 
+@Service
+public class FlowAssignListener implements ExecutionListener,TaskListener {  
+	
+	
+	@Autowired
+	private ActTaskService actTaskService;
+	
+ 
+	/** 
+	 * 
+	 */  
+	   private Expression arg;  
+	  
+	    public Expression getArg() {  
+	        return arg;  
+	    }  
+	  
+	    public void setArg(Expression arg) {  
+	        this.arg = arg;  
+	    }  
+
+	
+	
+	private static final long serialVersionUID = 7960387497099642910L;  
+	//ExecutionListener类的实现  
+	public void notify(DelegateExecution delegateTask) throws Exception {  
+		
+	     
+	}  
+	//实现TaskListener中的方法  
+	public void notify(DelegateTask delegateTask) {  
+		  DelegateExecution execution =  delegateTask.getExecution();
+  	      String  business_key = execution.getProcessBusinessKey();
+  	    
+ 	    if(StringUtils.isNotBlank(business_key) && business_key.contains(":")){  
+           
+	 	    Act act = new Act();
+			act.setBusinessTable(business_key.split(":")[0]);// 业务表名
+			act.setBusinessId(business_key.split(":")[1]);	// 业务表ID
+			act.setActName(delegateTask.getName()); 
+	 		act.setTaskDefKey(delegateTask.getTaskDefinitionKey());  
+			 
+	 		actTaskService.updateBusinessStatus(act);
+ 	    }
+ 	         
+	}  
+}

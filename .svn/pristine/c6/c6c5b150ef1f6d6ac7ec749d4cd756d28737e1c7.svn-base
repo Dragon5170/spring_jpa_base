@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="renderer" content="webkit">
+<title>询价发起</title>
+<meta name="keywords" content="">
+<meta name="description" content="">
+<link rel="shortcut icon" href="favicon.ico">
+  <link href="/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="/css/font-awesome.css" rel="stylesheet"/>
+  <link href="/css/skins.css" rel="stylesheet"/>
+
+  <!-- bootstrap-table 表格插件样式 -->
+  <link href="/ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+  <link href="/ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+  <link href="/css/animate.css" rel="stylesheet"/>
+  <link id="styleCss" href="/css/style.css" rel="stylesheet"/>
+  <link href="/css/checkbox.css" rel="stylesheet"/>
+  <link href="/ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+
+  <link id="huanzhouCss" href="/huazhou/css/huazhou.css" rel="stylesheet"/>
+  <link href="/ajax/libs/select/select2.css" rel="stylesheet"/>
+  <script src="/js/echarts/echarts.min.js"></script>
+  <script src="../../js/commonCss.js"></script>
+  <script src="../../js/commonJs.js"></script>
+  <link href="../../css/styleList.css" rel="stylesheet">
+<style>
+.text-s {
+    text-shadow: 5px 5px 5px #c5baba;
+}
+.w_100 {
+    width: 100px;
+}
+.bootstrap-table tbody tr td {
+    line-height: 35px;
+    border-bottom: 1px solid #19a4ff;
+    text-align: center;
+}
+.tableQBtn {
+    margin-bottom: 10px;
+     text-align: left;
+}
+.tableQBtn a {
+    border: 1px solid #666;
+    padding: 3px 6px;
+    border-radius: 4px;
+    margin-left: 5px;
+    color: #666;
+}
+.tableQBtn a:first-child {
+    margin-left: 0;
+}
+.tableQBtn a.active {
+    color: #19a4ff;
+    border-color: #19a4ff;
+}
+
+</style>
+</head>
+<body class="white-bg">
+<!--询价申请列表--> 
+<!--查询表头-->
+<form id="gYSXX_search_form">
+  <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+    <div class="layui-colla-item" >
+      <div class="layui-colla-title layui-row" onclick="toggle()">
+        <div class="layui-col-xs6"> <i class="layui-icon layui-icon-search c_e01f1f"></i> 查询条件 </div>
+        <div class="layui-col-xs6 text-right" style="padding-right: 25px;"> 展开更多搜索条件 </div>
+      </div>
+      <div class="layui-colla-content layui-row toggle-content" style="display: none">
+        <div class="layui-col-xs4">
+          <div class="layui-form-item">
+          <label class="layui-form-label w_100">品目名称：</label>
+          <div class="layui-input-block ml_100">
+            <input  type="text" name="searchName" id="searchName" required  lay-verify="required"  autocomplete="off" class="form-control">
+          </div>
+        </div>
+        </div>
+        <div class="layui-col-xs4">
+          <div class="layui-form-item">
+          <label class="layui-form-label w_100">成交时间：</label>
+          <div  class="layui-input-block ml_100">
+            <input type="text" name="beginTime" value="" class="form-control" style="width: 45%; display: inline;" maxlength="10" onclick="laydate()">
+            <span style="margin: 0px 1%;display: inline;">至</span>
+            <input type="text" name="endTime" value="" class="form-control" style="width: 45%; display: inline;" maxlength="10" onclick="laydate()">
+          </div>
+        </div>
+        </div>
+        <div class="layui-col-xs2 layui-col-md-offset1" style="float: right">
+          <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+            <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius"><i class="layui-icon layui-icon-search"></i>搜索</button>
+            <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+
+<!--项目列表-->
+<div class="layui-card layui-border-title">
+  <div class="layui-card-header bg_jb bb_c81">
+    <div class="layui-col-xs6 text-s"> <i class="layui-icon layui-icon-list c_e01f1f"></i> 品目成交情况统计表 </div>
+    <div class="layui-col-xs6 text-right"> <i class="fa fa-pie-chart pull-right" id="qiehuan" style="margin-top: 13px"></i> </div>
+  </div>
+  <div class="layui-card-body statyP" style="padding-bottom: 30px">
+    <div class="tableQBtn"> <a href="javascript:;" id="bg_btn">表格展示</a> <a href="javascript:;" id="tb_btn">图表展示</a> </div>
+    <!--echar-->
+    <div id="echart_btn">
+      <div  style="display: flex;justify-content: space-between;align-items: center;width: 98%;padding-bottom: 20px;margin: 0 auto;">
+        <div style="flex: 1">
+          <h3>品目成交统计</h3>
+          <p style="color: #999;font-size: 12px;margin-top: 4px"><span id="item_total"></span></p>
+          <div id="main" style="height: 340px;"></div>
+        </div>
+        <div style="flex: 1">
+          <h3>供应商成交品目统计</h3>
+          <p style="color: #999;font-size: 12px;margin-top: 4px"><span id="supplier_total"> </span></p>
+          <div id="main2" style="height: 340px"></div>
+        </div>
+      </div>
+    </div>
+    
+    <!--table-->
+    <div class="layui-card-body statyP table_btn" >
+      <div class="bootstrap-table">
+      <div class="fixed-table-container">
+        <div class="fixed-table-body">
+          <table class="bootstrap-table table-striped  table table-hover">
+            <thead style="background-image: linear-gradient(to top,#7fa0d2 0%, #92beff 38%, #c9deff 69%);border-bottom: 1px solid #285471;">
+              <tr>
+                <th style="text-align: center; width: 60px;line-height: 4 !important; " rowspan="2"><div class="th-inner;">序号</div></th>
+                <th style="text-align: center;border-left: 1px solid #285471;line-height: 4 !important;" rowspan="2"><div class="th-inner;">品目名称</div></th>
+                <th style="text-align: center;border-left: 1px solid #285471;line-height: 4 !important;" rowspan="2"><div class="th-inner;">成交总数量（件）</div></th>
+                <th style="text-align: center;border-left: 1px solid #285471;line-height: 4 !important;" rowspan="2"><div class="th-inner;">成交总金额（元）</div></th>
+                <th style="text-align: center;border-left: 1px solid #285471;" colspan="3"><div class="th-inner ">成交排名前三供应商</div></th>
+              </tr>
+              <tr>
+                <th style="text-align: center; background-color:#1e9fff;border-radius: 0px;border-left: 1px solid #285471;color: #FFFFFF;" ><div class="th-inner ">供应商1</div></th>
+                <th style="text-align: center; background-color:#ffb800;color: #FFFFFF;"><div class="th-inner ">供应商2</div></th>
+                <th style="text-align: center; background-color:#ff5722;color: #FFFFFF;"><div class="th-inner ">供应商3</div></th>
+              </tr>
+            </thead>
+            <tbody class="item_value">
+            </tbody>
+          </table>
+        </div>
+      </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/js/jquery.min.js"></script>
+<script src="/js/bootstrap.min.js"></script>
+<script src="/ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+<script src="/ajax/libs/layer/laydate/laydate.js"></script>
+<script src="/ajax/libs/iCheck/icheck.min.js"></script>
+<script src="/ajax/libs/select/select2.js"></script>
+<!-- bootstrap-table 表格插件 -->
+<script src="/ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+<script src="/ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+<script src="/ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+<script src="/ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+<!-- jquery-validate 表单验证插件 -->
+<script src="/ajax/libs/validate/jquery.validate.min.js"></script>
+<script src="/ajax/libs/validate/messages_zh.min.js"></script>
+<!-- jquery-validate 表单树插件 -->
+<script src="/ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+<script src="/ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+<!-- jquery-export 表格导出插件 -->
+<script src="/ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+<script src="/ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+<script src="/ajax/libs/layer/layer.min.js"></script>
+<script src="/huazhou/js/common.js?v=1.1.1"></script>
+<script src="/huazhou/js/ry-ui.js?v=1.1.1"></script>
+<script src="/ajax/libs/layui/layui.js"></script>
+<script src="/js/base-func.js?v=1.0.10"></script>
+<script src="/js/load-data.js?v=1.0.5"></script>
+<script src="/huazhou/bidding/cgxm/base.js"></script>
+<script src="/js/draggable.js" ></script>
+<script src="/js/EZView.js" ></script>
+<script src="/js/changSkin.js"></script>
+
+<script>
+    $(function () {
+        var  data = {};
+        $('#search').click(function () {
+            data = $("#gYSXX_search_form").serialize();
+            show(data);
+        });
+        show(data);
+    });
+    function fnSelect(select){
+        return document.getElementById(select);
+    }
+    function show(data){
+        $.ajax({
+            type: "post",
+            url: "/statistics/item",
+            data: data,
+            async: false,
+            success: function (result) {
+                if (result.code == 0) {
+                    $("#item_total").text("数量总计："+result.data.item_count+",金额总计："+result.data.item_amount+"万元")
+                    $("#supplier_total").text("数量总计："+result.data.supplier_count+",金额总计："+result.data.supplier_amount+"万元")
+
+                    $(".item_value").html("");
+                    $.each(result.data.inquiry_list,function (index,item){
+                        var  amount = (item.TOTAL_AMOUNT*10000).toFixed(2)
+                        var  item_value =  '<tr>'+
+                            '<td style="word-break:break-all">' +  item.NUM + '</td>' +
+                            '<td style="word-break:break-all">' +  item.GOODS_NAME + '</td>' +
+                            '<td style="word-break:break-all">' +  item.DEAL_NUMBER + '</td>' +
+                            '<td style="word-break:break-all">' +  amount + '</td>' +
+                            '<td style="word-break:break-all">' +  item.NAME_1 + '</td>' +
+                            '<td style="word-break:break-all">' +  item.NAME_2 + '</td>' +
+                            '<td style="word-break:break-all">' +  item.NAME_3 + '</td>' +
+                            '</tr>'
+                        $(".item_value").append(item_value);
+                        /* $(".item_value").append(
+                            `
+                              <tr>
+                               <td style="word-break:break-all">${item.NUM} </td>
+                               <td style="word-break:break-all">${item.NAME}</td>
+                               <td style="word-break:break-all">${item.DEAL_NUMBER}</td>
+                               <td style="word-break:break-all">${item.TOTAL_AMOUNT}</td>
+                               <td style="word-break:break-all">${item.NAME_1}</td>
+                               <td style="word-break:break-all">${item.NAME_2}</td>
+                               <td style="word-break:break-all">${item.NAME_3}</td>
+                            </tr>
+                       `
+                        )*/
+                    })
+
+
+                    var option,option2,option3;
+                    option = {
+                       /* tooltip: {
+                            trigger: 'item',
+                            formatter: '{a} <br/>{b}: {c} ({d}%)'
+                        },
+                        legend: {
+                            top: 'bottom'
+                        },
+                        toolbox: {
+                            show: true,
+                        },*/
+                        series: [
+                            {
+                                name: '品目成交统计',
+                                type: 'pie',
+                                radius: [30, 150],
+                                center: ['50%', '50%'],
+                                roseType: 'area',
+                                itemStyle: {
+                                    borderRadius: 8
+                                },
+                                data: result.data.item_list
+                            }
+                        ]
+                    };
+                    option2 = {
+                      /*  tooltip: {
+                            trigger: 'item',
+                            formatter: '{a} <br/>{b}: {c} ({d}%)'
+                        },
+                        legend: {
+                            top: 'bottom'
+                        },
+                        toolbox: {
+                            show: true,
+
+                        },*/
+                        series: [
+                            {
+                                name: '供应商成交统计',
+                                type: 'pie',
+                                radius: [30, 150],
+                                center: ['50%', '50%'],
+                                roseType: 'area',
+                                itemStyle: {
+                                    borderRadius: 8
+                                },
+                                data: result.data.supplier_list
+                            }
+                        ]
+                    };
+
+
+                    function fnInit(select){
+                        var myPieChart =   echarts.init(fnSelect(select));
+                        myPieChart.on('mouseover',pieConsole);
+                        return myPieChart;
+                    }
+                    function fnInit1(select){
+                        return   echarts.init(fnSelect(select));
+                    }
+
+                    function pieConsole(param) {
+                        $(".item_value").html("");
+                        if(param.name != null && param.name.length > 0){
+                            data = {'itemName': param.name}
+                            $.ajax({
+                                type: "post",
+                                url: "/statistics/item",
+                                data: data,
+                                async: false,
+                                success: function (result) {
+                                    if (result.code == 0) {
+                                        $.each(result.data.inquiry_list,function (index,item){
+                                            var  amount = (item.TOTAL_AMOUNT*10000).toFixed(2)
+                                            var  item_value =  '<tr>'+
+                                                '<td style="word-break:break-all">' +  item.NUM + '</td>' +
+                                                '<td style="word-break:break-all">' +  item.GOODS_NAME + '</td>' +
+                                                '<td style="word-break:break-all">' +  item.DEAL_NUMBER + '</td>' +
+                                                '<td style="word-break:break-all">' +  amount + '</td>' +
+                                                '<td style="word-break:break-all">' +  item.NAME_1 + '</td>' +
+                                                '<td style="word-break:break-all">' +  item.NAME_2 + '</td>' +
+                                                '<td style="word-break:break-all">' +  item.NAME_3 + '</td>' +
+                                                '</tr>'
+                                            $(".item_value").append(item_value);
+                                         /*   $(".item_value").append(
+                                                `
+                                                  <tr>
+                                                   <td style="word-break:break-all">${item.NUM} </td>
+                                                   <td style="word-break:break-all">${item.NAME}</td>
+                                                   <td style="word-break:break-all">${item.DEAL_NUMBER}</td>
+                                                   <td style="word-break:break-all">${item.TOTAL_AMOUNT}</td>
+                                                   <td style="word-break:break-all">${item.NAME_1}</td>
+                                                   <td style="word-break:break-all">${item.NAME_2}</td>
+                                                   <td style="word-break:break-all">${item.NAME_3}</td>
+                                                </tr>
+                                           `
+                                            )*/
+
+                                        })
+
+                                        option3 = {
+                                         /*   tooltip: {
+                                                trigger: 'item',
+                                                formatter: '{a} <br/>{b}: {c} ({d}%)'
+                                            },
+                                            legend: {
+                                                top: 'bottom'
+                                            },
+                                            toolbox: {
+                                                show: true,
+
+                                            },*/
+                                            series: [
+                                                {
+                                                    name: '供应商成交统计',
+                                                    type: 'pie',
+                                                    radius: [30, 150],
+                                                    center: ['50%', '45%'],
+                                                    roseType: 'area',
+                                                    itemStyle: {
+                                                        borderRadius: 8
+                                                    },
+                                                    data: result.data.supplier_list
+                                                }
+                                            ]
+                                        };
+                                        option3 && fnInit1('main2').setOption(option3);
+                                    }
+                                }
+                            });
+                        }
+                    }
+
+
+                    option2 && fnInit1('main2').setOption(option2);
+                    option && fnInit('main').setOption(option);
+                }
+            }
+        });
+    }
+
+
+
+
+</script> 
+<script>
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+
+    $(function () {
+        var flag = true;
+        $("#qiehuan").click(function () {
+            if (flag) {
+                $(this).removeClass("fa-pie-chart");
+                $(this).addClass(" fa-table");
+                $(".statyP table").hide();
+                flag = false;
+            } else {
+                $(this).removeClass("fa-table");
+                $(this).addClass("fa-pie-chart ");
+                $(".statyP table").show();
+                flag = true;
+            }
+        })
+
+    })
+/*    $(function () {
+
+        $('#search').click(function () {
+            reload();
+        });
+    });*/
+
+
+
+    //加载分页
+
+
+    function reset_form() {
+      //重置名称
+      $('#searchName').val('');
+      $("input[name='beginTime']").val('');
+      $("input[name='endTime']").val('');
+      var  data = {};
+      show(data);
+    }
+
+
+    //刷新数据
+    function reload() {
+        $('#table').bootstrapTable('refresh');
+    }
+
+
+
+    $(function () {
+        $("#bg_btn").addClass("active");
+        $("#echart_btn").css("display","none");
+    })
+
+    $("#bg_btn").click(function (){
+        $("#bg_btn").addClass("active");
+        $(".table_btn").css("display","block");
+        $("#echart_btn").css("display","none");
+        $("#tb_btn").removeClass();
+    })
+
+    $("#tb_btn").click(function (){
+        $("#bg_btn").removeClass();
+        $("#echart_btn").css("display","block");
+        $("#tb_btn").addClass("active");
+        $(".table_btn").css("display","none");
+    })
+
+
+</script>
+</body>
+</html>

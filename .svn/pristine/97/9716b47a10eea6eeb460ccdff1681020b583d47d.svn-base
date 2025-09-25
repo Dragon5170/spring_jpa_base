@@ -1,0 +1,97 @@
+package com.huazhou.asset.task;
+
+import com.huazhou.asset.entity.AssetChange;
+import com.huazhou.asset.entity.AssetReg;
+import com.huazhou.asset.service.AssetChangeSrv;
+import com.huazhou.asset.service.AssetRegSrv;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.project.system.user.service.IUserService;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 资产入库登记审批工作流启动监听器
+ * <p>
+ * 启动监听器名称         ${assetRegFlowStart}
+ * <p>
+ * 部门资产管理员参数      ${assetDeptManager}
+ * 部门领导审核人参数      ${managerLeader}
+ * <p>
+ * 1. 部门资产管理员审核       assetDeptManager
+ * 2. 部门负责人              deptLeader
+ * 3. 资产管理处经办人         handledByLeader
+ * 3. 资产管理处负责人         assetLeader
+ */
+@Service
+public class AssetChangeFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    AssetChangeSrv assetChangeSrv;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    IUserService userService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+        //启动审核任务修改状态
+//        startWorkflow(delegateExecution.getProcessBusinessKey());
+
+        //获取资产入库登记信息
+        AssetChange change = assetChangeSrv.get(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+        User user = organService.getUserById(change.getCreateBy());
+        //从organService中获取当前用户部门领导
+        List<User> users1 = organService.getDeptLeader("managerLeader", user.getDeptId());
+
+        //归口部门二级管理员审核，(参数为变更后的单位id)
+        List<User> users2 = organService.getDeptLeader("projectHandledbyLeader",change.getTargetId());
+        //部门领导审核
+        setVars("departmentLeader", map, users1);
+        //归口部门审核
+        setVars("projectHandledbyLeader", map, users2);
+
+        map.put("returnDirection",change.getReturnDirection());
+
+        map.put("type",change.getType());
+        //设置流程启动
+       // assetChangeSrv.submit(reg.getId());
+
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+
+    public List<User> getDeptLeader(String post) {
+        User user = new User();
+        user.setPostCode(post);
+        return userService.selectUserListLikePostCode(user);
+    }
+}

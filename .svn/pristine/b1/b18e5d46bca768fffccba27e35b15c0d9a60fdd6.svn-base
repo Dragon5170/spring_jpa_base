@@ -1,0 +1,375 @@
+package com.huazhou.bid.supplier.service.impl;
+
+import com.huazhou.base.AjaxResult;
+import com.huazhou.base.BaseServiceImpl;
+import com.huazhou.base.PdfUtil;
+import com.huazhou.base.Result;
+import com.huazhou.bid.judge.service.BidPackageServ;
+import com.huazhou.bid.opening.entity.Opening;
+import com.huazhou.bid.opening.service.IOpeningService;
+import com.huazhou.bid.pdf.SupplierReceiptPdf;
+import com.huazhou.bid.pdf.SupplierSummaryPdf;
+import com.huazhou.bid.project.domain.PackageInformation;
+import com.huazhou.bid.project.domain.Rounds;
+import com.huazhou.bid.project.service.IPackageInformationService;
+import com.huazhou.bid.project.service.IRoundsService;
+import com.huazhou.bid.supplier.dao.FileUploadDao;
+import com.huazhou.bid.supplier.dao.FileUploadLogDao;
+import com.huazhou.bid.supplier.entity.FileUpload;
+import com.huazhou.bid.supplier.entity.FileUploadLog;
+import com.huazhou.bid.supplier.entity.Registration;
+import com.huazhou.bid.supplier.entity.RegistrationPackage;
+import com.huazhou.bid.supplier.service.IFileUploadService;
+import com.huazhou.bid.supplier.service.IRegistrationPackageService;
+import com.huazhou.bid.supplier.service.IRegistrationService;
+import com.huazhou.common.constant.FileConstant;
+import com.huazhou.common.msg.Data;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.framework.config.HuazhouConfig;
+import com.huazhou.project.asset.file.service.IFileService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.supplier.entity.Supplier;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.util.FileUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
+import sun.text.normalizer.UCharacterProperty;
+
+import javax.persistence.criteria.Predicate;
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+
+
+@Service
+public class FileUploadServiceImpl extends BaseServiceImpl<FileUpload,String> implements IFileUploadService {
+
+    @Autowired
+    BidPackageServ bidPackageServ;
+
+    @Autowired
+    FileUploadDao  fileUploadDao;
+
+    @Autowired
+    FileUploadLogDao fileUploadLogDao;
+
+    @Autowired
+    IRoundsService  roundsService;
+
+    @Autowired
+    private IFileService fileService;
+
+    @Autowired
+    private IOpeningService openingService;
+    @Autowired
+    private IPackageInformationService  packageInformationService;
+
+    @Autowired
+    private IRegistrationPackageService registrationPackageService;
+
+    @Override
+    public FileUpload save(FileUpload fileUpload,Supplier supplier) {
+        User user = ShiroUtils.getUser();
+        FileUpload upload = getFileUpload(fileUpload.getRoundsId(),fileUpload.getPackageId());
+        fileUpload.setId(StringUtils.uuid());
+      if(upload != null){
+          upload.setUpdateTime(new Date());
+          upload.setUpdateBy(user.getUserId());
+          upload.setIsDecrypt(0);
+          upload.setFileUrl(fileUpload.getFileUrl());
+          upload.setFileName(fileUpload.getFileName());
+          upload.setIsReceipt(0);
+          upload.setStatus(FileUpload.StatusEnum.ZONE.status);
+          fileUploadDao.save(upload);
+         // createLog(upload,1,1);
+         // createFile(fileUpload);
+         // createOpening(upload,roundsService.selectRoundsById(upload.getRoundsId()));
+          return upload;
+      }
+        fileUpload.setSupplierId(supplier.getId());
+        fileUpload.setSupplierName(supplier.getName());
+        fileUpload.setUpdateTime(new Date());
+        fileUpload.setCreateTime(new Date());
+        fileUpload.setStatus(FileUpload.StatusEnum.ZONE.status);
+        fileUpload.setIsDecrypt(0);
+        fileUpload.setIsReceipt(0);
+        fileUpload.setUpdateBy(user.getUserId());
+        fileUpload.setId(StringUtils.uuid());
+        fileUpload.setCreateBy(user.getUserId());
+        fileUpload.setCreateName(user.getUserName());
+        fileUploadDao.save(fileUpload);
+       // createLog(fileUpload,1,1);
+       // createFile(fileUpload);
+      //  createOpening(fileUpload,roundsService.selectRoundsById(fileUpload.getRoundsId()));
+        return fileUpload;
+    }
+
+
+    public com.huazhou.project.asset.file.domain.File createFile(FileUpload  fileUpload){
+        List<com.huazhou.project.asset.file.domain.File> files = fileService.selectFILEByBusId(fileUpload.getId());
+        if(!CollectionUtils.isEmpty(files)){
+            fileService.deleteFILEBybussid(fileUpload.getId());
+        }
+        User user = ShiroUtils.getUser();
+        com.huazhou.project.asset.file.domain.File file = new com.huazhou.project.asset.file.domain.File();
+        file.setId(StringUtils.uuid());
+        file.setType(FileConstant.FILE_TYPE_206);
+        file.setFlag("0");
+        file.setBusinessId(fileUpload.getId());
+        file.setCreateId(user.getUserId());
+        file.setCreateName(user.getUserName());
+        file.setCreateDate(new Date());
+        file.setFilePath(fileUpload.getFileUrl());
+        file.setFileName(fileUpload.getFileName());
+        fileService.insertFILE(file);
+        return file;
+    }
+
+    @Override
+    public AjaxResult decryptSave(FileUpload fileUpload, Supplier supplier) {
+        FileUpload upload = getFileUpload(fileUpload.getRoundsId(),fileUpload.getPackageId());
+        if(upload == null){
+             return AjaxResult.error("招标文件未上传,请先上传招标文件！");
+       }
+
+        upload.setDecryptFileName(fileUpload.getDecryptFileName());
+        upload.setDecryptFileTime(new Date());
+        upload.setDecryptFileUrl(fileUpload.getDecryptFileUrl());
+        fileUploadDao.save(upload);
+        return AjaxResult.success(upload);
+    }
+
+    @Override
+    public  FileUpload  getFileUpload(String roundsId,String packageId){
+       return  fileUploadDao.findByCreateByAndRoundsIdAndPackageId(ShiroUtils.getUserId(),roundsId,packageId);
+    }
+
+    @Override
+    public  FileUpload  findById(String id){
+        return  fileUploadDao.findOne(id);
+    }
+
+    @Override
+    public List<FileUpload> findByRoundsIdAndPackageId(String roundsId, String packageId) {
+        return fileUploadDao.findByRoundsIdAndPackageId(roundsId,packageId);
+    }
+
+    @Override
+    public List<FileUpload> findByCreateBy(String userId) {
+        return fileUploadDao.findByCreateBy(userId);
+    }
+
+
+    @Override
+    public AjaxResult receipt(String id) {
+            FileUpload upload = fileUploadDao.findOne(id);
+            if(upload == null){
+                return AjaxResult.error("参数异常,回执失败 !");
+            }
+
+            if(upload.getStatus() != 1){
+                return AjaxResult.error("招标文件未上传,回执失败 !");
+            }
+             PackageInformation packageInformation = packageInformationService.selectPackageInformationById(upload.getPackageId());
+
+           // Result result =   getFlag(upload.getSupplierId(),upload.getRoundsId(),packageInformation.getPackageNumber(),upload.getFileUrl(),upload.getDecryptFileUrl());
+
+           /* if(result.getCode().intValue() != 200){
+                upload.setIsReceipt(-1);
+                upload.setReceiptName(ShiroUtils.getUser().getUserName());
+                upload.setReceiptTime(new Date());
+                upload.setReceiptStatus(-1);
+                upload.setUpdateTime(new Date());
+                //fileUploadDao.save(upload);
+                createLog(upload,2,-1);
+                //return AjaxResult.error(result.getMsg());
+            }*/
+              Rounds rounds = roundsService.selectRoundsById(upload.getRoundsId());
+              PdfUtil pdfUtil =   new SupplierReceiptPdf(rounds,upload,packageInformation);
+              String path = "uploadPdf";
+              String fileName = "receipt_" + rounds.getId() + ".pdf";
+              File file = pdfUtil.print(path, fileName);
+              if (null == file) {
+                  return AjaxResult.error("合成pdf异常! ");
+              }
+
+            if(upload.getDecryptStatus().intValue() != 1){
+                upload.setIsReceipt(-1);
+                upload.setReceiptStatus(-1);
+                upload.setUpdateTime(new Date());
+                //fileUploadDao.save(upload);
+                createLog(upload,2,-1);
+                //return AjaxResult.error(result.getMsg());
+            }else{
+                upload.setIsReceipt(1);
+                upload.setReceiptStatus(1);
+                upload.setReceiptAddress(HuazhouConfig.getStaticAccess() + "/" + path + "/" + FileUtil.getFileNameWithoutDirect(file.getPath()));
+                upload.setUpdateTime(new Date());
+                createLog(upload,2,1);
+            }
+             upload.setReceiptName(ShiroUtils.getUser().getUserName());
+             upload.setReceiptTime(new Date());
+              fileUploadDao.save(upload);
+              return AjaxResult.success(upload);
+    }
+
+    @Override
+    public AjaxResult decrypt(String id) {
+        FileUpload upload = fileUploadDao.findOne(id);
+        if(upload == null){
+            return AjaxResult.error("参数异常,解密失败 !");
+        }
+        if(!upload.getFileUrl().endsWith(".exbt")){
+            return AjaxResult.error("文件类型错误,解密失败 !");
+        }
+        PackageInformation packageInformation = packageInformationService.selectPackageInformationById(upload.getPackageId());
+        //判断是否解密成功
+        Result result =   getFlag(upload.getSupplierId(),upload.getRoundsId(),packageInformation.getPackageNumber(),upload.getFileUrl(),upload.getDecryptFileUrl());
+        if(result.getCode().intValue() != 200){
+            return AjaxResult.error(result.getMsg());
+   /*         upload.setDecryptStatus(-1);
+            upload.setIsDecrypt(-1);
+            upload.setDecryptName(ShiroUtils.getUser().getUserName());
+            upload.setDecryptTime(new Date());
+            fileUploadDao.save(upload);
+            createLog(upload,3,-1);
+            return AjaxResult.error(result.getMsg());*/
+        }
+        upload.setIsDecrypt(1);
+        upload.setDecryptStatus(1);
+        upload.setDecryptName(ShiroUtils.getUser().getUserName());
+        upload.setDecryptTime(new Date());
+        upload.setStatus(FileUpload.StatusEnum.ONE.status);
+        fileUploadDao.save(upload);
+       // createLog(upload,3,1);
+        createLog(upload,1,1);
+        // createFile(fileUpload);
+         createOpening(upload,roundsService.selectRoundsById(upload.getRoundsId()));
+        return AjaxResult.success(upload);
+    }
+
+
+
+    public  Result  getFlag(String supplierId,String roundsId,String packageNumber,String  fileUrl,String decryptFileUrl){
+        String  filePath  = HuazhouConfig.getProfile()+ org.apache.commons.lang3.StringUtils.substringAfter(fileUrl,"profile");
+        String  keyPath  = HuazhouConfig.getProfile()+ org.apache.commons.lang3.StringUtils.substringAfter(decryptFileUrl,"profile");
+        return bidPackageServ.unDecryptBidPack(supplierId, roundsId, packageNumber, filePath, keyPath, 0);
+
+    }
+
+
+   @Transactional
+    @Override
+    public AjaxResult remove(String id) {
+        FileUpload upload = fileUploadDao.findOne(id);
+        if(upload == null){
+            return AjaxResult.error("参数异常,撤回失败 !");
+        }
+        upload.setStatus(FileUpload.StatusEnum.NEGATIVE_ONE.status);
+        upload.setIsDecrypt(0);
+        upload.setDecryptStatus(-1);
+        upload.setUpdateTime(new Date());
+        fileUploadDao.save(upload);
+        createLog(upload,4,1);
+        //修改响应供应商状态
+        registrationPackageService.updateStatus(RegistrationPackage.StatusEnum.FIVE.status,upload.getRegistrationPackageId());
+        return  AjaxResult.success(upload);
+    }
+
+
+    @Override
+    public AjaxResult removeRegistrationId(String id) {
+        FileUpload upload = fileUploadDao.findByRegistrationPackageId(id);
+        if(upload == null){
+            return AjaxResult.error("参数异常,撤回失败 !");
+        }
+        Rounds rounds = roundsService.selectRoundsById(upload.getRoundsId());
+        if(new Date().after(rounds.getBidOpeningTime())){
+            return AjaxResult.error("开标时间已到,撤回失败 !");
+        }
+        upload.setStatus(FileUpload.StatusEnum.NEGATIVE_ONE.status);
+        upload.setUpdateTime(new Date());
+        upload.setIsDecrypt(0);
+        upload.setDecryptStatus(-1);
+        fileUploadDao.save(upload);
+        createLog(upload,4,1);
+        return  AjaxResult.success(upload);
+    }
+
+    public  void  createLog(FileUpload  upload,Integer  type,Integer status){
+       FileUploadLog  log = new FileUploadLog();
+       log.setFileUploadId(upload.getId());
+       log.setCreateTime(upload.getUpdateTime());
+       log.setType(type);
+       log.setStatus(status);
+       log.setCreateBy(ShiroUtils.getUserId());
+       log.setCreateName(upload.getCreateName());
+        log.setId(StringUtils.uuid());
+       fileUploadLogDao.save(log);
+   }
+
+    @Override
+    public AjaxResult view(String roundsId, String packageId) {
+        FileUpload upload = fileUploadDao.findByCreateByAndRoundsIdAndPackageId(ShiroUtils.getUserId(), roundsId, packageId);
+        if(CheckUtil.isNotEmpty(upload)){
+            List<FileUploadLog> logList =  fileUploadLogDao.findByFileUploadId(upload.getId());
+            upload.setFileUploadLogList(logList);
+        }
+        return AjaxResult.success(upload);
+    }
+
+    @Override
+    public List<FileUpload> findBySupplierIdAndRegistrationPackageIdIn(String supplierId, List<String> packageIds) {
+        return fileUploadDao.findBySupplierIdAndRegistrationPackageIdIn(supplierId,packageIds);
+    }
+
+
+
+
+    public  void  createOpening(FileUpload upload,Rounds rounds){
+        String userId = ShiroUtils.getUserId();
+        Opening  oldOpening = openingService.finByOpening(upload.getPackageId(),upload.getRoundsId(),upload.getSupplierId());
+        if(oldOpening != null){
+            openingService.delete(oldOpening);
+        }
+        Opening opening = new Opening();
+        opening.setSupplierId(upload.getSupplierId());
+        opening.setSupplierName(upload.getSupplierName());
+        opening.setPackageId(upload.getPackageId());
+        opening.setRoundsId(upload.getRoundsId());
+        opening.setSignInStatus(0);
+        opening.setProjectName(rounds.getEntryName());
+        opening.setRoundsNumber(rounds.getRoundsNumber());
+        opening.setIsPublish(0);
+        opening.setSupplierDecryptStatus(0);
+        opening.setUploadStatus(1);
+        opening.setBidOpeningTime(rounds.getBidOpeningTime());
+        opening.setCreateBy(userId);
+        opening.setCreateTime(new Date());
+        opening.setId(StringUtils.uuid());
+        opening.setHallStatus("1");
+        openingService.save(opening);
+    }
+
+
+
+    public  File getFile(String projectName,String roundsName,String packageName,String supplierName,String fileName) throws IOException {
+        String  filePath = DateUtil.yyyymmdd()+File.separator+projectName+File.separator+roundsName+File.separator+packageName+File.separator+supplierName+File.separator+fileName;
+        File file = new File(filePath);
+        if(!file.exists()){
+            file.createNewFile();
+        }
+        return file;
+    }
+
+
+    //供应商
+
+}

@@ -1,0 +1,218 @@
+package com.huazhou.asset.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.BaseEntity;
+import com.huazhou.base.FMap;
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.UploadFile;
+import com.huazhou.project.zj.annotation.Excel;
+import com.huazhou.util.CheckUtil;
+import lombok.Data;
+import org.apache.commons.lang3.math.NumberUtils;
+
+import javax.persistence.*;
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 资产明细
+ * 资产清查
+ */
+@Data
+@Entity
+@Table(name = "OA_ASSET_CARD")
+public class AssetCard extends BaseEntity {
+
+    //资产
+    @ManyToOne
+    @JoinColumn(name = "ASSET_REG_ID")
+    AssetReg assetReg;
+
+    //资产编号
+    @Excel(name = "资产编号")
+    String num;
+
+    //条码
+    @Excel(name = "条码")
+    String barCode;
+
+    //资产名称
+    @Excel(name = "资产名称")
+    String name;
+
+    //资产分类
+    @Excel(name = "资产分类")
+    String category;
+
+
+    //当前使用部门新
+    String deptId;
+    //当前使用部门
+    @Excel(name = "领用部门")
+    String deptName;
+    @Excel(name = "领用单位")
+    String unitName;
+
+    //当前领用人信息
+//    String receiverId;
+    @Excel(name = "领用人")
+    String receiver;
+
+    // 销账时间
+    @Excel(name = "销账时间", width = 30, dateFormat = "yyyy-MM-dd")
+    Date writeOffTime;
+    //销账人
+    String writeOffBy;
+    //销账人名称
+    @Excel(name = "销账人")
+    String writeOffByName;
+
+    //当前领用日期|旧系统取得日期
+    @Excel(name = "领用日期", width = 30, dateFormat = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    protected Date receiveTime;
+
+    //存放地
+    @Excel(name = "存放地")
+    String location;
+
+    @Lob
+    String labelImages;
+
+    //变更领用人次数
+    Integer changeReceiverTime = 0;
+
+    //入库时间
+    @Excel(name = "入库时间", width = 30, dateFormat = "yyyy-MM-dd")
+    Date inventoryTIme;
+
+    //目前状态
+    Integer status = StatusEnum.闲置.status;
+
+    public String getStatusTips() {
+        return StatusEnum.getTips(status);
+    }
+
+
+    public List<UploadFile> getLabelImages() {
+        return JSON.parseArray(labelImages, UploadFile.class);
+    }
+
+    public void setLabelImages(List<UploadFile> list) {
+        this.labelImages = JSON.toJSONString(list);
+    }
+
+    //最后一次清查编号
+    String inventoryNo;
+
+    /**
+     * 1.对于图书类的明细记录资产的数量，一个明细类表示一批图书，而不是某一本书
+     * 2.数量记录资产的变更后的结果数量，表示这批资产的最新数量
+     * 3.todo: 其他再订
+     */
+    //资产数量
+    Integer quantity;
+    //面积、体积、容积等
+    BigDecimal volume;
+    //资产原值
+    BigDecimal value;
+    //已折旧月数
+    String depreciatedMonths;
+    //累计折旧(元)
+    String depreciatedSum;
+
+    //月折旧额
+    public BigDecimal getDepreciatedAmount(){
+        if(CheckUtil.isEmpty(depreciatedMonths)
+                || !NumberUtils.isCreatable(depreciatedMonths)
+                || CheckUtil.isEmpty(depreciatedSum)
+                || !NumberUtils.isCreatable(depreciatedSum)
+                || (BigDecimal.ZERO.compareTo(new BigDecimal(depreciatedSum))==0)
+        ){
+            return BigDecimal.ZERO;
+        }
+
+        return new BigDecimal(depreciatedMonths).divide(new BigDecimal(depreciatedSum),2,BigDecimal.ROUND_UP);
+    }
+    //剩余折旧额 value - depreciatedSum
+    public BigDecimal getRemainAmount(){
+        if(null == value || value.compareTo(BigDecimal.ZERO) == 0){
+            return BigDecimal.ZERO;
+        }
+        //如果已折旧额为空或不为数值
+        if(CheckUtil.isEmpty(depreciatedSum)
+                || !NumberUtils.isCreatable(depreciatedSum)){
+            return value;
+        }
+
+        return value.subtract(new BigDecimal(depreciatedSum));
+    }
+
+    //资产状态
+    public enum StatusEnum {
+        销账(-3), 出库(-31), 报失(-2), 报废(-1), 闲置(0), 在用(1), 在途(2), 租赁(3);
+
+        public Integer status;
+
+        StatusEnum(Integer status) {
+            this.status = status;
+        }
+
+        public static List<Integer> getAllStatus() {
+            return Arrays.stream(values())
+                    .filter(v -> v.status != 出库.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList());
+        }
+
+        //是否正常状态
+        public static boolean checkNormalStatus(Integer status) {
+            return Arrays.stream(values())
+                    .filter(v -> v.status > 报废.status)
+                    .map(v -> v.status)
+                    .collect(Collectors.toList())
+                    .stream()
+                    .anyMatch(v -> v.equals(status));
+        }
+
+        //是否可变更状态(只有在用，闲置，租赁三种状态可以变更)
+        public static boolean checkChangeAbleStatus(Integer status) {
+            return Arrays.stream(values())
+                    .filter(v -> v.status.equals(闲置.status)
+                            || v.status.equals(在用.status)
+                            || v.status.equals(租赁.status))
+                    .map(v -> v.status)
+                    .collect(Collectors.toList())
+                    .stream()
+                    .anyMatch(v -> v.equals(status));
+        }
+
+        public static Map<Integer, String> getAll() {
+            FMap<Integer, String> map = new HashFMap<>();
+            Arrays.asList(values())
+                    .stream()
+                    .filter(v -> v.status != 出库.status)
+                    .forEach(t -> {
+                        map.p(t.status, t.name());
+                    });
+            return map;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values()).filter(v -> v.status.equals(status)).map(v -> v.name()).findFirst().orElse("未知");
+        }
+
+        public static Integer getStatus(String name) {
+            return Arrays.stream(values()).filter(v -> v.name().equals(name)).map(v -> v.status).findFirst().orElse(-100);
+        }
+    }
+
+    @Transient
+    String claimNum;
+}

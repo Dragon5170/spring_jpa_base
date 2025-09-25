@@ -1,0 +1,187 @@
+package com.huazhou.demand.service;
+
+import com.huazhou.base.BaseSrvImpl;
+import com.huazhou.base.Finder;
+import com.huazhou.demand.dao.PurchasePlanDao;
+import com.huazhou.demand.dto.DpFinder;
+import com.huazhou.demand.entity.DemandProject;
+import com.huazhou.demand.entity.PurchasePlan;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.entity.Approve;
+import com.huazhou.workflow.service.ApproveServ;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.Predicate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class PurchasePlanSrvImpl extends BaseSrvImpl<PurchasePlan,String> implements PurchasePlanSrv {
+    @Autowired
+    PurchasePlanDao purchasePlanDao;
+    @Autowired
+    DemandProjectSrv demandProjectSrv;
+    @Autowired
+    ApproveServ approveServ;
+
+    @Override
+    @Transactional
+    public int save(PurchasePlan plan) {
+        //按照需求项目id查找计划
+        PurchasePlan old = purchasePlanDao.findByDemandProjectId(plan.getDemandProjectId());
+        //如果为空
+        if(CheckUtil.isEmpty(old) && !CheckUtil.isEmpty(plan.getId())){
+            //按照id查
+            old = purchasePlanDao.findOne(plan.getId());
+        }
+
+        setBaseInfo(plan,old);
+
+        purchasePlanDao.save(plan);
+
+        return 0;
+    }
+
+    @Override
+    public PurchasePlan findByDemandProjectId(String demandProjectId) {
+        return purchasePlanDao.findByDemandProjectId(demandProjectId);
+    }
+
+    @Override
+    public Page<PurchasePlan> find(DpFinder finder) {
+        Specification query = (root, criteriaQuery, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+
+            //当前用户必须是创建者
+            if (!CheckUtil.isEmpty(finder.getUserId())) {
+                predicates.add(criteriaBuilder.equal(root.get("createBy"), finder.getUserId()));
+            }
+
+            //不传状态选全部
+            CriteriaBuilder.In ids = criteriaBuilder.in(root.get("status"));
+            if (!CheckUtil.isEmpty(finder.getStatus())) {
+                ids.value(finder.getStatus());
+            } else if (!CheckUtil.isEmpty(finder.getStatusList())) {
+                finder.getStatusList().forEach(s -> ids.value(s));
+            } else {
+                DemandProject.StatusEnum.getNoDelStatus().forEach(s -> ids.value(s));
+            }
+
+            predicates.add(ids);
+
+            //采购需求项目id
+            if (!CheckUtil.isEmpty(finder.getDemandProjectIds())) {
+                CriteriaBuilder.In dpids = criteriaBuilder.in(root.get("demandProjectId"));
+                finder.getDemandProjectIds().forEach(id -> dpids.value(id));
+                predicates.add(dpids);
+            }
+
+            if (!CheckUtil.isEmpty(finder.getStartTime()) && !CheckUtil.isEmpty(finder.getEndTime())) {
+                predicates.add(criteriaBuilder.between(root.get("createTime"), DateUtil.str2Date(finder.getStartTime()), DateUtil.str2DateTime(finder.getEndTime())));
+            }
+
+            return criteriaQuery
+                    .where(predicates.isEmpty() ? null : criteriaBuilder.and(predicates.toArray(new Predicate[0])))
+                    .orderBy(criteriaBuilder.desc(root.get("updateTime")))
+                    .getRestriction();
+        };
+
+        return purchasePlanDao.findAll(query, new PageRequest(finder.getPageNo(),finder.getPageSize()));
+    }
+
+    @Override
+    public List<String> findByPurchaseMethod(String purchaseMethod) {
+        List<PurchasePlan> purchasePlans = purchasePlanDao.findByPurchaseMethod(purchaseMethod);
+        return purchasePlans.stream().map(PurchasePlan::getDemandProjectId).collect(Collectors.toList());
+    }
+
+
+    @Override
+    public List<PurchasePlan> findByDemandProjectIds(List<String> demandProjectIds) {
+        return purchasePlanDao.findByDemandProjectIds(demandProjectIds);
+    }
+
+    @Override
+    @Transactional
+    public int submit(String id) {
+        PurchasePlan one = purchasePlanDao.findOne(id);
+        if(CheckUtil.isEmpty(one)){
+            return 1;
+        }
+        one.setStatus(PurchasePlan.StatusEnum.待审核.status);
+        setUpdateInfo(one);
+        return 0;
+    }
+
+    @Override
+    @Transactional
+    public PurchasePlan approve(Approve approve) {
+        PurchasePlan one = purchasePlanDao.findOne(approve.getTaskId());
+        if(CheckUtil.isEmpty(one)){
+            return null;
+        }
+
+        //如果不同意
+        if (approve.getAgree().equals(Approve.AgreeStatus.DISAGREE.status)) {
+            //更新状态为审核不通过
+            one.setStatus(PurchasePlan.StatusEnum.审核不通过.status);
+        } else {
+            one.setStatus(PurchasePlan.StatusEnum.审核通过.status);
+
+            //更新需求项目步骤
+//            demandProjectSrv.updateNextStep(one.getDemandProjectId(),DemandProject.StepEnum.实施计划);
+        }
+
+
+        approve.setApproveLink("实施计划审核");
+
+        approveServ.save(approve);
+
+        //保存合同信息
+        purchasePlanDao.save(one);
+
+        return one;
+    }
+
+    @Override
+    public PurchasePlan findById(String id) {
+        return purchasePlanDao.findOne(id);
+    }
+
+    @Override
+    public void createByDemandProject(DemandProject dp) {
+        //按照需求项目id查找计划
+        PurchasePlan old = purchasePlanDao.findByDemandProjectId(dp.getId());
+        //如果不为空
+        if(!CheckUtil.isEmpty(old)){
+            //按照id查
+            return;
+        }
+
+        PurchasePlan plan = new PurchasePlan();
+        plan.setId(getAutoId());
+
+        plan.setDemandProjectId(dp.getId());
+        plan.setCeilingAmount(dp.getAmount());
+
+        plan.setCreateBy(dp.getCreateBy());
+        plan.setCreateName(dp.getCreateName());
+        plan.setCreateTime(DateUtil.now());
+        plan.setUpdateBy(dp.getUpdateBy());
+        plan.setUpdateName(dp.getUpdateName());
+        plan.setUpdateTime(DateUtil.now());
+
+        purchasePlanDao.save(plan);
+
+        return;
+    }
+}

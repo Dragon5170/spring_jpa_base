@@ -1,0 +1,101 @@
+package com.huazhou.bid.judge.api;
+
+import com.huazhou.base.BaseController;
+import com.huazhou.base.ResultUtil;
+import com.huazhou.bid.judge.dto.BidFinder;
+import com.huazhou.bid.judge.dto.PurchaseWayEnum;
+import com.huazhou.bid.judge.entity.PackageSteps;
+import com.huazhou.bid.judge.entity.SecondQuoteAsk;
+import com.huazhou.bid.judge.service.PackageStepsServ;
+import com.huazhou.bid.judge.service.SecondQuoteAskServ;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+public class SeconQuoteAskApi extends BaseController {
+
+    @Autowired
+    PackageStepsServ packageStepsServ;
+
+    @Autowired
+    SecondQuoteAskServ secondQuoteAskServ;
+
+
+    /**
+     * 二次报价邀请
+     * @param secondQuoteAsk
+     * @return
+     */
+    @RequestMapping("/packageSteps/secondQuote/save")
+    public Map saveSecondQuote(@RequestBody SecondQuoteAsk secondQuoteAsk) {
+        if (CheckUtil.isEmpty(secondQuoteAsk.getRoundsId())
+                || CheckUtil.isEmpty(secondQuoteAsk.getPackageNumber())) {
+            return ResultUtil.error();
+        }
+        if (CheckUtil.isEmpty(secondQuoteAsk.getEndTime())
+                || DateUtil.compareTimeNow(secondQuoteAsk.getEndTime()) > 0) {
+            return ResultUtil.error("报价截至时间有误！");
+        }
+
+
+        PackageSteps packageSteps = packageStepsServ.get(secondQuoteAsk.getRoundsId(), secondQuoteAsk.getPackageNumber());
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        //必须是初审已确认
+        if (PackageSteps.StatusEnum.PREVIEW_CONFIRMED.status != packageSteps.getStatus()) {
+            return ResultUtil.error("初审尚未确认！");
+        }
+        //采购方式不能是公开招标(竞争性谈判|竞争性磋商可以二次报价)
+        if (PurchaseWayEnum.公开招标.name().equals(packageSteps.getRoundsSteps().getPurchaseWay())) {
+            return ResultUtil.error("采购方式不能是公开招标！");
+        }
+        //必须是未报完价的
+        if (PackageSteps.SecondQuoteStatusEnum.DONE.status.equals(packageSteps.getSecondQuoteStatus())) {
+            return ResultUtil.error("不能再次提交二次报价！");
+        }
+
+        int r = secondQuoteAskServ.startSecondQuote(secondQuoteAsk, packageSteps);
+        if (r != 0) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success();
+    }
+
+    @RequestMapping("/packageSteps/secondQuote/view")
+    public Map saveSecondQuote(String roundsId, String packageNumber) {
+        if (CheckUtil.isEmpty(roundsId)
+                || CheckUtil.isEmpty(packageNumber)) {
+            return ResultUtil.error();
+        }
+
+        PackageSteps packageSteps = packageStepsServ.get(roundsId, packageNumber);
+        if (CheckUtil.isEmpty(packageSteps)) {
+            return ResultUtil.error();
+        }
+
+        SecondQuoteAsk secondQuoteAsk = secondQuoteAskServ.getByPackageSteps(packageSteps);
+        if (CheckUtil.isEmpty(secondQuoteAsk)) {
+            return ResultUtil.error();
+        }
+
+        return ResultUtil.success(secondQuoteAsk);
+    }
+
+    @RequestMapping("/packageSteps/secondQuote/find")
+    public Map find(BidFinder finder) {
+
+        Page<SecondQuoteAsk> page = secondQuoteAskServ.find(finder);
+
+        return ResultUtil.success(page.getTotalElements(),page.getContent());
+    }
+}

@@ -1,0 +1,218 @@
+package com.huazhou.bidding.controller;
+
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.huazhou.base.AjaxResult;
+import com.huazhou.bidding.entity.GoodsDetail;
+import com.huazhou.bidding.entity.Jj_cgsp;
+import com.huazhou.bidding.entity.Jj_xmfb;
+import com.huazhou.bidding.service.IJj_cgspService;
+import com.huazhou.bidding.service.IJj_xmfbService;
+import com.huazhou.framework.web.controller.BaseController;
+import com.huazhou.framework.web.page.TableDataInfo;
+import com.huazhou.project.system.xtkz.domain.XTKZMX;
+import com.huazhou.project.zj.annotation.Log;
+import com.huazhou.project.zj.enums.BusinessType;
+import com.huazhou.project.zj.util.ExcelUtil;
+import com.huazhou.project.zj.util.StringUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.util.CollectionUtils;
+import org.springframework.web.bind.annotation.*;
+
+import javax.servlet.http.HttpSession;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 此次项目共分为几个包Controller
+ * 
+ * @author 小蒜苗
+ * @date 2020-08-13
+ */
+@Controller
+@RequestMapping("/xmfb/xmfb")
+public class Jj_xmfbController extends BaseController
+{
+    private String prefix = "bidding/xmfb";
+
+    @Autowired
+    private IJj_xmfbService jj_xmfbService;
+
+    @Autowired
+    private IJj_cgspService jj_cgspService;
+
+
+    @RequiresPermissions("xmfb:xmfb:view")
+    @GetMapping()
+    public String xmfb()
+    {
+        return prefix + "/xmfb";
+    }
+
+    /**
+     * 查询此次项目共分为几个包列表
+     */
+    //@RequiresPermissions("xmfb:xmfb:list")
+    @GetMapping("/list")
+    @ResponseBody
+    public TableDataInfo list(Jj_xmfb jj_xmfb)
+    {
+        startPage();
+        List<Jj_xmfb> list = jj_xmfbService.selectJj_xmfbList(jj_xmfb);
+        return getDataTable(list);
+    }
+
+    /**
+     * 导出此次项目共分为几个包列表
+     */
+    @RequiresPermissions("xmfb:xmfb:export")
+    @Log(title = "此次项目共分为几个包", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    @ResponseBody
+    public AjaxResult export(Jj_xmfb jj_xmfb)
+    {
+        List<Jj_xmfb> list = jj_xmfbService.selectJj_xmfbList(jj_xmfb);
+        ExcelUtil<Jj_xmfb> util = new ExcelUtil<Jj_xmfb>(Jj_xmfb.class);
+        return util.exportExcel(list, "xmfb");
+    }
+
+    /**
+     * 新增此次项目共分为几个包
+     */
+    @GetMapping("/add/{id}")
+    public String add(@PathVariable("id") String id, ModelMap mmap)
+    {
+        mmap.put("xmbh",id);
+        mmap.put("bid", StringUtils.genUUID());
+        List<XTKZMX> bidPriceList = jj_xmfbService.getXtkz("bidding_good_total_price");
+       if(CollectionUtils.isEmpty(bidPriceList)){
+           mmap.put("bid_price", GoodsDetail.TOTAL_PRICE);
+       }else{
+           mmap.put("bid_price", bidPriceList.get(0).getSZ());
+       }
+        return prefix + "/add";
+    }
+
+
+
+
+
+
+    /**
+     * 新增保存此次项目共分为几个包
+     */
+
+    // @RequiresPermissions("xmfb:xmfb:add")
+    @Log(title = "此次项目共分为几个包", businessType = BusinessType.INSERT)
+    @PostMapping("/add")
+    @ResponseBody
+    public AjaxResult addSave(@RequestBody Jj_xmfb jj_xmfb)
+    {
+        return toAjax(jj_xmfbService.insertJj_xmfb(jj_xmfb));
+    }
+
+    /**
+     * 修改此次项目共分为几个包
+     */
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable("id") String id, ModelMap mmap)
+    {
+        Jj_xmfb jj_xmfb = jj_xmfbService.selectJj_xmfbById(id);
+       // List<Jj_cgsp> jj_cgsps = jj_cgspService.selectJj_cgspListByXmfb1(jj_xmfb.getId());
+       // jj_xmfb.setJjsp(jj_cgsps);
+        List<Jj_cgsp> cgspList = getCgspList(jj_xmfb.getXmxh(), id);
+        jj_xmfb.setGoodsArray(JSONArray.parseArray(jj_xmfb.getGoodsList()));
+        jj_xmfb.setJjsp(cgspList);
+        mmap.put("jj_xmfb", jj_xmfb);
+        List<XTKZMX> bidPriceList = jj_xmfbService.getXtkz("bidding_good_total_price");
+        if(CollectionUtils.isEmpty(bidPriceList)){
+            mmap.put("bid_price", GoodsDetail.TOTAL_PRICE);
+        }else{
+            mmap.put("bid_price", bidPriceList.get(0).getSZ());
+        }
+        return prefix + "/edit";
+    }
+
+    /**
+     * 修改此次项目共分为几个包
+     */
+    @GetMapping("/toEdit/{id}")
+    @ResponseBody
+    public AjaxResult toEdit(@PathVariable("id") String id)
+    {
+        JSONObject  reuslut = new JSONObject();
+        Jj_xmfb jj_xmfb = jj_xmfbService.selectJj_xmfbById(id);
+        List<Jj_cgsp> cgspList = getCgspList(jj_xmfb.getXmxh(), id);
+        jj_xmfb.setGoodsArray(JSONArray.parseArray(jj_xmfb.getGoodsList()));
+        jj_xmfb.setJjsp(cgspList);
+        reuslut.put("xmfb",jj_xmfb);
+        List<XTKZMX> bidPriceList = jj_xmfbService.getXtkz("bidding_good_total_price");
+        if(CollectionUtils.isEmpty(bidPriceList)){
+            reuslut.put("bid_price", GoodsDetail.TOTAL_PRICE);
+        }else{
+            reuslut.put("bid_price", bidPriceList.get(0).getSZ());
+        }
+        return AjaxResult.success(reuslut);
+    }
+
+    private List<Jj_cgsp>  getCgspList(String xmbh,String bbh){
+        Jj_cgsp  sp = new Jj_cgsp();
+        sp.setXmbh(xmbh);
+        sp.setBbh(bbh);
+        List<Jj_cgsp> jj_cgsps = jj_cgspService.selectJj_cgspList(sp);
+        if(!CollectionUtils.isEmpty(jj_cgsps)){
+            jj_cgsps.forEach(item ->{
+                if(!item.getGoodsDetails().equals("-1") && StringUtils.isNotEmpty(item.getGoodsDetails())){
+                    item.setGoodsDetailsArray(JSON.parseArray(item.getGoodsDetails()));
+                }
+            });
+        }
+        return  jj_cgsps;
+    }
+    /**
+     * 修改保存此次项目共分为几个包
+     */
+   // @RequiresPermissions("xmfb:xmfb:edit")
+    @Log(title = "此次项目共分为几个包", businessType = BusinessType.UPDATE)
+    @PostMapping("/edit")
+    @ResponseBody
+    public AjaxResult editSave(@RequestBody Jj_xmfb jj_xmfb)
+    {
+        return toAjax(jj_xmfbService.updateJj_xmfb(jj_xmfb));
+    }
+
+    /**
+     * 删除此次项目共分为几个包
+     */
+   // @RequiresPermissions("xmfb:xmfb:remove")
+    @Log(title = "此次项目共分为几个包", businessType = BusinessType.DELETE)
+    @PostMapping( "/remove")
+    @ResponseBody
+    public AjaxResult remove(String ids)
+    {
+        return toAjax(jj_xmfbService.deleteJj_xmfbByIds(ids));
+    }
+
+
+    @GetMapping( "/remove/{id}")
+    @ResponseBody
+    public AjaxResult removeById(@PathVariable("id") String id)
+    {
+        return toAjax(jj_xmfbService.deleteJj_xmfbById(id));
+    }
+
+
+    @GetMapping( "/getByGoodId/{id}")
+    @ResponseBody
+    public AjaxResult getByGoodId(@PathVariable("id") String id)
+    {
+        return jj_xmfbService.getByGoodId(id);
+    }
+
+
+}

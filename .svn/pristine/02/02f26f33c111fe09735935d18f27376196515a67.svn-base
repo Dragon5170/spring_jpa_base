@@ -1,0 +1,219 @@
+package com.huazhou.project.system.change.service;
+
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.file.dao.IFileDao;
+import com.huazhou.project.asset.file.domain.File;
+import com.huazhou.project.asset.fileLog.dao.IFileLogDao;
+import com.huazhou.project.asset.fileLog.domain.FileLog;
+import com.huazhou.project.system.change.dao.IChangeDiagramDao;
+import com.huazhou.project.system.change.domain.ChangeDiagram;
+import com.huazhou.project.system.user.domain.User;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.Date;
+import java.util.List;
+
+
+/**
+ * 单位 服务层实现
+ * 
+ * @author huazhou
+ * @date 2021-10-22
+ */
+@Service
+public class ChangeDiagramServiceImpl implements IChangeDiagramService
+{
+	@Autowired
+	private IChangeDiagramDao changeDao;
+
+	@Autowired
+	private IFileDao fileDao;
+	@Autowired
+	private IFileLogDao iFileLogDao;
+	
+	/**
+     * 查询单位信息
+     * 
+     * @param id 单位Id
+     * @return 单位信息
+     */
+	 @Override
+	public ChangeDiagram selectChangeById(String id)
+	{
+	    return changeDao.selectChangeById(id);
+	}
+	
+	/**
+     * 查询单位列表
+     * 
+     * @param change 单位信息
+     * @return 单位集合
+     */
+	 @Override
+	public List<ChangeDiagram> selectChangeList(ChangeDiagram change)
+	{
+	    return changeDao.selectChangeList(change);
+	}
+	
+    /**
+     * 新增单位
+     * 
+     * @param change 单位信息
+     * @return 结果
+     */
+	 @Override
+	public int insertChange(ChangeDiagram change)
+	{
+	    return changeDao.insertChange(change);
+	}
+	
+	/**
+     * 修改单位
+     * 
+     * @param change 单位信息
+     * @return 结果
+     */
+	 @Override
+	public int updateChange(ChangeDiagram change)
+	{
+	    return changeDao.updateChange(change);
+	}
+	
+	/**
+     * 保存单位
+     * 
+     * @param change 单位信息
+     * @return 结果
+     */
+	 @Override
+	public int saveChange(ChangeDiagram change)
+	{
+	    String id = change.getId();
+		int rows = 0;
+		User user = ShiroUtils.getUser();
+		if (StringUtils.isNotNull(id))
+        {
+			if("1".equals(change.getZt())){
+				ChangeDiagram chan = new ChangeDiagram();
+				chan.setZt("2");
+				changeDao.updateChangeZt(chan);
+			}
+		    rows = changeDao.updateChange(change);
+		}
+		else
+        {
+			change.setId(StringUtils.uuid());
+			if("1".equals(change.getZt())){
+				ChangeDiagram chan = new ChangeDiagram();
+				chan.setZt("2");
+				changeDao.updateChangeZt(chan);
+			}
+		    rows = changeDao.insertChange(change);
+		}
+
+		int i = 0;
+		for (File oafile : change.getFileList()) {
+
+			if (StringUtils.isNotEmpty(oafile.getFileName())) {
+
+				if (StringUtils.isNotEmpty(oafile.getId())) {
+					if ("1".equals(oafile.getFlag())) {
+						fileDao.updateFILE(oafile);
+						File file = fileDao.selectFILEById(oafile.getId());
+						// 删除记录日志
+						FileLog fileLog = new FileLog();
+						fileLog.setId(StringUtils.uuid());
+						fileLog.setFileName(file.getFileName());
+						fileLog.setFilePath(file.getFilePath());
+						fileLog.setBusinessId(file.getBusinessId());
+						fileLog.setCreateId(file.getCreateId());
+						fileLog.setCreateDate(file.getCreateDate());
+						fileLog.setSequence(file.getSequence());
+						fileLog.setCreateName(file.getCreateName());
+						fileLog.setCopyUserName(user.getUserName());
+						fileLog.setCopyUserId(user.getUserId());
+						fileLog.setCopyDate(new Date());
+						fileLog.setOid(file.getId());
+						fileLog.setType(file.getType());
+						fileLog.setInfo(file.getFlag());
+						iFileLogDao.insertFileLog(fileLog);
+					}
+				} else {
+					oafile.setId(StringUtils.uuid());
+					oafile.setCreateDate(new Date());
+					oafile.setCreateId(user.getUserId());
+					oafile.setCreateName(user.getUserName());
+					oafile.setBusinessId(change.getId());
+					oafile.setSequence(i++);
+					oafile.setType("67");//换图
+					fileDao.insertFILE(oafile);
+					// 新增记录日志
+					FileLog fileLog = new FileLog();
+					fileLog.setId(StringUtils.uuid());
+					fileLog.setFileName(oafile.getFileName());
+					fileLog.setFilePath(oafile.getFilePath());
+					fileLog.setBusinessId(oafile.getBusinessId());
+					fileLog.setCreateId(oafile.getCreateId());
+					fileLog.setCreateDate(oafile.getCreateDate());
+					fileLog.setSequence(oafile.getSequence());
+					fileLog.setCreateName(oafile.getCreateName());
+					fileLog.setCopyUserName(user.getUserName());
+					fileLog.setCopyUserId(user.getUserId());
+					fileLog.setCopyDate(new Date());
+					fileLog.setOid(oafile.getId());
+					fileLog.setType(oafile.getType());
+					fileLog.setInfo("0");
+					iFileLogDao.insertFileLog(fileLog);
+				}
+
+			}
+		}
+
+
+
+
+
+		return rows;
+	}
+
+	/**
+	 * 修改单位状态
+	 *
+	 * @param change 单位信息
+	 * @return 结果
+	 */
+	@Override
+	public int updateZt(ChangeDiagram change) {
+		if("1".equals(change.getZt())){
+			ChangeDiagram chan = new ChangeDiagram();
+			chan.setZt("2");
+			changeDao.updateChangeZt(chan);
+		}
+		return changeDao.updateChange(change);
+	}
+
+	/**
+	 * 查询单位信息
+	 *
+	 * @return 单位信息
+	 */
+	@Override
+	public ChangeDiagram loadPicture()
+	{
+		return changeDao.loadPicture();
+	}
+
+	/**
+	 * 删除单位信息
+	 *
+	 * @param id 单位Id
+	 * @return 结果
+	 */
+	@Override
+	public int deleteChangeDiagramById(String id) {
+		return changeDao.deleteChangeDiagramById(id);
+	}
+
+}

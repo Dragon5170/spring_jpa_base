@@ -1,0 +1,196 @@
+package com.huazhou.workflow.entity;
+
+import com.alibaba.fastjson.JSON;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.util.DateUtil;
+import lombok.Data;
+
+import javax.persistence.*;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Map;
+
+@Data
+@Entity
+@Table(name = "WF_ALARM")
+public class WfAlarm extends AbstractEntity {
+
+    @ManyToOne
+    @JoinColumn(name = "ALARM_CONF_ID")
+    AlarmConf alarmConf;
+
+
+    /**
+     * 工作流定义信息
+     */
+
+    //流程定义key 流程进度
+    String definitionKey;
+
+    //流程定义名称
+    String definitionName;
+
+    //环节名称
+    String taskName;
+
+    //单位id
+    String organId;
+
+    //单位名称
+    String organName;
+
+    //工作流对应实例id，如：activiti.task.processInstanceId
+    String taskInstanceId;
+
+    /**
+     * 流程定义信息
+     */
+
+    //任务类型
+    String taskType;
+
+    //如设备登记审核的id，资产变更审核的id
+    String instanceId;
+
+    //获取审批详情链接
+    String instanceLink;
+
+    //项目主题
+    String title;
+
+
+    //关于项目的其他内容，json格式存储
+//    @Column(name = "content", length = 2000)
+    @Transient
+    String content;
+
+    public Map getContent() {
+        try {
+            return JSON.parseObject(content);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 审核人信息
+     */
+
+    //审核人id
+    String auditId;
+    //审核人名称
+    String auditName;
+
+    //预警创建人
+    String creatorName;
+
+    //终结者id
+    String terminatorId;
+    //终结者名称
+    String terminatorName;
+
+    /**
+     * 预警时间信息
+     */
+
+    //工单到达时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date arriveTime;
+
+    //是否已发送到达时间信息{0:未发,1:已发}
+    Integer arriveStatus = 0;
+
+    //工单完成时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date endTime;
+
+    //预警时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date alarmTime;
+
+    //是否已发送预警信息{0:未发,1:已发}
+    Integer alarmStatus = 0;
+
+    //超期时间
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "GMT+8")
+    @Temporal(TemporalType.TIMESTAMP)
+    Date overdueTime;
+
+    //是否已发送超时信息{0:未发,1:已发}
+    Integer overdueStatus = 0;
+
+    //预警环节完成状态
+    Integer status = Status.正常.status;
+
+    public void setEndTime(Date endTime) {
+        this.endTime = endTime;
+        this.status = getStatus();
+    }
+
+    public Integer calcStatus() {
+        if (null == createTime) {
+            return Status.未到.status;
+        }
+
+        if (alarmConf == null) {
+            return Status.未到.status;
+        }
+
+        //返回预警天数(小时也转换位天数)
+//        int alarmDays = alarmConf.getAlarmLimitType().equals(AlarmConf.AlarmLimitType.小时.type) ? alarmConf.getAlarmLimit() / 24 : alarmConf.getAlarmLimit();
+        //返回超期天数(小时也转换位天数)
+//        int overdueDays = alarmConf.getFinishLimitType().equals(AlarmConf.FinishLimitType.小时.type) ? alarmConf.getFinishLimit() / 24 : alarmConf.getFinishLimit();
+
+
+        //返回预警小时(天数也转换位小时)
+//        int alarmDays = alarmConf.getAlarmLimitType().equals(AlarmConf.AlarmLimitType.工作日.type) ? alarmConf.getAlarmLimit() * 24 : alarmConf.getAlarmLimit();
+        //返回超期小时(天数也转换位小时)
+//        int overdueDays = alarmConf.getFinishLimitType().equals(AlarmConf.FinishLimitType.工作日.type) ? alarmConf.getFinishLimit() * 24 : alarmConf.getFinishLimit();
+
+
+        if (endTime != null) {
+            return endTime.before(alarmTime) ? Status.正常.status :
+                    endTime.before(overdueTime) ? Status.预警.status : Status.超期.status;
+        } else {
+            return DateUtil.now().before(alarmTime) ? Status.等待.status :
+                    DateUtil.now().before(overdueTime) ? Status.预警.status : Status.超期.status;
+        }
+    }
+
+    public String getStatusTips() {
+        return Status.getTips(status);
+    }
+
+    public enum Status {
+        未到(-2), 等待(-1), 正常(0), 预警(1), 超期(2);
+        public Integer status;
+
+        Status(Integer status) {
+            this.status = status;
+        }
+
+        public static String getTips(Integer status) {
+            return Arrays.stream(values())
+                    .filter(d -> d.status.equals(status))
+                    .findFirst()
+                    .map(d -> d.name())
+                    .orElse("未知");
+        }
+    }
+
+    public Map toMap(){
+        return new HashFMap()
+                .p("status",getStatus())
+                .p("statusTips",getStatusTips())
+                .p("overdueTime",overdueTime)
+                .p("overdueStatus",overdueStatus)
+                .p("alarmTime",alarmTime)
+                .p("alarmStatus",alarmStatus);
+    }
+
+}

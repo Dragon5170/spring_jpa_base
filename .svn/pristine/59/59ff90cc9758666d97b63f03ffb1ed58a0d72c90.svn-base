@@ -1,0 +1,199 @@
+
+
+$(function () {
+      var  columns = [
+            {
+                title: '序号',//标题  可不加
+                width:60,
+                align: 'center',
+                formatter: function (value, row, index) {
+                    return index + 1;
+                }
+            },
+            {
+                field: 'id',
+                title: 'id',
+                visible: false
+            },
+            {
+                field: 'xmbh',
+                align: 'center',
+                title: '项目编号'
+            },
+            {
+                field: 'xmmc',
+                align: 'center',
+                title: '项目名称'
+            },
+              {
+                  field: 'orderNumber',
+                  align: 'center',
+                  title: '竞价编号'
+              },
+
+            {
+                field: 'cgdwmc',
+                align: 'center',
+                title: '采购单位'
+            },
+            {
+                field: 'zje',
+                align: 'center',
+                title: '项目预算(元)'
+            },
+            {
+                title: '采购方式',
+                align: 'center',
+                formatter: function (value, row, index) {
+                    return "网上竞价";
+                }
+            }, {
+              field: 'fpkssj',
+              align: 'center',
+              title: '竞价开始时间'
+          },
+          {
+              field: 'fpjssj',
+              align: 'center',
+              title: '竞价结束时间'
+          },
+          {
+              field: 'releaseTime',
+              align: 'center',
+              title: '竞价发布时间'
+          },
+            {
+                field: 'sybz',
+                title: '状态',
+                align: 'center',
+                formatter: function (value, row, index) {
+                    if (value == "0") {
+                        return "待发布";
+                    } else if (value == "1") {
+                        return "报名中";
+                    } else if (value == "3") {
+                        return "竞价中";
+                    } else if (value == "4") {
+                        return "已完成";
+                    } else if (value == "9") {
+                        return "异常";
+                    }else if (value == "2") {
+                        return "待结果确认";
+                    }
+                }
+            },
+            {
+                title: '操作',
+                align: 'center',
+                formatter: function (value, row, index) {
+                    var actions = [];
+                    if(row.sybz == 1 || row.sybz == 3){
+                        actions.push('<a class="btn btn-success" style="color: #ed5565;" href="javascript:void(0)" onclick="gohall(\'' + row.id + '\',\'' + row.fpkssj + '\',\'' + row.fpjssj + '\')"><i class="fa fa-edit"></i>进入竞价大厅</a> ');
+                    }
+                    if(row.sybz == 4 || row.sybz == 9 || row.sybz == 2){
+                        actions.push('<a class="btn btn-success" href="javascript:void(0)" onclick="view(\'' + row.id + '\')"><i class="fa fa-edit"></i>查看</a> ');
+                    }
+                    return actions.join('');
+                }
+            }]
+    var url = ctx + "cgxm/cgxm/jj_list";
+    $.initTable(columns,url);
+});
+
+function gohall(xmid,kssj,jssj) {
+    $.get(ctx+"cgxm/cgxm/selectSybzByXmid?xmid="+xmid,function (data,state) {
+        if(data == 4){
+            $.modal.msg("项目已完成!", "success");
+            $.table.refresh();
+
+        }else{
+
+            //查看报名审核状态
+           $.get(ctx+"cgxm/cgxm/selectBmStatus?xmid="+xmid,function (data,state) {
+                if(data != 2){
+                    $.modal.msg("未报名或审核未通过!", "success");
+                    $.table.refresh();
+                }else{
+                    //时间戳比较
+                    var kssj2 = kssj.replace(/-/g, '/');
+                    var jssj2 =jssj.replace(/-/g, '/');
+
+
+                    ks = Date.parse(kssj2);
+                    js = Date.parse(jssj2);
+
+                    //进行比较
+                    now = new Date().getTime();
+
+                  //  if(ks<now && js>now){
+                    if(js>now){
+                        //先去判断项目状态
+                        $("#bootstrap-table").bootstrapTable('refresh', {
+                            silent: true
+                        });
+
+                        showLayerTopWin('',ctx+"cgxm/cgxm/take?xmid="+xmid,'1100','700',true)
+                    }else{
+                   /*     if(ks > now){
+                            $.modal.alert("竞价还未开始!", "error");
+                        }else{*/
+                            $.get(ctx+"cgxm/cgxm/upBjSybz?xmid="+xmid);
+                            $.modal.msg("竞价已完成!", "success");
+                            $("#bootstrap-table").bootstrapTable('refresh', {
+                                silent: true
+                            });
+                      //  }
+                    }
+
+                }
+            });
+
+        }
+    });
+
+}
+
+
+function view(id){
+    showLayerTopWin('',ctx+"cgxm/cgxm/check/"+id,'1100','900',true)
+
+}
+
+function showLayerTopWin(t, url, w, h, f) {
+    if (!w) {
+        w = 800;
+    }
+    if (!h) {
+        h = ($(window).height() - 50);
+    }
+
+    top.layui.use('layer', function () {
+        var index = top.layui.layer.open({
+            type: 2,
+            area: [w + 'px', h + 'px'],
+            fix: false,
+            //不固定
+            maxmin: true,
+            shade: 0.4,
+            title: t,
+            content: url,
+            skin:'noneClose',
+            end: function () {
+                window.location.reload();
+            }
+        });
+
+        if (f) top.layui.layer.full(index);
+    });
+
+
+
+}
+
+
+
+function reset_form() {
+    $("#formId")[0].reset();
+    $(".DropdownBox").trigger("change");
+    $('.bootstrap-table').bootstrapTable('refresh', {query: {"pageNum": 1}});
+}

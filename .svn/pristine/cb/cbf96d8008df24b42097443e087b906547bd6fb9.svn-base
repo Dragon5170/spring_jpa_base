@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    <meta name="renderer" content="webkit">
+    <title>按存放地统计</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+    <script src="../../js/commonCss.js"></script>
+    <script src="../../js/commonJs.js"></script>
+    <link href="../../css/styleList.css" rel="stylesheet">
+
+    <script>
+        let data = []
+        let total = {}
+        //启动加载数据
+        $(function () {
+            loadData('/asset/card/static/receiver', function (item) {
+                data = item.data
+                total = item.total
+                showPage()
+
+                setDeptMenu()
+            })
+        });
+        function showPage() {
+            $('#table').bootstrapTable({
+                columns: [
+                    {
+                        field: '',
+                        align: 'center',
+                        title: '序号',
+                        formatter(value, row, index) {
+                            return index + 1;
+                        }
+                    }, {
+                        field: 'deptName',
+                        align: 'center',
+                        title: '单位'
+                    }, {
+                        field: 'receiver',
+                        align: 'center',
+                        title: '领用人'
+                    }, {
+                        field: 'used',
+                        align: 'center',
+                        title: '已入库数量'
+                    }, {
+                        field: 'used',
+                        align: 'center',
+                        title: '使用中数量'
+                    }, {
+                        field: 'unused',
+                        align: 'center',
+                        title: '闲置数量'
+                    }, {
+                        field: 'scraped',
+                        align: 'center',
+                        title: '报废数量'
+                    }, {
+                        field: 'lost',
+                        align: 'center',
+                        title: '报失数量'
+                    }, {
+                        field: 'total',
+                        align: 'center',
+                        title: '总数量'
+                    }],
+                data: data
+            })
+
+            $('#table').bootstrapTable('append', total);
+
+            $('#search').on('click', function () {
+                $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+            })
+        }
+
+        function reset_form() {
+            $('[name="status"]').val()
+            $('[name="name"]').val('')
+            $('[name="sn"]').val('');
+
+            $('[name="category"]').val('')
+            $('[name="sourceType"]').val('')
+
+            //重置页码
+            $('#table').bootstrapTable('refreshOptions', {pageNumber: 1});
+        }
+
+        //刷新数据
+        function reload() {
+            $('#table').bootstrapTable('refresh');
+        }
+
+    </script>
+
+    <script>
+
+        let haxis = []
+        let vaxis = []
+
+        function getHAxis() {
+            return haxis
+        }
+
+        function getVAxis() {
+            return vaxis.slice(0, haxis.length)
+        }
+
+        let pieData = [{'value': 10, 'name': '已入库'},{'value': 3, 'name': '是一种'},,{'value': 5, 'name': '报废'},]
+
+        function getPieData() {
+            return pieData
+        }
+
+        function setDeptMenu() {
+            let html = ''
+            data.forEach((d)=>{
+                html+='<p class="left_p">\n' +
+                    '<span class="glyphicon glyphicon-ok-sign" aria-hidden="true" style="color: #19a4ff;margin-right: 5px;"></span>\n' +
+                    '<span class="dept"><a onclick="setPieData(\''+d.receiver+'\')">'+d.receiver+'</a></span>\n' +
+                    '</p>'
+            })
+            $('#deptMenu').append(html)
+
+            $('#deptMenu > p:eq(1) > span:eq(1) > a').click()
+        }
+
+        function setPieData(receiver) {
+            pieData = []
+            data.forEach((d) => {
+                if (d.receiver == receiver) {
+                    for (let k in d) {
+                        if ('used' == k) {
+                            pieData.push({'value': d[k], 'name': '已入库'})
+                        } else if ('used' == k) {
+                            pieData.push({'value': d[k], 'name': '使用中'})
+                        } else if ('unused' == k) {
+                            pieData.push({'value': d[k], 'name': '闲置'})
+                        } else if ('scraped' == k) {
+                            pieData.push({'value': d[k], 'name': '报废'})
+                        } else if ('lost' == k) {
+                            pieData.push({'value': d[k], 'name': '报失'})
+                        } else if ('total' == k) {
+                            pieData.push({'value': d[k], 'name': '总数量'})
+                        } else if ('avail' == k) {
+                            pieData.push({'value': d[k], 'name': '有效数量'})
+                        }
+                    }
+                }
+            })
+
+            $('#main_frame').attr('src', $('#main_frame').attr('src'));
+        }
+
+        function showTable(){
+            $('#pieChart').hide()
+            $('#tableView').show()
+        }
+        function showChart(){
+            $('#tableView').hide()
+            $('#pieChart').show()
+        }
+
+    </script>
+
+</head>
+<body>
+<form id="sbdj_form">
+    <!--查询表头-->
+    <div class="layui-collapse layui-border-title layui-card" style="margin-bottom: 20px;margin-top: 0px;">
+        <div class="layui-colla-item">
+            <div class="layui-colla-title layui-row" onclick="toggle()">
+                <div class="layui-col-xs6" style="text-shadow: none;color: #333;font-weight: bold;"><i
+                        class="layui-icon layui-icon-search c_e01f1f" style="color: #ed5565;"></i> 查询条件
+                </div>
+                <div class="layui-col-xs6 text-right"
+                     style="padding-right: 25px;    text-shadow: none;color: #666;"> 更多搜索条件
+                </div>
+            </div>
+            <div class="layui-colla-content layui-row toggle-content" style="display: none;">
+                <div class="layui-col-xs4">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">单位:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="unitName" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs4" style="text-align: center;line-height: 2.5;">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label w_100">统计时间:&nbsp;&nbsp;&nbsp;</label>
+                        <div class="layui-input-block ml_100">
+                            <input type="text" name="startTime" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control" style="width: 45%; display: inline;">
+                            <span style="margin: 0px 1%;display: inline;">至</span>
+                            <input type="text" name="endTime" required="" lay-verify="required" autocomplete="off"
+                                   class="form-control" style="width: 45%; display: inline;">
+                        </div>
+                    </div>
+                </div>
+                <div class="layui-col-xs2" style="float: right;">
+                    <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+                        <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius">
+                            <i class="layui-icon layui-icon-search" style="margin-right: 4px"></i>查询
+                        </button>
+                        <button type="button" id="reset"
+                                class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger"
+                                onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3"
+                                                          style="margin-right: 4px"></i>重置
+                        </button>
+                        <br class="clear">
+                    </div>
+                </div>
+                <br class="clear">
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产分类统计表
+        </div>
+    </div>
+</div>
+<div style="width: 100%;height: 40px;padding: 5px 0px;margin: 0;width: 100%">
+    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+            onclick="showTable()"
+            type="button"
+            style="float: left;height: 30px;width: 70px;font-size: 14px;border-radius: 3px;margin-right: 5px; margin-left: 15px;background: #fff;color: #1e9fff;border: 1px #1e9fff solid;">
+        统计表
+    </button>
+    <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal"
+            onclick="showChart()"
+            type="button"
+            style="float: left;height: 30px;width: 70px;font-size: 14px;border-radius: 3px;margin-right: 5px;background: #fff;color: #1e9fff;border: 1px #1e9fff solid;">
+        统计图
+    </button>
+    <br class="clear">
+</div>
+
+
+<!--table-->
+<div id="tableView" class="layui-card-body">
+    <div class="bootstrap-table">
+        <div class="fixed-table-container">
+            <div class="fixed-table-body">
+                <table id="table" class="bootstrap-table table-striped table table-hover">
+                </table>
+            </div>
+        </div>
+    </div>
+    <div id="pageBox" class="pageBox" style=""></div>
+</div>
+
+<!--chart-->
+<div id="pieChart" class="layui-card-body" style="display: none;">
+    <div class="col-md-2" id="deptMenu">
+        <p class="left_p">领用情况统计</p>
+
+    </div>
+    <div class="col-md-10" style="border-left: 1px #19a4ff solid;height: 500px">
+        <iframe width="100%" id="main_frame" height="100%" src="./pie-simple.html" frameborder="0"
+                seamless=" "></iframe>
+    </div>
+    <br class="clear">
+</div>
+
+<!--
+<div class="layui-card layui-border-title">
+    <div class="layui-card-header bg_jb bb_c81">
+        <div class="layui-col-xs6" style="color: #333;font-weight: bold;text-shadow: none;"><i
+                class="layui-icon layui-icon-list c_e01f1f" style="color: #ed5565;"></i>资产分类统计表
+        </div>
+    </div>
+    <div class="layui-col-xs12" style="padding: 5px 15px;">
+        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                style="float: left;height: 30px;width: 70px;font-size: 14px;border-radius: 3px;margin-right: 5px;background: #fff;color: #1e9fff;border: 1px #1e9fff solid;">
+            统计表
+        </button>
+        <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal" type="button"
+                style="float: left;height: 30px;width: 70px;font-size: 14px;border-radius: 3px;margin-right: 5px;background: #fff;color: #333;border: 1px #333 solid;">
+            统计图
+        </button>
+    </div>
+
+    &lt;!&ndash;table&ndash;&gt;
+    <div class="layui-card-body">
+        <div class="bootstrap-table">
+            <div class="fixed-table-container">
+                <div class="fixed-table-body">
+                    <table id="table" class="bootstrap-table table-striped table table-hover">
+                        &lt;!&ndash;<thead style="background:#19a4ff;color: #FFFFFF">
+                        <tr>
+                            <th style="width: 60px;">
+                                <div class="th-inner">序号</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">单位</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">部门</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">已入库数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">使用中数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">闲置数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">报废数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">丢失数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">总数量</div>
+                            </th>
+                            <th>
+                                <div class="th-inner">有效数量</div>
+                            </th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>测试学院1</td>
+                            <td>事业部</td>
+                            <td>0</td>
+                            <td>1</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td>0</td>
+                            <td>1</td>
+                            <td>1</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>测试学院2</td>
+                            <td>事业部</td>
+                            <td>1</td>
+                            <td>1</td>
+                            <td>2</td>
+                            <td>2</td>
+                            <td>0</td>
+                            <td>6</td>
+                            <td>22</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>测试学院3</td>
+                            <td>事业部</td>
+                            <td>1</td>
+                            <td>1</td>
+                            <td>2</td>
+                            <td>2</td>
+                            <td>0</td>
+                            <td>6</td>
+                            <td>22</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>测试学院4</td>
+                            <td>事业部</td>
+                            <td>1</td>
+                            <td>1</td>
+                            <td>2</td>
+                            <td>2</td>
+                            <td>0</td>
+                            <td>6</td>
+                            <td>22</td>
+                        </tr>
+                        <tr>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td>...</td>
+                            <td></td>
+                        </tr>
+                        <tr>
+                            <td></td>
+                            <td>合计</td>
+                            <td></td>
+                            <td>3</td>
+                            <td>4</td>
+                            <td>6</td>
+                            <td>6</td>
+                            <td>0</td>
+                            <td>19</td>
+                            <td>66</td>
+                        </tr>
+                        </tbody>&ndash;&gt;
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div id="pageBox" class="pageBox" style=""></div>
+    </div>
+</div>-->
+</body>
+</html>

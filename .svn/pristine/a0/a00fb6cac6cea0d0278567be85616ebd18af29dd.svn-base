@@ -1,0 +1,88 @@
+package com.huazhou.project.asset.cgyx.task;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.base.OrganService;
+import com.huazhou.project.asset.cgyx.domain.Cgyx;
+import com.huazhou.project.asset.cgyx.service.ICgyxService;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 采购意向工作流启动监听器
+ * <p>
+ * 启动监听器名称         ${intentionFlowStart}
+ * <p>
+ * 部门领导审核人参数      ${interiorAudit}
+ * <p>
+ * 1. 项目部门负责人             managerLeader
+ *    项目管理部门               director     如果无则跳过此环节
+ * 2. 二级采管员                projectHandledbyLeader
+ * 3. 归口部门负责人             projectLeader
+ * 4. 一级采管员                 oneLevelLeader             服务类项目 ${projectType==3} || 金额${amount} > 100万 需要经过此环节
+ * 5. 资产管理处经办人            handledByLeader
+ * 6. 资产管理负责人              assetLeader
+ */
+//@Service
+@Component
+public class IntentionFlowStart implements ExecutionListener {
+
+    @Autowired
+    OrganService organService;
+    @Autowired
+    ICgyxService cgyxService;
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) throws Exception {
+
+        //获取采购意向信息
+        Cgyx cgyx = cgyxService.selectCgyxById(delegateExecution.getProcessBusinessKey());
+
+        HashFMap map = new HashFMap<>();
+
+        //从organService中获取当前用户部门领导
+        List<User> users = organService.getDeptLeader("managerLeader", cgyx.getDeptid());
+        List<User> users1 = organService.getDeptLeader("projectHandledbyLeader",cgyx.getDirector());
+        List<User> users2 = organService.getDeptLeader("projectLeader",cgyx.getDirector());
+        List<User> users3 = organService.getDeptLeader("oneLevelLeader","handledByLeader");
+        List<User> users4 = organService.getDeptLeader("handledByLeader","handledByLeader");
+       // List<User> users5 = organService.getDeptLeader("assetLeader","handledByLeader");
+
+        //从organService中获取当前用户部门领导
+        setVars("managerLeader", map, users);
+        setVars("projectHandledbyLeader", map, users1);
+        setVars("projectLeader", map, users2);
+        setVars("oneLevelLeader", map, users3);
+        setVars("handledByLeader", map, users4);
+        map.put("director",cgyx.getDirector());
+       // setVars("assetLeader", map, users5);
+        //添加控制变量
+        delegateExecution.setVariables(map);
+
+    }
+
+    //设置变量通用方法
+    void setVars(String key, Map<String, Object> map, List<User> users) {
+        //从organService中获取当前用户部门领导
+        String userIds = users.stream().map(User::getUserId)
+                .collect(Collectors.joining(","));
+
+        if (!CheckUtil.isEmpty(userIds)) {
+            System.out.println(key + "=" + userIds);
+            map.put(key, userIds);
+        }
+    }
+
+
+}

@@ -1,0 +1,193 @@
+package com.huazhou.workflow.entity;
+
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONObject;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.huazhou.base.AbstractEntity;
+import com.huazhou.base.HashFMap;
+import com.huazhou.project.asset.assetFlow.domain.AuditRecord;
+import com.huazhou.util.CheckUtil;
+import com.huazhou.util.DateUtil;
+import com.huazhou.workflow.common.TaskFlowType;
+import lombok.Data;
+import org.hibernate.validator.constraints.NotEmpty;
+
+import javax.persistence.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 工作流任务类
+ * <p>
+ * 每个工作流对应一个任务类
+ */
+@Data
+@Entity
+@Table(name = "WF_TASK")
+public class WfTask extends AbstractEntity {
+
+    //通过任务类型及任务实例id即可获取对应审批数据
+    //任务类型
+    @Column(name = "task_type")
+    String taskType;
+
+    //业务实例id，如设备登记审核的id，资产变更审核的id
+    @NotEmpty(message = "审批实例id[instanceId]不能为空")
+    @Column(name = "instance_id")
+    String instanceId;
+
+    //获取审批详情链接
+    @NotEmpty(message = "审批详情链接[instanceLink]不能为空")
+    @Column(name = "instance_link")
+    String instanceLink;
+
+    //工作流对应实例id，如：activiti.task.processInstanceId
+    @Column(name = "task_instance_id")
+    String taskInstanceId;
+
+    //定义流程的key
+    @NotEmpty(message = "流程[definitionKey]不能为空")
+    String definitionKey;
+    //定义流程的名称
+    String definitionName;
+
+    //审批标题
+    @NotEmpty(message = "主题[title]不能为空")
+    @Column(name = "title")
+    String title;
+    //编号
+    String num;
+
+    //流程结束时间
+    @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
+    @Temporal(TemporalType.DATE)
+    Date endTime;
+
+    //流程结束状态{1:成功,0:失败}
+    Integer endStatus;
+
+    //text记录任务步骤
+    @Transient
+    String steps;
+
+    //单位id对应activiti的tenant
+    String organId;
+
+    //对应单位名称
+    @Column(name = "organ_name")
+    String organName;
+
+    //部门名称
+    @Column(name = "dept_name")
+    String deptName;
+
+    //创建人名称
+    @Column(name = "createByName")
+    String createByName;
+
+    //流程传递参数
+    @Transient
+    JSONObject params;
+
+
+    //当前环节id
+    @Column(name = "TASK_ID")
+    String taskId;
+
+    //流程当前环节名称
+    @Column(name = "TASK_NAME")
+    String taskName;
+
+    //当前工作流任务的流程定义key activiti.task.taskDefinitionKey
+    @Column(name = "TASK_DEF_KEY")
+    String taskDefKey;
+
+
+    //当前环节办理人信息名称
+    @Column(name = "TASK_ASSIGNEE_NAMES")
+    String taskAssigneeNames;
+
+    //当前环节办理人ID
+    @Column(name = "TASK_ASSIGNEE_IDS")
+    String taskAssigneeIds;
+
+
+    @Transient
+    String taskFlowGraph;
+
+    @Transient
+    List<AuditRecord> auditRecordList;
+
+    //流程进度信息
+    @Transient
+    List<WfAlarm> alarmList;
+    //审批信息信息
+    @Transient
+    List<Approve> approveList;
+
+    @Transient
+    Map alarm;
+
+    //发起人链接
+    String sponsorLink;
+
+    //返回一个变更记录
+    public JSONObject getStepJson(String status) {
+        JSONArray ja = JSONArray.parseArray(this.steps);
+        Object object = ja
+                .stream()
+                .filter(o -> JSON.parseObject(o.toString()).getString("step").equals(status))
+                .findAny().orElse("");
+        return JSONObject.parseObject(object.toString());
+    }
+
+    public void addStepJson(JSONObject o) {
+        JSONArray ja = new JSONArray();
+        if (!CheckUtil.isEmpty(this.steps)) {
+            ja = JSONArray.parseArray(this.steps);
+        }
+        ja.add(o);
+        setSteps(ja.toString());
+    }
+
+
+    public Map<String, Object> toMap() {
+        return new HashFMap<>()
+                .add("id", id)
+                .add("definitionKey", definitionKey)
+                .add("definitionName", definitionName)
+                .add("endTime", DateUtil.dateTime2Str(endTime))
+                .add("endStatus", endStatus)
+                .add("taskId", taskId)
+                .add("taskName", taskName)
+                .add("taskDefKey", taskDefKey)
+                .add("createByName", createByName)
+                .add("createTime", DateUtil.dateTime2Str(createTime))
+                .add("taskType", TaskFlowType.TaskTypeEnum.getTips(taskType))
+                .add("instanceId", instanceId)
+                .add("instanceLink", instanceLink)
+                .add("taskInstanceId", taskInstanceId)
+                .add("taskAssigneeIds", taskAssigneeIds)
+                .add("taskAssigneeNames", taskAssigneeNames)
+                .add("title", title)
+                .add("num", num)
+                .add("steps", steps)
+                .add("deptName", deptName)
+                .add("organName", organName)
+                .add("alarmList", alarmList)
+                .add("approveList", approveList)
+                .add("approveTasks", approveTasks)
+                .add("organId", organId);
+    }
+
+
+    //退回填写补充材料前的环节
+    String lastStepKey;
+
+    @Transient
+    String approveTasks;
+
+}

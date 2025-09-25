@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh_CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="renderer" content="webkit">
+<title>采购单位成交情况表</title>
+<meta name="keywords" content="">
+<meta name="description" content="">
+<link rel="shortcut icon" href="favicon.ico">
+  <link href="/css/bootstrap.min.css" rel="stylesheet"/>
+  <link href="/css/font-awesome.css" rel="stylesheet"/>
+  <link href="/css/skins.css" rel="stylesheet"/>
+  <!-- bootstrap-table 表格插件样式 -->
+  <link href="/ajax/libs/bootstrap-table/bootstrap-table.min.css" rel="stylesheet"/>
+  <link href="/ajax/libs/jqTreeGrid/jquery.treegrid.css" rel="stylesheet"/>
+  <link href="/css/animate.css" rel="stylesheet"/>
+  <link id="styleCss" href="/css/style.css" rel="stylesheet"/>
+  <link href="/css/checkbox.css" rel="stylesheet"/>
+  <link href="/ajax/libs/layui/css/layui.css" rel="stylesheet"/>
+  <link id="huanzhouCss" href="/huazhou/css/huazhou.css" rel="stylesheet"/>
+  <link href="/ajax/libs/datapicker/datepicker3.css" rel="stylesheet"/>
+  <link href="/ajax/libs/select/select2.css" rel="stylesheet"/>
+  <script> var ctx = "\/"; </script>
+  <script src="/js/echarts/echarts.min.js"></script>
+  <script src="../../js/commonCss.js"></script>
+  <script src="../../js/commonJs.js"></script>
+  <link href="../../css/styleList.css" rel="stylesheet">
+<style>
+.text-s {
+    text-shadow: 5px 5px 5px #c5baba;
+}
+.w_100 {
+    width: 100px;
+}
+.bootstrap-table tbody tr td {
+    line-height: 35px;
+    border-bottom: 1px solid #19a4ff;
+    text-align: center;
+}
+.tableQBtn {
+    margin-bottom: 10px;
+        text-align: left;
+}
+.tableQBtn a {
+    border: 1px solid #666;
+    padding: 3px 6px;
+    border-radius: 4px;
+    margin-left: 5px;
+    color: #666;
+}
+.tableQBtn a:first-child {
+    margin-left: 0;
+}
+.tableQBtn a.active {
+    color: #19a4ff;
+    border-color: #19a4ff;
+}    
+</style>
+</head>
+<body class="white-bg">
+<!--询价申请列表--> 
+<!--查询表头-->
+<form id="gYSXX_search_form">
+  <div class="layui-collapse  layui-border-title layui-card" style="margin-bottom: 20px;">
+    <div class="layui-colla-item" >
+      <div class="layui-colla-title layui-row" onclick="toggle()">
+        <div class="layui-col-xs6 text-s"> <i class="layui-icon layui-icon-search c_e01f1f"></i> 查询条件 </div>
+        <div class="layui-col-xs6 text-right text-s" style="padding-right: 25px;"> 展开更多搜索条件 </div>
+      </div>
+      <div class="layui-colla-content layui-row toggle-content" style="display: none">
+        <div class="layui-col-xs4">
+          <div class="layui-form-item">
+          <label class="layui-form-label w_100">采购单位：</label>
+          <div class="layui-input-block ml_100">
+            <input  type="text" name="searchName" id="title" required  lay-verify="required"  autocomplete="off" class="form-control">
+          </div>
+        </div>
+        </div>
+        <div class="layui-col-xs4">
+          <div class="layui-form-item">
+          <label class="layui-form-label w_100">成交时间：</label>
+          <div  class="layui-input-block ml_100">
+            <input type="text" name="beginTime" value="" class="form-control" style="width: 45%; display: inline;" maxlength="10" onclick="laydate()">
+            <span style="margin: 0px 1%;display: inline;">至</span>
+            <input type="text" name="endTime" value="" class="form-control" style="width: 45%; display: inline;" maxlength="10" onclick="laydate()">
+          </div>
+          </div>
+        </div>
+        <div class="layui-col-xs2 layui-col-md-offset1" style="float: right">
+          <div class="layui-form-item ml_50" style="width:100%;margin:0 auto;">
+            <button type="button" id="search" class="layui-btn layui-btn-sm layui-btn-radius" id="search"><i class="layui-icon layui-icon-search"></i>搜索</button>
+            <button type="button" id="reset" class="layui-btn layui-btn-sm layui-btn-radius layui-btn-danger" onclick="reset_form()"><i class="layui-icon layui-icon-refresh-3 "></i>重置</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+<!--项目列表-->
+<div class="layui-card layui-border-title">
+  <div class="layui-card-header bg_jb bb_c81">
+    <div class="layui-col-xs6 text-s"> <i class="layui-icon layui-icon-list c_e01f1f"></i> 采购单位成交情况统计表 </div>
+    <div class="layui-col-xs6 text-right"> 
+      <!-- <button class="layui-btn layui-btn-sm layui-btn-radius layui-btn-normal layui-btn-normal-3D mt-13"
+                    type="button" onclick="add()">
+                <i class="layui-icon layui-icon-add-1"></i>
+            </button>--> 
+      <i class="fa fa-pie-chart pull-right" id="qiehuan" style="margin-top: 13px"></i> </div>
+  </div>
+  <!--table-->
+  <div class="layui-card-body statyP" style="padding-bottom: 30px">
+    <div class="tableQBtn"> <a href="javascript:;" id="bg_btn">表格展示</a> <a href="javascript:;" id="tb_btn">图表展示</a> </div>
+    <!--echar-->
+    <div id="main" style="height: 600px;"></div>
+    <div class="bootstrap-table">
+    <div class="fixed-table-container table_btn" style="margin-top: 10px">
+      <div class="fixed-table-body">
+        <table class="bootstrap-table table-striped table table-hover">
+          <thead style="background-image: linear-gradient(to top,#7fa0d2 0%, #92beff 38%, #c9deff 69%);border-bottom: 1px solid #285471;">
+            <tr>
+              <th style="text-align: center; width: 60px; "><div class="th-inner ">序号</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">采购单位</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">竞价次数</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">产品数量（件）</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">竞价总金额（元）</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">成交总金额（元）</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">节资金额（元）</div></th>
+              <th style="text-align: center;border-left: 1px solid #285471;"><div class="th-inner ">节资率（%）</div></th>
+            </tr>
+          </thead>
+          <tbody class="item_value">
+          </tbody>
+        </table>
+      </div>
+    </div>
+    </div>
+  </div>
+</div>
+<script src="/js/jquery.min.js"></script>
+<script src="/js/bootstrap.min.js"></script>
+<script src="/ajax/libs/datapicker/bootstrap-datepicker.js"></script>
+<script src="/ajax/libs/layer/laydate/laydate.js"></script>
+
+<script src="/ajax/libs/iCheck/icheck.min.js"></script>
+<script src="/ajax/libs/select/select2.js"></script>
+<!-- bootstrap-table 表格插件 -->
+<script src="/ajax/libs/bootstrap-table/bootstrap-table.min.js"></script>
+<script src="/ajax/libs/bootstrap-table/locale/bootstrap-table-zh-CN.min.js"></script>
+<script src="/ajax/libs/bootstrap-table/extensions/mobile/bootstrap-table-mobile.min.js"></script>
+<script src="/ajax/libs/bootstrap-table/extensions/toolbar/bootstrap-table-toolbar.min.js"></script>
+<!-- jquery-validate 表单验证插件 -->
+<script src="/ajax/libs/validate/jquery.validate.min.js"></script>
+<script src="/ajax/libs/validate/messages_zh.min.js"></script>
+<!-- jquery-validate 表单树插件 -->
+<script src="/ajax/libs/jqTreeGrid/jquery.treegrid.min.js"></script>
+<script src="/ajax/libs/jqTreeGrid/jquery.treegrid.extension.js"></script>
+<!-- jquery-export 表格导出插件 -->
+<script src="/ajax/libs/bootstrap-table/extensions/export/bootstrap-table-export.js"></script>
+<script src="/ajax/libs/bootstrap-table/extensions/export/tableExport.js"></script>
+<script src="/ajax/libs/layer/layer.min.js"></script>
+<script src="/huazhou/js/common.js?v=1.1.1"></script>
+<script src="/huazhou/js/ry-ui.js?v=1.1.1"></script>
+<script src="/ajax/libs/layui/layui.js"></script>
+<script src="/js/draggable.js"></script>
+<script src="/js/EZView.js"></script>
+<script src="/js/changSkin.js"></script>
+<script src="/ruoyi/js/ry-ui.js"></script>
+<script src="/js/base-func.js?v=1.0.10"></script>
+<script src="/js/load-data.js?v=1.0.6"></script>
+
+<script>
+ $(function () {
+       var data = {};
+     $('#search').click(function () {
+         data = $("#gYSXX_search_form").serialize();
+         $(".item_value").html("");
+         show(data);
+     });
+     show(data);
+   });
+
+
+
+ function show(data){
+     $.ajax({
+         type : "post",
+         url : "/statistics/purchase",
+         data : data,
+         async : false,
+         success : function(result) {
+             if(result.code == 0){
+                 var chartDom = document.getElementById('main');
+                 var myChart = echarts.init(chartDom);
+                 var option;
+                 /*option = {
+                     backgroundColor: 'rgba(0,0,0,.2)',
+                     tooltip: {
+                         trigger: 'axis',
+                         axisPointer: {
+                             // Use axis to trigger tooltip
+                             type: 'shadow' // 'shadow' as default; can also be 'bar' or 'shadow'
+                         }
+                     },
+                     legend: {},
+                     grid: {
+                         left: '3%',
+                         right: '4%',
+                         bottom: '3%',
+                         containLabel: true
+                     },
+                     yAxis: {
+                         type: 'value'
+                     },
+                     xAxis: {
+                         type: 'category',
+                         data: result.data.nameList,
+                         axisLabel:{
+                             interval: 0,
+                             formatter:function(value)
+                             {
+                                 return value.split("").join("\n");
+                             }
+                         }
+                     },
+                     series: [
+                         {
+                             name: '询价次数',
+                             type: 'bar',
+                             stack: 'total',
+                             label: {
+                                 show: true
+                             },
+                             emphasis: {
+                                 focus: 'series'
+                             },
+                             data: result.data.inquiryCountList
+                         },
+                         {
+                             name: '产品数量(件)',
+                             type: 'bar',
+                             stack: 'total',
+                             label: {
+                                 show: true
+                             },
+                             emphasis: {
+                                 focus: 'series'
+                             },
+                             data: result.data.productNumberList
+                         },
+                         {
+                             name: '询价总金额(万元)',
+                             type: 'bar',
+                             stack: 'total',
+                             label: {
+                                 show: true
+                             },
+                             emphasis: {
+                                 focus: 'series'
+                             },
+                             data: result.data.inquiryAmountList
+                         },
+                         {
+                             name: '成交总金额(万元)',
+                             type: 'bar',
+                             stack: 'total',
+                             label: {
+                                 show: true
+                             },
+                             emphasis: {
+                                 focus: 'series'
+                             },
+                             data: result.data.offerAmountList
+                         },
+                         {
+                             name: '节资总金额(万元)',
+                             type: 'bar',
+                             stack: 'total',
+                             label: {
+                                 show: true
+                             },
+                             emphasis: {
+                                 focus: 'series'
+                             },
+                             data: result.data.subAmountList
+                         },
+                         {
+                             name: '节资率(%)',
+                             type: 'bar',
+                             stack: 'total',
+                             label: {
+                                 show: true
+                             },
+                             emphasis: {
+                                 focus: 'series'
+                             },
+                             data: result.data.subRateList
+                         }
+                     ]
+                 };*/
+
+               option = {
+                 tooltip: {
+                   trigger: 'axis',
+                   axisPointer: {
+                     type: 'shadow'
+                   }
+                 },
+                 legend: {
+                   data: result.data.nameList
+                 },
+                /* toolbox: {
+                   show: true,
+                   orient: 'vertical',
+                   left: 'right',
+                   top: 'center',
+                   feature: {
+                     mark: { show: true },
+                     dataView: { show: true, readOnly: false },
+                     magicType: { show: true, type: ['line', 'bar', 'stack'] },
+                     restore: { show: true },
+                     saveAsImage: { show: true }
+                   }
+                 },*/
+                 xAxis: [
+                   {
+                     type: 'category',
+                     axisTick: { show: false },
+                     data:  result.data.nameList
+                   }
+                 ],
+                 yAxis: [
+                   {
+                     type: 'value'
+                   }
+                 ],
+                 series: [
+                   {
+                     name: '询价次数',
+                     type: 'bar',
+                     barGap: 0,
+                     emphasis: {
+                       focus: 'series'
+                     },
+                     itemStyle:{
+                        color:'#f44336'
+                     },
+                     data: result.data.inquiryCountList
+                   },
+                   {
+                     name: '产品数量(件)',
+                     type: 'bar',
+                     emphasis: {
+                       focus: 'series'
+                     },
+                     itemStyle:{
+                       color:'#9c27b0'
+                     },
+                     data: result.data.productNumberList
+                   },
+                   {
+                     name: '询价总金额(万元)',
+                     type: 'bar',
+                     emphasis: {
+                       focus: 'series'
+                     },
+                     itemStyle:{
+                       color:'#ff9800'
+                     },
+                     data: result.data.inquiryAmountList
+                   },
+                   {
+                     name: '成交总金额(万元)',
+                     type: 'bar',
+                     emphasis: {
+                       focus: 'series'
+                     },
+                     itemStyle:{
+                       color:'#4caf50'
+                     },
+                     data: result.data.offerAmountList
+                   },
+                   {
+                     name: '节资总金额(万元)',
+                     type: 'bar',
+                     emphasis: {
+                       focus: 'series'
+                     },
+                     itemStyle:{
+                       color:'#5c00ff'
+                     },
+                     data: result.data.subAmountList
+                   },
+                   {
+                     name: '节资率(%)',
+                     type: 'bar',
+                     emphasis: {
+                       focus: 'series'
+                     },
+                     itemStyle:{
+                       color:'#ff00c9'
+                     },
+                     data:result.data.subRateList
+                   }
+                 ]
+               };
+
+
+               option && myChart.setOption(option);
+                 $(".item_value").html();
+                 $.each(result.data.list,function (index,item){
+                     var INQUIRY_AMOUNT = (item.INQUIRY_AMOUNT*10000).toFixed(2);
+                     var OFFER_AMOUNT = (item.OFFER_AMOUNT*10000).toFixed(2);
+                     var SUB_AMOUNT =  (item.SUB_AMOUNT*10000).toFixed(2);
+                      var  item_value = '<tr>' +
+                                    '<td>'+ item.NUM +'</td>'+
+                                    '<td>' + item.CGDWMC  +'</td>'+
+                                    '<td>' + item.TOTAL_COUNT +'</td>'+
+                                    '<td>' + item.PRODUCT_NUMBER +'</td>'+
+                                    '<td>' + INQUIRY_AMOUNT +'</td>'+
+                                    '<td>' + OFFER_AMOUNT +'</td>'+
+                                    '<td>' + SUB_AMOUNT +'</td>'+
+                                    '<td>' + item.SUB_RATIO +'</td>'+
+                                       '</tr>'
+                     $(".item_value").append(item_value);
+                 })
+             }
+         }
+     });
+
+ }
+
+
+</script> 
+<script>
+    function toggle() {
+        $('.toggle-content').toggle()
+    }
+
+
+    $(function () {
+        var flag = true;
+        $("#qiehuan").click(function () {
+            if (flag) {
+                $(this).removeClass("fa-pie-chart");
+                $(this).addClass(" fa-table");
+                $(".statyP table").hide();
+                flag = false;
+            } else {
+                $(this).removeClass("fa-table");
+                $(this).addClass("fa-pie-chart ");
+                $(".statyP table").show();
+                flag = true;
+            }
+        })
+
+    })
+/*    $(function () {
+
+        $('#search').click(function () {
+            reload();
+        });
+    });*/
+
+    //加载分页
+    function reset_form() {
+        //重置名称
+        $('#title').val('');
+        $("input[name='beginTime']").val('');
+        $("input[name='endTime']").val('');
+     var  data = {};
+      show(data);
+    }
+
+
+    //刷新数据
+    function reload() {
+        $('#table').bootstrapTable('refresh');
+    }
+
+
+    $(function () {
+        $("#bg_btn").addClass("active");
+        $("#main").css("display","none");
+    })
+
+    $("#bg_btn").click(function (){
+        $("#bg_btn").addClass("active");
+        $(".table_btn").css("display","block");
+        $("#main").css("display","none");
+        $("#tb_btn").removeClass();
+    })
+
+    $("#tb_btn").click(function (){
+        $("#bg_btn").removeClass();
+        $("#main").css("display","block");
+        $("#tb_btn").addClass("active");
+        $(".table_btn").css("display","none");
+    })
+
+</script>
+</body>
+</html>

@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huazhou.evaluate.dao.IPjScoreRecordDao">
+    
+    <resultMap type="com.huazhou.evaluate.entity.PjScoreRecord" id="ScoreRecordResult">
+                <result property="id"    column="ID"    />
+                <result property="systemId"    column="SYSTEM_ID"    />
+                <result property="scoreTime"    column="SCORE_TIME"    />
+                <result property="totalScore"    column="TOTAL_SCORE"    />
+                <result property="scoreDetail"    column="SCORE_DETAIL"    />
+                <result property="createTime"    column="CREATE_TIME"    />
+                <result property="createBy"    column="CREATE_BY"    />
+                <result property="enclosure"    column="ENCLOSURE"    />
+                <result property="evaluateType"    column="EVALUATE_TYPE"    />
+                <result property="evaluateName"    column="EVALUATE_NAME"    />
+                <result property="enclosureTitle"    column="ENCLOSURE_TITLE"    />
+                <result property="projectId"    column="PROJECT_ID"    />
+                <result property="systemType"    column="SYSTEM_TYPE"    />
+
+            </resultMap>
+    
+    <select id="selectScoreRecordById" parameterType="String" resultMap="ScoreRecordResult">
+        select  ID , SYSTEM_ID , SCORE_TIME , TOTAL_SCORE , SCORE_DETAIL , CREATE_TIME , CREATE_BY , ENCLOSURE , EVALUATE_TYPE , EVALUATE_NAME ,ENCLOSURE_TITLE , PROJECT_ID  ,SYSTEM_TYPE from PJ_SCORE_RECORD
+        where ID = #{id}
+    </select>
+    
+    <select id="selectScoreRecordList" parameterType="com.huazhou.evaluate.entity.PjScoreRecord" resultMap="ScoreRecordResult">
+        select  ID , SYSTEM_ID , SCORE_TIME , TOTAL_SCORE , SCORE_DETAIL , CREATE_TIME , CREATE_BY , ENCLOSURE , EVALUATE_TYPE ,EVALUATE_NAME ,ENCLOSURE_TITLE , PROJECT_ID , SYSTEM_TYPE from PJ_SCORE_RECORD
+        <where>
+         1=1
+                        <if test="id != null and id != ''"> and ID = #{id} </if>
+                        <if test="systemId != null and systemId != ''"> and SYSTEM_ID = #{systemId} </if>
+                        <if test="projectId != null and projectId != ''"> and PROJECT_ID = #{projectId} </if>
+                        <if test="evaluateType != null and evaluateType != ''"> and EVALUATE_TYPE = #{evaluateType} </if>
+                        <if test="scoreDetail != null and scoreDetail != ''"> and SCORE_DETAIL = #{scoreDetail} </if>
+                        <if test="createBy != null and createBy != ''"> and CREATE_BY = #{createBy} </if>
+                        <if test="systemType != null and systemType != ''"> and SYSTEM_TYPE = #{systemType} </if>
+
+        </where>
+    </select>
+    
+    <insert id="insertScoreRecord" parameterType="com.huazhou.evaluate.entity.PjScoreRecord">
+        insert into PJ_SCORE_RECORD
+        ( ID,SYSTEM_ID,SCORE_TIME,TOTAL_SCORE,SCORE_DETAIL,CREATE_TIME,CREATE_BY,ENCLOSURE,EVALUATE_TYPE,EVALUATE_NAME,ENCLOSURE_TITLE,PROJECT_ID,SYSTEM_TYPE)
+        values
+        ( #{id},#{systemId},#{scoreTime}, #{totalScore},#{scoreDetail},#{createTime},#{createBy},#{enclosure},#{evaluateType},#{evaluateName},#{enclosureTitle},#{projectId},#{systemType})
+    </insert>
+	 
+    <update id="updateScoreRecord" parameterType="com.huazhou.evaluate.entity.PjScoreRecord">
+        update PJ_SCORE_RECORD 
+        <set>
+                                                    <if test="systemId != null and systemId != '' "> SYSTEM_ID  = #{systemId}, </if>
+                                            <if test="scoreTime != null and scoreTime != '' "> SCORE_TIME  = #{scoreTime}, </if>
+                                            <if test="totalScore != null and totalScore != '' "> TOTAL_SCORE  = #{totalScore}, </if>
+                                            <if test="scoreDetail != null and scoreDetail != '' "> SCORE_DETAIL  = #{scoreDetail}, </if>
+                                            <if test="createTime != null  "> CREATE_TIME  = #{createTime}, </if>
+                                            <if test="createBy != null and createBy != '' "> CREATE_BY  = #{createBy}, </if>
+                                            <if test="enclosure != null and enclosure != '' "> ENCLOSURE  = #{enclosure}</if>
+                                            <if test="evaluateType != null and evaluateType != '' "> EVALUATE_TYPE  = #{evaluateType}</if>
+                                            <if test="evaluateName != null and evaluateName != '' "> EVALUATE_NAME  = #{evaluateName}</if>
+                                            <if test="enclosureTitle != null and enclosureTitle != '' "> ENCLOSURE_TITLE  = #{enclosureTitle}</if>
+                                            <if test="projectId != null and projectId != '' "> PROJECT_ID  = #{projectId}</if>
+                                            <if test="systemType != null and systemType != '' "> SYSTEM_TYPE  = #{systemType}</if>
+
+        </set>
+        where ID = #{id}
+    </update>
+	
+    <delete id="deleteScoreRecordById" parameterType="String">
+        delete from PJ_SCORE_RECORD where Id = #{id}
+    </delete>
+	
+    <delete id="batchDeleteScoreRecord">
+        delete from PJ_SCORE_RECORD where ID in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+        #{id}
+        </foreach>
+    </delete>
+
+    <!--获取代理机构评价记录-->
+    <select id="selectTypeRecordList" parameterType="com.huazhou.evaluate.dto.FindSearch" resultType="java.util.Map">
+     select r.SYSTEM_TYPE,a.ID, a.NAME,a.CORPORATION,a.TELEPHONE,f.AGENCY,count(a.ID) num ,avg(r.total_score) avgScore
+      from  PJ_SCORE_RECORD  r
+       left join OA_ASSET_FORM  f on r.PROJECT_ID = f.ID
+      left join  OA_AGENCY  a on f.AGENCY  = a.ID
+     <where>
+         r.EVALUATE_TYPE = 1
+       <if test="searchName != null  and searchName != '' ">
+           and   a.NAME like concat(concat('%',#{searchName}),'%')
+       </if>
+      <if test="startTime != null">
+        and  r.SCORE_TIME  &gt;= #{startTime}
+      </if>
+         <if test="endTime != null">
+             and  r.SCORE_TIME  &lt;= #{endTime}
+         </if>
+     </where>
+      GROUP BY a.ID, f.AGENCY, a.NAME,a.CORPORATION,a.TELEPHONE,r.SYSTEM_TYPE
+    </select>
+
+   <!--获取代理机构评价列表-->
+    <select id="selectByAssetFormList" resultType="java.util.Map"  parameterType="java.lang.String">
+         SELECT r.total_score ,r.score_time,r.create_by,r.id, r.project_id,s.system_name,s.system_type,f.purchase_company,f.program_name,f.program_budget
+         FROM  PJ_SCORE_RECORD r  left join PJ_SYSTEM s on s.id = r.system_id
+         left join  OA_ASSET_FORM  f on f.id = r.project_id
+         where f.agency = #{id}
+    </select>
+
+
+<!--        <select id="selectAgentList" resultType="java.util.Map" parameterType="com.huazhou.evaluate.dto.FindSearch">-->
+<!--        select rownum as num,b.id, b.supplier_id,b.supplier_name,to_char(b.EVALUATE_TIME,'yyyy-MM-DD HH:mm:ss') AS EVALUATE_TIME,b.IS_EVALUATE,i.ORGAN_NAME,i.PROJECT_NAME,i.PROJECT_NUMBER,i.amount ,i.END_TIME from BID_QUOTATION b left join  OA_INQUIRY i on b.inquiry_id =i.id-->
+<!--        <where>-->
+<!--            <if test="searchName != null  and searchName != '' ">-->
+<!--                and   i.PROJECT_NAME like concat(concat('%',#{searchName}),'%')-->
+<!--            </if>-->
+<!--            <if test="status != null">-->
+<!--                <if test="status == 1">-->
+<!--                    and  b.IS_EVALUATE  = #{status}-->
+<!--                </if>-->
+<!--                <if test="status == 0 ">-->
+<!--                    and  b.IS_EVALUATE  = #{status} or  b.IS_EVALUATE is null-->
+<!--                </if>-->
+<!--            </if>-->
+<!--        </where>-->
+<!--    ORDER BY i.END_TIME DESC-->
+<!--    </select>-->
+
+
+    <select id="selectAgentList" resultType="java.util.Map" parameterType="com.huazhou.evaluate.dto.FindSearch">
+        select c.id, c.supplier_name,c.project_name,c.project_number,c.organ_name,c.amount,to_char(c.delivery_Time,'yyyy-MM-DD HH:mm:ss') AS delivery_Time ,c.is_Evaluate ,  to_char(c.evaluate_Time,'yyyy-MM-DD HH:mm:ss') AS evaluate_Time from OA_CONTRACT c
+        <where>
+            <if test="searchName != null  and searchName != '' ">
+                and   c.PROJECT_NAME like concat(concat('%',#{searchName}),'%')
+            </if>
+            <if test="status != null">
+                    and  c.IS_EVALUATE  = #{status}
+                <if test="status == 0 ">
+                      or  c.IS_EVALUATE is null
+                </if>
+            </if>
+        </where>
+        ORDER BY c.delivery_Time DESC
+    </select>
+
+
+    <select id="selectExpertList" resultType="java.util.Map" parameterType="com.huazhou.evaluate.dto.FindSearch">
+          select r.SYSTEM_TYPE,p.EXPERTNAME,p.MOBILE,p.ID,count(p.ID) num ,avg(r.total_score) avgScore
+      from  PJ_SCORE_RECORD  r  left join SC_ZJCQCJR z on z.hdid = r.PROJECT_ID
+                                 left join sc_pszj p on z.zjid = p.id
+
+         <where>
+             r.EVALUATE_TYPE = 2
+             <if test="searchName != null  and searchName != '' ">
+                 and   p.EXPERTNAME like concat(concat('%',#{searchName}),'%')
+             </if>
+             <if test="startTime != null">
+                 and  r.SCORE_TIME  &gt;= #{startTime}
+             </if>
+             <if test="endTime != null">
+                 and  r.SCORE_TIME  &lt;= #{endTime}
+             </if>
+
+         </where>
+
+      GROUP BY r.SYSTEM_TYPE ,p.EXPERTNAME,p.MOBILE,p.ID
+
+    </select>
+
+
+    <select id="selectByPszjList" resultType="java.util.Map" parameterType="com.huazhou.evaluate.dto.FindSearch">
+          SELECT r.total_score ,r.score_time,r.create_by,r.id, r.project_id,s.system_name,s.system_type,c.hdmc
+         FROM  PJ_SCORE_RECORD r  left join PJ_SYSTEM s on s.id = r.system_id
+         left join  sc_cqhd  c on c.id = r.project_id left join  SC_ZJCQCJR z on c.id =  z.hdid
+         <where>
+             z.zjid = #{id}
+             <if test="searchName != null and  searchName != '' ">
+                 c.hdmc  like concat(concat('%',#{searchName}),'%')
+             </if>
+         </where>
+    </select>
+
+
+    <select id="selectAgentRecordList"  resultType="java.util.Map" parameterType="com.huazhou.evaluate.dto.FindSearch">
+        select r.SYSTEM_TYPE,s.ID,s.name ,s.CONTACT, s.telephone,count(s.ID) num ,avg(r.total_score) avgScore
+      from  PJ_SCORE_RECORD  r   left join OA_SUPPLIER s on s.id = r.project_id
+        <where>
+            r.EVALUATE_TYPE = 3
+            <if test="searchName != null  and searchName != '' ">
+                and   s.name like concat(concat('%',#{searchName}),'%')
+            </if>
+            <if test="startTime != null">
+                and  r.SCORE_TIME  &gt;= #{startTime}
+            </if>
+            <if test="endTime != null">
+                and  r.SCORE_TIME  &lt;= #{endTime}
+            </if>
+        </where>
+      GROUP BY r.SYSTEM_TYPE,s.ID,s.name ,s.CONTACT,s.telephone
+    </select>
+
+
+    <select id="selectByAgentList" resultType="java.util.Map" parameterType="com.huazhou.evaluate.dto.FindSearch">
+         SELECT r.total_score ,r.score_time,r.create_by,r.id, r.project_id,s.system_name,s.system_type,s.NAME
+         FROM  PJ_SCORE_RECORD r  left join PJ_SYSTEM s on s.id = r.system_id
+         left join  OA_SUPPLIER  s on s.id = r.project_id
+         <where>
+             r.project_id  = #{id}
+             <if test="searchName != null  and searchName != '' ">
+                 and   s.name like concat(concat('%',#{searchName}),'%')
+             </if>
+         </where>
+
+    </select>
+
+</mapper>

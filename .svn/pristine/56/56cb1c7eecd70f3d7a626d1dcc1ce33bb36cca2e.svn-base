@@ -1,0 +1,234 @@
+package com.huazhou.project.asset.category.service;
+
+import com.huazhou.base.HashFMap;
+import com.huazhou.common.utils.StringUtils;
+import com.huazhou.common.utils.security.ShiroUtils;
+import com.huazhou.project.asset.category.dao.ICategoryDao;
+import com.huazhou.project.asset.category.domain.Category;
+import com.huazhou.project.system.user.domain.User;
+import com.huazhou.util.CheckUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
+
+import java.util.*;
+
+/**
+ * 采购目录 服务层实现
+ * 
+ * @author huazhou
+ * @date 2018-09-26
+ */
+@Service
+public class CategoryServiceImpl implements ICategoryService {
+	@Autowired
+	private ICategoryDao cATEGORYDao;
+	
+	
+	/**
+	 * 查询采购目录信息
+	 * 
+	 * @param iD
+	 *            采购目录ID
+	 * @return 采购目录信息
+	 */
+	@Override
+	public Category selectCATEGORYById(String iD) {
+		return cATEGORYDao.selectCATEGORYById(iD);
+	}
+
+	/**
+	 * 查询采购目录列表
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 采购目录集合
+	 */
+	@Override
+	public List<Category> selectCATEGORYList(Category cATEGORY) {
+		return cATEGORYDao.selectCATEGORYList(cATEGORY);
+	}
+
+	/**
+	 * 新增采购目录
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 结果
+	 */
+	@Override
+	public int insertCATEGORY(Category cATEGORY) {
+		return cATEGORYDao.insertCATEGORY(cATEGORY);
+	}
+
+	/**
+	 * 修改采购目录
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 结果
+	 */
+	@Override
+	public int updateCATEGORY(Category cATEGORY) {
+		return cATEGORYDao.updateCATEGORY(cATEGORY);
+	}
+
+	/**
+	 * 保存采购目录
+	 * 
+	 * @param cATEGORY
+	 *            采购目录信息
+	 * @return 结果
+	 */
+	@Override
+	public int saveCATEGORY(Category cATEGORY) {
+		String iD = cATEGORY.getId();
+		int rows = 0;
+		if (StringUtils.isNotNull(iD)) {
+			//查询项目原名称
+			Category  category = cATEGORYDao.selectCATEGORYById(iD);//项目原信息
+			/*String  oldContent = category.getDmmc();//项目原名称
+			//原名称和新名称不一致，存入变更记录表
+			if(!(oldContent.equals(cATEGORY.getDmmc()))) {
+				ProjectnameChangeRecord  pNameChangeRecord = new ProjectnameChangeRecord();
+				pNameChangeRecord.setOldContent(oldContent);//原名称
+				pNameChangeRecord.setNewContent(cATEGORY.getDmmc());//新名称
+				pNameChangeRecord.setUserId(cATEGORY.getCzy());//变更人id
+				pNameChangeRecord.setUserName(cATEGORY.getCzymc());//变更人名称
+				pNameChangeRecord.setUpdateTime(new Date());//变更时间
+				//新增变更记录表
+				pNameChangeRecordService.insertProjectnameChangeRecord(pNameChangeRecord);
+			}*/
+			rows = cATEGORYDao.updateCATEGORY(cATEGORY);
+		} else {
+			User user = ShiroUtils.getUser();
+			cATEGORY.setCzy(user.getUserId());
+			cATEGORY.setCzymc(user.getUserName());
+			cATEGORY.setCreateDate(new Date());
+			rows = cATEGORYDao.insertCATEGORY(cATEGORY);
+		}
+		return rows;
+	}
+
+	/**
+	 * 删除采购目录信息
+	 * 
+	 * @param iD
+	 *            采购目录ID
+	 * @return 结果
+	 */
+	@Override
+	public int deleteCATEGORYById(String iD) {
+		return cATEGORYDao.deleteCATEGORYById(iD);
+	}
+
+	/**
+	 * 批量删除采购目录对象
+	 * 
+	 * @param iDs
+	 *            需要删除的数据ID
+	 * @return 结果
+	 */
+	@Override
+	public int batchDeleteCATEGORY(String[] iDs) {
+		return cATEGORYDao.batchDeleteCATEGORY(iDs);
+	}
+
+	@Override
+	public Category selectAssetCategoryTree(String id) {
+		return cATEGORYDao.selectAssetCategoryTree(id);
+	}
+	public static  List<Map<String, Object>> assetCateGoryList = new ArrayList<>();
+	@Override
+	public List<Map<String, Object>> selectAssetCategoryTreeData() {
+		if(!CollectionUtils.isEmpty(assetCateGoryList))  {
+			return assetCateGoryList;
+		}
+
+		List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+		List<Category> deptList = cATEGORYDao.selectAssetCategoryTreeData();
+
+		for (Category dept : deptList)
+		{
+			Map<String, Object> deptMap = new HashMap<String, Object>();
+			deptMap.put("id", dept.getId());
+			deptMap.put("pId", dept.getFid());
+			deptMap.put("name", dept.getDmmc());
+			trees.add(deptMap);
+		}
+
+		assetCateGoryList = trees;
+
+		return trees;
+	}
+
+	/**
+ * 采购目录树
+ */
+	@Override
+	public Category selectCategoryTree(String iD) {
+		// TODO Auto-generated method stub
+		return cATEGORYDao.selectCategoryTree(iD);
+	}
+
+	public static  List<Map<String, Object>> cateGoryList = new ArrayList<>();
+
+	public List<Map<String, Object>> selectCategoryTreeData(){
+        if(!CollectionUtils.isEmpty(cateGoryList))  {
+			return cateGoryList;
+		}
+
+		List<Map<String, Object>> trees = new ArrayList<Map<String, Object>>();
+        List<Category> deptList = cATEGORYDao.selectCategoryTreeData();
+
+        for (Category dept : deptList)
+        {
+            Map<String, Object> deptMap = new HashMap<String, Object>();
+            deptMap.put("id", dept.getId());
+            deptMap.put("pId", dept.getFid());
+            deptMap.put("name", dept.getDmmc());
+            trees.add(deptMap);
+        }
+        return trees;
+	}
+
+	@Override
+	public Category findByCategoryNo(String categoryNo) {
+		return cATEGORYDao.findAssetCategoryById(categoryNo);
+	}
+
+	//返回一级资产分类id及名称
+	@Override
+	public List<Category> selectAssetCartCategoryData() {
+		return cATEGORYDao.selectAssetCartCategoryData();
+	}
+
+	@Override
+	public Map<String,String> getParentCategory(String assetCategoryNo){
+		Map map = new HashFMap();
+		Category category = findByCategoryNo(assetCategoryNo);
+		if(!CheckUtil.isEmpty(category)){
+			Category c2 = findByCategoryNo(category.getFid());
+			if(!CheckUtil.isEmpty(c2)){
+				map.put("category2",c2.getDmmc());
+				Category c1 = findByCategoryNo(c2.getFid());
+				if(!CheckUtil.isEmpty(c1)){
+					map.put("category1",c1.getDmmc());
+					//如果不是顶级
+					if(!CheckUtil.isEmpty(c1.getFid()) && !"A".equals(c1.getFid())){
+						Category c0 = findByCategoryNo(c1.getFid());
+						if(!CheckUtil.isEmpty(c0)){
+							map.put("category0",c0.getDmmc());
+						}
+					}
+				}
+			}
+		}
+		return map;
+	}
+
+	@Override
+	public List<Category> findByFids(List<String> fids){
+		return cATEGORYDao.selectByFids(fids);
+	}
+}

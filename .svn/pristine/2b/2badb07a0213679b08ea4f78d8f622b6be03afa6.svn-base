@@ -1,0 +1,58 @@
+package com.huazhou.consumption.task;
+
+import com.huazhou.base.OrganService;
+import com.huazhou.consumption.entity.Collecting;
+import com.huazhou.consumption.entity.Disposal;
+import com.huazhou.consumption.service.CollectingService;
+import com.huazhou.consumption.service.DisposalService;
+import com.huazhou.workflow.service.ApproveServ;
+import com.huazhou.workflow.service.WfTaskService;
+import org.activiti.engine.delegate.DelegateExecution;
+import org.activiti.engine.delegate.ExecutionListener;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+/**
+ * 审批流程结束后的监听器
+ * 审批通过：
+ * 1.更新低耗入库的状态
+ * 审批失败：
+ * 1.更新低耗入库任务状态
+ * 2.更新低耗入库任务状态
+ * ${collectingFlowEnd}
+ */
+@Component
+public class DisposalFlowEnd implements ExecutionListener {
+
+    @Autowired
+    DisposalService disposalService;
+
+    @Autowired
+    WfTaskService wfTaskService;
+
+    @Autowired
+    OrganService organService;
+
+    @Autowired
+    ApproveServ approveServ;
+
+
+    @Override
+    public void notify(DelegateExecution delegateExecution) {
+
+        System.out.println("agree=" + delegateExecution.getVariable("agree"));
+        System.out.println("businessKey=" + delegateExecution.getProcessBusinessKey());
+
+        Disposal disposal = disposalService.findById(delegateExecution.getProcessBusinessKey());
+        //如果审批流程通过
+        if(delegateExecution.getVariable("agree").equals("1")){
+            disposalService.passedReview(disposal);
+        }else{
+            disposalService.failedReview(disposal);
+        }
+
+        //完成任务修改状态
+        wfTaskService.endTask(delegateExecution.getProcessInstanceId());
+
+    }
+}
